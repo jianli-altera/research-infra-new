@@ -276,8 +276,25 @@ def run_sft_training(
     print("Launching:")
     print(" ".join(shlex.quote(p) for p in cmd))
 
-    # Run and stream output
-    proc = subprocess.Popen(cmd)
+    # Create a script that activates the venv and runs torchrun
+    training_script = """#!/bin/bash
+set -e
+source .venv/bin/activate
+exec """ + " ".join(shlex.quote(p) for p in cmd) + """
+"""
+    
+    with open("/tmp/run_training.sh", "w") as f:
+        f.write(training_script)
+    
+    # Make the script executable
+    subprocess.run(["chmod", "+x", "/tmp/run_training.sh"], check=True)
+    
+    # Run the script
+    proc = subprocess.Popen(["/tmp/run_training.sh"])
     ret = proc.wait()
+    
+    # Clean up
+    os.remove("/tmp/run_training.sh")
+    
     if ret != 0:
         raise SystemExit(f"Training failed with exit code {ret}")
