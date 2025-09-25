@@ -1,0 +1,279 @@
+import os
+import json
+import shlex
+import subprocess
+from datetime import datetime
+
+import modal
+
+
+image = (
+    modal.Image.from_registry(
+        "verlai/verl:base-verl0.5-cu126-cudnn9.8-torch2.7.1-fa2.7.4"
+    )
+    .apt_install("git-lfs")
+    .pip_install(
+        "modal==0.65.66",
+        "httpx==0.28.1",
+        "pydantic==2.11.7",
+        "python-dotenv==1.0.1",
+        "psutil==5.9.8",
+        "packaging==24.1",
+        "nest-asyncio==1.6.0",
+        "protobuf==3.20.3",
+        "transformers==4.55.4",
+        "vllm==0.10.0",
+        "wandb",
+    )
+)
+
+# App name is independent of Modal Environment. You'll deploy with --env training later.
+app = modal.App(name="training-infra")
+
+
+def _write_gcp_credentials_from_secret_if_present() -> None:
+    """If GOOGLE_APPLICATION_CREDENTIALS_JSON is present (via Secret), write it to a file
+    and set GOOGLE_APPLICATION_CREDENTIALS so GCS libraries can auth.
+    """
+    creds_json = os.environ.get("GOOGLE_APPLICATION_CREDENTIALS_JSON")
+    if not creds_json:
+        return
+    target_path = "/root/gcp_sa.json"
+    try:
+        data = json.loads(creds_json)
+    except json.JSONDecodeError:
+        # If a path was provided instead of JSON, just set it
+        os.environ.setdefault("GOOGLE_APPLICATION_CREDENTIALS", creds_json)
+        return
+    with open(target_path, "w") as f:
+        json.dump(data, f)
+    os.environ.setdefault("GOOGLE_APPLICATION_CREDENTIALS", target_path)
+
+
+def _env_update_for_training(nproc_per_node: int) -> None:
+    # Mirrors environment from the shell script for NCCL/CUDA/torch debug and stability
+    os.environ.setdefault("HYDRA_FULL_ERROR", "1")
+    os.environ.setdefault("NCCL_TIMEOUT", "1800")
+    os.environ.setdefault("NCCL_ASYNC_ERROR_HANDLING", "1")
+    os.environ.setdefault("NCCL_DEBUG", "INFO")
+    os.environ.setdefault("NCCL_DEBUG_SUBSYS", "ALL")
+    os.environ.setdefault("TORCH_DISTRIBUTED_DEBUG", "DETAIL")
+    os.environ.setdefault("CUDA_LAUNCH_BLOCKING", "0")
+    os.environ.setdefault("TORCH_CUDA_ARCH_LIST", "8.0;8.9;9.0")
+    os.environ.setdefault("CC", "/usr/bin/gcc")
+    os.environ.setdefault(
+        "PYTORCH_CUDA_ALLOC_CONF",
+        "max_split_size_mb:512,garbage_collection_threshold:0.8",
+    )
+    os.environ.setdefault("TORCH_CUDNN_V8_API_ENABLED", "1")
+
+    # Optional Hugging Face / WandB tokens should come via Secret(s)
+    # e.g., HF_TOKEN, WANDB_API_KEY
+
+
+def _install_verl() -> None:
+    # List root directory contents
+    print("Listing root directory contents:")
+    subprocess.run(["ls", "-la", "/"], check=True)
+
+    script_content = """
+if ! command -v uv &> /dev/null; then
+    echo "Installing uv..."
+    curl -LsSf https://astral.sh/uv/install.sh | sh
+    # Add uv to PATH for current session
+    export PATH="$HOME/.cargo/bin:$PATH"
+else
+    echo "uv already installed"
+fi
+
+source $HOME/.local/bin/env
+echo "pwd: $(pwd)"
+echo "Creating venv..."
+uv venv
+source .venv/bin/activate
+
+ls -la /gcs/
+
+echo "Installing verl..."
+uv pip install -e /gcs/codev4/verlrollv2
+
+echo "Verifying installation..."
+python -c "import verl"
+    """
+    # Put this script in a temporary file
+    with open("/tmp/install_verl.sh", "w") as f:
+        f.write(script_content)
+    # Run the script
+    subprocess.run(["bash", "/tmp/install_verl.sh"], check=True)
+    # Clean up the temporary file
+    os.remove("/tmp/install_verl.sh")
+    # Add verl to PYTHONPATH
+    os.environ["PYTHONPATH"] = "/gcs/codev4/verlrollv2/verl:$PYTHONPATH"
+    print(f"PYTHONPATH: {os.environ['PYTHONPATH']}")
+
+
+def _build_torchrun_cmd(
+    nproc_per_node: int,
+    train_file: str,
+    test_file: str,
+    max_length: int,
+    lr: float,
+    micro_batch_size_per_gpu: int,
+    train_batch_size: int,
+    initial_model_path: str,
+    default_local_dir: str,
+    experiment_name: str,
+    project_name: str,
+    total_epochs: int,
+) -> list:
+    # Entrypoint: verl.trainer.fsdp_sft_trainer as seen in the shell script
+    args = [
+        "torchrun",
+        "--standalone",
+        "--nnodes=1",
+        f"--nproc_per_node={nproc_per_node}",
+        "-m",
+        "verl.trainer.fsdp_sft_trainer",
+        f"data.train_files={train_file}",
+        f"data.val_files={test_file}",
+        f"data.max_length={max_length}",
+        f"optim.lr={lr}",
+        f"data.micro_batch_size_per_gpu={micro_batch_size_per_gpu}",
+        f"data.train_batch_size={train_batch_size}",
+        f"model.partial_pretrain={initial_model_path}",
+        "model.use_liger=True",
+        "model.fsdp_config.model_dtype=bfloat16",
+        f"trainer.total_epochs={total_epochs}",
+        "model.enable_gradient_checkpointing=True",
+        "trainer.save_freq=100",
+        "trainer.seed=11",
+        "trainer.test_freq=100",
+        f"trainer.default_local_dir={default_local_dir}",
+        f"trainer.project_name={project_name}",
+        f"trainer.experiment_name={experiment_name}",
+        "trainer.logger=['console','wandb']",
+        'trainer.resume_mode="auto"',
+        "++trainer.use_sudo_for_checkpoint=True",
+        "ulysses_sequence_parallel_size=1",
+        "use_remove_padding=true",
+    ]
+    return args
+
+
+# Configure your GCS mount. We use a Secret named "gcs-credentials" that should contain
+# GOOGLE_APPLICATION_CREDENTIALS_JSON (service account JSON), or otherwise suitable auth vars.
+GCS_BUCKET = os.environ.get("GCS_BUCKET", "training-tianhang")
+GCS_PREFIX = os.environ.get("GCS_PREFIX", "home/tianhangzhu/")  # must end with '/'
+
+gcs_secret = modal.Secret.from_name("googlecloud-secret")
+
+
+@app.function(
+    image=image,
+    gpu="H100:8",
+    timeout=60 * 60 * 24,  # up to 24h
+    secrets=[gcs_secret],
+    volumes={
+        "/gcs": modal.CloudBucketMount(
+            bucket_name=GCS_BUCKET,
+            bucket_endpoint_url="https://storage.googleapis.com",
+            key_prefix=GCS_PREFIX,
+            secret=gcs_secret,
+        )
+    },
+)
+def run_sft_training(
+    # Defaults mirror the provided shell script; override as needed at invocation time
+    initial_model_path: str = "Qwen/Qwen2.5-Coder-0.5B-Instruct",
+    lr: float = 4e-4,
+    micro_batch_size_per_gpu: int = 1,
+    train_batch_size: int = 512,
+    max_length: int = 22000,
+    total_epochs: int = 8,
+    # Map your dataset paths to the GCS mount under /gcs
+    train_file_rel: str = (
+        "leader_shortcut_data_full/compacted_1b1/"
+        "leader_train_multiturn_from10x_expl10x_syst10x_syst10x_defi10x_init10x_"
+        "run_1x_run_1x_tool1x_edge1x_optimized.jsonl"
+    ),
+    test_file_rel: str = (
+        "leader_shortcut_data_full/compacted_1b1/"
+        "leader_test_multiturn_from10x_expl10x_syst10x_syst10x_defi10x_init10x_"
+        "run_1x_run_1x_tool1x_edge1x_optimized.jsonl"
+    ),
+    project_name: str = "leadersftv4",
+    experiment_name: str | None = None,
+    # Where to store checkpoints/logs. Consider writing locally, then syncing to /gcs if you
+    # hit CloudBucketMount limitations (see docs).
+    output_root: str = "/gcs/output_new",
+    # If your training code lives somewhere custom, set this to ensure imports work
+) -> None:
+    """Launch SFT training via torchrun using the given config.
+
+    Notes:
+    - This function assumes the `verl` training package is available in the container image
+      or discoverable on PYTHONPATH.
+    - We mount your GCS bucket at /gcs using CloudBucketMount. See docs:
+      https://modal.com/docs/guide/cloud-bucket-mounts
+    - If you encounter mount limitations for writes/append/rename, set output_root to a local
+      path (e.g., /root/output) and sync results to /gcs after training.
+    """
+    nproc_per_node = 8
+
+    _install_verl()
+
+    _write_gcp_credentials_from_secret_if_present()
+    _env_update_for_training(nproc_per_node)
+
+    # Resolve dataset files within the /gcs mount
+    train_file = os.path.join("/gcs", train_file_rel)
+    test_file = os.path.join("/gcs", test_file_rel) if test_file_rel else ""
+
+    # Compose experiment name if not provided
+    if not experiment_name:
+        experiment_name = (
+            f"leadermodelshortcut05b_sft22k-lr-{lr}-trainbatch-{train_batch_size}-"
+            f"firstuserpriority_from10x_expl10x_syst10x_syst10x_defi10x_init10x_"
+            f"run_1x_run_1x_tool1x_edge1x"
+        )
+
+    # Default output directory within the bucket
+    default_local_dir = os.path.join(output_root, experiment_name)
+    os.makedirs(default_local_dir, exist_ok=True)
+
+    # Log a few environment details
+    print("========================================")
+    print(f"Training started at: {datetime.utcnow().isoformat()}Z")
+    print(f"Model: {initial_model_path}")
+    print(f"Sequence Length: {max_length}")
+    print(f"Batch Size: {train_batch_size}")
+    print(f"Micro Batch Size: {micro_batch_size_per_gpu}")
+    print(f"GPUs: {nproc_per_node}")
+    print(f"Learning Rate: {lr}")
+    print(f"Train File: {train_file}")
+    print(f"Val File: {test_file}")
+    print("========================================")
+
+    cmd = _build_torchrun_cmd(
+        nproc_per_node=nproc_per_node,
+        train_file=train_file,
+        test_file=test_file,
+        max_length=max_length,
+        lr=lr,
+        micro_batch_size_per_gpu=micro_batch_size_per_gpu,
+        train_batch_size=train_batch_size,
+        initial_model_path=initial_model_path,
+        default_local_dir=default_local_dir,
+        experiment_name=experiment_name,
+        project_name=project_name,
+        total_epochs=total_epochs,
+    )
+
+    print("Launching:")
+    print(" ".join(shlex.quote(p) for p in cmd))
+
+    # Run and stream output
+    proc = subprocess.Popen(cmd)
+    ret = proc.wait()
+    if ret != 0:
+        raise SystemExit(f"Training failed with exit code {ret}")
