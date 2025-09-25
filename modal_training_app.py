@@ -24,7 +24,6 @@ image = (
         "transformers==4.55.4",
         "vllm==0.10.0",
         "wandb",
-        "flash-attn",
     )
 )
 
@@ -67,9 +66,6 @@ def _env_update_for_training(nproc_per_node: int) -> None:
         "max_split_size_mb:512,garbage_collection_threshold:0.8",
     )
     os.environ.setdefault("TORCH_CUDNN_V8_API_ENABLED", "1")
-
-    # Optional Hugging Face / WandB tokens should come via Secret(s)
-    # e.g., HF_TOKEN, WANDB_API_KEY
 
 
 def _install_verl_and_flash_attn() -> None:
@@ -165,13 +161,14 @@ GCS_BUCKET = os.environ.get("GCS_BUCKET", "training-tianhang")
 GCS_PREFIX = os.environ.get("GCS_PREFIX", "home/tianhangzhu/")  # must end with '/'
 
 gcs_secret = modal.Secret.from_name("googlecloud-secret")
+wandb_secret = modal.Secret.from_name("wandb")
 
 
 @app.function(
     image=image,
     gpu="H100:8",
     timeout=60 * 60 * 24,  # up to 24h
-    secrets=[gcs_secret],
+    secrets=[gcs_secret, wandb_secret],
     volumes={
         "/gcs": modal.CloudBucketMount(
             bucket_name=GCS_BUCKET,
@@ -252,6 +249,24 @@ def run_sft_training(
     print(f"Train File: {train_file}")
     print(f"Val File: {test_file}")
     print("========================================")
+
+    import torch
+
+    print(f"PyTorch version: {torch.__version__}")
+    print(f"CUDA version: {torch.version.cuda}")
+    print(f"CUDA available: {torch.cuda.is_available()}")
+    print(
+        f"GPU: {torch.cuda.get_device_name(0) if torch.cuda.is_available() else 'None'}"
+    )
+
+    # Check if flash_attn is installed
+    import pkg_resources
+
+    try:
+        fa_version = pkg_resources.get_distribution("flash-attn").version
+        print(f"Flash Attention version: {fa_version}")
+    except:
+        print("Flash Attention not found")
 
     cmd = _build_torchrun_cmd(
         nproc_per_node=nproc_per_node,
