@@ -88,6 +88,9 @@ else
     echo "uv already installed"
 fi
 
+# Login to wandb
+wandb login $WANDB_KEY
+
 source $HOME/.local/bin/env
 echo "pwd: $(pwd)"
 echo "Creating venv..."
