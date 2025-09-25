@@ -258,6 +258,10 @@ def run_sft_training(
     print(f"Val File: {test_file}")
     print("========================================")
 
+    print("Starting virtual environment...")
+    subprocess.run(["source", ".venv/bin/activate"], check=True)
+    print("Virtual environment activated.")
+
     cmd = _build_torchrun_cmd(
         nproc_per_node=nproc_per_node,
         train_file=train_file,
