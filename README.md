@@ -7,6 +7,18 @@ Reference: Modal Cloud Bucket Mounts docs: [Cloud bucket mounts](https://modal.c
 ---
 
 ### 1) Prerequisites
+
+Install uv:
+`curl -LsSf https://astral.sh/uv/install.sh | sh`
+
+Set up environment:
+```
+uv venv --python 3.12
+source .venv/bin/activate
+uv sync
+```
+You will need to run `source .venv/bin/activate` to activate the uv venv.
+
 - Modal CLI installed and logged in (`pip install modal-client` → `modal setup`)
 - Access to H100 GPUs on your Modal account
 - GCS bucket and a service account JSON with access to the bucket

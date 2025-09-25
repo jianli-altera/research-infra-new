@@ -1,0 +1,7 @@
+modal
+
+[dev]
+pytest
+black
+isort
+flake8

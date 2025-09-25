@@ -1,0 +1,8 @@
+README.md
+modal_training_app.py
+pyproject.toml
+training_infra.egg-info/PKG-INFO
+training_infra.egg-info/SOURCES.txt
+training_infra.egg-info/dependency_links.txt
+training_infra.egg-info/requires.txt
+training_infra.egg-info/top_level.txt

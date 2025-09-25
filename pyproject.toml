@@ -1,0 +1,20 @@
+[build-system]
+requires = ["setuptools>=61.0", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "training-infra"
+version = "0.1.0"
+description = "Training infrastructure using Modal"
+requires-python = ">=3.8"
+dependencies = [
+    "modal",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest",
+    "black",
+    "isort",
+    "flake8",
+]

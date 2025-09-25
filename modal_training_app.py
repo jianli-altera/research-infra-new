@@ -94,8 +94,12 @@ source .venv/bin/activate
 
 ls -la /gcs/
 
-echo "Installing verl..."
-uv pip install -e /gcs/codev4/verlrollv2
+echo "Copying verl package from GCS to local directory..."
+# Copy the package to a local directory to avoid GCS FUSE filesystem limitations
+cp -r /gcs/codev4/verlrollv2 /tmp/verlrollv2_local
+
+echo "Installing verl from local copy..."
+uv pip install -e /tmp/verlrollv2_local
 
 echo "Verifying installation..."
 python -c "import verl"
@@ -107,8 +111,8 @@ python -c "import verl"
     subprocess.run(["bash", "/tmp/install_verl.sh"], check=True)
     # Clean up the temporary file
     os.remove("/tmp/install_verl.sh")
-    # Add verl to PYTHONPATH
-    os.environ["PYTHONPATH"] = "/gcs/codev4/verlrollv2/verl:$PYTHONPATH"
+    # Add verl to PYTHONPATH (still reference the local copy)
+    os.environ["PYTHONPATH"] = "/tmp/verlrollv2_local/verl:$PYTHONPATH"
     print(f"PYTHONPATH: {os.environ['PYTHONPATH']}")
 
 
