@@ -92,6 +92,20 @@ cp -r /gcs/codev4/verlrollv2 /tmp/verlrollv2_local
 echo "Installing verl from local copy..."
 uv pip install -e /tmp/verlrollv2_local
 
+echo "Installing verl requirements..."
+if [ -f /tmp/verlrollv2_local/requirements.txt ]; then
+    # Install hf_transfer first for faster HuggingFace downloads
+    echo "Installing hf_transfer"
+    uv pip install hf_transfer
+    
+    # Use the torch version already in the Modal image by installing with --no-build-isolation
+    # This allows flash-attn to find the existing torch during its build process
+    echo "Installing requirements with --no-build-isolation to use existing torch..."
+    uv pip install -r /tmp/verlrollv2_local/requirements.txt --no-build-isolation
+else
+    echo "No requirements.txt found in verl package"
+fi
+
 echo "Verifying installation..."
 python -c "import verl"
     """
