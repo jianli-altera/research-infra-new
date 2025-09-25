@@ -50,6 +50,15 @@ def _write_gcp_credentials_from_secret_if_present() -> None:
     os.environ.setdefault("GOOGLE_APPLICATION_CREDENTIALS", target_path)
 
 
+def _set_wandb_api_key_from_secret_if_present() -> None:
+    """If WANDB_API_KEY is present (via Secret), set it as environment variable."""
+    wandb_api_key = os.environ.get("WANDB_API_KEY")
+    if wandb_api_key:
+        print("WandB API key found and set")
+    else:
+        print("Warning: No WandB API key found in environment")
+
+
 def _env_update_for_training(nproc_per_node: int) -> None:
     # Mirrors environment from the shell script for NCCL/CUDA/torch debug and stability
     os.environ.setdefault("HYDRA_FULL_ERROR", "1")
@@ -233,6 +242,7 @@ def run_sft_training(
     _install_verl_and_flash_attn()
 
     _write_gcp_credentials_from_secret_if_present()
+    _set_wandb_api_key_from_secret_if_present()
     _env_update_for_training(nproc_per_node)
 
     # Resolve dataset files within the /gcs mount

@@ -8,7 +8,18 @@ Reference: Modal Cloud Bucket Mounts docs: [Cloud bucket mounts](https://modal.c
 
 ### 1) Prerequisites
 
-You have access to Modal and Google cloud bucket
+Install uv:
+`curl -LsSf https://astral.sh/uv/install.sh | sh`
+
+Set up environment:
+```
+uv venv --python 3.12
+source .venv/bin/activate
+uv sync
+```
+
+You should now run `modal setup` and authenticate into the `fairies` workspace. You will need to run `source .venv/bin/activate` to activate the uv venv.
+
 
 ### 2) Example command
 
