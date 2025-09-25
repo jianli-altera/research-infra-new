@@ -97,11 +97,11 @@ echo "Creating venv..."
 uv venv
 source .venv/bin/activate
 
-echo "Copying verl package from GCS to local directory..."
-# Copy the package to a local directory to avoid GCS FUSE filesystem limitations
-cp -r /gcs/codev4/verlrollv2 /tmp/verlrollv2_local
+echo "Cloning verl package from public repository..."
+# Clone the specific branch from the public repository
+git clone -b trainworks https://github.com/lyfegame/verl.git /tmp/verlrollv2_local
 
-echo "Installing verl from local copy..."
+echo "Installing verl from cloned repository..."
 uv pip install -e /tmp/verlrollv2_local
 
 echo "Installing verl requirements..."
