@@ -24,6 +24,7 @@ image = (
         "transformers==4.55.4",
         "vllm==0.10.0",
         "wandb",
+        "flash-attn",
     )
 )
 
@@ -71,11 +72,7 @@ def _env_update_for_training(nproc_per_node: int) -> None:
     # e.g., HF_TOKEN, WANDB_API_KEY
 
 
-def _install_verl() -> None:
-    # List root directory contents
-    print("Listing root directory contents:")
-    subprocess.run(["ls", "-la", "/"], check=True)
-
+def _install_verl_and_flash_attn() -> None:
     script_content = """
 if ! command -v uv &> /dev/null; then
     echo "Installing uv..."
@@ -91,8 +88,6 @@ echo "pwd: $(pwd)"
 echo "Creating venv..."
 uv venv
 source .venv/bin/activate
-
-ls -la /gcs/
 
 echo "Copying verl package from GCS to local directory..."
 # Copy the package to a local directory to avoid GCS FUSE filesystem limitations
@@ -224,7 +219,7 @@ def run_sft_training(
     """
     nproc_per_node = 8
 
-    _install_verl()
+    _install_verl_and_flash_attn()
 
     _write_gcp_credentials_from_secret_if_present()
     _env_update_for_training(nproc_per_node)
@@ -258,10 +253,6 @@ def run_sft_training(
     print(f"Val File: {test_file}")
     print("========================================")
 
-    print("Starting virtual environment...")
-    subprocess.run(["source", ".venv/bin/activate"], check=True)
-    print("Virtual environment activated.")
-
     cmd = _build_torchrun_cmd(
         nproc_per_node=nproc_per_node,
         train_file=train_file,
@@ -281,24 +272,28 @@ def run_sft_training(
     print(" ".join(shlex.quote(p) for p in cmd))
 
     # Create a script that activates the venv and runs torchrun
-    training_script = """#!/bin/bash
+    training_script = (
+        """#!/bin/bash
 set -e
 source .venv/bin/activate
-exec """ + " ".join(shlex.quote(p) for p in cmd) + """
+exec """
+        + " ".join(shlex.quote(p) for p in cmd)
+        + """
 """
-    
+    )
+
     with open("/tmp/run_training.sh", "w") as f:
         f.write(training_script)
-    
+
     # Make the script executable
     subprocess.run(["chmod", "+x", "/tmp/run_training.sh"], check=True)
-    
+
     # Run the script
     proc = subprocess.Popen(["/tmp/run_training.sh"])
     ret = proc.wait()
-    
+
     # Clean up
     os.remove("/tmp/run_training.sh")
-    
+
     if ret != 0:
         raise SystemExit(f"Training failed with exit code {ret}")
