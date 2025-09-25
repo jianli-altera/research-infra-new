@@ -185,13 +185,14 @@ GCS_PREFIX = os.environ.get("GCS_PREFIX", "home/tianhangzhu/")  # must end with 
 
 gcs_secret = modal.Secret.from_name("googlecloud-secret")
 wandb_secret = modal.Secret.from_name("wandb")
+hf_secret = modal.Secret.from_name("hf_secrets")
 
 
 @app.function(
     image=image,
     gpu="H100:8",
     timeout=60 * 60 * 24,  # up to 24h
-    secrets=[gcs_secret, wandb_secret],
+    secrets=[gcs_secret, wandb_secret, hf_secret],
     volumes={
         "/gcs": modal.CloudBucketMount(
             bucket_name=GCS_BUCKET,
