@@ -6,7 +6,7 @@ GCS utility functions for reading benchmark data.
 import json
 from google.cloud import storage
 from typing import Dict, List, Optional
-from models import VerificationResult, AgentTrace, BenchmarkExecution, Task
+from fundamental_ocean.models.models import VerificationResult, AgentTrace, BenchmarkExecution, Task
 
 
 def read_json_from_gcs(bucket_name: str, blob_path: str) -> Optional[Dict]:

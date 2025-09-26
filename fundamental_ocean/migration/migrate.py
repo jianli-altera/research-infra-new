@@ -11,7 +11,7 @@ from typing import Dict, List, Optional, Any
 from datetime import datetime
 
 # Import the models we've already defined
-from models import VerificationResult, Task, AgentTrace, BenchmarkExecution
+from fundamental_ocean.models.models import VerificationResult, Task, AgentTrace, BenchmarkExecution
 
 
 def model_to_dict(obj) -> Dict[str, Any]:

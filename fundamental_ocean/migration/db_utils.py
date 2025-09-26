@@ -5,7 +5,7 @@ Database utility functions for CloudSQL operations.
 
 import json
 from typing import Dict, Any
-from models import VerificationResult, AgentTrace, BenchmarkExecution, UserExecution, Task
+from fundamental_ocean.models.models import VerificationResult, AgentTrace, BenchmarkExecution, UserExecution, Task
 
 
 def model_to_dict(obj) -> Dict[str, Any]:

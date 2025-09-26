@@ -32,8 +32,8 @@ setup(
     install_requires=requirements,
     entry_points={
         "console_scripts": [
-            "ocean=cli.main:main",
-            "fundamental-ocean=cli.main:main",
+            "ocean=fundamental_ocean.cli.main:main",
+            "fundamental-ocean=fundamental_ocean.cli.main:main",
         ],
     },
     python_requires=">=3.8",

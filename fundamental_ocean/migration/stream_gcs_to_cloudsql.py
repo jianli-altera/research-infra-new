@@ -8,7 +8,18 @@ import json
 import psycopg2
 from google.cloud import storage
 from typing import Dict, List, Optional, Any
-from models.models import VerificationResult, AgentTrace, BenchmarkExecution
+from fundamental_ocean.models.models import (
+    VerificationResult,
+    AgentTrace,
+    BenchmarkExecution,
+)
+from fundamental_ocean.cli.config import get_database_url, get_gcs_bucket
+
+CLOUDSQL_CONNECTION_STRING = get_database_url()
+GCS_BUCKET = get_gcs_bucket()
+
+print(f"CLOUDSQL_CONNECTION_STRING: {CLOUDSQL_CONNECTION_STRING}")
+print(f"GCS_BUCKET: {GCS_BUCKET}")
 
 
 class GCSToCloudSQLMigrator:
@@ -53,36 +64,74 @@ class GCSToCloudSQLMigrator:
     def list_task_folders(self, folder_prefix: str = "task/") -> List[str]:
         """List all task folders in the GCS bucket."""
         bucket = self.storage_client.bucket(self.bucket_name)
-        blobs = bucket.list_blobs(prefix=folder_prefix, delimiter="/")
+        blobs = bucket.list_blobs(prefix=folder_prefix)
 
-        # Get unique task folder prefixes
-        task_folders = set()
+        # Get unique request folders (not individual task folders)
+        request_folders = set()
+        print(f"🔍 Scanning bucket '{self.bucket_name}' with prefix '{folder_prefix}'")
+
+        blob_count = 0
         for blob in blobs:
-            # Extract task folder from path like "task/benchmark_xxx/task_Task_35_run_1/"
+            blob_count += 1
+            if blob_count <= 10:  # Show first 10 blobs for debugging
+                print(f"  Found blob: {blob.name}")
+            elif blob_count == 11:
+                print("  ... (showing first 10 of many blobs)")
+
+            # Extract request folder from path like "task/{request-id}/task_{task-uuid}.json"
             path_parts = blob.name.split("/")
-            if len(path_parts) >= 3 and path_parts[2].startswith("task_"):
-                task_folder = "/".join(
-                    path_parts[:3]
-                )  # "task/benchmark_xxx/task_Task_35_run_1"
-                task_folders.add(task_folder)
 
-        return sorted(list(task_folders))
+            # Look for request folders (second level after "task/")
+            if len(path_parts) >= 2 and path_parts[0] == "task":
+                request_id = path_parts[1]
+                request_folder = f"task/{request_id}"
+                request_folders.add(request_folder)
+                if len(request_folders) <= 5:  # Show first few request folders found
+                    print(f"  📁 Found request folder: {request_folder}")
 
-    def get_trace_data_from_gcs(self, task_folder: str) -> Optional[Dict]:
-        """Get trace data from GCS for a single task."""
-        print(f"Processing: {task_folder}")
+        print(f"📊 Total blobs scanned: {blob_count}")
+        print(f"📁 Total request folders found: {len(request_folders)}")
+        return sorted(list(request_folders))
 
-        # Extract task name from folder path
-        task_name = task_folder.split("/")[-1]  # e.g., "task_Task_35_run_1"
+    def get_trace_data_from_gcs(self, request_folder: str) -> Optional[Dict]:
+        """Get trace data from GCS for a single request folder."""
+        print(f"Processing: {request_folder}")
 
-        # Extract benchmark folder path
-        # task_folder: "task/benchmark_20250905_173344_986a1a5c/task_Task_35_run_1"
-        # benchmark_folder: "task/benchmark_20250905_173344_986a1a5c"
-        benchmark_folder = "/".join(task_folder.split("/")[:-1])
+        try:
+            # List all files in the request folder to find task files
+            bucket = self.storage_client.bucket(self.bucket_name)
+            blobs = bucket.list_blobs(prefix=f"{request_folder}/")
 
-        # Task definition and result files are at benchmark level
-        task_def_path = f"{benchmark_folder}/{task_name}.json"
-        task_result_path = f"{benchmark_folder}/{task_name}_result.json"
+            task_files = {}
+            for blob in blobs:
+                filename = blob.name.split("/")[-1]
+                if (
+                    filename.startswith("task_")
+                    and filename.endswith(".json")
+                    and not filename.endswith("_result.json")
+                ):
+                    # This is a task definition file like "task_{uuid}.json"
+                    task_id = filename.replace("task_", "").replace(".json", "")
+                    task_files[task_id] = {
+                        "definition": blob.name,
+                        "result": blob.name.replace(".json", "_result.json"),
+                    }
+
+            if not task_files:
+                print(f"❌ No task files found in {request_folder}")
+                return None
+
+            # Process the first task (could be extended to handle multiple tasks per request)
+            task_id, task_paths = next(iter(task_files.items()))
+            print(f"  📋 Processing task: {task_id}")
+
+        except Exception as e:
+            print(f"❌ Error scanning request folder '{request_folder}': {e}")
+            return None
+
+        # Task definition and result files
+        task_def_path = task_paths["definition"]
+        task_result_path = task_paths["result"]
 
         task_def = self.read_json_from_gcs(task_def_path)
         task_result = self.read_json_from_gcs(task_result_path)
@@ -98,7 +147,7 @@ class GCSToCloudSQLMigrator:
 
         # Read verification results from GCS
         verification_results = self.extract_verifications_from_gcs(
-            task_folder, task_def
+            request_folder, task_def, task_id
         )
 
         # Create trace data structure
@@ -109,19 +158,23 @@ class GCSToCloudSQLMigrator:
         return trace_data
 
     def extract_verifications_from_gcs(
-        self, task_folder: str, task_def: Dict
+        self, request_folder: str, task_def: Dict, task_id: str
     ) -> List[Dict]:
         """Extract verification results directly from GCS."""
         verification_results = []
 
+        # Look for verification folders under the task folder
+        # Structure: task/{request-id}/task_{task-id}/verifications/verification_X/
+        task_folder_path = f"{request_folder}/task_{task_id}"
+
         # Read verification summary
-        summary_path = f"{task_folder}/verifications/summary.json"
+        summary_path = f"{task_folder_path}/verifications/summary.json"
         summary_data = self.read_json_from_gcs(summary_path) or {}
 
         # List verification directories
         bucket = self.storage_client.bucket(self.bucket_name)
         verification_blobs = bucket.list_blobs(
-            prefix=f"{task_folder}/verifications/verification_"
+            prefix=f"{task_folder_path}/verifications/verification_"
         )
 
         verification_dirs = set()
@@ -135,8 +188,16 @@ class GCSToCloudSQLMigrator:
                         break
 
         for i, ver_dir in enumerate(sorted(verification_dirs)):
-            ver_name = ver_dir.split("/")[-1]  # e.g., "verification_0"
-            result_path = f"{ver_dir}/result.json"
+            try:
+                ver_parts = ver_dir.split("/")
+                if len(ver_parts) == 0:
+                    print(f"❌ Invalid verification directory path: {ver_dir}")
+                    continue
+                ver_name = ver_parts[-1]  # e.g., "verification_0"
+                result_path = f"{ver_dir}/result.json"
+            except Exception as e:
+                print(f"❌ Error parsing verification directory '{ver_dir}': {e}")
+                continue
 
             result_data = self.read_json_from_gcs(result_path)
             if not result_data:
@@ -369,11 +430,28 @@ class GCSToCloudSQLMigrator:
                 },
             )
 
-    def migrate_task_to_cloudsql(self, task_folder: str):
+    def task_already_exists(self, request_id: str) -> bool:
+        """Check if a task with this request ID already exists in the database."""
+        with self.conn.cursor() as cur:
+            cur.execute(
+                "SELECT COUNT(*) FROM agent_traces WHERE trace_id = %s", (request_id,)
+            )
+            count = cur.fetchone()[0]
+            return count > 0
+
+    def migrate_task_to_cloudsql(self, request_folder: str):
         """Migrate a single task directly from GCS to CloudSQL."""
         try:
+            # Extract request ID from folder path
+            request_id = request_folder.split("/")[-1]
+
+            # Check if task already exists
+            if self.task_already_exists(request_id):
+                print(f"  ⏭️  Task {request_id} already exists, skipping")
+                return True  # Consider this a success since it's already migrated
+
             # Get trace data from GCS
-            trace_data = self.get_trace_data_from_gcs(task_folder)
+            trace_data = self.get_trace_data_from_gcs(request_folder)
             if not trace_data:
                 return False
 
@@ -420,8 +498,8 @@ class GCSToCloudSQLMigrator:
         successful = 0
         failed = 0
 
-        for task_folder in task_folders:
-            if self.migrate_task_to_cloudsql(task_folder):
+        for request_folder in task_folders:
+            if self.migrate_task_to_cloudsql(request_folder):
                 successful += 1
             else:
                 failed += 1
@@ -432,7 +510,7 @@ class GCSToCloudSQLMigrator:
 
     def setup_schema(self):
         """Setup database schema."""
-        with open("schema.sql", "r") as f:
+        with open("fundamental_ocean/models/schema.sql", "r") as f:
             schema_sql = f.read()
 
         with self.conn.cursor() as cur:
@@ -443,7 +521,6 @@ class GCSToCloudSQLMigrator:
 
 def main():
     """Main function for CloudSQL migration."""
-    from config import CLOUDSQL_CONNECTION_STRING, GCS_BUCKET
 
     migrator = GCSToCloudSQLMigrator(CLOUDSQL_CONNECTION_STRING, GCS_BUCKET)
 
@@ -469,7 +546,10 @@ if __name__ == "__main__":
 
     if len(sys.argv) > 1 and sys.argv[1] == "--test":
         # Test with just one task folder
-        from config import CLOUDSQL_CONNECTION_STRING, GCS_BUCKET
+        from fundamental_ocean.cli.config import get_database_url, get_gcs_bucket
+
+        CLOUDSQL_CONNECTION_STRING = get_database_url()
+        GCS_BUCKET = get_gcs_bucket()
 
         migrator = GCSToCloudSQLMigrator(CLOUDSQL_CONNECTION_STRING, GCS_BUCKET)
         try:

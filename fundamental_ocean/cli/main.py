@@ -5,9 +5,9 @@ Main CLI entry point for the database query tool.
 
 import argparse
 import sys
-from .query_cli import QueryCLI
-from .examples import show_examples
-from .config import get_database_url
+from fundamental_ocean.cli.query_cli import QueryCLI
+from fundamental_ocean.cli.examples import show_examples
+from fundamental_ocean.cli.config import get_database_url
 
 
 def main():
