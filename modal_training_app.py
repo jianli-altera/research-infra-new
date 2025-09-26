@@ -276,7 +276,7 @@ def _build_torchrun_cmd(
         "model.fsdp_config.model_dtype=bfloat16",
         f"trainer.total_epochs={total_epochs}",
         "model.enable_gradient_checkpointing=True",
-        "trainer.save_freq=100",
+        "trainer.save_freq=5",
         "trainer.seed=11",
         "trainer.test_freq=100",
         f"trainer.default_local_dir={default_local_dir}",
