@@ -99,7 +99,10 @@ class QueryCLI:
             print(f"   Unique agents: {stats['unique_agents']}", file=sys.stderr)
 
         if "unique_environments" in stats:
-            print(f"   Unique environments: {stats['unique_environments']}", file=sys.stderr)
+            print(
+                f"   Unique environments: {stats['unique_environments']}",
+                file=sys.stderr,
+            )
 
     def _print_verification_stats(self, stats: Dict[str, Any]):
         """Print verification-specific statistics."""
@@ -110,7 +113,10 @@ class QueryCLI:
             )
 
         if "unique_types" in stats:
-            print(f"   Unique verification types: {stats['unique_types']}", file=sys.stderr)
+            print(
+                f"   Unique verification types: {stats['unique_types']}",
+                file=sys.stderr,
+            )
 
     def query_executions(
         self,
@@ -138,13 +144,17 @@ class QueryCLI:
 
         return results_list
 
-    def _enrich_json_results(self, results: List[Dict[str, Any]], exclude_fields: List[str]):
+    def _enrich_json_results(
+        self, results: List[Dict[str, Any]], exclude_fields: List[str]
+    ):
         """Enrich JSON results with verification details and apply exclusions."""
         # Fetch full verification details for each trace (unless excluded)
         if "verifications" not in exclude_fields:
             for result in results:
                 if result["verification_ids"]:
-                    verification_details = self._get_verification_details(result["trace_id"])
+                    verification_details = self._get_verification_details(
+                        result["trace_id"]
+                    )
                     result["verifications"] = verification_details
                 else:
                     result["verifications"] = []
@@ -193,7 +203,9 @@ class QueryCLI:
 
         return [dict(row) for row in results]
 
-    def format_output(self, data: List[Dict[str, Any]], output_format: str = "table") -> str:
+    def format_output(
+        self, data: List[Dict[str, Any]], output_format: str = "table"
+    ) -> str:
         """Format query results for output."""
         return OutputFormatter.format_output(data, output_format)
 

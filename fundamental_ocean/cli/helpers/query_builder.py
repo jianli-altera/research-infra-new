@@ -7,13 +7,13 @@ from typing import Optional
 
 class QueryBuilder:
     """Helper class for building SQL queries."""
-    
+
     @staticmethod
     def build_executions_query(
-        output_format: str, 
-        where_clause: str = "", 
-        having_clause: str = "", 
-        limit: Optional[int] = None
+        output_format: str,
+        where_clause: str = "",
+        having_clause: str = "",
+        limit: Optional[int] = None,
     ) -> str:
         """Build the executions query based on output format."""
         if output_format == "json":
@@ -49,7 +49,7 @@ class QueryBuilder:
             LEFT JOIN agent_traces at ON t.agent_trace_id = at.id
             LEFT JOIN verification_results vr ON t.id = vr.trace_id
             """
-            
+
             group_by = """
             GROUP BY t.id, t.trace_type, t.task_id, t.benchmark_run_id, t.agent_trace_id,
                      t.code_execution_environment, t.started_at, t.ended_at, t.duration_ms,
@@ -80,7 +80,7 @@ class QueryBuilder:
             LEFT JOIN agent_traces at ON t.agent_trace_id = at.id
             LEFT JOIN verification_results vr ON t.id = vr.trace_id
             """
-            
+
             group_by = """
             GROUP BY t.id, t.trace_type, t.task_id, t.benchmark_run_id, t.agent_trace_id,
                      t.code_execution_environment, t.started_at, t.ended_at, t.duration_ms,
@@ -95,7 +95,9 @@ class QueryBuilder:
         if having_clause:
             base_query += f" HAVING {having_clause}"
 
-        base_query += " ORDER BY avg_verification_score DESC NULLS LAST, t.started_at DESC"
+        base_query += (
+            " ORDER BY avg_verification_score DESC NULLS LAST, t.started_at DESC"
+        )
 
         if limit:
             base_query += f" LIMIT {limit}"
@@ -103,7 +105,9 @@ class QueryBuilder:
         return base_query
 
     @staticmethod
-    def build_verification_details_query(where_clause: str = "", limit: Optional[int] = None) -> str:
+    def build_verification_details_query(
+        where_clause: str = "", limit: Optional[int] = None
+    ) -> str:
         """Build the verification details query."""
         base_query = """
         SELECT 

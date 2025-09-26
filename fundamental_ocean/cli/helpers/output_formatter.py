@@ -9,16 +9,16 @@ from tabulate import tabulate
 
 class OutputFormatter:
     """Helper class for formatting output."""
-    
+
     @staticmethod
     def format_output(data: List[Dict[str, Any]], output_format: str = "table") -> str:
         """
         Format query results for output.
-        
+
         Args:
             data: List of dictionaries containing query results
             output_format: Output format ('table', 'json', 'csv')
-            
+
         Returns:
             Formatted string ready for output
         """
@@ -42,10 +42,10 @@ class OutputFormatter:
         """Format data as CSV."""
         if not data:
             return ""
-        
+
         headers = list(data[0].keys())
         csv_lines = [",".join(headers)]
-        
+
         for row in data:
             # Handle nested objects by converting to string
             csv_row = []
@@ -59,9 +59,13 @@ class OutputFormatter:
                     str_value = str(value) if value is not None else ""
                     if '"' in str_value:
                         str_value = str_value.replace('"', '""')
-                    csv_row.append(f'"{str_value}"' if ',' in str_value or '"' in str_value else str_value)
+                    csv_row.append(
+                        f'"{str_value}"'
+                        if "," in str_value or '"' in str_value
+                        else str_value
+                    )
             csv_lines.append(",".join(csv_row))
-        
+
         return "\n".join(csv_lines)
 
     @staticmethod
@@ -78,18 +82,18 @@ class OutputFormatter:
                 else:
                     simplified_row[key] = value
             simplified_data.append(simplified_row)
-        
+
         return tabulate(simplified_data, headers="keys", tablefmt="grid")
 
     @staticmethod
     def _truncate_complex_value(value: Any, max_length: int = 50) -> str:
         """
         Truncate complex values for table display.
-        
+
         Args:
             value: The value to truncate
             max_length: Maximum length of the truncated string
-            
+
         Returns:
             Truncated string representation
         """
@@ -112,9 +116,9 @@ class OutputFormatter:
                 str_repr = str_repr[:-1] + ", ...]"
         else:
             str_repr = str(value)
-        
+
         if len(str_repr) > max_length:
-            return str_repr[:max_length-3] + "..."
+            return str_repr[: max_length - 3] + "..."
         return str_repr
 
     @staticmethod
