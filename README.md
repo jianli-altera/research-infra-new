@@ -29,13 +29,10 @@ A powerful command-line interface for querying PostgreSQL databases with advance
 ### From Source
 
 ```bash
-uv venv
-source ./.venv/bin/activate
-```
-
-```bash
 git clone https://github.com/altera-ai/fundamental-ocean.git
 cd fundamental-ocean
+uv venv
+source ./.venv/bin/activate
 uv pip install -e .
 ```
 
