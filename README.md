@@ -23,6 +23,7 @@ You should now run `modal setup` and authenticate into the `fairies` workspace. 
 
 ### 2) Example command
 
+Note: use `--detach` so that the run can continue when you computer sleeps.
 ```bash
 modal run --detach --env training modal_training_app.py::run_sft_training
 ```
