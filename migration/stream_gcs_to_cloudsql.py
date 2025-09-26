@@ -8,7 +8,7 @@ import json
 import psycopg2
 from google.cloud import storage
 from typing import Dict, List, Optional, Any
-from models import VerificationResult, AgentTrace, BenchmarkExecution
+from models.models import VerificationResult, AgentTrace, BenchmarkExecution
 
 
 class GCSToCloudSQLMigrator:
