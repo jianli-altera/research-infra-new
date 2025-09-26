@@ -98,7 +98,10 @@ def main():
     database_url = get_database_url()
     if not database_url:
         print("❌ Database connection not configured.", file=sys.stderr)
-        print("Please set DATABASE_URL environment variable or individual DB_* variables.", file=sys.stderr)
+        print(
+            "Please set DATABASE_URL environment variable or individual DB_* variables.",
+            file=sys.stderr,
+        )
         print("See README for configuration details.", file=sys.stderr)
         sys.exit(1)
 
