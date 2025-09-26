@@ -7,8 +7,9 @@ import json
 import sys
 import psycopg2
 import psycopg2.extras
-from typing import List, Dict, Any, Optional
+from typing import List, Dict, Any, Optional, Tuple
 from tabulate import tabulate
+from datetime import datetime
 
 
 class QueryCLI:
@@ -31,6 +32,99 @@ class QueryCLI:
         """Disconnect from the database."""
         if self.conn:
             self.conn.close()
+
+    def print_query_summary(
+        self,
+        query_type: str,
+        results: List[Dict[str, Any]],
+        filter_condition: str = "",
+        limit: Optional[int] = None,
+        exclude_fields: Optional[List[str]] = None,
+    ):
+        """Print query summary statistics to stderr."""
+        import sys
+        from datetime import datetime
+
+        # Basic statistics
+        total_results = len(results)
+
+        print("\n📊 Query Summary:", file=sys.stderr)
+        print(f"   Query type: {query_type}", file=sys.stderr)
+        print(f"   Results retrieved: {total_results:,}", file=sys.stderr)
+
+        if filter_condition:
+            print(f"   Filter: {filter_condition}", file=sys.stderr)
+
+        if limit:
+            print(f"   Limit applied: {limit:,}", file=sys.stderr)
+            if total_results == limit:
+                print("   ⚠️  Results may be truncated (hit limit)", file=sys.stderr)
+
+        # Field exclusions
+        if exclude_fields:
+            print(f"   Excluded fields: {', '.join(exclude_fields)}", file=sys.stderr)
+
+        # Query-specific statistics
+        if results and query_type == "executions":
+            # Calculate execution-specific stats
+            scores = [
+                r.get("avg_verification_score", 0)
+                for r in results
+                if r.get("avg_verification_score") is not None
+            ]
+            durations = [
+                r.get("duration_ms", 0)
+                for r in results
+                if r.get("duration_ms") is not None
+            ]
+            agents = [r.get("agent_name", "") for r in results if r.get("agent_name")]
+            environments = [
+                r.get("code_execution_environment", "")
+                for r in results
+                if r.get("code_execution_environment")
+            ]
+
+            if scores:
+                print(
+                    f"   Avg verification score: {sum(scores) / len(scores):.2f} (range: {min(scores):.2f}-{max(scores):.2f})",
+                    file=sys.stderr,
+                )
+
+            if durations:
+                avg_duration = sum(durations) / len(durations)
+                print(
+                    f"   Avg duration: {avg_duration / 1000:.1f}s (range: {min(durations) / 1000:.1f}s-{max(durations) / 1000:.1f}s)",
+                    file=sys.stderr,
+                )
+
+            if agents:
+                unique_agents = len(set(agents))
+                print(f"   Unique agents: {unique_agents}", file=sys.stderr)
+
+            if environments:
+                unique_envs = len(set(environments))
+                print(f"   Unique environments: {unique_envs}", file=sys.stderr)
+
+        elif results and query_type == "verifications":
+            # Calculate verification-specific stats
+            scores = [r.get("score", 0) for r in results if r.get("score") is not None]
+            types = [r.get("type", "") for r in results if r.get("type")]
+
+            if scores:
+                print(
+                    f"   Avg score: {sum(scores) / len(scores):.2f} (range: {min(scores):.2f}-{max(scores):.2f})",
+                    file=sys.stderr,
+                )
+
+            if types:
+                unique_types = len(set(types))
+                print(f"   Unique verification types: {unique_types}", file=sys.stderr)
+
+        print(
+            f"   Timestamp: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}",
+            file=sys.stderr,
+        )
+        print("", file=sys.stderr)  # Empty line for readability
 
     def query_executions(
         self,

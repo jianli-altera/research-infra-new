@@ -131,18 +131,36 @@ def main():
             results = cli.query_executions(
                 where_clause, having_clause, (), args.limit, args.format, exclude_fields
             )
+
+            # Print summary statistics to stderr
+            cli.print_query_summary(
+                "executions",
+                results,
+                args.filter or f"{where_clause} {having_clause}".strip(),
+                args.limit,
+                exclude_fields,
+            )
+
             print(cli.format_output(results, args.format))
 
         elif args.command == "verifications":
             # For verifications, use simple WHERE clause (no aggregation in this query)
             where_clause = args.where or args.filter or ""
             results = cli.query_verification_details(where_clause, (), args.limit)
+
+            # Print summary statistics to stderr
+            cli.print_query_summary("verifications", results, where_clause, args.limit)
+
             print(cli.format_output(results, args.format))
 
         elif args.command == "tasks":
             # For tasks, use simple WHERE clause (aggregation handled in query itself)
             where_clause = args.where or args.filter or ""
             results = cli.query_tasks(where_clause, (), args.limit)
+
+            # Print summary statistics to stderr
+            cli.print_query_summary("tasks", results, where_clause, args.limit)
+
             print(cli.format_output(results, args.format))
 
     except Exception as e:
