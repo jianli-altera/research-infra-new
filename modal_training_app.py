@@ -3,6 +3,8 @@ import json
 import shlex
 import subprocess
 from datetime import datetime
+import socket
+from pathlib import Path
 
 import modal
 
@@ -57,6 +59,55 @@ def _set_wandb_api_key_from_secret_if_present() -> None:
         print("WandB API key found and set")
     else:
         print("Warning: No WandB API key found in environment")
+
+
+def _get_initiator_name() -> str:
+    """Get the name of the computer/user that's starting the modal script."""
+    try:
+        # Try to get username first
+        username = os.environ.get("USER") or os.environ.get("USERNAME")
+        # Get hostname
+        hostname = socket.gethostname()
+
+        if username and hostname:
+            return f"{username}@{hostname}"
+        elif hostname:
+            return hostname
+        elif username:
+            return username
+        else:
+            return "unknown"
+    except Exception:
+        return "unknown"
+
+
+def _build_experiment_name(
+    initial_model_path: str,
+    train_batch_size: int,
+    max_length: int,
+    total_epochs: int,
+    train_file_rel: str,
+    test_file_rel: str,
+    initiator_name: str,
+) -> str:
+    """Build experiment name dynamically from training parameters."""
+    # Extract model name from path (e.g., "Qwen/Qwen2.5-Coder-0.5B-Instruct" -> "Qwen2.5-Coder-0.5B-Instruct")
+    model_name = (
+        initial_model_path.split("/")[-1]
+        if "/" in initial_model_path
+        else initial_model_path
+    )
+
+    # Extract dataset name from train file path (get the filename without extension)
+    train_file_name = Path(train_file_rel).stem
+
+    # Create a shorter, cleaner experiment name
+    experiment_name = (
+        f"{model_name}_bs{train_batch_size}_len{max_length}_ep{total_epochs}_"
+        f"{train_file_name[:30]}_{initiator_name.replace('@', '_').replace('.', '_')}"
+    )
+
+    return experiment_name
 
 
 def _env_update_for_training(nproc_per_node: int) -> None:
@@ -226,6 +277,8 @@ def run_sft_training(
     ),
     project_name: str = "leadersftv4",
     experiment_name: str | None = None,
+    initiator_name: str
+    | None = _get_initiator_name(),  # Capture locally before sending to Modal
     # Where to store checkpoints/logs. Consider writing locally, then syncing to /gcs if you
     # hit CloudBucketMount limitations (see docs).
     output_root: str = "/gcs/output_new",
@@ -242,6 +295,7 @@ def run_sft_training(
       path (e.g., /root/output) and sync results to /gcs after training.
     """
     nproc_per_node = 8
+    print(f"Initiator: {initiator_name}")
 
     _install_verl_and_flash_attn()
 
@@ -253,12 +307,18 @@ def run_sft_training(
     train_file = os.path.join("/gcs", train_file_rel)
     test_file = os.path.join("/gcs", test_file_rel) if test_file_rel else ""
 
+    # initiator_name is now captured at the local level as a default parameter
+
     # Compose experiment name if not provided
     if not experiment_name:
-        experiment_name = (
-            f"leadermodelshortcut05b_sft22k-lr-{lr}-trainbatch-{train_batch_size}-"
-            f"firstuserpriority_from10x_expl10x_syst10x_syst10x_defi10x_init10x_"
-            f"run_1x_run_1x_tool1x_edge1x"
+        experiment_name = _build_experiment_name(
+            initial_model_path=initial_model_path,
+            train_batch_size=train_batch_size,
+            max_length=max_length,
+            total_epochs=total_epochs,
+            train_file_rel=train_file_rel,
+            test_file_rel=test_file_rel,
+            initiator_name=initiator_name,
         )
 
     # Default output directory within the bucket
@@ -268,6 +328,8 @@ def run_sft_training(
     # Log a few environment details
     print("========================================")
     print(f"Training started at: {datetime.utcnow().isoformat()}Z")
+    print(f"Initiator: {initiator_name}")
+    print(f"Experiment Name: {experiment_name}")
     print(f"Model: {initial_model_path}")
     print(f"Sequence Length: {max_length}")
     print(f"Batch Size: {train_batch_size}")
@@ -293,7 +355,7 @@ def run_sft_training(
     try:
         fa_version = pkg_resources.get_distribution("flash-attn").version
         print(f"Flash Attention version: {fa_version}")
-    except:
+    except pkg_resources.DistributionNotFound:
         print("Flash Attention not found")
 
     cmd = _build_torchrun_cmd(
