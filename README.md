@@ -174,10 +174,3 @@ Rich structured data with full nested objects. Supports field exclusion for cust
 
 ### CSV Format
 Comma-separated values suitable for spreadsheet applications and data analysis tools.
-
-## Performance Tips
-
-1. **Use limits** (`--limit N`) for large datasets
-2. **Exclude large fields** when exporting JSON to reduce file size
-3. **Use specific filters** to reduce query time
-4. **Export to files** for large result sets
