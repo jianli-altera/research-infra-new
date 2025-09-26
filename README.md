@@ -24,5 +24,5 @@ You should now run `modal setup` and authenticate into the `fairies` workspace. 
 ### 2) Example command
 
 ```bash
-modal run --env training modal_training_app.py::run_sft_training
+modal run --detach --env training modal_training_app.py::run_sft_training
 ```
