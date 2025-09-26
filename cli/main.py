@@ -7,7 +7,7 @@ import argparse
 import sys
 from .query_cli import QueryCLI
 from .examples import show_examples
-from config import CLOUDSQL_CONNECTION_STRING
+from .config import get_database_url
 
 
 def main():
@@ -89,13 +89,22 @@ def main():
         parser.print_help()
         return
 
-    cli = QueryCLI(CLOUDSQL_CONNECTION_STRING)
+    # Handle commands that don't need database connection
+    if args.command == "examples":
+        show_examples()
+        return
+
+    # Get database connection string for commands that need it
+    database_url = get_database_url()
+    if not database_url:
+        print("❌ Database connection not configured.", file=sys.stderr)
+        print("Please set DATABASE_URL environment variable or individual DB_* variables.", file=sys.stderr)
+        print("See README for configuration details.", file=sys.stderr)
+        sys.exit(1)
+
+    cli = QueryCLI(database_url)
 
     try:
-        if args.command == "examples":
-            show_examples()
-            return
-
         cli.connect()
 
         if args.command == "schema":

@@ -1,0 +1,13 @@
+include README.md
+include LICENSE
+include requirements.txt
+recursive-include cli *.py
+global-exclude __pycache__
+global-exclude *.py[co]
+global-exclude .DS_Store
+exclude config.py
+exclude *.backup
+exclude performance_analysis.md
+exclude query.py
+exclude results.json
+exclude test_*.json

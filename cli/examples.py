@@ -10,47 +10,47 @@ def show_examples():
 Example Usage:
 
 1. Find executions with high average verification scores:
-   python -m cli executions --filter "avg_verification_score > 9" --limit 10
-   OR: python -m cli executions --filter "AVG(vr.score) > 9" --limit 10
+   ocean executions --filter "avg_verification_score > 9" --limit 10
+   OR: ocean executions --filter "AVG(vr.score) > 9" --limit 10
 
 2. Find executions for a specific task:
-   python -m cli executions --filter "t.task_id = 'Task_35'" --limit 5
+   ocean executions --filter "t.task_id = 'Task_35'" --limit 5
 
 3. Find executions by agent and environment:
-   python -m cli executions --filter "at.agent_name = 'shortcut' AND t.code_execution_environment = 'excel'"
+   ocean executions --filter "at.agent_name = 'shortcut' AND t.code_execution_environment = 'excel'"
 
 4. Find verification results with scores above 9:
-   python -m cli verifications --filter "vr.score > 9" --limit 20
+   ocean verifications --filter "vr.score > 9" --limit 20
 
 5. Find tasks with high average scores:
-   python -m cli tasks --filter "AVG(vr.score) > 8" --limit 10
+   ocean tasks --filter "AVG(vr.score) > 8" --limit 10
 
 6. Find executions with long duration:
-   python -m cli executions --filter "t.duration_ms > 30000" --limit 10
+   ocean executions --filter "t.duration_ms > 30000" --limit 10
 
 7. Find recent executions:
-   python -m cli executions --filter "t.started_at > NOW() - INTERVAL '7 days'" --limit 20
+   ocean executions --filter "t.started_at > NOW() - INTERVAL '7 days'" --limit 20
 
 8. Find executions with multiple conditions (aggregate + non-aggregate):
-   python -m cli executions --where "t.code_execution_environment = 'excel'" --having "AVG(vr.score) > 8"
+   ocean executions --where "t.code_execution_environment = 'excel'" --having "AVG(vr.score) > 8"
 
 9. Export results to JSON (with full agent trace and verification details):
-   python -m cli executions --filter "AVG(vr.score) > 9" --format json > results.json
+   ocean executions --filter "AVG(vr.score) > 9" --format json > results.json
 
 10. Export to JSON without verification traces (lighter output):
-    python -m cli executions --filter "avg_verification_score > 7" --format json --exclude verifications > results_light.json
+    ocean executions --filter "avg_verification_score > 7" --format json --exclude verifications > results_light.json
 
 11. Export to JSON excluding only verifier agent traces (keep verification scores but remove conversation history):
-    python -m cli executions --filter "t.task_id = 'Task_35'" --format json --exclude verifications.verifier_agent_trace > results_medium.json
+    ocean executions --filter "t.task_id = 'Task_35'" --format json --exclude verifications.verifier_agent_trace > results_medium.json
 
 12. Export to JSON excluding agent message history but keeping other agent info:
-    python -m cli executions --filter "t.task_id = 'Task_35'" --format json --exclude agent_trace.message_history > results_no_messages.json
+    ocean executions --filter "t.task_id = 'Task_35'" --format json --exclude agent_trace.message_history > results_no_messages.json
 
 13. Export to JSON with only basic data (exclude both agent traces and verifications):
-    python -m cli executions --filter "t.task_id = 'Task_35'" --format json --exclude verifications agent_trace > results_basic.json
+    ocean executions --filter "t.task_id = 'Task_35'" --format json --exclude verifications agent_trace > results_basic.json
 
 14. Get CSV output:
-    python -m cli verifications --filter "vr.score > 8" --format csv > verifications.csv
+    ocean verifications --filter "vr.score > 8" --format csv > verifications.csv
 
 Available table aliases in filter conditions:
 - t: traces table
