@@ -5,6 +5,9 @@ import subprocess
 from datetime import datetime
 import socket
 from pathlib import Path
+import threading
+import time
+import shutil
 
 import modal
 
@@ -184,6 +187,62 @@ python -c "import verl"
     print(f"PYTHONPATH: {os.environ['PYTHONPATH']}")
 
 
+def _sync_checkpoints_to_gcs(
+    local_checkpoint_dir: str, gcs_checkpoint_dir: str
+) -> None:
+    """Sync checkpoints from local volume to GCS mount.
+
+    Args:
+        local_checkpoint_dir: Path to local checkpoint directory on Modal volume
+        gcs_checkpoint_dir: Path to GCS mount directory
+    """
+    if not os.path.exists(local_checkpoint_dir):
+        print(f"Local checkpoint directory {local_checkpoint_dir} does not exist yet")
+        return
+
+    print(f"Syncing checkpoints from {local_checkpoint_dir} to {gcs_checkpoint_dir}")
+
+    # Ensure GCS directory exists
+    os.makedirs(gcs_checkpoint_dir, exist_ok=True)
+
+    try:
+        # Copy all files and directories from local to GCS
+        for item in os.listdir(local_checkpoint_dir):
+            src_path = os.path.join(local_checkpoint_dir, item)
+            dst_path = os.path.join(gcs_checkpoint_dir, item)
+
+            if os.path.isdir(src_path):
+                # For directories, use shutil.copytree but handle existing directories
+                if os.path.exists(dst_path):
+                    shutil.rmtree(dst_path)
+                shutil.copytree(src_path, dst_path)
+                print(f"Synced directory: {item}")
+            else:
+                # For files, use shutil.copy2 to preserve metadata
+                shutil.copy2(src_path, dst_path)
+                print(f"Synced file: {item}")
+
+        print("Checkpoint sync completed successfully")
+    except Exception as e:
+        print(f"Warning: Failed to sync checkpoints to GCS: {e}")
+
+
+def _periodic_sync_worker(
+    local_checkpoint_dir: str, gcs_checkpoint_dir: str, sync_interval: int = 600
+) -> None:
+    """Background worker that periodically syncs checkpoints to GCS.
+
+    Args:
+        local_checkpoint_dir: Path to local checkpoint directory
+        gcs_checkpoint_dir: Path to GCS checkpoint directory
+        sync_interval: Sync interval in seconds (default: 10 minutes)
+    """
+    print(f"Starting periodic sync worker with {sync_interval}s interval")
+    while True:
+        time.sleep(sync_interval)
+        _sync_checkpoints_to_gcs(local_checkpoint_dir, gcs_checkpoint_dir)
+
+
 def _build_torchrun_cmd(
     nproc_per_node: int,
     train_file: str,
@@ -241,10 +300,15 @@ gcs_secret = modal.Secret.from_name("googlecloud-secret")
 wandb_secret = modal.Secret.from_name("wandb")
 hf_secret = modal.Secret.from_name("hf_secrets")
 
+# Create a Modal volume for local checkpoint storage
+checkpoint_volume = modal.Volume.from_name(
+    "training-checkpoints", create_if_missing=True
+)
+
 
 @app.function(
     image=image,
-    gpu="H100:8",
+    gpu="H200:8",
     timeout=60 * 60 * 24,  # up to 24h
     secrets=[gcs_secret, wandb_secret, hf_secret],
     volumes={
@@ -253,28 +317,21 @@ hf_secret = modal.Secret.from_name("hf_secrets")
             bucket_endpoint_url="https://storage.googleapis.com",
             key_prefix=GCS_PREFIX,
             secret=gcs_secret,
-        )
+        ),
+        "/checkpoints": checkpoint_volume,
     },
 )
 def run_sft_training(
     # Defaults mirror the provided shell script; override as needed at invocation time
-    initial_model_path: str = "Qwen/Qwen2.5-Coder-0.5B-Instruct",
+    initial_model_path: str = "Qwen/Qwen2.5-Coder-14B-Instruct",
     lr: float = 4e-4,
     micro_batch_size_per_gpu: int = 1,
     train_batch_size: int = 512,
     max_length: int = 22000,
     total_epochs: int = 8,
     # Map your dataset paths to the GCS mount under /gcs
-    train_file_rel: str = (
-        "leader_shortcut_data_full/compacted_1b1/"
-        "leader_train_multiturn_from10x_expl10x_syst10x_syst10x_defi10x_init10x_"
-        "run_1x_run_1x_tool1x_edge1x_optimized.jsonl"
-    ),
-    test_file_rel: str = (
-        "leader_shortcut_data_full/compacted_1b1/"
-        "leader_test_multiturn_from10x_expl10x_syst10x_syst10x_defi10x_init10x_"
-        "run_1x_run_1x_tool1x_edge1x_optimized.jsonl"
-    ),
+    train_file_rel: str = "leader_shortcut_data_full_parallel/compacted_1b1/leader_train_multiturn_mapper10x_explore10x_systools10x_sysmain10x_nodes10x_init10x_chat1x_selector10x_toolnode1x_optimized.jsonl",
+    test_file_rel: str = "leader_shortcut_data_full_parallel/compacted_1b1/leader_test_multiturn_mapper10x_explore10x_systools10x_sysmain10x_nodes10x_init10x_chat1x_selector10x_toolnode1x_optimized.jsonl",
     project_name: str = "leadersftv4",
     experiment_name: str | None = None,
     initiator_name: str
@@ -289,10 +346,11 @@ def run_sft_training(
     Notes:
     - This function assumes the `verl` training package is available in the container image
       or discoverable on PYTHONPATH.
-    - We mount your GCS bucket at /gcs using CloudBucketMount. See docs:
-      https://modal.com/docs/guide/cloud-bucket-mounts
-    - If you encounter mount limitations for writes/append/rename, set output_root to a local
-      path (e.g., /root/output) and sync results to /gcs after training.
+    - We mount your GCS bucket at /gcs using CloudBucketMount for reading datasets.
+    - Checkpoints are saved to a local Modal volume (/checkpoints) to avoid CloudBucketMount
+      limitations with write operations, and periodically synced to GCS for backup.
+    - The training uses a dual-storage approach: fast local volume for active checkpoints
+      and GCS for persistent backup and sharing.
     """
     nproc_per_node = 8
     print(f"Initiator: {initiator_name}")
@@ -321,9 +379,15 @@ def run_sft_training(
             initiator_name=initiator_name,
         )
 
-    # Default output directory within the bucket
-    default_local_dir = os.path.join(output_root, experiment_name)
-    os.makedirs(default_local_dir, exist_ok=True)
+    # Use local volume for checkpoints to avoid CloudBucketMount limitations
+    local_checkpoint_dir = os.path.join("/checkpoints", experiment_name)
+    os.makedirs(local_checkpoint_dir, exist_ok=True)
+
+    # GCS backup directory (for periodic syncing)
+    gcs_checkpoint_dir = os.path.join(output_root, experiment_name)
+
+    print(f"Local checkpoint directory: {local_checkpoint_dir}")
+    print(f"GCS backup directory: {gcs_checkpoint_dir}")
 
     # Log a few environment details
     print("========================================")
@@ -367,7 +431,7 @@ def run_sft_training(
         micro_batch_size_per_gpu=micro_batch_size_per_gpu,
         train_batch_size=train_batch_size,
         initial_model_path=initial_model_path,
-        default_local_dir=default_local_dir,
+        default_local_dir=local_checkpoint_dir,
         experiment_name=experiment_name,
         project_name=project_name,
         total_epochs=total_epochs,
@@ -393,6 +457,15 @@ exec """
     # Make the script executable
     subprocess.run(["chmod", "+x", "/tmp/run_training.sh"], check=True)
 
+    # Start background sync worker thread
+    print("Starting background checkpoint sync worker...")
+    sync_thread = threading.Thread(
+        target=_periodic_sync_worker,
+        args=(local_checkpoint_dir, gcs_checkpoint_dir, 600),  # Sync every 10 minutes
+        daemon=True,
+    )
+    sync_thread.start()
+
     # Run the script
     proc = subprocess.Popen(["/tmp/run_training.sh"])
     ret = proc.wait()
@@ -400,5 +473,17 @@ exec """
     # Clean up
     os.remove("/tmp/run_training.sh")
 
+    # Perform final sync of checkpoints to GCS
+    print("Performing final checkpoint sync to GCS...")
+    _sync_checkpoints_to_gcs(local_checkpoint_dir, gcs_checkpoint_dir)
+
+    # Commit the volume to ensure checkpoints are persisted
+    checkpoint_volume.commit()
+    print("Committed checkpoint volume")
+
     if ret != 0:
         raise SystemExit(f"Training failed with exit code {ret}")
+
+    print("Training completed successfully! Checkpoints are available at:")
+    print(f"  - Local volume: {local_checkpoint_dir}")
+    print(f"  - GCS backup: {gcs_checkpoint_dir}")
