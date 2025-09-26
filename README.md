@@ -26,23 +26,22 @@ A powerful command-line interface for querying PostgreSQL databases with advance
 
 ## Installation
 
-### From PyPI (Recommended)
+### From Source
 
 ```bash
-pip install fundamental-ocean
+uv venv
+source ./.venv/bin/activate
 ```
-
-### From Source
 
 ```bash
 git clone https://github.com/altera-ai/fundamental-ocean.git
 cd fundamental-ocean
-pip install -e .
+uv pip install -e .
 ```
 
 ## Configuration
 
-Set up your database connection using environment variables:
+Set up your database connection using environment variables (these are already in the repo's `.env`):
 
 ### Option 1: Full Connection String
 ```bash
@@ -185,27 +184,3 @@ Comma-separated values suitable for spreadsheet applications and data analysis t
 2. **Exclude large fields** when exporting JSON to reduce file size
 3. **Use specific filters** to reduce query time
 4. **Export to files** for large result sets
-
-## Contributing
-
-Contributions are welcome! Please feel free to submit a Pull Request.
-
-## License
-
-MIT License - see LICENSE file for details.
-
-## Support
-
-- 🐛 **Bug Reports**: [GitHub Issues](https://github.com/altera-ai/fundamental-ocean/issues)
-- 📖 **Documentation**: [GitHub README](https://github.com/altera-ai/fundamental-ocean#readme)
-- 💬 **Questions**: Open an issue with the "question" label
-
-## Changelog
-
-### v1.0.0
-- Initial public release
-- Smart query building with automatic WHERE/HAVING detection
-- Multiple output formats (table, JSON, CSV)
-- Nested field exclusion for JSON exports
-- Comprehensive filtering capabilities
-- Environment-based configuration
