@@ -1,0 +1,79 @@
+from typing import Any
+
+
+class AgentTrace:
+    agent_name: str  # verifier, shortcut, longcut
+    trace_id: str
+    message_history: list[dict[str, Any]]
+    langgraph_trace: Any | None = None
+    tools: dict[str, Any] | None = None
+    model: str
+
+
+class VerificationResult:
+    verification_id: str  # e.g., "verification_0"
+    trace_id: str  # Reference to the parent trace
+    task_id: str  # e.g., "Task_35"
+    benchmark_run_id: str  # e.g., "benchmark_20250905_173344_986a1a5c"
+    type: str | None = None  # human, agent, programmatic
+    score: float | None = None
+    reason: str | None = None
+    output_files: list[str] | None = None
+    verifier_trace: AgentTrace | None = None
+    started_at: str | None = None
+    ended_at: str | None = None
+    duration_ms: float | None = None
+    metadata: dict[str, Any] | None = None
+
+
+class Task:
+    task_id: str | None = None
+    description: str | None = None
+    tags: list[str] | None = None
+    initial_files: list[str] | None = None
+    reference_data_files: list[str] | None = None
+    golden_files: list[str] | None = None
+    extracted_ranges: list[str] | None = None
+    golden_query_hash: str | None = None
+    golden_query: str | None = None
+    golden_diff: str | None = None
+    source: str | None = None  # snorkel, richard
+    created_at: str | None = None
+    updated_at: str | None = None
+    metadata: dict[str, Any] | None = None
+    split: str | None = None  # train, test
+
+
+class BaseExecution:
+    """Base class for all execution types"""
+
+    agent_trace: AgentTrace | None = None
+    output_files: list[str] | None = None
+    code_execution_environment: str | None = None  # excel, spreadjs
+    started_at: str | None = None
+    ended_at: str | None = None
+    duration_ms: float | None = None
+    metadata: dict[str, Any] | None = (
+        None  # share link, video file path, network trace, etc
+    )
+    execution_context: dict[str, Any] | None = (
+        None  # shortcut deployment url, environment, version, etc
+    )
+
+
+class UserExecution(BaseExecution):
+    """Execution created by users directly"""
+
+    initial_files: list[str]  # User-provided initial files
+    source: str = "user"
+
+
+class BenchmarkExecution(BaseExecution):
+    """Execution created from benchmark task execution"""
+
+    benchmark_run_id: str  # From task.json: request_id
+    task_id: str  # From task.json: task_id (e.g., "Task_35_run_1")
+    verification_ids: list[str] | None = (
+        None  # ["verification_0", "verification_1", "verification_2"]
+    )
+    source: str = "benchmark"
