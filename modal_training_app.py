@@ -193,7 +193,7 @@ hf_secret = modal.Secret.from_name("hf_secrets")
 
 @app.function(
     image=image,
-    gpu="H100:4",
+    gpu="H100:8",
     timeout=60 * 60 * 24,  # up to 24h
     secrets=[gcs_secret, wandb_secret, hf_secret],
     volumes={
