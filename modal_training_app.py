@@ -36,25 +36,6 @@ image = (
 app = modal.App(name="training-infra")
 
 
-def _write_gcp_credentials_from_secret_if_present() -> None:
-    """If GOOGLE_APPLICATION_CREDENTIALS_JSON is present (via Secret), write it to a file
-    and set GOOGLE_APPLICATION_CREDENTIALS so GCS libraries can auth.
-    """
-    creds_json = os.environ.get("GOOGLE_APPLICATION_CREDENTIALS_JSON")
-    if not creds_json:
-        return
-    target_path = "/root/gcp_sa.json"
-    try:
-        data = json.loads(creds_json)
-    except json.JSONDecodeError:
-        # If a path was provided instead of JSON, just set it
-        os.environ.setdefault("GOOGLE_APPLICATION_CREDENTIALS", creds_json)
-        return
-    with open(target_path, "w") as f:
-        json.dump(data, f)
-    os.environ.setdefault("GOOGLE_APPLICATION_CREDENTIALS", target_path)
-
-
 def _set_wandb_api_key_from_secret_if_present() -> None:
     """If WANDB_API_KEY is present (via Secret), set it as environment variable."""
     wandb_api_key = os.environ.get("WANDB_API_KEY")
@@ -291,8 +272,6 @@ def _build_torchrun_cmd(
     return args
 
 
-# Configure your GCS mount. We use a Secret named "gcs-credentials" that should contain
-# GOOGLE_APPLICATION_CREDENTIALS_JSON (service account JSON), or otherwise suitable auth vars.
 GCS_BUCKET = os.environ.get("GCS_BUCKET", "training-tianhang")
 GCS_PREFIX = os.environ.get("GCS_PREFIX", "home/tianhangzhu/")  # must end with '/'
 
@@ -306,9 +285,9 @@ checkpoint_volume = modal.Volume.from_name(
 )
 
 
-@app.function(
+# Create a parametrized Modal class for dynamic GPU configuration
+@app.cls(
     image=image,
-    gpu="H200:8",
     timeout=60 * 60 * 24,  # up to 24h
     secrets=[gcs_secret, wandb_secret, hf_secret],
     volumes={
@@ -321,7 +300,173 @@ checkpoint_volume = modal.Volume.from_name(
         "/checkpoints": checkpoint_volume,
     },
 )
-def run_sft_training(
+class TrainingRunner:
+    gpu_spec: str = modal.parameter()
+
+    @modal.method()
+    def run_training(
+        self,
+        # Defaults mirror the provided shell script; override as needed at invocation time
+        initial_model_path: str = "Qwen/Qwen2.5-Coder-14B-Instruct",
+        lr: float = 4e-4,
+        micro_batch_size_per_gpu: int = 1,
+        train_batch_size: int = 512,
+        max_length: int = 22000,
+        total_epochs: int = 8,
+        nproc_per_node: int = 8,
+        # Map your dataset paths to the GCS mount under /gcs
+        train_file_rel: str = "leader_shortcut_data_full_parallel/compacted_1b1/leader_train_multiturn_mapper10x_explore10x_systools10x_sysmain10x_nodes10x_init10x_chat1x_selector10x_toolnode1x_optimized.jsonl",
+        test_file_rel: str = "leader_shortcut_data_full_parallel/compacted_1b1/leader_test_multiturn_mapper10x_explore10x_systools10x_sysmain10x_nodes10x_init10x_chat1x_selector10x_toolnode1x_optimized.jsonl",
+        project_name: str = "leadersftv4",
+        experiment_name: str | None = None,
+        initiator_name: str | None = None,
+        output_root: str = "/gcs/output_new",
+    ) -> None:
+        """Launch SFT training via torchrun using the given config.
+
+        Notes:
+        - This function assumes the `verl` training package is available in the container image
+          or discoverable on PYTHONPATH.
+        - We mount your GCS bucket at /gcs using CloudBucketMount for reading datasets.
+        - Checkpoints are saved to a local Modal volume (/checkpoints) to avoid CloudBucketMount
+          limitations with write operations, and periodically synced to GCS for backup.
+        - The training uses a dual-storage approach: fast local volume for active checkpoints
+          and GCS for persistent backup and sharing.
+        """
+        print(f"Initiator: {initiator_name}")
+        print(f"GPU specification: {self.gpu_spec}")
+        print(f"Number of processes per node: {nproc_per_node}")
+
+        _install_verl_and_flash_attn()
+
+        _set_wandb_api_key_from_secret_if_present()
+        _env_update_for_training(nproc_per_node)
+
+        # Resolve dataset files within the /gcs mount
+        train_file = os.path.join("/gcs", train_file_rel)
+        test_file = os.path.join("/gcs", test_file_rel) if test_file_rel else ""
+
+        # initiator_name is now captured at the local level as a default parameter
+
+        # Compose experiment name if not provided
+        if not experiment_name:
+            experiment_name = _build_experiment_name(
+                initial_model_path=initial_model_path,
+                train_batch_size=train_batch_size,
+                max_length=max_length,
+                total_epochs=total_epochs,
+                train_file_rel=train_file_rel,
+                test_file_rel=test_file_rel,
+                initiator_name=initiator_name,
+            )
+
+        # Use local volume for checkpoints to avoid CloudBucketMount limitations
+        local_checkpoint_dir = os.path.join("/checkpoints", experiment_name)
+        os.makedirs(local_checkpoint_dir, exist_ok=True)
+
+        # GCS backup directory (for periodic syncing)
+        gcs_checkpoint_dir = os.path.join(output_root, experiment_name)
+
+        print(f"Local checkpoint directory: {local_checkpoint_dir}")
+        print(f"GCS backup directory: {gcs_checkpoint_dir}")
+
+        # Log a few environment details
+        print("========================================")
+        print(f"Training started at: {datetime.utcnow().isoformat()}Z")
+        print(f"Initiator: {initiator_name}")
+        print(f"Experiment Name: {experiment_name}")
+        print(f"Model: {initial_model_path}")
+        print(f"Sequence Length: {max_length}")
+        print(f"Batch Size: {train_batch_size}")
+        print(f"Micro Batch Size: {micro_batch_size_per_gpu}")
+        print(f"GPUs: {nproc_per_node}")
+        print(f"Learning Rate: {lr}")
+        print(f"Train File: {train_file}")
+        print(f"Val File: {test_file}")
+        print("========================================")
+
+        import torch
+
+        print(f"PyTorch version: {torch.__version__}")
+        print(f"CUDA version: {torch.version.cuda}")
+        print(f"CUDA available: {torch.cuda.is_available()}")
+        print(
+            f"GPU: {torch.cuda.get_device_name(0) if torch.cuda.is_available() else 'None'}"
+        )
+
+        cmd = _build_torchrun_cmd(
+            nproc_per_node=nproc_per_node,
+            train_file=train_file,
+            test_file=test_file,
+            max_length=max_length,
+            lr=lr,
+            micro_batch_size_per_gpu=micro_batch_size_per_gpu,
+            train_batch_size=train_batch_size,
+            initial_model_path=initial_model_path,
+            default_local_dir=local_checkpoint_dir,
+            experiment_name=experiment_name,
+            project_name=project_name,
+            total_epochs=total_epochs,
+        )
+
+        print("Launching:")
+        print(" ".join(shlex.quote(p) for p in cmd))
+
+        # Create a script that activates the venv and runs torchrun
+        training_script = (
+            """#!/bin/bash
+set -e
+source .venv/bin/activate
+exec """
+            + " ".join(shlex.quote(p) for p in cmd)
+            + """
+"""
+        )
+
+        with open("/tmp/run_training.sh", "w") as f:
+            f.write(training_script)
+
+        # Make the script executable
+        subprocess.run(["chmod", "+x", "/tmp/run_training.sh"], check=True)
+
+        # Start background sync worker thread
+        print("Starting background checkpoint sync worker...")
+        sync_thread = threading.Thread(
+            target=_periodic_sync_worker,
+            args=(
+                local_checkpoint_dir,
+                gcs_checkpoint_dir,
+                600,
+            ),  # Sync every 10 minutes
+            daemon=True,
+        )
+        sync_thread.start()
+
+        # Run the script
+        proc = subprocess.Popen(["/tmp/run_training.sh"])
+        ret = proc.wait()
+
+        # Clean up
+        os.remove("/tmp/run_training.sh")
+
+        # Perform final sync of checkpoints to GCS
+        print("Performing final checkpoint sync to GCS...")
+        _sync_checkpoints_to_gcs(local_checkpoint_dir, gcs_checkpoint_dir)
+
+        # Commit the volume to ensure checkpoints are persisted
+        checkpoint_volume.commit()
+        print("Committed checkpoint volume")
+
+        if ret != 0:
+            raise SystemExit(f"Training failed with exit code {ret}")
+
+        print("Training completed successfully! Checkpoints are available at:")
+        print(f"  - Local volume: {local_checkpoint_dir}")
+        print(f"  - GCS backup: {gcs_checkpoint_dir}")
+
+
+@app.local_entrypoint()
+def main(
     # Defaults mirror the provided shell script; override as needed at invocation time
     initial_model_path: str = "Qwen/Qwen2.5-Coder-14B-Instruct",
     lr: float = 4e-4,
@@ -329,161 +474,48 @@ def run_sft_training(
     train_batch_size: int = 512,
     max_length: int = 22000,
     total_epochs: int = 8,
+    # GPU configuration parameters
+    gpu_spec: str = "H200:8",
+    nproc_per_node: int = 8,
     # Map your dataset paths to the GCS mount under /gcs
     train_file_rel: str = "leader_shortcut_data_full_parallel/compacted_1b1/leader_train_multiturn_mapper10x_explore10x_systools10x_sysmain10x_nodes10x_init10x_chat1x_selector10x_toolnode1x_optimized.jsonl",
     test_file_rel: str = "leader_shortcut_data_full_parallel/compacted_1b1/leader_test_multiturn_mapper10x_explore10x_systools10x_sysmain10x_nodes10x_init10x_chat1x_selector10x_toolnode1x_optimized.jsonl",
     project_name: str = "leadersftv4",
     experiment_name: str | None = None,
-    initiator_name: str
-    | None = _get_initiator_name(),  # Capture locally before sending to Modal
-    # Where to store checkpoints/logs. Consider writing locally, then syncing to /gcs if you
-    # hit CloudBucketMount limitations (see docs).
     output_root: str = "/gcs/output_new",
-    # If your training code lives somewhere custom, set this to ensure imports work
 ) -> None:
-    """Launch SFT training via torchrun using the given config.
+    """Local entrypoint for SFT training with dynamic GPU specification.
 
-    Notes:
-    - This function assumes the `verl` training package is available in the container image
-      or discoverable on PYTHONPATH.
-    - We mount your GCS bucket at /gcs using CloudBucketMount for reading datasets.
-    - Checkpoints are saved to a local Modal volume (/checkpoints) to avoid CloudBucketMount
-      limitations with write operations, and periodically synced to GCS for backup.
-    - The training uses a dual-storage approach: fast local volume for active checkpoints
-      and GCS for persistent backup and sharing.
+    This function runs locally and creates a Modal function with the specified
+    GPU configuration, then runs the training remotely.
     """
-    nproc_per_node = 8
-    print(f"Initiator: {initiator_name}")
+    # Get initiator name locally (before sending to Modal)
+    initiator_name = _get_initiator_name()
 
-    _install_verl_and_flash_attn()
+    print(f"Starting training with configuration:")
+    print(f"  GPU specification: {gpu_spec}")
+    print(f"  Number of processes per node: {nproc_per_node}")
+    print(f"  Model: {initial_model_path}")
+    print(f"  Initiator: {initiator_name}")
 
-    _write_gcp_credentials_from_secret_if_present()
-    _set_wandb_api_key_from_secret_if_present()
-    _env_update_for_training(nproc_per_node)
+    # Create a TrainingRunner instance with the specified GPU configuration
+    training_runner = TrainingRunner.with_options(gpu=gpu_spec)(gpu_spec=gpu_spec)
 
-    # Resolve dataset files within the /gcs mount
-    train_file = os.path.join("/gcs", train_file_rel)
-    test_file = os.path.join("/gcs", test_file_rel) if test_file_rel else ""
-
-    # initiator_name is now captured at the local level as a default parameter
-
-    # Compose experiment name if not provided
-    if not experiment_name:
-        experiment_name = _build_experiment_name(
-            initial_model_path=initial_model_path,
-            train_batch_size=train_batch_size,
-            max_length=max_length,
-            total_epochs=total_epochs,
-            train_file_rel=train_file_rel,
-            test_file_rel=test_file_rel,
-            initiator_name=initiator_name,
-        )
-
-    # Use local volume for checkpoints to avoid CloudBucketMount limitations
-    local_checkpoint_dir = os.path.join("/checkpoints", experiment_name)
-    os.makedirs(local_checkpoint_dir, exist_ok=True)
-
-    # GCS backup directory (for periodic syncing)
-    gcs_checkpoint_dir = os.path.join(output_root, experiment_name)
-
-    print(f"Local checkpoint directory: {local_checkpoint_dir}")
-    print(f"GCS backup directory: {gcs_checkpoint_dir}")
-
-    # Log a few environment details
-    print("========================================")
-    print(f"Training started at: {datetime.utcnow().isoformat()}Z")
-    print(f"Initiator: {initiator_name}")
-    print(f"Experiment Name: {experiment_name}")
-    print(f"Model: {initial_model_path}")
-    print(f"Sequence Length: {max_length}")
-    print(f"Batch Size: {train_batch_size}")
-    print(f"Micro Batch Size: {micro_batch_size_per_gpu}")
-    print(f"GPUs: {nproc_per_node}")
-    print(f"Learning Rate: {lr}")
-    print(f"Train File: {train_file}")
-    print(f"Val File: {test_file}")
-    print("========================================")
-
-    import torch
-
-    print(f"PyTorch version: {torch.__version__}")
-    print(f"CUDA version: {torch.version.cuda}")
-    print(f"CUDA available: {torch.cuda.is_available()}")
-    print(
-        f"GPU: {torch.cuda.get_device_name(0) if torch.cuda.is_available() else 'None'}"
-    )
-
-    # Check if flash_attn is installed
-    import pkg_resources
-
-    try:
-        fa_version = pkg_resources.get_distribution("flash-attn").version
-        print(f"Flash Attention version: {fa_version}")
-    except pkg_resources.DistributionNotFound:
-        print("Flash Attention not found")
-
-    cmd = _build_torchrun_cmd(
-        nproc_per_node=nproc_per_node,
-        train_file=train_file,
-        test_file=test_file,
-        max_length=max_length,
+    # Run the training method remotely
+    training_runner.run_training.remote(
+        initial_model_path=initial_model_path,
         lr=lr,
         micro_batch_size_per_gpu=micro_batch_size_per_gpu,
         train_batch_size=train_batch_size,
-        initial_model_path=initial_model_path,
-        default_local_dir=local_checkpoint_dir,
-        experiment_name=experiment_name,
-        project_name=project_name,
+        max_length=max_length,
         total_epochs=total_epochs,
+        nproc_per_node=nproc_per_node,
+        train_file_rel=train_file_rel,
+        test_file_rel=test_file_rel,
+        project_name=project_name,
+        experiment_name=experiment_name,
+        initiator_name=initiator_name,
+        output_root=output_root,
     )
 
-    print("Launching:")
-    print(" ".join(shlex.quote(p) for p in cmd))
-
-    # Create a script that activates the venv and runs torchrun
-    training_script = (
-        """#!/bin/bash
-set -e
-source .venv/bin/activate
-exec """
-        + " ".join(shlex.quote(p) for p in cmd)
-        + """
-"""
-    )
-
-    with open("/tmp/run_training.sh", "w") as f:
-        f.write(training_script)
-
-    # Make the script executable
-    subprocess.run(["chmod", "+x", "/tmp/run_training.sh"], check=True)
-
-    # Start background sync worker thread
-    print("Starting background checkpoint sync worker...")
-    sync_thread = threading.Thread(
-        target=_periodic_sync_worker,
-        args=(local_checkpoint_dir, gcs_checkpoint_dir, 600),  # Sync every 10 minutes
-        daemon=True,
-    )
-    sync_thread.start()
-
-    # Run the script
-    proc = subprocess.Popen(["/tmp/run_training.sh"])
-    ret = proc.wait()
-
-    # Clean up
-    os.remove("/tmp/run_training.sh")
-
-    # Perform final sync of checkpoints to GCS
-    print("Performing final checkpoint sync to GCS...")
-    _sync_checkpoints_to_gcs(local_checkpoint_dir, gcs_checkpoint_dir)
-
-    # Commit the volume to ensure checkpoints are persisted
-    checkpoint_volume.commit()
-    print("Committed checkpoint volume")
-
-    if ret != 0:
-        raise SystemExit(f"Training failed with exit code {ret}")
-
-    print("Training completed successfully! Checkpoints are available at:")
-    print(f"  - Local volume: {local_checkpoint_dir}")
-    print(f"  - GCS backup: {gcs_checkpoint_dir}")
+    print("Training job started successfully!")
