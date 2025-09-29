@@ -1,1 +1,1 @@
-future sft infra will live in this folder.
+future supervised fine tuning infra will live in this folder.
