@@ -145,6 +145,11 @@ class GCSToCloudSQLMigrator:
             print("  ⚠️ Skipping failed task")
             return None
 
+        # Read metadata from GCS
+        metadata_path = f"{request_folder}/metadata.json"
+        metadata = self.read_json_from_gcs(metadata_path) or {}
+        print(f"  📋 Found metadata: {metadata}")
+
         # Read verification results from GCS
         verification_results = self.extract_verifications_from_gcs(
             request_folder, task_def, task_id
@@ -152,7 +157,7 @@ class GCSToCloudSQLMigrator:
 
         # Create trace data structure
         trace_data = self.create_trace_from_gcs_data(
-            task_def, task_result, verification_results
+            task_def, task_result, verification_results, metadata
         )
 
         return trace_data
@@ -260,7 +265,11 @@ class GCSToCloudSQLMigrator:
         return verification_results
 
     def create_trace_from_gcs_data(
-        self, task_def: Dict, task_result: Dict, verification_results: List
+        self,
+        task_def: Dict,
+        task_result: Dict,
+        verification_results: List,
+        metadata: Optional[Dict] = None,
     ) -> Dict:
         """Create trace data structure from GCS data."""
         # Create AgentTrace
@@ -268,6 +277,7 @@ class GCSToCloudSQLMigrator:
         agent_trace.agent_name = "shortcut"
         agent_trace.trace_id = task_def.get("request_id", "")
         agent_trace.message_history = task_result.get("conversation_parts", [])
+        agent_trace.tools = task_def.get("tools", {})
         agent_trace.model = task_def.get("model", "")
 
         # Get output files from GCS
@@ -291,6 +301,18 @@ class GCSToCloudSQLMigrator:
             else None,
             "network_trace": task_result.get("network_trace"),
         }
+
+        # Set execution_context with metadata from metadata.json
+        execution_context = {}
+        if metadata:
+            if metadata.get("target_url"):
+                execution_context["shortcut_deployment_url"] = metadata["target_url"]
+            if metadata.get("pr_link"):
+                execution_context["pr_link"] = metadata["pr_link"]
+            if metadata.get("agent_commit_id"):
+                execution_context["agent_commit_id"] = metadata["agent_commit_id"]
+        trace.execution_context = execution_context if execution_context else None
+
         # Store just the verification IDs
         trace.verification_ids = (
             [vr.verification_id for vr in verification_results]
@@ -487,7 +509,7 @@ class GCSToCloudSQLMigrator:
 
         except Exception as e:
             self.conn.rollback()
-            print(f"  ❌ Error migrating {task_folder}: {e}")
+            print(f"  ❌ Error migrating {request_folder}: {e}")
             return False
 
     def migrate_all_tasks(self, folder_prefix: str = "task/"):
