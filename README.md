@@ -27,10 +27,10 @@ Note: use `--detach` so that the run can continue when you computer sleeps.
 
 By default the model uses 14b model with 8 H200
 ```bash
-modal run --detach --env training modal_training_app.py
+modal run --detach --env training sft/orchestrator_sft_training.py
 ```
 
 Run a SFT job for 05b model with 4 H100
 ```bash
-modal run --detach --env training modal_training_app.py --initial-model-path "Qwen/Qwen2.5-Coder-0.5B-Instruct" --gpu-spec "H100:4" --nproc-per-node 4
+modal run --detach --env training sft/orchestrator_sft_training.py --initial-model-path "Qwen/Qwen2.5-Coder-0.5B-Instruct" --gpu-spec "H100:4" --nproc-per-node 4
 ```

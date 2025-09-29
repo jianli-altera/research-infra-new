@@ -33,7 +33,7 @@ image = (
 )
 
 # App name is independent of Modal Environment. You'll deploy with --env training later.
-app = modal.App(name="training-infra")
+app = modal.App(name="orchestrator-sft-training")
 
 
 def _set_wandb_api_key_from_secret_if_present() -> None:
@@ -272,6 +272,7 @@ def _build_torchrun_cmd(
     return args
 
 
+# TODO: Update to pulling data from fundamental-ocean
 GCS_BUCKET = os.environ.get("GCS_BUCKET", "training-tianhang")
 GCS_PREFIX = os.environ.get("GCS_PREFIX", "home/tianhangzhu/")  # must end with '/'
 
