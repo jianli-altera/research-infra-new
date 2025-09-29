@@ -38,6 +38,7 @@ class QueryBuilder:
                     'message_history', at.message_history,
                     'tools', at.tools,
                     'model', at.model,
+                    'langgraph_trace', at.langgraph_trace,
                     'created_at', at.created_at
                 ) as agent_trace,
                 -- Aggregate verification scores
@@ -54,7 +55,7 @@ class QueryBuilder:
             GROUP BY t.id, t.trace_type, t.task_id, t.benchmark_run_id, t.agent_trace_id,
                      t.code_execution_environment, t.started_at, t.ended_at, t.duration_ms,
                      t.source, t.verification_ids, at.id, at.agent_name, at.trace_id, 
-                     at.message_history, at.tools, at.model, at.created_at
+                     at.message_history, at.tools, at.model, at.langgraph_trace, at.created_at
             """
         else:
             base_query = """
@@ -196,6 +197,7 @@ class QueryBuilder:
                 'message_history', vat.message_history,
                 'tools', vat.tools,
                 'model', vat.model,
+                'langgraph_trace', vat.langgraph_trace,
                 'created_at', vat.created_at
             ) as verifier_agent_trace
         FROM verification_results vr

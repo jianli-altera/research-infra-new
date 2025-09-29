@@ -46,7 +46,7 @@ def fetch_and_process_with_limit(
                 all_threads[trace_id] = thread_runs
                 new_threads[trace_id] = thread_runs
 
-        # Save new threads to database if enabled
+        # Save new threads to database if enabled (using filtered data)
         if save_to_db and new_threads:
             save_threads_to_db(new_threads)
 

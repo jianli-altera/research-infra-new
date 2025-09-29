@@ -9,7 +9,7 @@ import psycopg2
 from datetime import datetime
 from typing import Dict, List, Optional, Any
 from uuid import UUID
-from fundamental_ocean.models.models import AgentTrace, BenchmarkExecution
+from fundamental_ocean.models.models import AgentTrace, BaseExecution
 from fundamental_ocean.cli.config import get_database_url
 
 
@@ -57,19 +57,6 @@ def extract_model_info(thread_runs: List[Dict]) -> str:
     return "claude-3-5-sonnet-20241022"
 
 
-def extract_tools_info(thread_runs: List[Dict]) -> Optional[Dict]:
-    """Extract tools information from runs."""
-    tools = {}
-    for run in thread_runs:
-        if run.get("node_name") == "tools" and run.get("inputs"):
-            # Aggregate tool calls/inputs
-            tools.update(run["inputs"])
-        elif run.get("inputs") and "tools" in run.get("inputs", {}):
-            tools.update(run["inputs"]["tools"])
-
-    return tools if tools else None
-
-
 def calculate_duration_ms(thread_runs: List[Dict]) -> Optional[float]:
     """Calculate duration from start/end times of runs."""
     start_times = []
@@ -109,10 +96,10 @@ def create_agent_trace(trace_id: str, thread_runs: List[Dict]) -> AgentTrace:
         extract_message_history(thread_runs)
     )
     agent_trace.model = extract_model_info(thread_runs)
-    agent_trace.tools = sanitize_for_json(extract_tools_info(thread_runs))
+    agent_trace.tools = None  # We don't have reliable tools info from LangSmith
 
-    # Store the full LangSmith trace in langgraph_trace field
-    # Sanitize the data to convert UUIDs to strings
+    # Store the filtered LangSmith trace in langgraph_trace field
+    # Always use the processed thread_runs (filtered data, same as local JSON files)
     sanitized_runs = sanitize_for_json(thread_runs)
     agent_trace.langgraph_trace = {
         "trace_id": trace_id,
@@ -124,15 +111,14 @@ def create_agent_trace(trace_id: str, thread_runs: List[Dict]) -> AgentTrace:
     return agent_trace
 
 
-def create_execution_trace(
-    trace_id: str, thread_runs: List[Dict]
-) -> BenchmarkExecution:
+def create_execution_trace(trace_id: str, thread_runs: List[Dict]) -> BaseExecution:
     """Create BenchmarkExecution object from thread runs."""
-    execution = BenchmarkExecution()
+    execution = BaseExecution()
     execution.agent_trace = None  # Will be linked by agent_trace_id
     execution.source = "user"
     execution.code_execution_environment = "excel"
     execution.duration_ms = calculate_duration_ms(thread_runs)
+    execution.initial_files = []  # Required for user traces
 
     # Extract timing info
     start_times = [
@@ -203,7 +189,7 @@ def insert_agent_trace(conn, agent_trace: AgentTrace) -> str:
 
 
 def insert_execution_trace(
-    conn, execution: BenchmarkExecution, agent_trace_uuid: str
+    conn, execution: BaseExecution, agent_trace_uuid: str
 ) -> str:
     """Insert execution trace and return UUID."""
     execution_dict = model_to_dict(execution)
@@ -214,13 +200,13 @@ def insert_execution_trace(
             INSERT INTO traces (
                 trace_type, agent_trace_id, output_files, code_execution_environment,
                 started_at, ended_at, duration_ms, metadata, execution_context,
-                source
+                source, initial_files
             )
             VALUES (
                 %(trace_type)s, %(agent_trace_id)s, %(output_files)s, 
                 %(code_execution_environment)s, %(started_at)s, %(ended_at)s,
                 %(duration_ms)s, %(metadata)s, %(execution_context)s,
-                %(source)s
+                %(source)s, %(initial_files)s
             )
             RETURNING id
         """,
@@ -241,6 +227,7 @@ def insert_execution_trace(
                 if execution_dict.get("execution_context")
                 else None,
                 "source": execution_dict["source"],
+                "initial_files": execution_dict.get("initial_files", []),
             },
         )
         return str(cur.fetchone()[0])
