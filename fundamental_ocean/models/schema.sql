@@ -28,6 +28,7 @@ CREATE TABLE IF NOT EXISTS agent_traces (
     message_history JSONB NOT NULL,  -- Array of conversation messages
     tools JSONB,
     model TEXT NOT NULL,
+    langgraph_trace JSONB,  -- Full LangSmith/LangGraph trace data
     created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
 );
 

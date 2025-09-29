@@ -5,7 +5,8 @@ Extract graph-level I/O data from LangSmith traces with error filtering.
 Usage:
   uv run python fundamental_ocean/migration/langsmith_trace_retrieval.py --project longcut --days 1 --error-threshold 80
   uv run python fundamental_ocean/migration/langsmith_trace_retrieval.py --project longcut --metadata-filter '{"user_id": "123"}'
-  uv run python fundamental_ocean/migration/langsmith_trace_retrieval.py --project longcut --metadata-filter '{"team": "research", "version": "v2"}'
+  uv run python fundamental_ocean/migration/langsmith_trace_retrieval.py --project longcut --save-to-db --limit 10
+  uv run python fundamental_ocean/migration/langsmith_trace_retrieval.py --project longcut --metadata-filter '{"team": "research", "version": "v2"}' --save-to-db
 """
 
 import json
@@ -42,6 +43,11 @@ def main():
         type=str,
         help='Metadata filter as JSON string, e.g. \'{"user_id": "123", "team": "research"}\'',
     )
+    parser.add_argument(
+        "--save-to-db",
+        action="store_true",
+        help="Save traces to PostgreSQL database in addition to files",
+    )
     args = parser.parse_args()
 
     # Parse metadata filter
@@ -67,6 +73,7 @@ def main():
         limit=args.limit,
         metadata_filter=metadata_filter,
         error_threshold=args.error_threshold,
+        save_to_db=args.save_to_db,
     )
 
     # Save results

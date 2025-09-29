@@ -76,6 +76,7 @@ def _filter_by_error_threshold(
                             "session_id": r.get("session_id"),
                             "parent_run_id": r.get("parent_run_id"),
                             "root_run_id": r.get("root_run_id"),
+                            "metadata": r.get("metadata"),
                         }
                     )
         else:
