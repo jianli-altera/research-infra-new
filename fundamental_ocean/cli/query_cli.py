@@ -198,7 +198,10 @@ class QueryCLI:
         query = QueryBuilder.build_tasks_query(where_clause, limit)
 
         with self.conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
-            cur.execute(query, params)
+            if params:
+                cur.execute(query, params)
+            else:
+                cur.execute(query)
             results = cur.fetchall()
 
         return [dict(row) for row in results]
@@ -222,3 +225,31 @@ class QueryCLI:
     def parse_filter_condition(self, condition: str) -> tuple[str, str]:
         """Parse a filter condition and determine if it should go in WHERE or HAVING clause."""
         return FilterParser.parse_filter_condition(condition)
+
+    def execute_raw_query(self, query: str) -> List[Dict[str, Any]]:
+        """Execute a raw SQL query and return results."""
+        # Basic safety check - prevent destructive operations
+        query_upper = query.strip().upper()
+        dangerous_keywords = [
+            "DROP",
+            "DELETE",
+            "INSERT",
+            "UPDATE",
+            "ALTER",
+            "CREATE",
+            "TRUNCATE",
+        ]
+
+        for keyword in dangerous_keywords:
+            if query_upper.startswith(keyword):
+                raise ValueError(
+                    f"Dangerous operation '{keyword}' not allowed. Only SELECT queries are permitted."
+                )
+
+        # Execute the query
+        with self.conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
+            cur.execute(query)
+            results = cur.fetchall()
+
+        # Convert to list of dicts
+        return [dict(row) for row in results]

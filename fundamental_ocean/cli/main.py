@@ -5,6 +5,7 @@ Main CLI entry point for the database query tool.
 
 import argparse
 import sys
+from datetime import datetime
 from fundamental_ocean.cli.query_cli import QueryCLI
 from fundamental_ocean.cli.examples import show_examples
 from fundamental_ocean.cli.config import get_database_url
@@ -72,11 +73,27 @@ def main():
         help="Output format",
     )
 
+    # Raw SQL command
+    raw_parser = subparsers.add_parser("raw", help="Execute raw SQL query")
+    raw_parser.add_argument("query", help="SQL query to execute")
+    raw_parser.add_argument(
+        "--format",
+        choices=["table", "json", "csv"],
+        default="table",
+        help="Output format",
+    )
+
     # Schema command
     schema_parser = subparsers.add_parser("schema", help="Show table schema")
     schema_parser.add_argument(
         "table",
-        choices=["tasks", "traces", "agent_traces", "verification_results"],
+        choices=[
+            "tasks",
+            "traces",
+            "agent_traces",
+            "verification_results",
+            "benchmark_test_cases",
+        ],
         help="Table name",
     )
 
@@ -160,6 +177,21 @@ def main():
 
             # Print summary statistics to stderr
             cli.print_query_summary("tasks", results, where_clause, args.limit)
+
+            print(cli.format_output(results, args.format))
+
+        elif args.command == "raw":
+            # Execute raw SQL query
+            results = cli.execute_raw_query(args.query)
+
+            # Print summary
+            print("\n📊 Query executed successfully", file=sys.stderr)
+            print(f"   Results retrieved: {len(results)}", file=sys.stderr)
+            print(
+                f"   Timestamp: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}",
+                file=sys.stderr,
+            )
+            print(file=sys.stderr)
 
             print(cli.format_output(results, args.format))
 

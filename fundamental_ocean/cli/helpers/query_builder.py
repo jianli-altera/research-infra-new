@@ -142,29 +142,18 @@ class QueryBuilder:
 
     @staticmethod
     def build_tasks_query(where_clause: str = "", limit: Optional[int] = None) -> str:
-        """Build the tasks query."""
+        """Build the tasks query - now queries benchmark_test_cases table."""
         base_query = """
         SELECT 
-            task_id,
-            description,
-            tags,
-            source,
-            created_at,
-            -- Aggregate execution stats
-            COUNT(DISTINCT t.id) as execution_count,
-            ROUND(AVG(vr.score)::numeric, 2) as avg_score,
-            COUNT(DISTINCT vr.verification_id) as total_verifications
-        FROM tasks
-        LEFT JOIN traces t ON tasks.task_id = t.task_id
-        LEFT JOIN verification_results vr ON t.id = vr.trace_id
+            *
+        FROM benchmark_test_cases
         """
 
         if where_clause:
             base_query += f" WHERE {where_clause}"
 
         base_query += """
-        GROUP BY tasks.task_id, description, tags, source, created_at
-        ORDER BY avg_score DESC NULLS LAST, execution_count DESC
+        ORDER BY created_at DESC
         """
 
         if limit:

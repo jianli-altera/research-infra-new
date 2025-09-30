@@ -22,41 +22,53 @@ Example Usage:
 4. Find verification results with scores above 9:
    ocean verifications --filter "vr.score > 9" --limit 20
 
-5. Find tasks with high average scores:
-   ocean tasks --filter "AVG(vr.score) > 8" --limit 10
+5. Find benchmark test cases (queries benchmark_test_cases table):
+   ocean tasks --limit 10
+   
+6. Query user_query field from benchmark_test_cases:
+   ocean tasks --filter "user_query LIKE '%spreadsheet%'" --limit 10
 
-6. Find executions with long duration:
+7. Find executions with long duration:
    ocean executions --filter "t.duration_ms > 30000" --limit 10
 
-7. Find recent executions:
+8. Find recent executions:
    ocean executions --filter "t.started_at > NOW() - INTERVAL '7 days'" --limit 20
 
-8. Find executions with multiple conditions (aggregate + non-aggregate):
+9. Find executions with multiple conditions (aggregate + non-aggregate):
    ocean executions --where "t.code_execution_environment = 'excel'" --having "AVG(vr.score) > 8"
 
-9. Export results to JSON (with full agent trace and verification details):
+10. Export results to JSON (with full agent trace and verification details):
    ocean executions --filter "AVG(vr.score) > 9" --format json > results.json
 
-10. Export to JSON without verification traces (lighter output):
+11. Export to JSON without verification traces (lighter output):
     ocean executions --filter "avg_verification_score > 7" --format json --exclude verifications > results_light.json
 
-11. Export to JSON excluding only verifier agent traces (keep verification scores but remove conversation history):
+12. Export to JSON excluding only verifier agent traces (keep verification scores but remove conversation history):
     ocean executions --filter "t.task_id = 'Task_35'" --format json --exclude verifications.verifier_agent_trace > results_medium.json
 
-12. Export to JSON excluding agent message history but keeping other agent info:
+13. Export to JSON excluding agent message history but keeping other agent info:
     ocean executions --filter "t.task_id = 'Task_35'" --format json --exclude agent_trace.message_history > results_no_messages.json
 
-13. Export to JSON with only basic data (exclude both agent traces and verifications):
+14. Export to JSON with only basic data (exclude both agent traces and verifications):
     ocean executions --filter "t.task_id = 'Task_35'" --format json --exclude verifications agent_trace > results_basic.json
 
-14. Get CSV output:
+15. Get CSV output:
     ocean verifications --filter "vr.score > 8" --format csv > verifications.csv
+
+16. Execute raw SQL queries (supports any PostgreSQL syntax including JSONB):
+    ocean raw "SELECT t.id, at.langgraph_trace->'runs'->0->'metadata'->>'client_id' as client_id FROM traces t JOIN agent_traces at ON t.agent_trace_id = at.id WHERE t.code_execution_environment = 'excel' LIMIT 5"
+    
+17. Complex JSONB queries:
+    ocean raw "SELECT t.*, at.langgraph_trace->'metadata' as metadata FROM traces t JOIN agent_traces at ON t.agent_trace_id = at.id WHERE at.langgraph_trace @> '{\"source\": \"langsmith\"}' LIMIT 10"
+
+18. Export raw query results to JSON:
+    ocean raw "SELECT * FROM traces WHERE source = 'user' LIMIT 100" --format json > user_traces.json
 
 Available table aliases in filter conditions:
 - t: traces table
 - at: agent_traces table  
 - vr: verification_results table
-- tasks: tasks table (for tasks query)
+- benchmark_test_cases: benchmark_test_cases table (for tasks query)
 
 Common columns for filtering:
 NON-AGGREGATE (use in --filter or --where):
