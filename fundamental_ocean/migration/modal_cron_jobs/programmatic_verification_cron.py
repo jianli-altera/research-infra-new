@@ -2,8 +2,9 @@
 """
 Modal cron job for migrating programmatic verification scores.
 
-This job runs periodically to migrate benchmark_programmatic_scores table entries
-to the verification_results table with proper linking to executions.
+This job runs every hour to migrate benchmark_programmatic_scores table entries
+to the verification_results table with proper linking to executions. It processes
+scores from the past 5 hours to ensure overlap and capture any delayed entries.
 """
 
 import os
@@ -23,11 +24,11 @@ import psycopg2
 
 
 @app.function(
-    schedule=modal.Cron("30 */6 * * *"),  # Run every 6 hours at minute 30
+    schedule=modal.Cron("15 * * * *"),  # Run every hour at minute 15
     secrets=[POSTGRES_SECRET],
     timeout=3600,  # 1 hour timeout
     retries=modal.Retries(
-        max_retries=3,
+        max_retries=4,  # Total of 5 attempts (1 initial + 4 retries)
         backoff_coefficient=2.0,
         initial_delay=60,  # Wait 1 minute before first retry
     ),
@@ -57,9 +58,12 @@ def programmatic_verification_to_cloudsql():
         conn.autocommit = False
         print("✅ Connected to database")
 
-        # Run migration with a reasonable batch size
-        print("🔄 Starting migration with batch size: 1000")
-        stats = migrate_programmatic_scores(conn, batch_size=1000, dry_run=False)
+        # Run migration for the past 5 hours with a reasonable batch size
+        hours_back = 5
+        print(f"🔄 Starting migration with batch size: 1000, hours back: {hours_back}")
+        stats = migrate_programmatic_scores(
+            conn, batch_size=1000, dry_run=False, hours_back=hours_back
+        )
 
         # Print summary
         print("\n" + "=" * 50)
@@ -67,13 +71,13 @@ def programmatic_verification_to_cloudsql():
         print(f"  Total records processed: {stats['total']}")
         print(f"  ✅ Successfully migrated: {stats['migrated']}")
         print(f"  ⏭️  Already exists: {stats['already_exists']}")
-        print(f"  ❌ Execution not found: {stats['execution_not_found']}")
+        print(f"  ❌ Trace not found: {stats['trace_not_found']}")
         print(f"  ❌ Errors: {stats['errors']}")
         print("=" * 50)
 
-        if stats["execution_not_found"] > 0:
-            print("\n⚠️  Some programmatic scores could not be linked to executions.")
-            print("   This may happen if the executions haven't been migrated yet.")
+        if stats["trace_not_found"] > 0:
+            print("\n⚠️  Some programmatic scores could not be linked to traces.")
+            print("   This may happen if the traces haven't been migrated yet.")
 
         # Log results for monitoring
         if stats["migrated"] > 0:

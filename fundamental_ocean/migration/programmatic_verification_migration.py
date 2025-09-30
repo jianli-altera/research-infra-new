@@ -19,12 +19,13 @@ Usage:
     uv run python fundamental_ocean/migration/programmatic_verification_migration.py
     uv run python fundamental_ocean/migration/programmatic_verification_migration.py --dry-run
     uv run python fundamental_ocean/migration/programmatic_verification_migration.py --batch-size 1000
+    uv run python fundamental_ocean/migration/programmatic_verification_migration.py --hours 5  # Process last 5 hours
 """
 
 import argparse
 import json
 import re
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Dict, Optional, Any, Tuple
 import psycopg2
 from psycopg2.extras import RealDictCursor
@@ -132,10 +133,16 @@ def find_trace_for_score(
 
 
 def migrate_programmatic_scores(
-    conn, batch_size: int = 1000, dry_run: bool = False
+    conn, batch_size: int = 1000, dry_run: bool = False, hours_back: Optional[int] = None
 ) -> Dict[str, int]:
     """
     Migrate programmatic scores from benchmark_programmatic_scores to verification_results.
+    
+    Args:
+        conn: Database connection
+        batch_size: Number of records to process per batch
+        dry_run: If True, only simulate the migration
+        hours_back: If specified, only process scores from the last N hours
     """
     stats = {
         "total": 0,
@@ -158,8 +165,17 @@ def migrate_programmatic_scores(
             print("❌ Table 'benchmark_programmatic_scores' does not exist!")
             return stats
 
+        # Build time filter clause if hours_back is specified
+        time_filter_clause = ""
+        time_filter_params = []
+        if hours_back is not None:
+            time_filter_clause = "WHERE created_at >= NOW() - INTERVAL %s"
+            time_filter_params = [f"{hours_back} hours"]
+            print(f"🕐 Filtering to scores from the last {hours_back} hours")
+        
         # Get total count
-        cur.execute("SELECT COUNT(*) as count FROM benchmark_programmatic_scores")
+        count_query = f"SELECT COUNT(*) as count FROM benchmark_programmatic_scores {time_filter_clause}"
+        cur.execute(count_query, time_filter_params)
         total_count = cur.fetchone()["count"]
         print(f"📊 Found {total_count} programmatic scores to migrate")
 
@@ -167,15 +183,15 @@ def migrate_programmatic_scores(
         offset = 0
         while True:
             # Fetch batch of programmatic scores
-            cur.execute(
-                """
+            query = f"""
                 SELECT *
                 FROM benchmark_programmatic_scores
+                {time_filter_clause}
                 ORDER BY created_at
                 LIMIT %s OFFSET %s
-            """,
-                (batch_size, offset),
-            )
+            """
+            params = time_filter_params + [batch_size, offset]
+            cur.execute(query, params)
 
             scores = cur.fetchall()
             if not scores:
@@ -375,6 +391,11 @@ def main():
         default=1000,
         help="Number of records to process per batch (default: 1000)",
     )
+    parser.add_argument(
+        "--hours",
+        type=int,
+        help="Only process scores from the last N hours",
+    )
 
     args = parser.parse_args()
 
@@ -399,7 +420,9 @@ def main():
 
         # Run migration
         print(f"🔄 Starting migration with batch size: {args.batch_size}")
-        stats = migrate_programmatic_scores(conn, args.batch_size, args.dry_run)
+        if args.hours:
+            print(f"🕐 Limiting to scores from the last {args.hours} hours")
+        stats = migrate_programmatic_scores(conn, args.batch_size, args.dry_run, args.hours)
 
         # Print summary
         print("\n" + "=" * 50)
