@@ -23,7 +23,7 @@ from datetime import datetime
 from fundamental_ocean.migration.gcs_utils import read_json_from_gcs, create_gcs_client
 from fundamental_ocean.migration.local.gcs import download_folder_from_gcs
 from fundamental_ocean.migration.local.migrate import migrate_all_tasks
-from fundamental_ocean.cli.config import get_gcs_bucket
+from fundamental_ocean.config import get_gcs_bucket
 
 
 class BenchmarkRunDownloader:

@@ -10,7 +10,7 @@ from fundamental_ocean.migration.db_utils import (
     insert_user_execution_trace,
     trace_already_exists,
 )
-from fundamental_ocean.cli.config import get_database_url
+from fundamental_ocean.config import get_database_url
 import psycopg2
 
 

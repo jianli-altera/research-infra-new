@@ -28,7 +28,7 @@ from fundamental_ocean.models.models import (
     BenchmarkExecution,
 )
 from importlib.resources import files
-from fundamental_ocean.cli.config import get_database_url, get_gcs_bucket
+from fundamental_ocean.config import get_database_url, get_gcs_bucket
 from fundamental_ocean.migration.utils.db_utils import model_to_dict
 from fundamental_ocean.migration.utils.gcs_utils import (
     read_json_from_gcs,
@@ -598,7 +598,7 @@ if __name__ == "__main__":
 
     if len(sys.argv) > 1 and sys.argv[1] == "--test":
         # Test with just one task folder
-        from fundamental_ocean.cli.config import get_database_url, get_gcs_bucket
+        from fundamental_ocean.config import get_database_url, get_gcs_bucket
 
         CLOUDSQL_CONNECTION_STRING = get_database_url()
         GCS_BUCKET = get_gcs_bucket()

@@ -20,7 +20,7 @@ import os
 @pytest.fixture(scope="session")
 def database_url():
     """Get database URL from environment or config."""
-    from fundamental_ocean.cli.config import get_database_url
+    from fundamental_ocean.config import get_database_url
 
     url = get_database_url()
     if not url:

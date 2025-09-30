@@ -30,7 +30,7 @@ class TestLongcutMigrationIntegration:
     @pytest.fixture
     def db_connection(self):
         """Provide a database connection with transaction rollback."""
-        from fundamental_ocean.cli.config import get_database_url
+        from fundamental_ocean.config import get_database_url
 
         conn = psycopg2.connect(get_database_url())
         conn.autocommit = False
@@ -316,7 +316,7 @@ class TestMigrationEdgeCases:
     @pytest.fixture
     def db_connection(self):
         """Provide a database connection."""
-        from fundamental_ocean.cli.config import get_database_url
+        from fundamental_ocean.config import get_database_url
 
         conn = psycopg2.connect(get_database_url())
         conn.autocommit = False
@@ -387,7 +387,7 @@ class TestMigrationEdgeCases:
 
         # In another connection, the trace should still be 'user'
         # This tests isolation level
-        from fundamental_ocean.cli.config import get_database_url
+        from fundamental_ocean.config import get_database_url
 
         with psycopg2.connect(get_database_url()) as other_conn:
             with other_conn.cursor(cursor_factory=RealDictCursor) as cur:

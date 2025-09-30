@@ -15,7 +15,7 @@ Usage:
 
 import argparse
 import psycopg2
-from fundamental_ocean.cli.config import get_database_url, get_gcs_bucket
+from fundamental_ocean.config import get_database_url, get_gcs_bucket
 from fundamental_ocean.models.models import AgentTrace
 from fundamental_ocean.migration.programmatic_migration_utils import (
     gcs_benchmark_utils,

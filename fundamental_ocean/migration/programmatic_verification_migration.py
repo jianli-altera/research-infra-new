@@ -29,7 +29,7 @@ from datetime import datetime
 from typing import Dict, Optional, Any, Tuple
 import psycopg2
 from psycopg2.extras import RealDictCursor
-from fundamental_ocean.cli.config import get_database_url
+from fundamental_ocean.config import get_database_url
 
 
 def convert_datetime_to_iso(value: Any) -> Any:

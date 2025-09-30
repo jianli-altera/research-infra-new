@@ -10,7 +10,7 @@ from fundamental_ocean.validation.langgraph_validators import (
     print_validation_summary,
     validate_single_trace,
 )
-from fundamental_ocean.cli.config import get_database_url
+from fundamental_ocean.config import get_database_url
 import psycopg2
 
 

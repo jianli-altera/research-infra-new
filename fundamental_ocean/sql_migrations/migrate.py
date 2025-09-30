@@ -10,7 +10,7 @@ import hashlib
 import psycopg2
 from pathlib import Path
 from typing import List, Tuple
-from fundamental_ocean.cli.config import get_database_url
+from fundamental_ocean.config import get_database_url
 
 
 class MigrationRunner:

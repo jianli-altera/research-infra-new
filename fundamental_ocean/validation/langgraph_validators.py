@@ -5,7 +5,7 @@ Data validation functions for LangGraph trace data in PostgreSQL.
 
 import psycopg2
 from typing import Dict, List, Any, Optional
-from fundamental_ocean.cli.config import get_database_url
+from fundamental_ocean.config import get_database_url
 
 
 def delete_invalid_trace(conn, trace_id: str, agent_name: str = "longcut") -> bool:

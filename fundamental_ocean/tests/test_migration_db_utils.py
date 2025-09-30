@@ -26,7 +26,7 @@ class TestDatabaseConnection:
         Provide a database connection with autocommit disabled.
         Each test runs in a transaction that is rolled back.
         """
-        from fundamental_ocean.cli.config import get_database_url
+        from fundamental_ocean.config import get_database_url
 
         conn = psycopg2.connect(get_database_url())
         conn.autocommit = False

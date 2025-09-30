@@ -10,7 +10,7 @@ from datetime import datetime
 from typing import Dict, List, Optional, Any
 from uuid import UUID
 from fundamental_ocean.models.models import AgentTrace, BenchmarkExecution
-from fundamental_ocean.cli.config import get_database_url
+from fundamental_ocean.config import get_database_url
 from fundamental_ocean.migration.db_utils import model_to_dict
 
 

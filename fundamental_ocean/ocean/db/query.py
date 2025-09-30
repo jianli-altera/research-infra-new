@@ -9,7 +9,7 @@ import psycopg2.extras
 from typing import List, Dict, Any, Optional
 from datetime import datetime
 
-from .helpers import (
+from fundamental_ocean.ocean.db.helpers import (
     QueryBuilder,
     StatisticsCalculator,
     FieldExclusionHelper,

@@ -19,7 +19,7 @@ from fundamental_ocean.migration.modal_cron_jobs.modal_app import (
 from fundamental_ocean.migration.programmatic_verification_migration import (
     migrate_programmatic_scores,
 )
-from fundamental_ocean.cli.config import get_database_url
+from fundamental_ocean.config import get_database_url
 import psycopg2
 
 
