@@ -14,11 +14,13 @@ from fundamental_ocean.ocean.core.filesystem import OceanFilesystem
 
 
 class DecimalEncoder(json.JSONEncoder):
-    """JSON encoder that handles Decimal values."""
+    """JSON encoder that handles Decimal and datetime values."""
 
     def default(self, obj):
         if isinstance(obj, Decimal):
             return float(obj)
+        if isinstance(obj, datetime):
+            return obj.isoformat()
         return super().default(obj)
 
 

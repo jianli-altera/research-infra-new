@@ -1,7 +1,6 @@
 """Process command handlers for Ocean CLI."""
 
 import sys
-from pathlib import Path
 
 from fundamental_ocean.ocean.core.ocean import Ocean
 from fundamental_ocean.processing.manifest import Manifest
@@ -20,12 +19,21 @@ def add_process_commands(subparsers):
         "submit", help="Submit processing job"
     )
     submit_parser.add_argument("--manifest", required=True, help="Input manifest path")
-    submit_parser.add_argument("--script", required=True, help="Processing script path")
     submit_parser.add_argument(
-        "--out", required=True, help="Output path (ocean:// URI)"
+        "--script",
+        required=True,
+        help="Processing script path (must define a process() function)",
     )
-    submit_parser.add_argument("--input-schema", help="Input schema file")
-    submit_parser.add_argument("--output-schema", help="Output schema (for transforms)")
+    submit_parser.add_argument(
+        "--out",
+        help="Output path (ocean:// URI or cloud storage URI). "
+        "Defaults to ocean://staging/{dataset}/{split}/processed/{run_id}/",
+    )
+    submit_parser.add_argument(
+        "--packages",
+        action="append",
+        help="Additional pip packages (e.g., --packages torch==2.0.0 --packages transformers)",
+    )
     submit_parser.add_argument(
         "--resources", help="Resources as key=value pairs (cpu=4,mem=8g,gpu=0)"
     )
@@ -33,12 +41,7 @@ def add_process_commands(subparsers):
         "--env", action="append", help="Environment variable KEY=VALUE"
     )
     submit_parser.add_argument(
-        "--env-from", help="File to load environment variables from"
-    )
-    submit_parser.add_argument(
-        "--freeform",
-        action="store_true",
-        help="Script handles all I/O (no schema transform)",
+        "--env-from", help="File to load environment variables from (.env file)"
     )
 
     # ocean process logs
@@ -88,20 +91,17 @@ def handle_process_command(ocean: Ocean, args):
                         env_vars[k] = v
 
         # Submit job
-        job_config = {
-            "script": Path(args.script).read_text(),
-            "input_schema": Path(args.input_schema).read_text()
-            if args.input_schema
-            else None,
-            "output_schema": args.output_schema,
-            "resources": resources,
-            "env": env_vars,
-            "is_freeform": args.freeform,
-        }
-
-        run_id = processor.submit_job(
-            manifest=manifest, output_path=args.out, job_config=job_config
+        result = processor.submit(
+            manifest=manifest,
+            script=args.script,
+            output_path=args.out,
+            packages=args.packages,
+            resources=resources,
+            env_vars=env_vars,
+            env_from=args.env_from,
         )
+
+        run_id = result["run_id"]
 
         print(f"✅ Submitted processing job: {run_id}")
         print(f"   Input: {args.manifest} ({len(manifest)} entries)")
@@ -111,9 +111,8 @@ def handle_process_command(ocean: Ocean, args):
 
     elif args.process_command == "logs":
         # Get logs
-        logs = processor.get_logs(args.run_id)
-        for log in logs:
-            print(log)
+        logs_output = processor.logs(args.run_id)
+        print(logs_output)
 
     elif args.process_command == "list":
         # List runs

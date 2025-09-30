@@ -4,7 +4,6 @@ import sys
 from datetime import datetime
 
 from fundamental_ocean.ocean.core.ocean import Ocean
-from fundamental_ocean.processing.manifest import Manifest
 
 
 def add_select_commands(subparsers):
@@ -21,8 +20,7 @@ def add_select_commands(subparsers):
         "executions", help="Select executions for processing"
     )
     exec_parser.add_argument("--filter", help="SQL filter condition", required=True)
-    exec_parser.add_argument("--limit", type=int, help="Limit results")
-    exec_parser.add_argument("--sample", type=int, help="Random sample size")
+    exec_parser.add_argument("--sample", type=int, help="Number of records to sample")
     exec_parser.add_argument("--dataset", required=True, help="Dataset name")
     exec_parser.add_argument(
         "--split", choices=["train", "test", "val"], default="train", help="Data split"
@@ -42,8 +40,7 @@ def add_select_commands(subparsers):
         "tasks", help="Select tasks for processing"
     )
     task_parser.add_argument("--filter", help="SQL filter condition", required=True)
-    task_parser.add_argument("--limit", type=int, help="Limit results")
-    task_parser.add_argument("--sample", type=int, help="Random sample size")
+    task_parser.add_argument("--sample", type=int, help="Number of records to sample")
     task_parser.add_argument("--dataset", required=True, help="Dataset name")
     task_parser.add_argument(
         "--split", choices=["train", "test", "val"], default="train", help="Data split"
@@ -64,26 +61,32 @@ def handle_select_command(ocean: Ocean, args):
         sys.exit(1)
 
     # Create manifest based on command
-    if args.select_command == "executions":
-        manifest = ocean.select.select_executions(
-            filter_condition=args.filter,
-            limit=args.limit,
-            sample=args.sample,
-            dataset=args.dataset,
-            split=args.split,
-            run_id=args.out_run_id,
-        )
-    elif args.select_command == "tasks":
-        manifest = ocean.select.select_tasks(
-            filter_condition=args.filter,
-            limit=args.limit,
-            sample=args.sample,
-            dataset=args.dataset,
-            split=args.split,
-            run_id=args.out_run_id,
-        )
-    else:
-        print(f"❌ Unknown select command: {args.select_command}", file=sys.stderr)
+    try:
+        if args.select_command == "executions":
+            manifest = ocean.select.select_executions(
+                filter=args.filter,
+                sample=args.sample,
+                dataset=args.dataset,
+                split=args.split,
+                out_run_id=args.out_run_id,
+            )
+        elif args.select_command == "tasks":
+            manifest = ocean.select.select_tasks(
+                filter=args.filter,
+                sample=args.sample,
+                dataset=args.dataset,
+                split=args.split,
+                out_run_id=args.out_run_id,
+            )
+        else:
+            print(f"❌ Unknown select command: {args.select_command}", file=sys.stderr)
+            sys.exit(1)
+    except Exception as e:
+        import traceback
+
+        print(f"❌ Error: {e}", file=sys.stderr)
+        print("\nFull traceback:", file=sys.stderr)
+        traceback.print_exc(file=sys.stderr)
         sys.exit(1)
 
     # Determine output path
@@ -98,9 +101,11 @@ def handle_select_command(ocean: Ocean, args):
         # Show raw path construction if requested
         if args.raw_paths:
             print("\n🔨 Path Construction Details:")
-            print(f"   Template: manifests")
-            print(f"   Template pattern: {ocean.profile_config.templates.get('manifests', 'NOT FOUND')}")
-            print(f"   Variables:")
+            print("   Template: manifests")
+            print(
+                f"   Template pattern: {ocean.profile_config.templates.get('manifests', 'NOT FOUND')}"
+            )
+            print("   Variables:")
             print(f"     - dataset: {args.dataset}")
             print(f"     - split: {args.split}")
             print(f"     - filename: {manifest.run_id}.jsonl")
@@ -116,7 +121,7 @@ def handle_select_command(ocean: Ocean, args):
         # Ensure it ends with the filename
         if not output_path.endswith(".jsonl"):
             output_path = f"{output_path}/{manifest.run_id}.jsonl"
-            
+
         if args.raw_paths:
             print(f"   Constructed path: {output_path}")
 
@@ -140,12 +145,12 @@ def handle_select_command(ocean: Ocean, args):
         fs = OceanFilesystem(ocean.config, ocean.profile)
         physical_path = fs.resolve_uri(output_path)
         print(f"   Physical path: {physical_path}")
-        
+
     # Show raw entry paths if requested
     if args.raw_paths and manifest.entries:
         print("\n📍 Sample Entry Paths:")
         for i, entry in enumerate(manifest.entries[:3]):
-            print(f"\n   Entry {i+1}:")
+            print(f"\n   Entry {i + 1}:")
             print(f"     Ocean URI: {entry.uri}")
             physical_entry_path = fs.resolve_uri(entry.uri)
             print(f"     Physical path: {physical_entry_path}")

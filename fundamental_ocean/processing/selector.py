@@ -5,6 +5,7 @@ This module handles querying the database and creating manifests for processing.
 
 import hashlib
 import random
+import sys
 from typing import List, Optional
 
 from fundamental_ocean.processing.manifest import Manifest, ManifestEntry
@@ -79,7 +80,18 @@ class Selector:
 
         # Parse filter into WHERE/HAVING if provided
         if filter and not (where or having):
-            where, having = self.query_cli.parse_filter_condition(filter)
+            try:
+                result = self.query_cli.parse_filter_condition(filter)
+                if isinstance(result, tuple) and len(result) == 2:
+                    where, having = result
+                else:
+                    raise ValueError(
+                        f"parse_filter_condition returned unexpected result: {result}"
+                    )
+            except Exception as e:
+                print(f"❌ Error parsing filter condition: {e}", file=sys.stderr)
+                print(f"   Filter: {filter}", file=sys.stderr)
+                raise
 
         # Use QueryCLI to get execution data
         # Note: We get JSON format to have full nested data
@@ -190,7 +202,18 @@ class Selector:
 
         # Parse filter
         if filter and not (where or having):
-            where, having = self.query_cli.parse_filter_condition(filter)
+            try:
+                result = self.query_cli.parse_filter_condition(filter)
+                if isinstance(result, tuple) and len(result) == 2:
+                    where, having = result
+                else:
+                    raise ValueError(
+                        f"parse_filter_condition returned unexpected result: {result}"
+                    )
+            except Exception as e:
+                print(f"❌ Error parsing filter condition: {e}", file=sys.stderr)
+                print(f"   Filter: {filter}", file=sys.stderr)
+                raise
 
         # Use QueryCLI to get task data
         results = self.query_cli.query_tasks(

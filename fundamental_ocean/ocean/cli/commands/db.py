@@ -1,8 +1,6 @@
 """Database command handlers for Ocean CLI."""
 
 import sys
-import argparse
-from typing import Dict, Any
 
 from fundamental_ocean.ocean.core.ocean import Ocean
 from fundamental_ocean.ocean.db.examples import show_examples
@@ -11,12 +9,12 @@ from fundamental_ocean.ocean.db.examples import show_examples
 def add_db_commands(subparsers):
     """Add 'ocean db' subcommands."""
     db_parser = subparsers.add_parser("db", help="Database query operations")
-    db_subparsers = db_parser.add_subparsers(dest="db_command", help="Database commands")
+    db_subparsers = db_parser.add_subparsers(
+        dest="db_command", help="Database commands"
+    )
 
     # ocean db executions
-    exec_parser = db_subparsers.add_parser(
-        "executions", help="Query execution traces"
-    )
+    exec_parser = db_subparsers.add_parser("executions", help="Query execution traces")
     exec_parser.add_argument("--filter", help="SQL filter condition")
     exec_parser.add_argument("--where", help="Direct WHERE clause")
     exec_parser.add_argument("--limit", type=int, help="Limit results")
@@ -98,7 +96,7 @@ def handle_db_command(ocean: Ocean, args):
         print("  ocean db tasks --limit 5")
         print("  ocean db schema traces")
         print("  ocean db examples")
-        print('  ocean db raw "SELECT * FROM traces WHERE source = \'user\' LIMIT 10"')
+        print("  ocean db raw \"SELECT * FROM traces WHERE source = 'user' LIMIT 10\"")
         return
 
     if args.db_command == "executions":
@@ -123,13 +121,23 @@ def handle_db_command(ocean: Ocean, args):
         )
 
     elif args.db_command == "tasks":
-        # Query tasks
+        # Query tasks - build where clause from filter or use direct where
+        where_clause = args.where or ""
+
+        if args.filter and not args.where:
+            # Convert filter to where clause
+            where_clause = args.filter
+
         results = ocean.db.query_tasks(
-            filter_condition=args.filter,
-            where_clause=args.where,
+            where_clause=where_clause,
             limit=args.limit,
-            exclude_fields=args.exclude,
         )
+
+        # Exclude fields if specified
+        if args.exclude:
+            for row in results:
+                for field in args.exclude:
+                    row.pop(field, None)
 
         output = ocean.db.format_output(results, args.format)
         print(output)
@@ -137,8 +145,7 @@ def handle_db_command(ocean: Ocean, args):
         ocean.db.print_query_summary(
             "tasks",
             results,
-            filter_condition=args.filter,
-            where_clause=args.where,
+            filter_condition=args.filter or where_clause,
             limit=args.limit,
             exclude_fields=args.exclude,
         )

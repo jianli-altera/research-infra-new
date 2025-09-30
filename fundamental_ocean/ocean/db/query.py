@@ -153,7 +153,10 @@ class QueryCLI:
         )
 
         with self.conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
-            cur.execute(query, params)
+            if params:
+                cur.execute(query, params)
+            else:
+                cur.execute(query)
             results = cur.fetchall()
 
         results_list = [dict(row) for row in results]
