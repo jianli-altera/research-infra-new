@@ -6,15 +6,41 @@ build-backend = "setuptools.build_meta"
 name = "training-infra"
 version = "0.1.0"
 description = "Training infrastructure using Modal"
-requires-python = ">=3.8"
+requires-python = ">=3.10"
 dependencies = [
-    "modal",
+    "modal>=1.1.4",
 ]
+
+[tool.setuptools]
+# Prevent automatic package discovery - we use uv workspace for that
+py-modules = []
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = []
 
 [project.optional-dependencies]
 dev = [
-    "pytest",
-    "black",
-    "isort",
-    "flake8",
+    "pytest>=8.0.0",
+    "black>=24.0.0",
+    "isort>=5.13.0",
+    "flake8>=7.0.0",
+    "mypy>=1.8.0",
 ]
+
+[tool.uv.workspace]
+members = ["agent", "sft", "rl_env", "rl_data", "eval"]
+
+[tool.uv.sources]
+# Note: verl is installed from Modal Docker image, not from PyPI
+# The verlai/verl:base-verl0.5-cu126-cudnn9.8-torch2.7.1-fa2.7.4 image
+# contains verl and its dependencies
+
+[tool.black]
+line-length = 100
+target-version = ['py310']
+include = '\.pyi?$'
+
+[tool.isort]
+profile = "black"
+line_length = 100
