@@ -119,7 +119,7 @@ def process_single_task_run(conn, bucket_name, benchmark_id, run_info, dry_run=F
         return None, "error"
 
 
-def link_all_benchmarks_efficient(conn, bucket_name, limit=None, dry_run=False):
+def link_gcs_benchmarks_to_traces(conn, bucket_name, limit=None, dry_run=False):
     """Efficiently link benchmarks by only reading metadata when needed."""
     # Get benchmark folders (just names, no metadata)
     benchmark_folders = gcs_benchmark_utils.list_benchmark_folders(bucket_name)
@@ -234,7 +234,7 @@ def main():
 
         # Run the efficient linking process
         print("🔗 Starting efficient benchmark linking process...")
-        link_all_benchmarks_efficient(conn, bucket_name, args.limit, args.dry_run)
+        link_gcs_benchmarks_to_traces(conn, bucket_name, args.limit, args.dry_run)
 
     except Exception as e:
         print(f"❌ Linking failed: {e}")

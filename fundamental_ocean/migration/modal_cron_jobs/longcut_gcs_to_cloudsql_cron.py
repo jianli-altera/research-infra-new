@@ -37,7 +37,7 @@ from fundamental_ocean.migration.longcut_gcs_to_cloudsql import (
 
 
 @app.function(
-    schedule=modal.Cron("0 * * * *"),  # Run every hour at minute 0
+    schedule=modal.Cron("15 * * * *"),  # Run every hour at minute 0
     secrets=[POSTGRES_SECRET, GCS_SECRET],
     volumes={"/data": benchmark_volume},
     timeout=3600,  # 1 hour timeout
