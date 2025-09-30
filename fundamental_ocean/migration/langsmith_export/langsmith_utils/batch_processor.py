@@ -20,7 +20,7 @@ from fundamental_ocean.migration.langsmith_export.langsmith_utils.langsmith_help
 def fetch_and_process_with_limit(
     client: Client,
     project: str,
-    days: int = 1,
+    days: float = 1,
     limit: int | None = None,
     metadata_filter: Dict | None = None,
     error_threshold: float = 80.0,

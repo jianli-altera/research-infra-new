@@ -8,14 +8,10 @@ to handle any temporary failures or delays.
 """
 
 import os
-import sys
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-import modal
-
-# Add the parent directory to sys.path to allow imports
-sys.path.insert(0, str(Path(__file__).parent))
+import modal  # type: ignore
 
 from fundamental_ocean.migration.modal_cron_jobs.modal_app import (
     app,

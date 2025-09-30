@@ -3,12 +3,24 @@ GCS utilities for reading benchmark run data.
 """
 
 from typing import Dict, List, Optional
-from fundamental_ocean.migration.gcs_utils import read_json_from_gcs, create_gcs_client
+from datetime import datetime, timedelta, timezone
+from fundamental_ocean.migration.utils.gcs_utils import (
+    read_json_from_gcs,
+    create_gcs_client,
+)
 
 
-def list_benchmark_folders(bucket_name: str) -> List[str]:
-    """List all benchmark folder names without reading metadata."""
+def list_benchmark_folders(bucket_name: str, hours: Optional[int] = None) -> List[str]:
+    """List all benchmark folder names without reading metadata.
+
+    Args:
+        bucket_name: GCS bucket name
+        hours: If specified, only return folders modified within the last N hours
+    """
     print(f"🔍 Listing benchmark folders from bucket: {bucket_name}")
+    if hours:
+        print(f"⏰ Filtering to folders modified in the last {hours} hours")
+
     client = create_gcs_client()
     bucket = client.bucket(bucket_name)
 
@@ -16,14 +28,26 @@ def list_benchmark_folders(bucket_name: str) -> List[str]:
     blobs = bucket.list_blobs(prefix=prefix)
 
     benchmark_folders = set()
+    cutoff_time = None
+    if hours:
+        # GCS blob timestamps are timezone-aware (UTC), so we use UTC time
+        cutoff_time = datetime.now(timezone.utc) - timedelta(hours=hours)
+
     for blob in blobs:
+        # Check if blob is recent enough
+        if cutoff_time and blob.updated < cutoff_time:
+            continue
+
         path_parts = blob.name.split("/")
         if len(path_parts) >= 2 and path_parts[0] == "benchmark_runs" and path_parts[1]:
             benchmark_folder = f"{path_parts[0]}/{path_parts[1]}"
             benchmark_folders.add(benchmark_folder)
 
     folders = sorted(list(benchmark_folders))
-    print(f"📁 Found {len(folders)} benchmark folders")
+    print(
+        f"📁 Found {len(folders)} benchmark folders"
+        + (f" (from last {hours} hours)" if hours else "")
+    )
     return folders
 
 

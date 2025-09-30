@@ -9,7 +9,7 @@ This module provides:
 - Shared secrets configuration
 """
 
-from modal import App, Secret, Volume, Image
+from modal import App, Secret, Volume, Image  # type: ignore
 
 # Create base image with all common dependencies
 base_image = (

@@ -119,10 +119,14 @@ def process_single_task_run(conn, bucket_name, benchmark_id, run_info, dry_run=F
         return None, "error"
 
 
-def link_gcs_benchmarks_to_traces(conn, bucket_name, limit=None, dry_run=False):
+def link_gcs_benchmarks_to_traces(
+    conn, bucket_name, limit=None, hours=None, dry_run=False
+):
     """Efficiently link benchmarks by only reading metadata when needed."""
     # Get benchmark folders (just names, no metadata)
-    benchmark_folders = gcs_benchmark_utils.list_benchmark_folders(bucket_name)
+    benchmark_folders = gcs_benchmark_utils.list_benchmark_folders(
+        bucket_name, hours=hours
+    )
 
     if limit:
         print(f"🔢 Limiting to first {limit} benchmark runs")

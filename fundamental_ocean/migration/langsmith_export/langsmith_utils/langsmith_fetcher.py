@@ -12,10 +12,17 @@ from langsmith import Client
 def fetch_runs_generator(
     client: Client,
     project: str,
-    days: int = 1,
+    days: float = 1,
     metadata_filter: Dict | None = None,
 ):
-    """Generator that yields batches of runs from LangSmith with time-based pagination."""
+    """Generator that yields batches of runs from LangSmith with time-based pagination.
+
+    Args:
+        client: LangSmith client
+        project: Project name
+        days: Number of days to look back (supports fractional days, e.g., 0.125 for 3 hours)
+        metadata_filter: Optional metadata filter dictionary
+    """
     original_end_time = datetime.now(timezone.utc)
     original_start_time = original_end_time - timedelta(days=days)
 

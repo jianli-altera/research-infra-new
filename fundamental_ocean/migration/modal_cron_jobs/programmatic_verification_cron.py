@@ -10,7 +10,7 @@ scores from the past 5 hours to ensure overlap and capture any delayed entries.
 import os
 from datetime import datetime
 
-import modal
+import modal  # type: ignore
 
 from fundamental_ocean.migration.modal_cron_jobs.modal_app import (
     app,
