@@ -7,12 +7,13 @@ we capture all data even if some runs fail. The 5-hour window provides overlap
 to handle any temporary failures or delays.
 """
 
-import subprocess
+import os
 import sys
 from datetime import datetime
 from pathlib import Path
 
 import modal
+from langsmith import Client
 
 # Add the parent directory to sys.path to allow imports
 sys.path.insert(0, str(Path(__file__).parent))
@@ -23,6 +24,10 @@ from fundamental_ocean.migration.modal_cron_jobs.modal_app import (
     LANGSMITH_SECRET,
     POSTGRES_SECRET,
 )
+from fundamental_ocean.migration.langsmith_utils.batch_processor import (
+    fetch_and_process_with_limit,
+)
+from fundamental_ocean.migration.langsmith_utils.file_saver import save_threads_to_files
 
 
 @app.function(
@@ -36,12 +41,10 @@ from fundamental_ocean.migration.modal_cron_jobs.modal_app import (
         initial_delay=60,  # Wait 1 minute before first retry
     ),
 )
-def retrieve_langsmith_traces():
+def langsmith_to_cloudsql():
     """
     Retrieve LangSmith traces from the past 5 hours and save to database.
     """
-    import os
-
     # Set up environment variables from Modal secrets
     if "LANGSMITH_API_KEY" in os.environ:
         os.environ["LANGCHAIN_API_KEY"] = os.environ["LANGSMITH_API_KEY"]
@@ -54,37 +57,40 @@ def retrieve_langsmith_traces():
         f"🔑 Environment variables set: LANGCHAIN_API_KEY={'set' if 'LANGCHAIN_API_KEY' in os.environ else 'not set'}, DATABASE_URL={'set' if 'DATABASE_URL' in os.environ else 'not set'}"
     )
 
-    # Build the command
-    cmd = [
-        sys.executable,
-        "-m",
-        "fundamental_ocean.migration.langsmith_trace_retrieval",
-        "--project",
-        "longcut-benchmark",
-        "--hours",
-        "5",
-        "--save-to-db",
-    ]
+    # Configuration
+    project = "longcut-benchmark"
+    hours = 5
+    error_threshold = 80.0
+    save_to_db = True
 
-    # Execute the retrieval script
+    print(f"🔍 Retrieving traces from project '{project}' for the past {hours} hours")
+    print(f"📊 Error threshold: {error_threshold}%")
+    print(f"💾 Save to database: {save_to_db}")
+
     try:
-        result = subprocess.run(
-            cmd,
-            capture_output=True,
-            text=True,
-            check=True,
+        # Initialize LangSmith client
+        client = Client()
+
+        # Fetch and process traces
+        print("🎯 Starting trace retrieval...")
+        threads = fetch_and_process_with_limit(
+            client=client,
+            project=project,
+            days=hours / 24.0,  # Convert hours to days
+            limit=None,  # No limit
+            metadata_filter=None,
+            error_threshold=error_threshold,
+            save_to_db=save_to_db,
         )
 
+        # Save results to files
+        print(f"💾 Saving {len(threads)} threads to files...")
+        save_threads_to_files(threads, project)
+
         print("✅ Trace retrieval completed successfully")
-        print(f"📝 Output:\n{result.stdout}")
 
-        if result.stderr:
-            print(f"⚠️ Warnings:\n{result.stderr}")
-
-    except subprocess.CalledProcessError as e:
-        print(f"❌ Trace retrieval failed with exit code {e.returncode}")
-        print(f"📝 Stdout:\n{e.stdout}")
-        print(f"❌ Stderr:\n{e.stderr}")
+    except Exception as e:
+        print(f"❌ Trace retrieval failed with error: {type(e).__name__}: {e}")
         raise
 
     # Log completion time
@@ -104,4 +110,4 @@ def main():
     Run with: modal run langsmith_trace_retrieval_cron.py
     """
     print("🏃 Running LangSmith trace retrieval locally...")
-    retrieve_langsmith_traces.remote()
+    langsmith_to_cloudsql.remote()
