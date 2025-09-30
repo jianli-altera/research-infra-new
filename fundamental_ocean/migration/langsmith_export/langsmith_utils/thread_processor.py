@@ -34,6 +34,11 @@ def process_runs_batch_to_threads(
 
     # Group by trace_id and filter by starting node
     threads = _group_and_filter_by_starting_node(valid_runs, verbose=False)
+    for thread in threads.values():
+        if len(thread) > 0:
+            print(
+                f"      🔍 Thread Client ID: {thread[0].get('metadata', {}).get('client_id')}"
+            )
 
     return threads
 

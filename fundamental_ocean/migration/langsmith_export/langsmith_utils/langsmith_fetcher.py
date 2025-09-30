@@ -120,9 +120,6 @@ def fetch_runs_generator(
 
 def _convert_run_to_dict(r, run_id: str) -> Dict:
     """Convert a LangSmith run object to dictionary format."""
-    print(
-        f"      🔍 Processing Run Client ID: {getattr(r, 'metadata', {}).get('client_id')}"
-    )
     return {
         "run_id": run_id,
         "trace_id": str(r.trace_id) if r.trace_id else None,
