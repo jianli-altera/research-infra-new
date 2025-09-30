@@ -101,7 +101,7 @@ These can be overridden via the API or CLI arguments.
 
 - **Scale-down Window**: 5 minutes (keeps warm instances)
 - **Volume Mount**: `/checkpoints` → `roshni-checkpoints` volume
-- **Secrets**: Uses `hf_secrets` for Hugging Face access if needed
+- **Secrets**: Uses `huggingface-secret` for Hugging Face access if needed
 
 ## Customization
 
