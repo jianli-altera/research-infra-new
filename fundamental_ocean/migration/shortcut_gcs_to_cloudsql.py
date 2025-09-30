@@ -29,8 +29,8 @@ from fundamental_ocean.models.models import (
 )
 from importlib.resources import files
 from fundamental_ocean.cli.config import get_database_url, get_gcs_bucket
-from fundamental_ocean.migration.db_utils import model_to_dict
-from fundamental_ocean.migration.gcs_utils import (
+from fundamental_ocean.migration.utils.db_utils import model_to_dict
+from fundamental_ocean.migration.utils.gcs_utils import (
     read_json_from_gcs,
     list_request_folders,
     create_gcs_client,

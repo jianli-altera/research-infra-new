@@ -19,7 +19,7 @@ This directory contains Modal cron jobs for automated data migration and synchro
   - Scans GCS for benchmark runs with run_id
   - Matches run_id to traces in PostgreSQL
   - Updates traces to source=benchmark
-  - Imports verification results
+  - Imports verification results 
 
 ## Setup
 

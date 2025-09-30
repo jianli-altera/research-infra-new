@@ -25,7 +25,7 @@ Usage:
 import argparse
 import json
 import re
-from datetime import datetime, timedelta
+from datetime import datetime
 from typing import Dict, Optional, Any, Tuple
 import psycopg2
 from psycopg2.extras import RealDictCursor
@@ -133,11 +133,14 @@ def find_trace_for_score(
 
 
 def migrate_programmatic_scores(
-    conn, batch_size: int = 1000, dry_run: bool = False, hours_back: Optional[int] = None
+    conn,
+    batch_size: int = 1000,
+    dry_run: bool = False,
+    hours_back: Optional[int] = None,
 ) -> Dict[str, int]:
     """
     Migrate programmatic scores from benchmark_programmatic_scores to verification_results.
-    
+
     Args:
         conn: Database connection
         batch_size: Number of records to process per batch
@@ -172,7 +175,7 @@ def migrate_programmatic_scores(
             time_filter_clause = "WHERE created_at >= NOW() - INTERVAL %s"
             time_filter_params = [f"{hours_back} hours"]
             print(f"🕐 Filtering to scores from the last {hours_back} hours")
-        
+
         # Get total count
         count_query = f"SELECT COUNT(*) as count FROM benchmark_programmatic_scores {time_filter_clause}"
         cur.execute(count_query, time_filter_params)
@@ -422,7 +425,9 @@ def main():
         print(f"🔄 Starting migration with batch size: {args.batch_size}")
         if args.hours:
             print(f"🕐 Limiting to scores from the last {args.hours} hours")
-        stats = migrate_programmatic_scores(conn, args.batch_size, args.dry_run, args.hours)
+        stats = migrate_programmatic_scores(
+            conn, args.batch_size, args.dry_run, args.hours
+        )
 
         # Print summary
         print("\n" + "=" * 50)

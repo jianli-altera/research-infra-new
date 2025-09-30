@@ -11,16 +11,13 @@ This script:
 Usage:
     uv run python fundamental_ocean/migration/longcut_gcs_to_cloudsql.py
     uv run python fundamental_ocean/migration/longcut_gcs_to_cloudsql.py --dry-run --limit 5
-    uv run python fundamental_ocean/migration/longcut_gcs_to_cloudsql.py --hours 24  # Process last 24 hours
 """
 
 import argparse
 import psycopg2
-from datetime import datetime, timedelta
-import re
 from fundamental_ocean.cli.config import get_database_url, get_gcs_bucket
 from fundamental_ocean.models.models import AgentTrace
-from fundamental_ocean.migration.verification_migration import (
+from fundamental_ocean.migration.programmatic_migration_utils import (
     gcs_benchmark_utils,
     db_utils,
 )
@@ -80,9 +77,9 @@ def process_single_task_run(conn, bucket_name, benchmark_id, run_info, dry_run=F
     print(f"      ✅ Found trace: {trace['trace_id']}")
 
     # Check if already a benchmark
-    # if trace["source"] == "benchmark":
-    #     print("      ⏭️  Already marked as benchmark, skipping")
-    #     return None, "already_benchmark"
+    if trace["source"] == "benchmark":
+        print("      ⏭️  Already marked as benchmark, skipping")
+        return None, "already_benchmark"
 
     # Extract task_id from metadata or use task_name
     task_id = run_info["task_name"]  # Default to task_name
@@ -122,50 +119,10 @@ def process_single_task_run(conn, bucket_name, benchmark_id, run_info, dry_run=F
         return None, "error"
 
 
-def link_gcs_benchmarks_to_traces(
-    conn, bucket_name, limit=None, dry_run=False, hours=None
-):
-    """Link GCS benchmark runs to PostgreSQL traces.
-
-    Args:
-        conn: Database connection
-        bucket_name: GCS bucket name
-        limit: Limit number of benchmark runs to process
-        dry_run: Run without making database changes
-        hours: Only process benchmarks from the last N hours
-    """
+def link_all_benchmarks_efficient(conn, bucket_name, limit=None, dry_run=False):
+    """Efficiently link benchmarks by only reading metadata when needed."""
     # Get benchmark folders (just names, no metadata)
     benchmark_folders = gcs_benchmark_utils.list_benchmark_folders(bucket_name)
-
-    # Filter by time if hours is specified
-    if hours is not None:
-        cutoff_time = datetime.now() - timedelta(hours=hours)
-        filtered_folders = []
-
-        for folder in benchmark_folders:
-            # Extract timestamp from folder name (format: id_longcut_YYYYMMDD_HHMMSS)
-            match = re.search(r"_([0-9]{8})_([0-9]{6})/?$", folder)
-            if match:
-                date_str = match.group(1)
-                time_str = match.group(2)
-
-                # Parse the timestamp
-                try:
-                    folder_time = datetime.strptime(
-                        f"{date_str}_{time_str}", "%Y%m%d_%H%M%S"
-                    )
-                    if folder_time >= cutoff_time:
-                        filtered_folders.append(folder)
-                except ValueError:
-                    print(f"⚠️  Could not parse timestamp from folder: {folder}")
-                    continue
-            else:
-                print(f"⚠️  No timestamp found in folder name: {folder}")
-
-        print(f"🕐 Filtering to benchmarks from the last {hours} hours")
-        print(f"   Cutoff time: {cutoff_time.strftime('%Y-%m-%d %H:%M:%S')}")
-        print(f"   Found {len(filtered_folders)} benchmarks after {cutoff_time}")
-        benchmark_folders = filtered_folders
 
     if limit:
         print(f"🔢 Limiting to first {limit} benchmark runs")
@@ -245,9 +202,6 @@ def main():
     parser.add_argument(
         "--limit", type=int, help="Limit number of benchmarks to process"
     )
-    parser.add_argument(
-        "--hours", type=int, help="Only process benchmarks from the last N hours"
-    )
     args = parser.parse_args()
 
     print("📋 Getting configuration...")
@@ -278,11 +232,9 @@ def main():
         conn.autocommit = False
         print("✅ Connected to CloudSQL")
 
-        # Run the linking process
-        print("🔗 Starting benchmark linking process...")
-        link_gcs_benchmarks_to_traces(
-            conn, bucket_name, args.limit, args.dry_run, args.hours
-        )
+        # Run the efficient linking process
+        print("🔗 Starting efficient benchmark linking process...")
+        link_all_benchmarks_efficient(conn, bucket_name, args.limit, args.dry_run)
 
     except Exception as e:
         print(f"❌ Linking failed: {e}")
