@@ -23,6 +23,9 @@ Usage:
 
   # Save to database with limit
   uv run python fundamental_ocean/migration/langsmith_export/langsmith_to_cloudsql.py --project longcut --save-to-db --limit 10
+
+  # Save to database only, skip local file saving (useful for Modal)
+  uv run python fundamental_ocean/migration/langsmith_export/langsmith_to_cloudsql.py --project longcut --save-to-db --skip-local-save
 """
 
 import json
@@ -69,6 +72,11 @@ def main():
         action="store_true",
         help="Save traces to PostgreSQL database in addition to files",
     )
+    parser.add_argument(
+        "--skip-local-save",
+        action="store_true",
+        help="Skip saving traces to local files (useful when running in Modal)",
+    )
     args = parser.parse_args()
 
     # Parse metadata filter
@@ -103,8 +111,11 @@ def main():
         save_to_db=args.save_to_db,
     )
 
-    # Save results
-    save_threads_to_files(threads, args.project)
+    # Save results to local files if not skipped
+    if not args.skip_local_save:
+        save_threads_to_files(threads, args.project)
+    else:
+        print("📦 Skipping local file save (--skip-local-save flag set)")
 
 
 if __name__ == "__main__":

@@ -24,9 +24,6 @@ from fundamental_ocean.migration.modal_cron_jobs.modal_app import (
 from fundamental_ocean.migration.langsmith_export.langsmith_utils.batch_processor import (
     fetch_and_process_with_limit,
 )
-from fundamental_ocean.migration.langsmith_export.langsmith_utils.file_saver import (
-    save_threads_to_files,
-)
 
 
 @app.function(
@@ -82,9 +79,10 @@ def langsmith_to_cloudsql():
             save_to_db=save_to_db,
         )
 
-        # Save results to files
-        print(f"💾 Saving {len(threads)} threads to files...")
-        save_threads_to_files(threads, project)
+        # Skip saving to local files in Modal environment
+        print(
+            f"📦 Skipping local file save in Modal environment ({len(threads)} threads processed)"
+        )
 
         print("✅ Trace retrieval completed successfully")
 

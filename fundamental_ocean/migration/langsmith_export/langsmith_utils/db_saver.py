@@ -75,7 +75,7 @@ class LangSmithDBSaver:
                 return run["metadata"]["model"]
 
         # Default fallback - common LangSmith model
-        return "claude-3-5-sonnet-20241022"
+        return "claude-sonnet-4-5-20250929"
 
     def extract_tools_info(self, thread_runs: List[Dict]) -> Optional[Dict]:
         """Extract tools information from runs."""

@@ -45,7 +45,7 @@ def extract_model_info(thread_runs: List[Dict]) -> str:
                     return msg["additional_kwargs"]["model_id"]
 
     # Default to a known model if not found
-    return "claude-3-5-sonnet-20241022"
+    return "claude-sonnet-4-5-20250929"
 
 
 def calculate_duration_ms(thread_runs: List[Dict]) -> Optional[float]:

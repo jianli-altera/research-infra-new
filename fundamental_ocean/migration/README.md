@@ -144,7 +144,7 @@ task/{request-id}/
 - `agent_name`: 'longcut'
 - `trace_id`: LangSmith trace ID
 - `message_history`: `run["outputs"]["messages"]` where node_name='agent'
-- `model`: From `run["inputs"]["model"]` or 'claude-3-5-sonnet-20241022' (default)
+- `model`: From `run["inputs"]["model"]` or 'claude-sonnet-4-5-20250929' (default)
 - `langgraph_trace`: Full sanitized thread_runs with metadata:
   ```json
   {
@@ -263,7 +263,7 @@ benchmark_runs/{benchmark_id}/
 2. **GCS Paths**: Always stored as `gs://{bucket_name}/{path}`
 3. **Model Defaults**: 
    - Shortcut: From task definition
-   - Longcut: 'claude-3-5-sonnet-20241022'
+   - Longcut: 'claude-sonnet-4-5-20250929'
    - Verifier: 'claude-sonnet-4-20250514'
 4. **Trace IDs**: External IDs (request_id, langsmith_trace_id) stored in `agent_traces.trace_id`
 5. **Environment**: 
