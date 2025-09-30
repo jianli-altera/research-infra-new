@@ -11,10 +11,12 @@ from . import modal_app
 from . import langsmith_to_cloudsql_cron
 from . import shortcut_gcs_to_cloudsql_cron
 from . import programmatic_verification_cron
+from . import longcut_gcs_to_cloudsql_cron
 
 __all__ = [
     "modal_app",
     "langsmith_to_cloudsql_cron",
     "shortcut_gcs_to_cloudsql_cron",
     "programmatic_verification_cron",
+    "longcut_gcs_to_cloudsql_cron",
 ]
