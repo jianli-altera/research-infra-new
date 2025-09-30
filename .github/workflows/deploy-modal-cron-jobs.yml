@@ -57,4 +57,4 @@ jobs:
         if: always()
         run: |
           echo "🚀 Modal cron jobs deployment completed"
-          echo "View deployments at: https://modal.com/apps"
+          echo "View deployments at: https://modal.com/apps/shortcut/main/ap-QlZqvtrFvr0ybUxVucgOJD?activeTab=overview"

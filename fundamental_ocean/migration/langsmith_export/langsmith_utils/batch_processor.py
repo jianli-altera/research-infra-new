@@ -6,9 +6,15 @@ Incremental batch processing for LangSmith traces with early stopping.
 from typing import Dict, List
 from langsmith import Client
 
-from .langsmith_fetcher import fetch_runs_generator
-from .thread_processor import process_runs_batch_to_threads
-from .db_utils import save_threads_to_db
+from fundamental_ocean.migration.langsmith_export.langsmith_utils.langsmith_fetcher import (
+    fetch_runs_generator,
+)
+from fundamental_ocean.migration.langsmith_export.langsmith_utils.thread_processor import (
+    process_runs_batch_to_threads,
+)
+from fundamental_ocean.migration.langsmith_export.langsmith_utils.langsmith_helpers import (
+    save_langsmith_threads_to_db,
+)
 
 
 def fetch_and_process_with_limit(
@@ -48,7 +54,7 @@ def fetch_and_process_with_limit(
 
         # Save new threads to database if enabled (using filtered data)
         if save_to_db and new_threads:
-            save_threads_to_db(new_threads)
+            save_langsmith_threads_to_db(new_threads)
 
         print(
             f"📊 Batch processed: +{len(batch_threads)} threads (total: {len(all_threads)} threads from {total_runs_processed} runs)"

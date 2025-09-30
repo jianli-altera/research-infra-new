@@ -137,9 +137,27 @@ def _convert_run_to_dict(r, run_id: str) -> Dict:
 
 
 def _passes_metadata_filter(run_dict: Dict, metadata_filter: Dict) -> bool:
-    """Check if a run passes the metadata filter."""
+    """Check if a run passes the metadata filter.
+
+    Supports both exact matching and substring matching:
+    - For regular values: performs exact match
+    - For values starting with 'contains:': performs substring match
+    """
     metadata = run_dict["metadata"] or {}
     for key, expected_value in metadata_filter.items():
-        if key not in metadata or str(metadata[key]) != str(expected_value):
+        if key not in metadata:
             return False
+
+        metadata_value = str(metadata[key])
+        expected_value_str = str(expected_value)
+
+        # Check if this is a substring match request
+        if expected_value_str.startswith("contains:"):
+            substring = expected_value_str[9:]  # Remove 'contains:' prefix
+            if substring not in metadata_value:
+                return False
+        else:
+            # Regular exact match
+            if metadata_value != expected_value_str:
+                return False
     return True

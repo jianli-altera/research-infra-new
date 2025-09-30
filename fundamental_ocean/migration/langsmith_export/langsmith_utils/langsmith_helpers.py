@@ -1,0 +1,191 @@
+#!/usr/bin/env python3
+"""
+LangSmith-specific helper functions for processing traces.
+"""
+
+from typing import Dict, List, Optional
+from fundamental_ocean.models.models import AgentTrace, BaseExecution
+from fundamental_ocean.migration.db_utils import (
+    insert_agent_trace,
+    insert_user_execution_trace,
+    trace_already_exists,
+)
+from fundamental_ocean.cli.config import get_database_url
+import psycopg2
+
+
+def extract_message_history(thread_runs: List[Dict]) -> List[Dict]:
+    """Extract message_history from the 'agent' node's outputs.messages."""
+    for run in thread_runs:
+        if run.get("node_name") == "agent" and run.get("outputs"):
+            messages = run["outputs"].get("messages", [])
+            if messages:
+                print(f"  📝 Extracted {len(messages)} messages from agent node")
+                return messages
+
+    print("  ⚠️ No messages found in agent node, using empty list")
+    return []
+
+
+def extract_model_info(thread_runs: List[Dict]) -> str:
+    """Extract model information from runs."""
+    # Look for model info in inputs or metadata
+    for run in thread_runs:
+        if run.get("inputs"):
+            # Check if model is specified in inputs
+            if "model" in run["inputs"]:
+                return run["inputs"]["model"]
+
+            # Check in messages
+            messages = run["inputs"].get("messages", [])
+            for msg in messages:
+                if isinstance(msg, dict) and msg.get("additional_kwargs", {}).get(
+                    "model_id"
+                ):
+                    return msg["additional_kwargs"]["model_id"]
+
+    # Default to a known model if not found
+    return "claude-3-5-sonnet-20241022"
+
+
+def calculate_duration_ms(thread_runs: List[Dict]) -> Optional[float]:
+    """Calculate total duration in milliseconds from thread runs."""
+    if not thread_runs:
+        return None
+
+    # Find earliest start and latest end times
+    start_times = []
+    end_times = []
+
+    for run in thread_runs:
+        if run.get("created_at"):
+            start_times.append(run["created_at"])
+        if run.get("last_updated_at"):
+            end_times.append(run["last_updated_at"])
+
+    if not start_times or not end_times:
+        return None
+
+    # Calculate duration in milliseconds
+    earliest_start = min(start_times)
+    latest_end = max(end_times)
+
+    # Assuming these are Unix timestamps in seconds
+    duration_seconds = latest_end - earliest_start
+    return duration_seconds * 1000  # Convert to milliseconds
+
+
+def create_agent_trace(trace_id: str, thread_runs: List[Dict]) -> AgentTrace:
+    """Create AgentTrace from thread runs."""
+    agent_trace = AgentTrace()
+    agent_trace.agent_name = "user"
+    agent_trace.trace_id = trace_id
+    agent_trace.message_history = extract_message_history(thread_runs)
+    agent_trace.model = extract_model_info(thread_runs)
+
+    # Extract tools if available
+    tools = {}
+    for run in thread_runs:
+        if run.get("tools"):
+            tools.update(run["tools"])
+
+    agent_trace.tools = tools if tools else None
+
+    return agent_trace
+
+
+def create_execution_trace(trace_id: str, thread_runs: List[Dict]) -> BaseExecution:
+    """Create execution trace from thread runs."""
+    execution = BaseExecution()
+
+    # Set default values for user traces
+    execution.code_execution_environment = "excel"
+    execution.duration_ms = calculate_duration_ms(thread_runs)
+
+    # Extract metadata
+    metadata = {}
+    for run in thread_runs:
+        if run.get("metadata"):
+            metadata.update(run["metadata"])
+
+    # Look for session_id in thread runs
+    for run in thread_runs:
+        if run.get("session_id"):
+            metadata["session_id"] = run["session_id"]
+            break
+
+    execution.metadata = metadata
+
+    return execution
+
+
+def save_langsmith_thread_to_db(
+    conn,
+    trace_id: str,
+    thread_runs: List[Dict],
+    agent_trace: AgentTrace,
+    execution: BaseExecution,
+) -> bool:
+    """Save a single LangSmith thread to the database."""
+    try:
+        # Check if trace already exists
+        if trace_already_exists(conn, trace_id):
+            print(f"  ⏭️  Trace {trace_id} already exists, skipping")
+            return True
+
+        # Insert agent trace
+        agent_trace_uuid = insert_agent_trace(conn, agent_trace)
+
+        # Insert execution trace
+        execution_uuid = insert_user_execution_trace(conn, execution, agent_trace_uuid)
+
+        print(f"  ✅ Saved trace {trace_id} with UUID {execution_uuid}")
+        return True
+
+    except Exception as e:
+        print(f"  ❌ Error saving trace {trace_id}: {e}")
+        conn.rollback()
+        return False
+
+
+def save_langsmith_threads_to_db(
+    threads: Dict[str, List[Dict]], connection_string: Optional[str] = None
+) -> Dict[str, int]:
+    """
+    Save multiple LangSmith threads to the database.
+    Returns a dict with counts of successful and failed saves.
+    """
+    from fundamental_ocean.migration.langsmith_export.langsmith_utils.langsmith_helpers import (
+        create_agent_trace,
+        create_execution_trace,
+    )
+
+    connection_string = connection_string or get_database_url()
+
+    success_count = 0
+    failure_count = 0
+
+    try:
+        conn = psycopg2.connect(connection_string)
+        conn.autocommit = False
+
+        for trace_id, thread_runs in threads.items():
+            # Create agent trace and execution from thread runs
+            agent_trace = create_agent_trace(trace_id, thread_runs)
+            execution = create_execution_trace(trace_id, thread_runs)
+
+            if save_langsmith_thread_to_db(
+                conn, trace_id, thread_runs, agent_trace, execution
+            ):
+                success_count += 1
+                conn.commit()
+            else:
+                failure_count += 1
+
+        conn.close()
+
+    except Exception as e:
+        print(f"❌ Database connection error: {e}")
+        failure_count += len(threads) - success_count
+
+    return {"success": success_count, "failed": failure_count}

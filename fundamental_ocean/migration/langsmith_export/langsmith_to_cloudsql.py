@@ -4,25 +4,25 @@ Extract graph-level I/O data from LangSmith traces with error filtering.
 
 Usage:
   # Basic usage with days and error threshold
-  uv run python fundamental_ocean/migration/langsmith_trace_retrieval.py --project longcut-benchmark --days 1 --error-threshold 80
+  uv run python fundamental_ocean/migration/langsmith_export/langsmith_to_cloudsql.py --project longcut-benchmark --days 1 --error-threshold 80
 
   # Query last 3 hours
-  uv run python fundamental_ocean/migration/langsmith_trace_retrieval.py --project longcut --hours 3
+  uv run python fundamental_ocean/migration/langsmith_export/langsmith_to_cloudsql.py --project longcut --hours 3
 
   # Exact match on metadata field
-  uv run python fundamental_ocean/migration/langsmith_trace_retrieval.py --project longcut --metadata-filter '{"user_id": "123"}'
+  uv run python fundamental_ocean/migration/langsmith_export/langsmith_to_cloudsql.py --project longcut --metadata-filter '{"user_id": "123"}'
 
   # Substring match on metadata field (using contains: prefix)
-  uv run python fundamental_ocean/migration/langsmith_trace_retrieval.py --project longcut --metadata-filter '{"client_id": "contains:run_20250929_211505"}' --save-to-db
+  uv run python fundamental_ocean/migration/langsmith_export/langsmith_to_cloudsql.py --project longcut --metadata-filter '{"client_id": "contains:run_20250929_211505"}' --save-to-db
 
   # Query last 3 hours with substring match on client_id
-  uv run python fundamental_ocean/migration/langsmith_trace_retrieval.py --project longcut --hours 3 --metadata-filter '{"client_id": "contains:run_20250929_211505"}' --save-to-db
+  uv run python fundamental_ocean/migration/langsmith_export/langsmith_to_cloudsql.py --project longcut --hours 3 --metadata-filter '{"client_id": "contains:run_20250929_211505"}' --save-to-db
 
   # Multiple filters (exact match on version, substring match on client_id)
-  uv run python fundamental_ocean/migration/langsmith_trace_retrieval.py --project longcut --metadata-filter '{"client_id": "contains:run_20250929_211505", "version": "v2"}' --save-to-db
+  uv run python fundamental_ocean/migration/langsmith_export/langsmith_to_cloudsql.py --project longcut --metadata-filter '{"client_id": "contains:run_20250929_211505", "version": "v2"}' --save-to-db
 
   # Save to database with limit
-  uv run python fundamental_ocean/migration/langsmith_trace_retrieval.py --project longcut --save-to-db --limit 10
+  uv run python fundamental_ocean/migration/langsmith_export/langsmith_to_cloudsql.py --project longcut --save-to-db --limit 10
 """
 
 import json
@@ -30,10 +30,12 @@ import argparse
 from langsmith import Client
 from dotenv import load_dotenv
 
-from fundamental_ocean.migration.langsmith_utils.batch_processor import (
+from fundamental_ocean.migration.langsmith_export.langsmith_utils.batch_processor import (
     fetch_and_process_with_limit,
 )
-from fundamental_ocean.migration.langsmith_utils.file_saver import save_threads_to_files
+from fundamental_ocean.migration.langsmith_export.langsmith_utils.file_saver import (
+    save_threads_to_files,
+)
 
 load_dotenv()
 

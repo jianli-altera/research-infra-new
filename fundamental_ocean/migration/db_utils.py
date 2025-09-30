@@ -4,32 +4,45 @@ Database utility functions for CloudSQL operations.
 """
 
 import json
-from typing import Dict, Any
-from fundamental_ocean.models.models import VerificationResult, AgentTrace, BenchmarkExecution, UserExecution, Task
+from typing import Dict, Any, Optional
+from uuid import UUID
+from datetime import datetime
+from fundamental_ocean.models.models import (
+    VerificationResult,
+    AgentTrace,
+    Task,
+)
+from importlib.resources import files
+
+
+def sanitize_for_json(obj: Any) -> Any:
+    """Recursively convert UUIDs and other non-serializable objects to strings."""
+    if isinstance(obj, UUID):
+        return str(obj)
+    elif isinstance(obj, dict):
+        return {key: sanitize_for_json(value) for key, value in obj.items()}
+    elif isinstance(obj, list):
+        return [sanitize_for_json(item) for item in obj]
+    elif isinstance(obj, datetime):
+        return obj.isoformat()
+    else:
+        return obj
 
 
 def model_to_dict(obj) -> Dict[str, Any]:
-    """Convert model object to dictionary."""
+    """Convert model object to dictionary, handling UUID conversion."""
     result = {}
     for key in dir(obj):
         if not key.startswith("_") and not callable(getattr(obj, key)):
             value = getattr(obj, key)
-            if hasattr(value, "__dict__") and not isinstance(
-                value, (str, int, float, bool, list, dict, type(None))
-            ):
-                result[key] = model_to_dict(value)
-            elif isinstance(value, list) and value and hasattr(value[0], "__dict__"):
-                result[key] = [model_to_dict(item) for item in value]
-            else:
-                result[key] = value
+            # Use the sanitize function to handle all nested UUIDs
+            result[key] = sanitize_for_json(value)
     return result
 
 
 def setup_schema(conn):
     """Setup database schema."""
-    with open("schema.sql", "r") as f:
-        schema_sql = f.read()
-
+    schema_sql = files("fundamental_ocean.models").joinpath("schema.sql").read_text()
     with conn.cursor() as cur:
         cur.execute(schema_sql)
         conn.commit()
@@ -82,15 +95,17 @@ def insert_task(conn, task: Task) -> str:
         return result[0] if result else task_dict["task_id"]
 
 
-def insert_agent_trace(conn, agent_trace: AgentTrace) -> str:
+def insert_agent_trace(
+    conn, agent_trace: AgentTrace, langgraph_trace: Optional[Dict] = None
+) -> str:
     """Insert agent trace and return UUID."""
     trace_dict = model_to_dict(agent_trace)
 
     with conn.cursor() as cur:
         cur.execute(
             """
-            INSERT INTO agent_traces (agent_name, trace_id, message_history, tools, model)
-            VALUES (%(agent_name)s, %(trace_id)s, %(message_history)s, %(tools)s, %(model)s)
+            INSERT INTO agent_traces (agent_name, trace_id, message_history, tools, model, langgraph_trace)
+            VALUES (%(agent_name)s, %(trace_id)s, %(message_history)s, %(tools)s, %(model)s, %(langgraph_trace)s)
             ON CONFLICT (trace_id) DO NOTHING
             RETURNING id
         """,
@@ -102,6 +117,9 @@ def insert_agent_trace(conn, agent_trace: AgentTrace) -> str:
                 if trace_dict.get("tools")
                 else None,
                 "model": trace_dict["model"],
+                "langgraph_trace": json.dumps(langgraph_trace)
+                if langgraph_trace
+                else None,
             },
         )
         result = cur.fetchone()
@@ -116,7 +134,9 @@ def insert_agent_trace(conn, agent_trace: AgentTrace) -> str:
             return cur.fetchone()[0]
 
 
-def insert_execution(conn, execution, agent_trace_uuid: str, execution_type: str) -> str:
+def insert_execution(
+    conn, execution, agent_trace_uuid: str, execution_type: str
+) -> Optional[str]:
     """Insert execution (user or benchmark) and return UUID."""
     execution_dict = model_to_dict(execution)
 
@@ -142,12 +162,20 @@ def insert_execution(conn, execution, agent_trace_uuid: str, execution_type: str
                 {
                     "agent_trace_id": agent_trace_uuid,
                     "output_files": execution_dict.get("output_files", []),
-                    "code_execution_environment": execution_dict.get("code_execution_environment"),
+                    "code_execution_environment": execution_dict.get(
+                        "code_execution_environment"
+                    ),
                     "started_at": execution_dict.get("started_at"),
                     "ended_at": execution_dict.get("ended_at"),
                     "duration_ms": execution_dict.get("duration_ms"),
-                    "metadata": json.dumps(execution_dict.get("metadata")) if execution_dict.get("metadata") else None,
-                    "execution_context": json.dumps(execution_dict.get("execution_context")) if execution_dict.get("execution_context") else None,
+                    "metadata": json.dumps(execution_dict.get("metadata"))
+                    if execution_dict.get("metadata")
+                    else None,
+                    "execution_context": json.dumps(
+                        execution_dict.get("execution_context")
+                    )
+                    if execution_dict.get("execution_context")
+                    else None,
                     "source": execution_dict["source"],
                     "benchmark_run_id": execution_dict.get("benchmark_run_id"),
                     "task_id": execution_dict.get("task_id"),
@@ -174,17 +202,25 @@ def insert_execution(conn, execution, agent_trace_uuid: str, execution_type: str
                 {
                     "agent_trace_id": agent_trace_uuid,
                     "output_files": execution_dict.get("output_files", []),
-                    "code_execution_environment": execution_dict.get("code_execution_environment"),
+                    "code_execution_environment": execution_dict.get(
+                        "code_execution_environment"
+                    ),
                     "started_at": execution_dict.get("started_at"),
                     "ended_at": execution_dict.get("ended_at"),
                     "duration_ms": execution_dict.get("duration_ms"),
-                    "metadata": json.dumps(execution_dict.get("metadata")) if execution_dict.get("metadata") else None,
-                    "execution_context": json.dumps(execution_dict.get("execution_context")) if execution_dict.get("execution_context") else None,
+                    "metadata": json.dumps(execution_dict.get("metadata"))
+                    if execution_dict.get("metadata")
+                    else None,
+                    "execution_context": json.dumps(
+                        execution_dict.get("execution_context")
+                    )
+                    if execution_dict.get("execution_context")
+                    else None,
                     "source": execution_dict["source"],
                     "initial_files": execution_dict.get("initial_files", []),
                 },
             )
-            
+
         result = cur.fetchone()
         if result:
             return result[0]
@@ -193,7 +229,10 @@ def insert_execution(conn, execution, agent_trace_uuid: str, execution_type: str
             if execution_type == "benchmark":
                 cur.execute(
                     "SELECT id FROM traces WHERE benchmark_run_id = %s AND task_id = %s",
-                    (execution_dict.get("benchmark_run_id"), execution_dict.get("task_id")),
+                    (
+                        execution_dict.get("benchmark_run_id"),
+                        execution_dict.get("task_id"),
+                    ),
                 )
                 existing = cur.fetchone()
                 return existing[0] if existing else None
@@ -240,3 +279,55 @@ def insert_verification_result(
                 else None,
             },
         )
+
+
+def insert_user_execution_trace(conn, execution, agent_trace_uuid: str) -> str:
+    """Insert user execution trace and return UUID."""
+    execution_dict = model_to_dict(execution)
+
+    with conn.cursor() as cur:
+        cur.execute(
+            """
+            INSERT INTO traces (
+                trace_type, agent_trace_id, output_files, code_execution_environment,
+                started_at, ended_at, duration_ms, metadata, execution_context,
+                source, initial_files
+            )
+            VALUES (
+                'user', %(agent_trace_id)s, %(output_files)s, 
+                %(code_execution_environment)s, %(started_at)s, %(ended_at)s,
+                %(duration_ms)s, %(metadata)s, %(execution_context)s,
+                'user', %(initial_files)s
+            )
+            RETURNING id
+        """,
+            {
+                "agent_trace_id": agent_trace_uuid,
+                "output_files": execution_dict.get("output_files", []),
+                "code_execution_environment": execution_dict.get(
+                    "code_execution_environment"
+                ),
+                "started_at": execution_dict.get("started_at"),
+                "ended_at": execution_dict.get("ended_at"),
+                "duration_ms": execution_dict.get("duration_ms"),
+                "metadata": json.dumps(execution_dict.get("metadata"))
+                if execution_dict.get("metadata")
+                else None,
+                "execution_context": json.dumps(execution_dict.get("execution_context"))
+                if execution_dict.get("execution_context")
+                else None,
+                "initial_files": execution_dict.get("initial_files", []),
+            },
+        )
+
+        return cur.fetchone()[0]
+
+
+def trace_already_exists(conn, trace_id: str) -> bool:
+    """Check if a trace with the given trace_id already exists."""
+    with conn.cursor() as cur:
+        cur.execute(
+            "SELECT COUNT(*) FROM agent_traces WHERE trace_id = %s", (trace_id,)
+        )
+        count = cur.fetchone()[0]
+        return count > 0

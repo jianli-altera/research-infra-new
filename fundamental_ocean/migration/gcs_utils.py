@@ -6,13 +6,21 @@ GCS utility functions for reading benchmark data.
 import json
 from google.cloud import storage
 from typing import Dict, List, Optional
-from fundamental_ocean.models.models import VerificationResult, AgentTrace, BenchmarkExecution, Task
+from datetime import datetime
+from fundamental_ocean.models.models import (
+    VerificationResult,
+    AgentTrace,
+    BenchmarkExecution,
+    Task,
+)
 
 
-def read_json_from_gcs(bucket_name: str, blob_path: str) -> Optional[Dict]:
+def read_json_from_gcs(
+    bucket_name: str, blob_path: str, storage_client: Optional[storage.Client] = None
+) -> Optional[Dict]:
     """Read JSON file directly from GCS."""
     try:
-        client = storage.Client()
+        client = storage_client or storage.Client()
         bucket = client.bucket(bucket_name)
         blob = bucket.blob(blob_path)
 
@@ -27,12 +35,15 @@ def read_json_from_gcs(bucket_name: str, blob_path: str) -> Optional[Dict]:
 
 
 def list_task_folders(
-    bucket_name: str, folder_prefix: str = "task/", days_back: int = None
+    bucket_name: str,
+    folder_prefix: str = "task/",
+    days_back: Optional[int] = None,
+    storage_client: Optional[storage.Client] = None,
 ) -> List[str]:
     """List all task folders in the GCS bucket, optionally filtered by date."""
     from datetime import datetime, timedelta
 
-    client = storage.Client()
+    client = storage_client or storage.Client()
     bucket = client.bucket(bucket_name)
     blobs = bucket.list_blobs(prefix=folder_prefix, delimiter="/")
 
@@ -63,6 +74,86 @@ def list_task_folders(
                 task_folders.add(task_folder)
 
     return sorted(list(task_folders))
+
+
+def list_request_folders(
+    bucket_name: str,
+    folder_prefix: str = "task/",
+    cutoff_date: Optional[datetime] = None,
+    storage_client: Optional[storage.Client] = None,
+    verbose: bool = False,
+) -> List[str]:
+    """List all request folders in the GCS bucket, optionally filtered by creation time.
+
+    This function looks for request folders (e.g., task/{request-id}/) rather than
+    individual task folders (e.g., task/{request-id}/task_{task-id}/).
+    """
+
+    client = storage_client or storage.Client()
+    bucket = client.bucket(bucket_name)
+    blobs = bucket.list_blobs(prefix=folder_prefix)
+
+    # Get unique request folders (not individual task folders)
+    request_folders = set()
+    request_folder_times = {}  # Track earliest blob time for each request folder
+
+    if verbose:
+        print(f"🔍 Scanning bucket '{bucket_name}' with prefix '{folder_prefix}'")
+        if cutoff_date:
+            print(f"📅 Filtering for traces created after: {cutoff_date.isoformat()}")
+
+    blob_count = 0
+    filtered_count = 0
+
+    for blob in blobs:
+        blob_count += 1
+
+        # Check if blob is within timeframe
+        if cutoff_date and blob.time_created:
+            if blob.time_created < cutoff_date:
+                filtered_count += 1
+                continue
+
+        if verbose and blob_count <= 10:  # Show first 10 blobs for debugging
+            print(f"  Found blob: {blob.name} (created: {blob.time_created})")
+        elif verbose and blob_count == 11:
+            print("  ... (showing first 10 of many blobs)")
+
+        # Extract request folder from path like "task/{request-id}/task_{task-uuid}.json"
+        path_parts = blob.name.split("/")
+
+        # Look for request folders (second level after "task/")
+        if len(path_parts) >= 2 and path_parts[0] == "task":
+            request_id = path_parts[1]
+            request_folder = f"task/{request_id}"
+
+            # Track the earliest blob time for this request folder
+            if (
+                request_folder not in request_folder_times
+                or blob.time_created < request_folder_times[request_folder]
+            ):
+                request_folder_times[request_folder] = blob.time_created
+
+            request_folders.add(request_folder)
+            if (
+                verbose and len(request_folders) <= 5
+            ):  # Show first few request folders found
+                print(f"  📁 Found request folder: {request_folder}")
+
+    if verbose:
+        print(f"📊 Total blobs scanned: {blob_count}")
+        if cutoff_date:
+            print(f"🚫 Filtered out {filtered_count} blobs older than cutoff date")
+        print(f"📁 Total request folders found: {len(request_folders)}")
+
+    # Sort by creation time if we have timeframe filtering
+    if cutoff_date and request_folder_times:
+        sorted_folders = sorted(
+            request_folder_times.items(), key=lambda x: x[1], reverse=True
+        )
+        return [folder for folder, _ in sorted_folders]
+    else:
+        return sorted(list(request_folders))
 
 
 def extract_task_from_gcs(bucket_name: str, task_folder: str) -> Optional[Task]:

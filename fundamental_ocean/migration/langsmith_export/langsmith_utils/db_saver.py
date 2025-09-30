@@ -11,6 +11,7 @@ from typing import Dict, List, Optional, Any
 from uuid import UUID
 from fundamental_ocean.models.models import AgentTrace, BenchmarkExecution
 from fundamental_ocean.cli.config import get_database_url
+from fundamental_ocean.migration.db_utils import model_to_dict
 
 
 class LangSmithDBSaver:
@@ -179,39 +180,12 @@ class LangSmithDBSaver:
 
         return execution
 
-    def model_to_dict(self, obj) -> Dict[str, Any]:
-        """Convert model object to dictionary, handling UUID conversion."""
-        result = {}
-        for key in dir(obj):
-            if not key.startswith("_") and not callable(getattr(obj, key)):
-                value = getattr(obj, key)
-
-                # Convert UUID to string
-                if isinstance(value, UUID):
-                    result[key] = str(value)
-                elif hasattr(value, "__dict__") and not isinstance(
-                    value, (str, int, float, bool, list, dict, type(None), UUID)
-                ):
-                    result[key] = self.model_to_dict(value)
-                elif (
-                    isinstance(value, list) and value and hasattr(value[0], "__dict__")
-                ):
-                    result[key] = [self.model_to_dict(item) for item in value]
-                elif isinstance(value, list) and value:
-                    # Handle lists that might contain UUIDs
-                    result[key] = [
-                        str(item) if isinstance(item, UUID) else item for item in value
-                    ]
-                else:
-                    result[key] = value
-        return result
-
     def insert_agent_trace(self, agent_trace: AgentTrace) -> str:
         """Insert agent trace and return UUID."""
         if not self.conn:
             raise RuntimeError("Database connection not established")
 
-        trace_dict = self.model_to_dict(agent_trace)
+        trace_dict = model_to_dict(agent_trace)
 
         with self.conn.cursor() as cur:
             cur.execute(
@@ -240,7 +214,7 @@ class LangSmithDBSaver:
         if not self.conn:
             raise RuntimeError("Database connection not established")
 
-        execution_dict = self.model_to_dict(execution)
+        execution_dict = model_to_dict(execution)
 
         with self.conn.cursor() as cur:
             cur.execute(

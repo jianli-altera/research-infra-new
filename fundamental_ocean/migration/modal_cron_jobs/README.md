@@ -20,6 +20,15 @@ All cron jobs in this directory share a common Modal app configuration defined i
   - Saves traces to PostgreSQL database
   - Retries up to 5 times on failure
 
+### 2. GCS to CloudSQL Migration (`stream_gcs_to_cloudsql_cron.py`)
+- **Schedule**: Every hour at minute 30
+- **Purpose**: Streams benchmark traces from GCS to CloudSQL
+- **Behavior**:
+  - Processes traces from the past 5 hours (overlap ensures no data loss)
+  - Streams directly from GCS without local downloads
+  - Skips traces that already exist in the database
+  - Retries up to 5 times on failure
+
 ## Setup
 
 ### Prerequisites
@@ -45,12 +54,32 @@ Before deploying, create the following secrets in your Modal dashboard (https://
    - `POSTGRES_CONNECTION_STRING`: Full PostgreSQL connection string
    - Format: `postgresql://user:password@host:port/database`
 
+3. **gcs**
+   - `GCS_CREDENTIALS_JSON`: Google Cloud service account JSON as a string
+   - `GCS_BUCKET`: GCS bucket name (optional, defaults to `shortcut-bg-task`)
+
 ### Deployment
+
+#### Manual Deployment
 
 Deploy all cron jobs:
 ```bash
 modal deploy fundamental_ocean/migration/modal_cron_jobs/langsmith_trace_retrieval_cron.py
 ```
+
+Or use the deploy script:
+```bash
+python fundamental_ocean/migration/modal_cron_jobs/deploy.py
+```
+
+#### Automatic Deployment (GitHub Actions)
+
+Cron jobs are automatically deployed when you push changes to:
+- Any file in `fundamental_ocean/migration/modal_cron_jobs/`
+- Any Python file in `fundamental_ocean/migration/`
+- `pyproject.toml` or `requirements.txt`
+
+See `.github/workflows/deploy-modal-cron-jobs.yml` for details.
 
 ## Testing
 

@@ -38,6 +38,7 @@ dependencies = [
     "python-dotenv>=1.0.0",
     "langsmith>=0.1.147",
     "tqdm>=4.67.1",
+    "pyarrow>=17.0.0",
 ]
 
 [project.urls]
@@ -61,6 +62,9 @@ dev-dependencies = [
 
 [tool.hatch.build.targets.wheel]
 packages = ["fundamental_ocean"]
+include = [
+    "fundamental_ocean/models/schema.sql",
+]
 
 [tool.black]
 line-length = 88

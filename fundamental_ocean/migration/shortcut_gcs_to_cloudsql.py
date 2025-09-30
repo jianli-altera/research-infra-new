@@ -21,7 +21,7 @@ import json
 import psycopg2
 from google.cloud import storage
 from google.oauth2 import service_account
-from typing import Dict, List, Optional, Any
+from typing import Dict, List, Optional
 from datetime import datetime, timedelta, timezone
 import argparse
 import os
@@ -32,6 +32,11 @@ from fundamental_ocean.models.models import (
 )
 from importlib.resources import files
 from fundamental_ocean.cli.config import get_database_url, get_gcs_bucket
+from fundamental_ocean.migration.db_utils import model_to_dict
+from fundamental_ocean.migration.gcs_utils import (
+    read_json_from_gcs,
+    list_request_folders,
+)
 
 CLOUDSQL_CONNECTION_STRING = get_database_url() or ""
 GCS_BUCKET = get_gcs_bucket() or "shortcut-bg-task"
@@ -120,83 +125,15 @@ class GCSToCloudSQLMigrator:
             self.conn.close()
             print("Disconnected from CloudSQL")
 
-    def read_json_from_gcs(self, blob_path: str) -> Optional[Dict]:
-        """Read JSON file directly from GCS."""
-        try:
-            bucket = self.storage_client.bucket(self.bucket_name)
-            blob = bucket.blob(blob_path)
-
-            if not blob.exists():
-                return None
-
-            content = blob.download_as_text()
-            return json.loads(content)
-        except Exception as e:
-            print(f"Error reading {blob_path}: {e}")
-            return None
-
     def list_task_folders(self, folder_prefix: str = "task/") -> List[str]:
         """List all task folders in the GCS bucket, optionally filtered by creation time."""
-        bucket = self.storage_client.bucket(self.bucket_name)
-        blobs = bucket.list_blobs(prefix=folder_prefix)
-
-        # Get unique request folders (not individual task folders)
-        request_folders = set()
-        request_folder_times = {}  # Track earliest blob time for each request folder
-        print(f"🔍 Scanning bucket '{self.bucket_name}' with prefix '{folder_prefix}'")
-        if self.cutoff_date:
-            print(
-                f"📅 Filtering for traces created after: {self.cutoff_date.isoformat()}"
-            )
-
-        blob_count = 0
-        filtered_count = 0
-        for blob in blobs:
-            blob_count += 1
-
-            # Check if blob is within timeframe
-            if self.cutoff_date and blob.time_created:
-                if blob.time_created < self.cutoff_date:
-                    filtered_count += 1
-                    continue
-
-            if blob_count <= 10:  # Show first 10 blobs for debugging
-                print(f"  Found blob: {blob.name} (created: {blob.time_created})")
-            elif blob_count == 11:
-                print("  ... (showing first 10 of many blobs)")
-
-            # Extract request folder from path like "task/{request-id}/task_{task-uuid}.json"
-            path_parts = blob.name.split("/")
-
-            # Look for request folders (second level after "task/")
-            if len(path_parts) >= 2 and path_parts[0] == "task":
-                request_id = path_parts[1]
-                request_folder = f"task/{request_id}"
-
-                # Track the earliest blob time for this request folder
-                if (
-                    request_folder not in request_folder_times
-                    or blob.time_created < request_folder_times[request_folder]
-                ):
-                    request_folder_times[request_folder] = blob.time_created
-
-                request_folders.add(request_folder)
-                if len(request_folders) <= 5:  # Show first few request folders found
-                    print(f"  📁 Found request folder: {request_folder}")
-
-        print(f"📊 Total blobs scanned: {blob_count}")
-        if self.cutoff_date:
-            print(f"🚫 Filtered out {filtered_count} blobs older than cutoff date")
-        print(f"📁 Total request folders found: {len(request_folders)}")
-
-        # Sort by creation time if we have timeframe filtering
-        if self.cutoff_date and request_folder_times:
-            sorted_folders = sorted(
-                request_folder_times.items(), key=lambda x: x[1], reverse=True
-            )
-            return [folder for folder, _ in sorted_folders]
-        else:
-            return sorted(list(request_folders))
+        return list_request_folders(
+            bucket_name=self.bucket_name,
+            folder_prefix=folder_prefix,
+            cutoff_date=self.cutoff_date,
+            storage_client=self.storage_client,
+            verbose=True,
+        )
 
     def get_trace_data_from_gcs(self, request_folder: str) -> Optional[Dict]:
         """Get trace data from GCS for a single request folder."""
@@ -238,8 +175,12 @@ class GCSToCloudSQLMigrator:
         task_def_path = task_paths["definition"]
         task_result_path = task_paths["result"]
 
-        task_def = self.read_json_from_gcs(task_def_path)
-        task_result = self.read_json_from_gcs(task_result_path)
+        task_def = read_json_from_gcs(
+            self.bucket_name, task_def_path, self.storage_client
+        )
+        task_result = read_json_from_gcs(
+            self.bucket_name, task_result_path, self.storage_client
+        )
 
         if not task_def or not task_result:
             print("  ❌ Missing task definition or result files")
@@ -252,7 +193,10 @@ class GCSToCloudSQLMigrator:
 
         # Read metadata from GCS
         metadata_path = f"{request_folder}/metadata.json"
-        metadata = self.read_json_from_gcs(metadata_path) or {}
+        metadata = (
+            read_json_from_gcs(self.bucket_name, metadata_path, self.storage_client)
+            or {}
+        )
         print(f"  📋 Found metadata: {metadata}")
 
         # Read verification results from GCS
@@ -279,7 +223,10 @@ class GCSToCloudSQLMigrator:
 
         # Read verification summary
         summary_path = f"{task_folder_path}/verifications/summary.json"
-        summary_data = self.read_json_from_gcs(summary_path) or {}
+        summary_data = (
+            read_json_from_gcs(self.bucket_name, summary_path, self.storage_client)
+            or {}
+        )
 
         # List verification directories
         bucket = self.storage_client.bucket(self.bucket_name)
@@ -309,7 +256,9 @@ class GCSToCloudSQLMigrator:
                 print(f"❌ Error parsing verification directory '{ver_dir}': {e}")
                 continue
 
-            result_data = self.read_json_from_gcs(result_path)
+            result_data = read_json_from_gcs(
+                self.bucket_name, result_path, self.storage_client
+            )
             if not result_data:
                 continue
 
@@ -432,27 +381,9 @@ class GCSToCloudSQLMigrator:
             "verification_results": verification_results,
         }
 
-    def model_to_dict(self, obj) -> Dict[str, Any]:
-        """Convert model object to dictionary."""
-        result = {}
-        for key in dir(obj):
-            if not key.startswith("_") and not callable(getattr(obj, key)):
-                value = getattr(obj, key)
-                if hasattr(value, "__dict__") and not isinstance(
-                    value, (str, int, float, bool, list, dict, type(None))
-                ):
-                    result[key] = self.model_to_dict(value)
-                elif (
-                    isinstance(value, list) and value and hasattr(value[0], "__dict__")
-                ):
-                    result[key] = [self.model_to_dict(item) for item in value]
-                else:
-                    result[key] = value
-        return result
-
     def insert_agent_trace(self, agent_trace: AgentTrace) -> str:
         """Insert agent trace and return UUID."""
-        trace_dict = self.model_to_dict(agent_trace)
+        trace_dict = model_to_dict(agent_trace)
 
         with self.conn.cursor() as cur:
             cur.execute(
@@ -475,7 +406,7 @@ class GCSToCloudSQLMigrator:
 
     def insert_trace(self, trace: BenchmarkExecution, agent_trace_uuid: str) -> str:
         """Insert trace and return UUID."""
-        trace_dict = self.model_to_dict(trace)
+        trace_dict = model_to_dict(trace)
 
         with self.conn.cursor() as cur:
             cur.execute(
@@ -523,7 +454,7 @@ class GCSToCloudSQLMigrator:
         verifier_trace_uuid: str,
     ):
         """Insert verification result."""
-        verification_dict = self.model_to_dict(verification)
+        verification_dict = model_to_dict(verification)
 
         with self.conn.cursor() as cur:
             cur.execute(
