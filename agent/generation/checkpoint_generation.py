@@ -1,6 +1,15 @@
 import modal
+from vllm import SamplingParams
 import os
 import subprocess
+import logging
+
+# Configure logging
+logging.basicConfig(
+    level=logging.INFO,
+    format='%(asctime)s - %(levelname)s - %(message)s'
+)
+logger = logging.getLogger(__name__)
 
 # Define the Modal app
 app = modal.App("vllm-inference")
@@ -23,6 +32,14 @@ gpu_config = "A100-40GB"  # Adjust based on model size
 
 consolidate_checkpoint = modal.Function.from_name("checkpoint-consolidation", "consolidate_checkpoint")
 
+DEFAULT_MODEL_NAME = "Qwen2.5-Coder-14B-Instruct_bs512_len22000_ep8_leader_train_multiturn_mapper1_roshni_1b5f6b81-cbbf-495e-8041-ff1ec9b2bcb3_attlocal_net"
+
+DEFAULT_SAMPLING_PARAMS = SamplingParams(
+    temperature=0.7,
+    top_p=0.9,
+    max_tokens=512,
+)
+
 @app.cls(
     image=vllm_image,
     gpu=gpu_config,
@@ -33,7 +50,7 @@ consolidate_checkpoint = modal.Function.from_name("checkpoint-consolidation", "c
     }
 )
 class VLLMInference:
-    model_name: str = modal.parameter(default="Qwen2.5-Coder-14B-Instruct_bs512_len22000_ep8_leader_train_multiturn_mapper1_roshni_1b5f6b81-cbbf-495e-8041-ff1ec9b2bcb3_attlocal_net")
+    model_name: str = modal.parameter(default=DEFAULT_MODEL_NAME)
     
     @modal.enter()
     def setup(self):
@@ -42,24 +59,18 @@ class VLLMInference:
         # Ensure path starts with /checkpoints
         if not self.model_name.startswith("/checkpoints/"):
             self.model_name = f"/checkpoints/{self.model_name}"
-        print(f"Model name: {self.model_name}")
+        logger.info(f"Model name: {self.model_name}")
 
         model_path = self.load_model()
         if model_path is None:
             raise RuntimeError("Failed to load model - no valid checkpoint found")
         
-        print("Starting to load model from path: ", model_path)
+        logger.info(f"Starting to load model from path: {model_path}")
         self.llm = LLM(
             model=model_path,
             tensor_parallel_size=1,  # Adjust for multi-GPU
             dtype="float16",  # or "bfloat16" for newer GPUs
             max_model_len=2048,  # Adjust based on your needs
-        )
-        
-        self.sampling_params = SamplingParams(
-            temperature=0.7,
-            top_p=0.9,
-            max_tokens=512,
         )
     
     def load_model(self):
@@ -71,7 +82,7 @@ class VLLMInference:
         # Look for a file called "latest_checkpointed_iteration.txt"
         latest_checkpoint_file = os.path.join(self.model_name, "latest_checkpointed_iteration.txt")
         if not os.path.exists(latest_checkpoint_file):
-            print("Error: No model checkpoints are found - latest_checkpointed_iteration.txt not found")
+            logger.error("No model checkpoints are found - latest_checkpointed_iteration.txt not found")
             return None
         
         # Read the latest checkpoint number
@@ -79,10 +90,10 @@ class VLLMInference:
             with open(latest_checkpoint_file, 'r') as f:
                 latest_checkpoint = f.read().strip()
         except Exception as e:
-            print(f"Error reading latest checkpoint file: {e}")
+            logger.error(f"Error reading latest checkpoint file: {e}")
             return None
 
-        print(f"Using latest checkpoint: {latest_checkpoint}")
+        logger.info(f"Using latest checkpoint: {latest_checkpoint}")
 
         # Look for a directory called "global_step_<number>_consolidated"
         consolidated_dir = os.path.join(self.model_name, f"global_step_{latest_checkpoint}_consolidated")
@@ -95,32 +106,32 @@ class VLLMInference:
         checkpoint_dir = os.path.join(self.model_name, f"global_step_{latest_checkpoint}")
 
         try:
-            print(f"Starting consolidation for checkpoint: {checkpoint_dir}")
+            logger.info(f"Starting consolidation for checkpoint: {checkpoint_dir}")
             result = consolidate_checkpoint.remote(checkpoint_path=checkpoint_dir)
             if result:
-                print("Consolidation completed successfully")
+                logger.info("Consolidation completed successfully")
                 
                 # Check if consolidated directory was created
                 if os.path.exists(consolidated_config_path):
                     return consolidated_dir
                 else:
-                    print("Error: Consolidation completed but consolidated directory not found")
+                    logger.error("Consolidation completed but consolidated directory not found")
                     return None
             else:
-                print("Error: Consolidation failed")
+                logger.error("Consolidation failed")
                 return None
                 
         except subprocess.CalledProcessError as e:
-            print(f"Error running consolidation command: {e}")
-            print(f"stdout: {e.stdout}")
-            print(f"stderr: {e.stderr}")
+            logger.error(f"Error running consolidation command: {e}")
+            logger.error(f"stdout: {e.stdout}")
+            logger.error(f"stderr: {e.stderr}")
             return None
         except Exception as e:
-            print(f"Unexpected error during consolidation: {e}")
+            logger.error(f"Unexpected error during consolidation: {e}")
             return None
         
         # No valid checkpoint found
-        print("Error: No model checkpoints are found")
+        logger.error("No model checkpoints are found")
         return None
 
     @modal.method()
@@ -129,9 +140,9 @@ class VLLMInference:
         
         # Override default sampling params if provided
         sampling_params = SamplingParams(
-            temperature=kwargs.get("temperature", self.sampling_params.temperature),
-            top_p=kwargs.get("top_p", self.sampling_params.top_p),
-            max_tokens=kwargs.get("max_tokens", self.sampling_params.max_tokens),
+            temperature=kwargs.get("temperature", DEFAULT_SAMPLING_PARAMS.temperature),
+            top_p=kwargs.get("top_p", DEFAULT_SAMPLING_PARAMS.top_p),
+            max_tokens=kwargs.get("max_tokens", DEFAULT_SAMPLING_PARAMS.max_tokens),
         )
         
         outputs = self.llm.generate([prompt], sampling_params)
@@ -142,9 +153,9 @@ class VLLMInference:
         from vllm import SamplingParams
         
         sampling_params = SamplingParams(
-            temperature=kwargs.get("temperature", this.sampling_params.temperature),
-            top_p=kwargs.get("top_p", this.sampling_params.top_p),
-            max_tokens=kwargs.get("max_tokens", this.sampling_params.max_tokens),
+            temperature=kwargs.get("temperature", DEFAULT_SAMPLING_PARAMS.temperature),
+            top_p=kwargs.get("top_p", DEFAULT_SAMPLING_PARAMS.top_p),
+            max_tokens=kwargs.get("max_tokens", DEFAULT_SAMPLING_PARAMS.max_tokens),
         )
         
         outputs = self.llm.generate(prompts, sampling_params)
@@ -155,11 +166,12 @@ class VLLMInference:
 @modal.fastapi_endpoint(method="POST")
 def inference_endpoint(request: dict):
     prompt = request.get("prompt", "")
-    temperature = request.get("temperature", model.sampling_params.temperature)
-    top_p = request.get("top_p", model.sampling_params.top_p)
-    max_tokens = request.get("max_tokens", model.sampling_params.max_tokens)
+    model_name = request.get("model_name", DEFAULT_MODEL_NAME)
+    temperature = request.get("temperature", DEFAULT_SAMPLING_PARAMS.temperature)
+    top_p = request.get("top_p", DEFAULT_SAMPLING_PARAMS.top_p)
+    max_tokens = request.get("max_tokens", DEFAULT_SAMPLING_PARAMS.max_tokens)
     
-    model = VLLMInference()
+    model = VLLMInference(model_name=model_name)
     response = model.generate.remote(
         prompt, 
         temperature=temperature,
@@ -171,8 +183,8 @@ def inference_endpoint(request: dict):
 
 # CLI interface for testing
 @app.local_entrypoint()
-def main(prompt: str = modal.parameter(default="Hello, how are you?")):
-    model = VLLMInference()
+def main(prompt: str = modal.parameter(default="Hello, how are you?"), model_name: str = modal.parameter(default=DEFAULT_MODEL_NAME)):
+    model = VLLMInference(model_name=model_name)
     response = model.generate.remote(prompt)
-    print(f"Prompt: {prompt}")
-    print(f"Response: {response}")
+    logger.info(f"Prompt: {prompt}")
+    logger.info(f"Response: {response}")
