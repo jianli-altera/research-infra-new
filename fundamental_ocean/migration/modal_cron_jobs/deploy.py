@@ -64,7 +64,7 @@ def main():
         sys.exit(0 if success else 1)
 
     # Deploy all jobs
-    print(f"{'Testing' if args.test else 'Deploying'} all cron jobs...\n")
+    print("Deploying all cron jobs...\n")
 
     successes = 0
     failures = 0
