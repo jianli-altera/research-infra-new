@@ -12,7 +12,7 @@ All cron jobs in this directory share a common Modal app configuration defined i
 
 ## Current Cron Jobs
 
-### 1. LangSmith Trace Retrieval (`langsmith_trace_retrieval_cron.py`)
+### 1. LangSmith Trace Retrieval (`langsmith_to_cloudsql_cron.py`)
 - **Schedule**: Every hour at minute 0
 - **Purpose**: Retrieves LangSmith traces from the `longcut-benchmark` project
 - **Behavior**: 
@@ -20,14 +20,23 @@ All cron jobs in this directory share a common Modal app configuration defined i
   - Saves traces to PostgreSQL database
   - Retries up to 5 times on failure
 
-### 2. GCS to CloudSQL Migration (`stream_gcs_to_cloudsql_cron.py`)
-- **Schedule**: Every hour at minute 30
+### 2. GCS to CloudSQL Migration (`shortcut_gcs_to_cloudsql_cron.py`)
+- **Schedule**: Every 2 hours at minute 15
 - **Purpose**: Streams benchmark traces from GCS to CloudSQL
 - **Behavior**:
-  - Processes traces from the past 5 hours (overlap ensures no data loss)
+  - Processes traces from the past 3 days
   - Streams directly from GCS without local downloads
   - Skips traces that already exist in the database
-  - Retries up to 5 times on failure
+  - Retries up to 3 times on failure
+
+### 3. Programmatic Verification Migration (`programmatic_verification_cron.py`)
+- **Schedule**: Every 6 hours at minute 30
+- **Purpose**: Migrates programmatic verification scores to verification_results table
+- **Behavior**:
+  - Reads from benchmark_programmatic_scores table
+  - Maps scores to corresponding agent executions
+  - Handles trial numbers and metadata preservation
+  - Retries up to 3 times on failure
 
 ## Setup
 

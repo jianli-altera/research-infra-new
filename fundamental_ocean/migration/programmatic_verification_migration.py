@@ -1,12 +1,19 @@
 #!/usr/bin/env python3
 """
-Migrate benchmark_programmatic_scores table to verification_results table.
+Improved version of programmatic verification migration.
 
 This script:
 1. Reads from benchmark_programmatic_scores table
-2. Maps each score to the corresponding agent execution in traces table
-3. Inserts the scores into verification_results table with proper linking
-4. Extracts trial number from task_id when available
+2. Maps scores to traces, allowing multiple scores per trace
+3. Extracts trial numbers from output_file paths or client_ids
+4. Inserts scores into verification_results table with proper linking
+
+Key improvements:
+- Handles multiple programmatic scores per trace (different trials)
+- Extracts trial numbers from output_file for spreadjs or client_id for excel
+- Better error handling and logging
+- Accurate dry-run reporting
+- Commits after each verification to ensure data persistence
 
 Usage:
     uv run python fundamental_ocean/migration/programmatic_verification_migration.py
@@ -18,7 +25,7 @@ import argparse
 import json
 import re
 from datetime import datetime
-from typing import Dict, Optional, Any
+from typing import Dict, Optional, Any, Tuple
 import psycopg2
 from psycopg2.extras import RealDictCursor
 from fundamental_ocean.cli.config import get_database_url
@@ -44,138 +51,84 @@ def convert_datetime_to_iso(value: Any) -> Any:
         return value
 
 
-def extract_trial_number(task_id: str) -> Optional[int]:
+def extract_trial_from_output_file(output_file: str) -> Optional[int]:
     """
-    Extract trial/run number from task_id.
+    Extract trial number from output_file path (for spreadjs).
 
     Examples:
-        "Task_35_run_1" -> 1
-        "Task_42_run_5" -> 5
-        "Task_123" -> None
+        "/data/task/benchmark_xxx/task_yyy_run_1/outputs/output_xxx.xlsx" -> 1
+        "/data/task/benchmark_xxx/task_yyy_run_3/outputs/output_xxx.xlsx" -> 3
     """
-    match = re.search(r"_run_(\d+)$", task_id)
+    match = re.search(r"_run_(\d+)/", output_file)
     if match:
         return int(match.group(1))
     return None
 
 
-def find_matching_execution(
-    conn,
-    benchmark_run_id: str,  # This is the run_id from benchmark_programmatic_scores
-    original_task_id: str,
-    trial_number: Optional[int] = None,
-    run_id: Optional[
-        str
-    ] = None,  # Same as benchmark_run_id, used for agent_trace matching
-) -> Optional[Dict]:
+def extract_trial_from_client_id(client_id: str) -> Optional[int]:
     """
-    Find the matching execution trace for a programmatic score.
+    Extract trial number from client_id (for excel).
 
-    Args:
-        benchmark_run_id: The run_id from benchmark_programmatic_scores table,
-                         maps to benchmark_run_id in traces table
-        original_task_id: The task_id to match
-        trial_number: Trial number for disambiguation and verification_id creation
-        run_id: Same as benchmark_run_id, used for matching agent_traces.trace_id
+    Examples:
+        "65429972_run_20250928_225551_0" -> 0
+        "65429972_run_20250928_225551_2" -> 2
+    """
+    match = re.search(r"_run_\d+_(\d+)$", client_id)
+    if match:
+        return int(match.group(1))
+    return None
 
-    The mapping logic:
-    1. If run_id is provided, match by agent_traces.trace_id (most accurate)
-    2. Otherwise, match by benchmark_run_id and task_id
-    3. If multiple executions exist for same task, use trial_number to disambiguate
-    4. Check trial_number in agent_traces metadata/langgraph_trace if available
+
+def find_trace_for_score(
+    conn,
+    benchmark_run_id: str,
+    task_id: str,
+) -> Optional[Tuple[Dict, Optional[int]]]:
+    """
+    Find the trace for a programmatic score and extract trial number if available.
+
+    Returns:
+        Tuple of (trace_dict, trial_number_from_trace) or None if not found
     """
     with conn.cursor(cursor_factory=RealDictCursor) as cur:
-        # If we have a run_id, try to find execution by agent_trace.trace_id
-        if run_id:
-            query = """
-                SELECT 
-                    t.id as trace_id,
-                    t.task_id,
-                    t.benchmark_run_id,
-                    t.verification_ids,
-                    t.metadata as trace_metadata,
-                    t.agent_trace_id,
-                    at.trace_id as agent_trace_id_str,
-                    at.langgraph_trace,
-                    at.tools
-                FROM traces t
-                JOIN agent_traces at ON t.agent_trace_id = at.id
-                WHERE t.trace_type = 'benchmark'
-                  AND at.trace_id = %s
-                  AND t.benchmark_run_id = %s
-                  AND t.task_id = %s
-            """
-            cur.execute(query, (run_id, benchmark_run_id, original_task_id))
-            result = cur.fetchone()
-            if result:
-                return result
-
-        # Fallback to original matching logic
+        # Find the trace - there should typically be only one per task/benchmark_run
         query = """
             SELECT 
                 t.id as trace_id,
                 t.task_id,
                 t.benchmark_run_id,
+                t.code_execution_environment,
                 t.verification_ids,
                 t.metadata as trace_metadata,
                 t.agent_trace_id,
                 at.trace_id as agent_trace_id_str,
                 at.langgraph_trace,
-                at.tools
+                at.langgraph_trace->'runs'->0->'metadata'->>'client_id' as client_id
             FROM traces t
             LEFT JOIN agent_traces at ON t.agent_trace_id = at.id
             WHERE t.trace_type = 'benchmark'
               AND t.benchmark_run_id = %s
               AND t.task_id = %s
-            ORDER BY t.created_at
+            ORDER BY t.created_at DESC
+            LIMIT 1
         """
 
-        cur.execute(query, (benchmark_run_id, original_task_id))
-        executions = cur.fetchall()
+        cur.execute(query, (benchmark_run_id, task_id))
+        result = cur.fetchone()
 
-        if not executions:
+        if not result:
             return None
 
-        # If only one execution, return it
-        if len(executions) == 1:
-            return executions[0]
+        # Try to extract trial number from trace data
+        trial_from_trace = None
 
-        # If multiple executions and we have trial_number, try to match
-        if trial_number is not None:
-            # First try to find by trial_number in metadata
-            for exec in executions:
-                # Check in trace metadata
-                if exec.get("trace_metadata") and isinstance(
-                    exec["trace_metadata"], dict
-                ):
-                    if exec["trace_metadata"].get("trial_number") == trial_number:
-                        return exec
+        # For excel environment, check client_id
+        if result.get("code_execution_environment") == "excel" and result.get(
+            "client_id"
+        ):
+            trial_from_trace = extract_trial_from_client_id(result["client_id"])
 
-                # Check in langgraph_trace if available
-                if exec.get("langgraph_trace") and isinstance(
-                    exec["langgraph_trace"], dict
-                ):
-                    # Check in langgraph_trace metadata
-                    metadata = exec["langgraph_trace"].get("metadata", {})
-                    if metadata.get("trial_number") == trial_number:
-                        return exec
-
-                    # Also check runs for trial_number
-                    runs = exec["langgraph_trace"].get("runs", [])
-                    for run in runs:
-                        if (
-                            isinstance(run, dict)
-                            and run.get("metadata", {}).get("trial_number")
-                            == trial_number
-                        ):
-                            return exec
-
-            # If no metadata match, use positional matching
-            if len(executions) >= trial_number:
-                return executions[trial_number - 1]
-
-        # Otherwise return the first execution
-        return executions[0]
+        return result, trial_from_trace
 
 
 def migrate_programmatic_scores(
@@ -187,7 +140,7 @@ def migrate_programmatic_scores(
     stats = {
         "total": 0,
         "migrated": 0,
-        "execution_not_found": 0,
+        "trace_not_found": 0,
         "already_exists": 0,
         "errors": 0,
     }
@@ -210,32 +163,10 @@ def migrate_programmatic_scores(
         total_count = cur.fetchone()["count"]
         print(f"📊 Found {total_count} programmatic scores to migrate")
 
-        # Get column information to understand the schema
-        cur.execute("""
-            SELECT column_name, data_type 
-            FROM information_schema.columns 
-            WHERE table_name = 'benchmark_programmatic_scores'
-            ORDER BY ordinal_position
-        """)
-        columns_info = cur.fetchall()
-        column_names = [col["column_name"] for col in columns_info]
-        print(f"📋 Available columns: {', '.join(column_names)}")
-
-        # Get a sample row to understand the data
-        cur.execute("SELECT * FROM benchmark_programmatic_scores LIMIT 1")
-        sample = cur.fetchone()
-        if sample:
-            print("📝 Sample data structure:")
-            for key, value in sample.items():
-                print(f"   - {key}: {type(value).__name__} = {str(value)[:50]}...")
-
-        print("\nℹ️  Using run_id from benchmark_programmatic_scores table")
-        print("   run_id maps to benchmark_run_id in traces table")
-
         # Process in batches
         offset = 0
         while True:
-            # Fetch batch of programmatic scores - get all columns
+            # Fetch batch of programmatic scores
             cur.execute(
                 """
                 SELECT *
@@ -255,132 +186,74 @@ def migrate_programmatic_scores(
             for score in scores:
                 stats["total"] += 1
 
-                # Find matching execution
-                execution = find_matching_execution(
+                # Find the trace for this score
+                trace_result = find_trace_for_score(
                     conn,
-                    score["run_id"],  # run_id acts as benchmark_run_id
+                    score["run_id"],  # This is benchmark_run_id
                     score["original_task_id"],
-                    score.get("trial_number"),
-                    score["run_id"],  # Also pass as run_id for agent_trace matching
                 )
 
-                if not execution:
-                    error_msg = f"  ❌ No execution found for: {score['run_id']}/{score['original_task_id']}"
-                    print(error_msg)
-
-                    # Debug: Check what exists in the database
-                    if stats["execution_not_found"] == 0:  # Only debug first failure
-                        with conn.cursor(cursor_factory=RealDictCursor) as debug_cur:
-                            # Check if any traces exist with this benchmark_run_id
-                            debug_cur.execute(
-                                "SELECT COUNT(*) as count FROM traces WHERE benchmark_run_id = %s",
-                                (score["run_id"],),
-                            )
-                            count = debug_cur.fetchone()["count"]
-                            print(
-                                f"     Debug: Found {count} traces with benchmark_run_id = {score['run_id']}"
-                            )
-
-                            # Check if any traces exist with this task_id
-                            debug_cur.execute(
-                                "SELECT COUNT(*) as count FROM traces WHERE task_id = %s",
-                                (score["original_task_id"],),
-                            )
-                            count = debug_cur.fetchone()["count"]
-                            print(
-                                f"     Debug: Found {count} traces with task_id = {score['original_task_id']}"
-                            )
-
-                            # Check if run_id exists in agent_traces
-                            debug_cur.execute(
-                                "SELECT COUNT(*) as count FROM agent_traces WHERE trace_id = %s",
-                                (score["run_id"],),
-                            )
-                            count = debug_cur.fetchone()["count"]
-                            print(
-                                f"     Debug: Found {count} agent_traces with trace_id = {score['run_id']}"
-                            )
-
-                            # Show sample traces to understand the data
-                            debug_cur.execute(
-                                "SELECT benchmark_run_id, task_id FROM traces WHERE trace_type = 'benchmark' LIMIT 5"
-                            )
-                            samples = debug_cur.fetchall()
-                            print("     Debug: Sample benchmark traces:")
-                            for sample in samples:
-                                print(
-                                    f"       - benchmark_run_id: {sample['benchmark_run_id']}, task_id: {sample['task_id']}"
-                                )
-
-                    stats["execution_not_found"] += 1
+                if not trace_result:
+                    print(
+                        f"  ❌ No trace found for: {score['run_id']}/{score['original_task_id']}"
+                    )
+                    stats["trace_not_found"] += 1
                     continue
 
-                # Extract trial number from task_id if not provided
-                trial_num = score.get("trial_number")
-                if trial_num is None and execution["task_id"]:
-                    trial_num = extract_trial_number(execution["task_id"])
+                trace, trial_from_trace = trace_result
 
-                # Create verification_id based on trial number
-                # Use trial_number if available, otherwise default to 0
-                verification_num = trial_num if trial_num is not None else 0
-                verification_id = f"programmatic_{verification_num}"
+                # Determine trial number
+                # Priority: 1) From score table, 2) From output_file, 3) From trace client_id
+                trial_num = score.get("trial_number")
+
+                if trial_num is None and score.get("output_file"):
+                    trial_num = extract_trial_from_output_file(score["output_file"])
+
+                if trial_num is None and trial_from_trace is not None:
+                    trial_num = trial_from_trace
+
+                # Default to 0 if no trial number found
+                if trial_num is None:
+                    trial_num = 0
+
+                # Create verification_id using the ID from benchmark_programmatic_scores table
+                verification_id = f"programmatic-verification-{score['id']}"
 
                 if dry_run:
-                    print(
-                        f"  🔸 DRY-RUN: Would migrate score for {execution['trace_id']}"
-                    )
+                    print(f"  🔸 DRY-RUN: Would migrate score for {trace['trace_id']}")
                     print(f"     - run_id: {score['run_id']}")
                     print(f"     - task_id: {score['original_task_id']}")
                     print(f"     - verification_id: {verification_id}")
                     print(f"     - score: {score['score']}")
                     print(f"     - trial_number: {trial_num}")
-
-                    # Show what would be in metadata
-                    excluded_fields = {
-                        "run_id",
-                        "trial_number",
-                        "original_task_id",
-                        "score",
-                        "created_at",
-                        "metadata",
-                    }
-                    extra_fields = {
-                        k: v
-                        for k, v in score.items()
-                        if k not in excluded_fields and v is not None
-                    }
-                    if extra_fields:
-                        print(
-                            f"     - extra fields for metadata: {list(extra_fields.keys())}"
-                        )
-
-                    stats["migrated"] += 1
+                    print(
+                        f"     - environment: {trace.get('code_execution_environment')}"
+                    )
                     continue
 
                 try:
-                    # Check if programmatic verification result already exists
+                    # Check if this specific programmatic verification already exists
                     cur.execute(
                         """
                         SELECT 1 FROM verification_results
                         WHERE trace_id = %s AND verification_id = %s AND type = 'programmatic'
                     """,
-                        (execution["trace_id"], verification_id),
+                        (trace["trace_id"], verification_id),
                     )
 
                     if cur.fetchone():
                         print(
-                            f"  ⏭️  Already exists: {execution['trace_id']}/{verification_id}"
+                            f"  ⏭️  Already exists: {trace['trace_id']}/{verification_id}"
                         )
                         stats["already_exists"] += 1
                         continue
 
-                    # Build metadata from all extra fields
+                    # Build metadata
                     metadata = {}
 
                     # Add existing metadata if present
                     if score.get("metadata"):
                         if isinstance(score["metadata"], dict):
-                            # Convert any datetime objects in existing metadata
                             converted_metadata = convert_datetime_to_iso(
                                 score["metadata"]
                             )
@@ -390,7 +263,7 @@ def migrate_programmatic_scores(
                                 score["metadata"]
                             )
 
-                    # Add all other fields to metadata except the ones we're using directly
+                    # Add all other fields to metadata except core fields
                     excluded_fields = {
                         "run_id",
                         "trial_number",
@@ -403,9 +276,17 @@ def migrate_programmatic_scores(
                         if key not in excluded_fields and value is not None:
                             metadata[key] = convert_datetime_to_iso(value)
 
-                    # Add information about the migration
+                    # Add migration info
                     metadata["migrated_from"] = "benchmark_programmatic_scores"
                     metadata["migration_date"] = datetime.now().isoformat()
+                    metadata["trial_number"] = trial_num
+                    metadata["trial_source"] = (
+                        "score_table"
+                        if score.get("trial_number") is not None
+                        else "output_file"
+                        if score.get("output_file")
+                        else "trace_client_id"
+                    )
 
                     # Insert into verification_results
                     cur.execute(
@@ -425,9 +306,9 @@ def migrate_programmatic_scores(
                     """,
                         (
                             verification_id,
-                            execution["trace_id"],
+                            trace["trace_id"],
                             score["original_task_id"],
-                            score["run_id"],  # run_id acts as benchmark_run_id
+                            score["run_id"],
                             "programmatic",
                             score["score"],
                             json.dumps(metadata) if metadata else None,
@@ -435,13 +316,10 @@ def migrate_programmatic_scores(
                         ),
                     )
 
-                    # Update verification_ids array in traces table if needed
-                    if execution["verification_ids"] is None:
-                        verification_ids = [verification_id]
-                    else:
-                        verification_ids = list(execution["verification_ids"])
-                        if verification_id not in verification_ids:
-                            verification_ids.append(verification_id)
+                    # Update verification_ids array in traces table
+                    current_ids = trace["verification_ids"] or []
+                    if verification_id not in current_ids:
+                        current_ids.append(verification_id)
 
                     cur.execute(
                         """
@@ -449,17 +327,16 @@ def migrate_programmatic_scores(
                         SET verification_ids = %s
                         WHERE id = %s
                     """,
-                        (verification_ids, execution["trace_id"]),
+                        (current_ids, trace["trace_id"]),
                     )
 
                     print(
-                        f"  ✅ Migrated: {execution['trace_id']}/{verification_id} (score: {score['score']})"
+                        f"  ✅ Migrated: {trace['trace_id']}/{verification_id} (score: {score['score']}, trial: {trial_num}, source_id: {score['id']})"
                     )
                     stats["migrated"] += 1
 
-                    # Commit every 100 records
-                    if stats["migrated"] % 100 == 0:
-                        conn.commit()
+                    # Commit after each verification to ensure data persistence
+                    conn.commit()
 
                 except Exception as e:
                     print(f"  ❌ Error migrating score: {e}")
@@ -485,7 +362,7 @@ def migrate_programmatic_scores(
 def main():
     """Main function."""
     parser = argparse.ArgumentParser(
-        description="Migrate benchmark_programmatic_scores to verification_results"
+        description="Migrate benchmark_programmatic_scores to verification_results (v2)"
     )
     parser.add_argument(
         "--dry-run",
@@ -501,7 +378,8 @@ def main():
 
     args = parser.parse_args()
 
-    print("🚀 Starting programmatic verification migration")
+    print("🚀 Starting programmatic verification migration (v2)")
+    print("📝 This version properly handles multiple trials per trace")
 
     # Get database connection
     connection_string = get_database_url()
@@ -529,14 +407,14 @@ def main():
         print(f"  Total records processed: {stats['total']}")
         print(f"  ✅ Successfully migrated: {stats['migrated']}")
         print(f"  ⏭️  Already exists: {stats['already_exists']}")
-        print(f"  ❌ Execution not found: {stats['execution_not_found']}")
+        print(f"  ❌ Trace not found: {stats['trace_not_found']}")
         print(f"  ❌ Errors: {stats['errors']}")
         print("=" * 50)
 
-        if stats["execution_not_found"] > 0:
-            print("\n⚠️  Some programmatic scores could not be linked to executions.")
-            print("   This may happen if the executions haven't been migrated yet.")
-            print("   Consider running the execution migration first.")
+        if stats["trace_not_found"] > 0:
+            print("\n⚠️  Some programmatic scores could not be linked to traces.")
+            print("   This may happen if the traces haven't been migrated yet.")
+            print("   Consider running the trace migration first.")
 
     except Exception as e:
         print(f"❌ Migration failed: {e}")

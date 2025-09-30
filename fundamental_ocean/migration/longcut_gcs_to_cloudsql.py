@@ -17,7 +17,10 @@ import argparse
 import psycopg2
 from fundamental_ocean.cli.config import get_database_url, get_gcs_bucket
 from fundamental_ocean.models.models import AgentTrace
-from fundamental_ocean.migration.link_benchmarks import gcs_benchmark_utils, db_utils
+from fundamental_ocean.migration.verification_migration import (
+    gcs_benchmark_utils,
+    db_utils,
+)
 
 
 def process_verification_results(

@@ -113,7 +113,7 @@ def shortcut_gcs_to_cloudsql():
 
 
 @app.local_entrypoint()
-def main():
+def shortcut_gcs_to_cloudsql_main():
     """
     Local entrypoint for testing.
     Run with: modal run stream_gcs_to_cloudsql_cron.py
