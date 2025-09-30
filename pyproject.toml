@@ -11,6 +11,10 @@ dependencies = [
     "modal",
 ]
 
+[tool.setuptools.packages.find]
+where = ["."]  # look in the root directory
+include = ["agent*", "sft*", "eval*", "rl_data*", "rl_env*"]  # include these packages
+
 [project.optional-dependencies]
 dev = [
     "pytest",
