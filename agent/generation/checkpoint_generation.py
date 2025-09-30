@@ -21,13 +21,15 @@ vllm_image = (
 # Define GPU requirements
 gpu_config = "A100-40GB"  # Adjust based on model size
 
+consolidate_checkpoint = modal.Function.from_name("checkpoint-consolidation", "consolidate_checkpoint")
+
 @app.cls(
     image=vllm_image,
     gpu=gpu_config,
     secrets=[modal.Secret.from_name("hf_secrets")],  # If needed
     scaledown_window=300,  # Keep warm for 5 minutes
     volumes={
-        "/models": modal.Volume.from_name("training-checkpoints")
+        "/checkpoints": modal.Volume.from_name("training-checkpoints")
     }
 )
 class VLLMInference:
@@ -37,9 +39,10 @@ class VLLMInference:
     def setup(self):
         from vllm import LLM, SamplingParams
 
-        # Ensure path starts with /models
-        if not self.model_name.startswith("/models/"):
-            self.model_name = f"/models/{self.model_name}"
+        # Ensure path starts with /checkpoints
+        if not self.model_name.startswith("/checkpoints/"):
+            self.model_name = f"/checkpoints/{self.model_name}"
+        print(f"Model name: {self.model_name}")
 
         model_path = self.load_model()
         if model_path is None:
@@ -91,23 +94,20 @@ class VLLMInference:
         # Look for a directory called "global_step_<number>"
         checkpoint_dir = os.path.join(self.model_name, f"global_step_{latest_checkpoint}")
 
-        # Run the consolidate command
-        consolidate_cmd = [
-            "modal", "run", "--env", "training", 
-            "training/consolidate.py", 
-            "--checkpoint-path", checkpoint_dir
-        ]
-        
         try:
-            print(f"Running consolidation command: {' '.join(consolidate_cmd)}")
-            result = subprocess.run(consolidate_cmd, check=True, capture_output=True, text=True)
-            print("Consolidation completed successfully")
-            
-            # Check if consolidated directory was created
-            if os.path.exists(consolidated_config_path):
-                return consolidated_dir
+            print(f"Starting consolidation for checkpoint: {checkpoint_dir}")
+            result = consolidate_checkpoint.remote(checkpoint_path=checkpoint_dir)
+            if result:
+                print("Consolidation completed successfully")
+                
+                # Check if consolidated directory was created
+                if os.path.exists(consolidated_config_path):
+                    return consolidated_dir
+                else:
+                    print("Error: Consolidation completed but consolidated directory not found")
+                    return None
             else:
-                print("Error: Consolidation completed but consolidated directory not found")
+                print("Error: Consolidation failed")
                 return None
                 
         except subprocess.CalledProcessError as e:
