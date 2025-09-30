@@ -13,8 +13,9 @@ The `checkpoint_generation.py` file implements a scalable inference service that
 ## Prerequisites
 
 - Modal account and CLI setup
-- Access to the model checkpoint volume (`roshni-checkpoints`)
+- Access to the model checkpoint volume (`training-checkpoints`) in the `fairies` team's `training` environment
 - Hugging Face secrets configured (if required for model access)
+- Ensure that `consolidate_checkpoint` function is running on Modal.
 
 ## Usage
 
@@ -34,6 +35,12 @@ To use a custom prompt:
 modal run agent/generation/checkpoint_generation.py --prompt "Your custom prompt here"
 ```
 
+To use a custom model:
+
+```bash
+modal run agent/generation/checkpoint_generation.py --model-name YOUR_MODEL_NAME_HERE --prompt "Your custom prompt here"
+```
+
 ### 2. HTTP API Endpoint (Deployed Service)
 
 Deploy the inference service as a persistent endpoint:
@@ -48,6 +55,7 @@ Once deployed, make POST requests to the endpoint:
 curl -X POST https://fairies-training--vllm-inference-inference-endpoint.modal.run \
   -H "Content-Type: application/json" \
   -d '{
+    "model_name": "Your model name here",
     "prompt": "Your prompt here",
     "temperature": 0.7,
     "max_tokens": 512
@@ -57,6 +65,7 @@ curl -X POST https://fairies-training--vllm-inference-inference-endpoint.modal.r
 #### API Parameters
 
 - `prompt` (string, required): The input text to generate from
+- `model_name` (string, optional): The model whose latest checkpoint to use
 - `temperature` (float, optional): Controls randomness (default: 0.7)
 - `max_tokens` (int, optional): Maximum tokens to generate (default: 512)
 
@@ -73,7 +82,7 @@ curl -X POST https://fairies-training--vllm-inference-inference-endpoint.modal.r
 ### Model Configuration
 
 The service is configured to use:
-- **Model Path**: `/models/global_step_400` (default checkpoint)
+- **Model Path**: `/checkpoints/Qwen2.5-Coder-14B-Instruct_bs512_len22000_ep8_leader_train_multiturn_mapper1_roshni_1b5f6b81-cbbf-495e-8041-ff1ec9b2bcb3_attlocal_net` (default checkpoint)
 - **GPU**: A100-40GB
 - **Max Model Length**: 2048 tokens
 - **Data Type**: float16
@@ -91,7 +100,7 @@ These can be overridden via the API or CLI arguments.
 ### Scaling and Performance
 
 - **Scale-down Window**: 5 minutes (keeps warm instances)
-- **Volume Mount**: `/models` → `roshni-checkpoints` volume
+- **Volume Mount**: `/checkpoints` → `roshni-checkpoints` volume
 - **Secrets**: Uses `hf_secrets` for Hugging Face access if needed
 
 ## Customization
