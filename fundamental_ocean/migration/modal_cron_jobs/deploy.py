@@ -4,7 +4,6 @@ Deploy all Modal cron jobs for fundamental-ocean.
 
 Usage:
     uv run fundamental_ocean/migration/modal_cron_jobs/deploy.py              # Deploy all cron jobs
-    uv run fundamental_ocean/migration/modal_cron_jobs/deploy.py --test       # Test all cron jobs locally
     uv run fundamental_ocean/migration/modal_cron_jobs/deploy.py --list       # List all available cron jobs
 """
 
@@ -20,16 +19,12 @@ def get_cron_files():
     return sorted(cron_dir.glob("*_cron.py"))
 
 
-def deploy_cron_job(file_path: Path, test: bool = False):
+def deploy_cron_job(file_path: Path):
     """Deploy or test a single cron job."""
-    if test:
-        # For testing, run the main entrypoint
-        cmd = ["modal", "run", str(file_path)]
-    else:
-        # For deployment, just deploy the file
-        cmd = ["modal", "deploy", str(file_path)]
+    # For deployment, just deploy the file
+    cmd = ["modal", "deploy", str(file_path)]
 
-    print(f"{'Testing' if test else 'Deploying'} {file_path.name}...")
+    print(f"Deploying {file_path.name}...")
 
     try:
         result = subprocess.run(cmd, capture_output=True, text=True, check=True)
@@ -45,9 +40,6 @@ def deploy_cron_job(file_path: Path, test: bool = False):
 
 def main():
     parser = argparse.ArgumentParser(description="Deploy Modal cron jobs")
-    parser.add_argument(
-        "--test", action="store_true", help="Test jobs locally instead of deploying"
-    )
     parser.add_argument("--list", action="store_true", help="List available cron jobs")
     parser.add_argument(
         "--job", type=str, help="Deploy only a specific job (filename without .py)"
@@ -68,7 +60,7 @@ def main():
         if not job_file.exists():
             print(f"❌ Job file not found: {args.job}.py")
             sys.exit(1)
-        success = deploy_cron_job(job_file, args.test)
+        success = deploy_cron_job(job_file)
         sys.exit(0 if success else 1)
 
     # Deploy all jobs
@@ -78,7 +70,7 @@ def main():
     failures = 0
 
     for cron_file in cron_files:
-        if deploy_cron_job(cron_file, args.test):
+        if deploy_cron_job(cron_file):
             successes += 1
         else:
             failures += 1
