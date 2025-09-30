@@ -49,22 +49,28 @@ class OceanFilesystem:
             Tuple of (filesystem, path)
         """
         physical_uri = self.resolve_uri(uri)
-        
+
         # Special handling for GCS to use our authentication
         if physical_uri.startswith("gs://"):
+            # Clear any cached filesystems to ensure we use our auth
+            if hasattr(fsspec.filesystem, "_cache"):
+                fsspec.filesystem._cache.clear()
+
             # Use our GCS client with proper authentication
             gcs_client = create_gcs_client()
-            
-            # Create gcsfs filesystem with our client
+
+            # Get the client's credentials
+            credentials = gcs_client._credentials
+
+            # Create gcsfs filesystem with our credentials
+            # Note: gcsfs expects 'token' parameter for credentials
             fs = gcsfs.GCSFileSystem(
-                client=gcs_client,
-                requests_timeout=60,
-                retry={"max_attempts": 3}
+                token=credentials, requests_timeout=60, retry={"max_attempts": 3}
             )
-            
+
             # Extract bucket and path from gs:// URI
             path = physical_uri[5:]  # Remove "gs://"
-            
+
             return fs, path
         else:
             # Use default fsspec for other filesystems
