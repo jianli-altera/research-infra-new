@@ -18,7 +18,7 @@ def list_benchmark_folders(bucket_name: str) -> List[str]:
     benchmark_folders = set()
     for blob in blobs:
         path_parts = blob.name.split("/")
-        if len(path_parts) >= 2 and path_parts[0] == "benchmark_runs":
+        if len(path_parts) >= 2 and path_parts[0] == "benchmark_runs" and path_parts[1]:
             benchmark_folder = f"{path_parts[0]}/{path_parts[1]}"
             benchmark_folders.add(benchmark_folder)
 

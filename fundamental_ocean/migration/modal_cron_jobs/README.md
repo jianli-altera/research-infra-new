@@ -1,160 +1,172 @@
 # Modal Cron Jobs
 
-This directory contains scheduled jobs that run on Modal's serverless infrastructure.
+This directory contains Modal cron jobs for automated data migration and synchronization tasks.
 
-## Overview
+## Available Cron Jobs
 
-All cron jobs in this directory share a common Modal app configuration defined in `modal_app.py`. This provides:
-- Shared dependencies installed from the repository's `pyproject.toml` and `requirements.txt`
-- Common volumes for persistent storage
-- Shared secrets management
-- Retry and timeout configurations
-
-## Current Cron Jobs
-
-### 1. LangSmith Trace Retrieval (`langsmith_to_cloudsql_cron.py`)
+### 1. LangSmith to CloudSQL (`langsmith_to_cloudsql_cron.py`)
 - **Schedule**: Every hour at minute 0
-- **Purpose**: Retrieves LangSmith traces from the `longcut-benchmark` project
-- **Behavior**: 
-  - Fetches traces from the past 5 hours (overlap ensures no data loss)
-  - Saves traces to PostgreSQL database
-  - Retries up to 5 times on failure
+- **Purpose**: Retrieves LangSmith traces from the longcut-benchmark project
+- **Time Window**: Processes traces from the past 5 hours (overlap for reliability)
+- **Timeout**: 1 hour
 
-### 2. GCS to CloudSQL Migration (`shortcut_gcs_to_cloudsql_cron.py`)
-- **Schedule**: Every 2 hours at minute 15
-- **Purpose**: Streams benchmark traces from GCS to CloudSQL
-- **Behavior**:
-  - Processes traces from the past 3 days
-  - Streams directly from GCS without local downloads
-  - Skips traces that already exist in the database
-  - Retries up to 3 times on failure
-
-### 3. Programmatic Verification Migration (`programmatic_verification_cron.py`)
-- **Schedule**: Every 6 hours at minute 30
-- **Purpose**: Migrates programmatic verification scores to verification_results table
-- **Behavior**:
-  - Reads from benchmark_programmatic_scores table
-  - Maps scores to corresponding agent executions
-  - Handles trial numbers and metadata preservation
-  - Retries up to 3 times on failure
+### 2. Longcut GCS to CloudSQL (`longcut_gcs_to_cloudsql_cron.py`)
+- **Schedule**: Every hour at minute 0
+- **Purpose**: Links GCS benchmark runs to existing PostgreSQL traces
+- **Time Window**: Processes benchmarks from the past 5 hours (overlap for reliability)
+- **Timeout**: 1 hour
+- **Actions**:
+  - Scans GCS for benchmark runs with run_id
+  - Matches run_id to traces in PostgreSQL
+  - Updates traces to source=benchmark
+  - Imports verification results
 
 ## Setup
 
-### Prerequisites
-
-1. Install Modal CLI:
+### 1. Install Modal
 ```bash
 pip install modal
+modal token new
 ```
 
-2. Authenticate with Modal:
-```bash
-modal setup
+### 2. Create Required Secrets in Modal Dashboard
+
+Create these secrets at https://modal.com/secrets:
+
+#### `langsmith` secret
+```json
+{
+  "LANGSMITH_API_KEY": "your-langsmith-api-key"
+}
 ```
 
-### Required Secrets
+#### `postgres` secret
+```json
+{
+  "DATABASE_URL": "postgresql://user:pass@host:port/dbname"
+}
+```
 
-Before deploying, create the following secrets in your Modal dashboard (https://modal.com/secrets):
+#### `gcs` secret
+```json
+{
+  "GCS_BUCKET": "your-bucket-name",
+  "GCS_CREDENTIALS_JSON": "{\"type\": \"service_account\", ...}"
+}
+```
 
-1. **langsmith**
-   - `LANGSMITH_API_KEY`: Your LangSmith API key
-
-2. **postgres**
-   - `POSTGRES_CONNECTION_STRING`: Full PostgreSQL connection string
-   - Format: `postgresql://user:password@host:port/database`
-
-3. **gcs**
-   - `GCS_CREDENTIALS_JSON`: Google Cloud service account JSON as a string
-   - `GCS_BUCKET`: GCS bucket name (optional, defaults to `shortcut-bg-task`)
-
-### Deployment
-
-#### Manual Deployment
+### 3. Deploy the Cron Jobs
 
 Deploy all cron jobs:
 ```bash
-modal deploy fundamental_ocean/migration/modal_cron_jobs/langsmith_trace_retrieval_cron.py
+modal deploy fundamental_ocean/migration/modal_cron_jobs/langsmith_to_cloudsql_cron.py
+modal deploy fundamental_ocean/migration/modal_cron_jobs/longcut_gcs_to_cloudsql_cron.py
 ```
 
-Or use the deploy script:
+## Usage
+
+### Running Jobs Manually
+
+#### LangSmith to CloudSQL
 ```bash
-python fundamental_ocean/migration/modal_cron_jobs/deploy.py
+# Run with default settings (past 5 hours)
+modal run fundamental_ocean/migration/modal_cron_jobs/langsmith_to_cloudsql_cron.py
 ```
 
-#### Automatic Deployment (GitHub Actions)
-
-Cron jobs are automatically deployed when you push changes to:
-- Any file in `fundamental_ocean/migration/modal_cron_jobs/`
-- Any Python file in `fundamental_ocean/migration/`
-- `pyproject.toml` or `requirements.txt`
-
-See `.github/workflows/deploy-modal-cron-jobs.yml` for details.
-
-## Testing
-
-### Test a specific cron job locally:
+#### Longcut GCS to CloudSQL
 ```bash
-# Test the LangSmith trace retrieval
-modal run fundamental_ocean/migration/modal_cron_jobs/langsmith_trace_retrieval_cron.py
+# Run with default settings (past 5 hours)
+modal run fundamental_ocean/migration/modal_cron_jobs/longcut_gcs_to_cloudsql_cron.py
 ```
 
+### Monitoring
 
-## Monitoring
-
-View logs in the Modal dashboard:
-1. Go to https://modal.com
-2. Navigate to your app: `fundamental-ocean-cron`
-3. Click on the function to view execution history and logs
-
-## Adding New Cron Jobs
-
-To add a new cron job:
-
-1. Create a new file in this directory
-2. Import the shared app and utilities:
-```python
-from modal_app import (
-    app,
-    LANGSMITH_SECRET,
-    POSTGRES_SECRET,
-    # ... other imports
-)
-```
-
-3. Define your cron function:
-```python
-@app.function(
-    schedule="0 */2 * * *",  # Every 2 hours
-    secrets=[LANGSMITH_SECRET, POSTGRES_SECRET],
-    volumes={"/data": trace_volume},
-)
-def my_cron_job():
-    # Your logic here
-```
-
-4. Deploy:
+View cron job status and logs:
 ```bash
-modal deploy fundamental_ocean/migration/modal_cron_jobs/my_new_cron.py
+# View all cron jobs
+modal cron list
+
+# View specific job logs
+modal app logs fundamental-ocean-cron
+
+# View job runs
+modal app list fundamental-ocean-cron
 ```
+
+## Architecture
+
+### Shared Configuration (`modal_app.py`)
+- Base Docker image with all dependencies
+- Shared volumes for persistent storage
+- Common secrets configuration
+
+### Volumes
+- `langsmith-traces`: Stores LangSmith trace data
+- `benchmark-data`: Stores benchmark run data and summaries
+- `export-data`: Stores exported data files
+
+### Error Handling
+- Automatic retries with exponential backoff
+- Detailed logging for debugging
+- Summary files to track successful runs
+
+## Best Practices
+
+1. **Time Windows**: Jobs use overlapping time windows to ensure no data is missed
+2. **Idempotency**: Jobs can be run multiple times safely - existing data is skipped
+3. **Monitoring**: Check logs regularly for errors or warnings
+4. **Manual Runs**: Use manual runs with `--dry-run` to test changes
 
 ## Troubleshooting
 
 ### Common Issues
 
-1. **Secret not found**: Ensure all required secrets are created in Modal dashboard
-2. **Import errors**: Check that the fundamental_ocean package is properly copied in the Docker image
-3. **Timeout errors**: Adjust the timeout in the function decorator if needed
+1. **Missing Secrets**
+   - Error: "Missing required environment variables"
+   - Solution: Create the required secrets in Modal dashboard
 
-### Debugging
+2. **Database Connection**
+   - Error: "Failed to connect to CloudSQL"
+   - Solution: Verify DATABASE_URL in postgres secret
 
-1. Add print statements - they'll appear in Modal logs
-2. Use `modal run` to test locally before deploying
-3. Check Modal dashboard for detailed error messages
+3. **GCS Access**
+   - Error: "Failed to list GCS blobs"
+   - Solution: Verify GCS_CREDENTIALS_JSON has correct permissions
 
-## Best Practices
+### Debug Commands
 
-1. **Idempotency**: Design cron jobs to be safely re-runnable
-2. **Overlap**: Use time windows that overlap to handle failures gracefully
-3. **Logging**: Add comprehensive logging for debugging
-4. **Error Handling**: Let jobs fail loudly - Modal will retry automatically
-5. **Resource Limits**: Be mindful of Modal's resource limits and costs
+```bash
+# Check if secrets are properly configured
+modal secret list
+
+# Run a job with verbose logging
+modal run --verbose fundamental_ocean/migration/modal_cron_jobs/longcut_gcs_to_cloudsql_cron.py
+
+# Check volume contents
+modal volume ls benchmark-data
+```
+
+## Development
+
+### Adding a New Cron Job
+
+1. Create a new file in this directory
+2. Import the shared app from `modal_app.py`
+3. Use the `@app.function` decorator with schedule
+4. Add error handling and logging
+5. Create manual run function for testing
+6. Update this README
+
+### Testing Changes
+
+1. Test locally first with dry-run mode
+2. Deploy to Modal staging (if available)
+3. Run manual test with small time window
+4. Deploy to production
+
+## Related Documentation
+
+- [Modal Documentation](https://modal.com/docs)
+- [Modal Cron Jobs Guide](https://modal.com/docs/guide/cron)
+- [GCS to CloudSQL Migration](../longcut_gcs_to_cloudsql.py)
+- [LangSmith Export](../langsmith_export/)

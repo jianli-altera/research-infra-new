@@ -12,7 +12,6 @@ Usage:
     uv run python fundamental_ocean/migration/longcut_gcs_to_cloudsql.py
     uv run python fundamental_ocean/migration/longcut_gcs_to_cloudsql.py --dry-run --limit 5
     uv run python fundamental_ocean/migration/longcut_gcs_to_cloudsql.py --hours 24  # Process last 24 hours
-    uv run python fundamental_ocean/migration/longcut_gcs_to_cloudsql.py --dry-run --hours 48 --limit 10
 """
 
 import argparse
@@ -81,9 +80,9 @@ def process_single_task_run(conn, bucket_name, benchmark_id, run_info, dry_run=F
     print(f"      ✅ Found trace: {trace['trace_id']}")
 
     # Check if already a benchmark
-    if trace["source"] == "benchmark":
-        print("      ⏭️  Already marked as benchmark, skipping")
-        return None, "already_benchmark"
+    # if trace["source"] == "benchmark":
+    #     print("      ⏭️  Already marked as benchmark, skipping")
+    #     return None, "already_benchmark"
 
     # Extract task_id from metadata or use task_name
     task_id = run_info["task_name"]  # Default to task_name
@@ -123,10 +122,10 @@ def process_single_task_run(conn, bucket_name, benchmark_id, run_info, dry_run=F
         return None, "error"
 
 
-def link_all_benchmarks_efficient(
+def link_gcs_benchmarks_to_traces(
     conn, bucket_name, limit=None, dry_run=False, hours=None
 ):
-    """Efficiently link benchmarks by only reading metadata when needed.
+    """Link GCS benchmark runs to PostgreSQL traces.
 
     Args:
         conn: Database connection
@@ -279,9 +278,9 @@ def main():
         conn.autocommit = False
         print("✅ Connected to CloudSQL")
 
-        # Run the efficient linking process
-        print("🔗 Starting efficient benchmark linking process...")
-        link_all_benchmarks_efficient(
+        # Run the linking process
+        print("🔗 Starting benchmark linking process...")
+        link_gcs_benchmarks_to_traces(
             conn, bucket_name, args.limit, args.dry_run, args.hours
         )
 

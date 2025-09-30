@@ -16,21 +16,46 @@ def find_trace_by_client_id(conn, client_id: str) -> Optional[Dict]:
             SELECT 
                 t.id as trace_id,
                 t.trace_type,
-                t.source,
-                t.code_execution_environment,
                 t.agent_trace_id,
-                at.id as agent_trace_uuid,
-                at.langgraph_trace->>'trace_id' as langsmith_trace_id,
-                at.langgraph_trace->'metadata'->>'client_id' as client_id
-            FROM traces t
-            JOIN agent_traces at ON t.agent_trace_id = at.id
-            WHERE at.langgraph_trace->'metadata'->>'client_id' = %s
+                t.output_files,
+                t.code_execution_environment,
+                t.started_at,
+                t.ended_at,
+                t.duration_ms,
+                t.metadata,
+                t.execution_context,
+                t.source,
+                t.initial_files,
+                t.benchmark_run_id,
+                t.task_id,
+                t.verification_ids,
+                t.created_at,
+                t.updated_at,
+                at.id as agent_trace_table_id,
+                at.trace_id as agent_trace_id,
+                at.message_history,
+                at.tools,
+                at.model,
+                at.agent_name,
+                at.langgraph_trace
+            FROM 
+                traces t 
+            JOIN 
+                agent_traces at 
+            ON 
+                t.agent_trace_id = at.id 
+            WHERE 
+                at.langgraph_trace->'runs'->0->'metadata'->>'client_id' = %s
               AND t.code_execution_environment = 'excel'
             LIMIT 1
         """,
             (client_id,),
         )
-        return cur.fetchone()
+        result = cur.fetchone()
+        if result:
+            # Rename trace_id back to id for compatibility
+            result["id"] = result["trace_id"]
+        return result
 
 
 def insert_verifier_trace(conn, verifier_trace: AgentTrace) -> str:
