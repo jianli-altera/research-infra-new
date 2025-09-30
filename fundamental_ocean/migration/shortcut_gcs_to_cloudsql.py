@@ -19,12 +19,9 @@ Usage:
 
 import json
 import psycopg2
-from google.cloud import storage
-from google.oauth2 import service_account
 from typing import Dict, List, Optional
 from datetime import datetime, timedelta, timezone
 import argparse
-import os
 from fundamental_ocean.models.models import (
     VerificationResult,
     AgentTrace,
@@ -36,6 +33,7 @@ from fundamental_ocean.migration.db_utils import model_to_dict
 from fundamental_ocean.migration.gcs_utils import (
     read_json_from_gcs,
     list_request_folders,
+    create_gcs_client,
 )
 
 CLOUDSQL_CONNECTION_STRING = get_database_url() or ""
@@ -64,7 +62,7 @@ class GCSToCloudSQLMigrator:
         self.conn = None
 
         # Initialize storage client with credentials if available
-        self.storage_client = self._create_storage_client()
+        self.storage_client = create_gcs_client()
 
         self.timeframe_days = timeframe_days
         self.cutoff_date = None
@@ -73,41 +71,6 @@ class GCSToCloudSQLMigrator:
                 days=timeframe_days
             )
             print(f"📅 Filtering traces created after: {self.cutoff_date.isoformat()}")
-
-    def _create_storage_client(self) -> storage.Client:
-        """Create a storage client with appropriate credentials."""
-        # Check for GCS_CREDENTIALS_JSON environment variable
-        creds_json = os.getenv("GCS_CREDENTIALS_JSON")
-
-        if creds_json:
-            try:
-                # Parse the JSON string
-                creds_dict = json.loads(creds_json)
-                if isinstance(creds_dict, str):
-                    creds_dict = json.loads(creds_dict)
-
-                # Create credentials from the service account info
-                credentials = service_account.Credentials.from_service_account_info(
-                    creds_dict
-                )
-
-                # Create storage client with explicit credentials
-                print(
-                    "🔐 Using GCS credentials from GCS_CREDENTIALS_JSON environment variable"
-                )
-                return storage.Client(credentials=credentials)
-            except json.JSONDecodeError as e:
-                print(f"⚠️ Failed to parse GCS_CREDENTIALS_JSON: {e}")
-                print("Falling back to default authentication...")
-            except Exception as e:
-                print(f"⚠️ Failed to create credentials from GCS_CREDENTIALS_JSON: {e}")
-                print("Falling back to default authentication...")
-
-        # Fall back to default authentication (GOOGLE_APPLICATION_CREDENTIALS or ADC)
-        print(
-            "🔐 Using default GCS authentication (GOOGLE_APPLICATION_CREDENTIALS or ADC)"
-        )
-        return storage.Client()
 
     def connect_db(self):
         """Connect to CloudSQL."""

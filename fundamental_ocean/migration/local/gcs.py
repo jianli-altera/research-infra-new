@@ -8,6 +8,7 @@ import sys
 from pathlib import Path
 from google.cloud import storage
 from google.cloud.exceptions import NotFound
+from fundamental_ocean.migration.gcs_utils import create_gcs_client
 
 
 def download_folder_from_gcs(bucket_name, folder_prefix, local_destination):
@@ -21,7 +22,7 @@ def download_folder_from_gcs(bucket_name, folder_prefix, local_destination):
     """
     try:
         # Initialize the GCS client
-        client = storage.Client()
+        client = create_gcs_client()
         bucket = client.bucket(bucket_name)
 
         # Ensure local destination directory exists

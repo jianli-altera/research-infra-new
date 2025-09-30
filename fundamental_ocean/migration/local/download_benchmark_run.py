@@ -5,11 +5,11 @@ Builds on top of migrate.py to provide a complete workflow for downloading and p
 Supports retrieving runs from both 'task/' and 'benchmark_runs/' folder structures.
 
 Usage:
-    uv run python fundamental_ocean/migration/download_benchmark_run.py --list                                    # List available benchmark runs
-    uv run python fundamental_ocean/migration/download_benchmark_run.py --list --source task                     # List only from task/ folder
-    uv run python fundamental_ocean/migration/download_benchmark_run.py --download benchmark_20250905_173344_986a1a5c  # Download specific run
-    uv run python fundamental_ocean/migration/download_benchmark_run.py --migrate /path/to/downloaded/data        # Migrate downloaded data
-    uv run python fundamental_ocean/migration/download_benchmark_run.py --full benchmark_20250905_173344_986a1a5c # Download and migrate in one step
+    uv run python fundamental_ocean/migration/local/download_benchmark_run.py --list                                    # List available benchmark runs
+    uv run python fundamental_ocean/migration/local/download_benchmark_run.py --list --source task                     # List only from task/ folder
+    uv run python fundamental_ocean/migration/local/download_benchmark_run.py --download benchmark_20250905_173344_986a1a5c  # Download specific run
+    uv run python fundamental_ocean/migration/local/download_benchmark_run.py --migrate /path/to/downloaded/data        # Migrate downloaded data
+    uv run python fundamental_ocean/migration/local/download_benchmark_run.py --full benchmark_20250905_173344_986a1a5c # Download and migrate in one step
 """
 
 import argparse
@@ -20,11 +20,10 @@ from typing import List, Optional, Dict
 from datetime import datetime
 
 # Import existing utilities
-from fundamental_ocean.migration.gcs_utils import read_json_from_gcs
-from fundamental_ocean.migration.gcs import download_folder_from_gcs
-from fundamental_ocean.migration.migrate import migrate_all_tasks
+from fundamental_ocean.migration.gcs_utils import read_json_from_gcs, create_gcs_client
+from fundamental_ocean.migration.local.gcs import download_folder_from_gcs
+from fundamental_ocean.migration.local.migrate import migrate_all_tasks
 from fundamental_ocean.cli.config import get_gcs_bucket
-from google.cloud import storage  # type: ignore
 
 
 class BenchmarkRunDownloader:
@@ -38,7 +37,7 @@ class BenchmarkRunDownloader:
     ):
         self.bucket_name = bucket_name or get_gcs_bucket()
         self.local_base_dir = Path(local_base_dir)
-        self.storage_client = storage.Client()
+        self.storage_client = create_gcs_client()
         # Possible folder prefixes where benchmark runs can be found
         if source_folders:
             self.folder_prefixes = [

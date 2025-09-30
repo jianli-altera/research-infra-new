@@ -2,15 +2,14 @@
 GCS utilities for reading benchmark run data.
 """
 
-from google.cloud import storage  # type: ignore
 from typing import Dict, List, Optional
-from fundamental_ocean.migration.gcs_utils import read_json_from_gcs
+from fundamental_ocean.migration.gcs_utils import read_json_from_gcs, create_gcs_client
 
 
 def list_benchmark_folders(bucket_name: str) -> List[str]:
     """List all benchmark folder names without reading metadata."""
     print(f"🔍 Listing benchmark folders from bucket: {bucket_name}")
-    client = storage.Client()
+    client = create_gcs_client()
     bucket = client.bucket(bucket_name)
 
     prefix = "benchmark_runs/"
@@ -35,7 +34,7 @@ def find_task_run_folders(
     Find task run folders that contain metadata.json files.
     Returns list of dicts with folder path and basic info, without reading metadata.
     """
-    client = storage.Client()
+    client = create_gcs_client()
     bucket = client.bucket(bucket_name)
 
     # List all metadata.json files under benchmark folder
@@ -78,7 +77,7 @@ def extract_verification_results_for_folder(
 ) -> List[Dict[str, any]]:
     """Extract verification results from a task folder in GCS."""
     verification_results = []
-    client = storage.Client()
+    client = create_gcs_client()
     bucket = client.bucket(bucket_name)
 
     # Find verification folders

@@ -4,7 +4,10 @@ GCS utility functions for reading benchmark data.
 """
 
 import json
+import os
+from functools import lru_cache
 from google.cloud import storage
+from google.oauth2 import service_account
 from typing import Dict, List, Optional
 from datetime import datetime
 from fundamental_ocean.models.models import (
@@ -13,6 +16,59 @@ from fundamental_ocean.models.models import (
     BenchmarkExecution,
     Task,
 )
+from dotenv import load_dotenv
+
+load_dotenv()
+
+
+@lru_cache(maxsize=1)
+def create_gcs_client() -> storage.Client:
+    """Create a GCS storage client with appropriate credentials.
+
+    This function checks for GCS_CREDENTIALS_JSON environment variable first,
+    which should contain a JSON string with service account credentials.
+    If not found, falls back to default authentication methods:
+    - GOOGLE_APPLICATION_CREDENTIALS environment variable
+    - Application Default Credentials (ADC)
+
+    Note: This function is cached using lru_cache to avoid creating multiple
+    client instances. The same client instance will be reused across all calls.
+    To clear the cache (e.g., after changing environment variables), use
+    create_gcs_client.cache_clear()
+
+    Returns:
+        storage.Client: Configured GCS storage client
+    """
+    # Check for GCS_CREDENTIALS_JSON environment variable
+    creds_json = os.getenv("GCS_CREDENTIALS_JSON")
+
+    if creds_json:
+        try:
+            # Parse the JSON string
+            creds_dict = json.loads(creds_json)
+            if isinstance(creds_dict, str):
+                creds_dict = json.loads(creds_dict)
+
+            # Create credentials from the service account info
+            credentials = service_account.Credentials.from_service_account_info(
+                creds_dict
+            )
+
+            # Create storage client with explicit credentials
+            print(
+                "🔐 Using GCS credentials from GCS_CREDENTIALS_JSON environment variable"
+            )
+            return storage.Client(credentials=credentials)
+        except json.JSONDecodeError as e:
+            print(f"⚠️ Failed to parse GCS_CREDENTIALS_JSON: {e}")
+            print("Falling back to default authentication...")
+        except Exception as e:
+            print(f"⚠️ Failed to create credentials from GCS_CREDENTIALS_JSON: {e}")
+            print("Falling back to default authentication...")
+
+    # Fall back to default authentication (GOOGLE_APPLICATION_CREDENTIALS or ADC)
+    print("🔐 Using default GCS authentication (GOOGLE_APPLICATION_CREDENTIALS or ADC)")
+    return storage.Client()
 
 
 def read_json_from_gcs(
@@ -20,7 +76,7 @@ def read_json_from_gcs(
 ) -> Optional[Dict]:
     """Read JSON file directly from GCS."""
     try:
-        client = storage_client or storage.Client()
+        client = storage_client or create_gcs_client()
         bucket = client.bucket(bucket_name)
         blob = bucket.blob(blob_path)
 
@@ -43,7 +99,7 @@ def list_task_folders(
     """List all task folders in the GCS bucket, optionally filtered by date."""
     from datetime import datetime, timedelta
 
-    client = storage_client or storage.Client()
+    client = storage_client or create_gcs_client()
     bucket = client.bucket(bucket_name)
     blobs = bucket.list_blobs(prefix=folder_prefix, delimiter="/")
 
@@ -89,7 +145,7 @@ def list_request_folders(
     individual task folders (e.g., task/{request-id}/task_{task-id}/).
     """
 
-    client = storage_client or storage.Client()
+    client = storage_client or create_gcs_client()
     bucket = client.bucket(bucket_name)
     blobs = bucket.list_blobs(prefix=folder_prefix)
 
@@ -162,7 +218,7 @@ def extract_task_from_gcs(bucket_name: str, task_folder: str) -> Optional[Task]:
 
     # Find the task definition file in the folder
     # Structure: task/{uuid}/task_{task_uuid}.json
-    client = storage.Client()
+    client = create_gcs_client()
     bucket = client.bucket(bucket_name)
 
     # List all JSON files in the task folder
@@ -221,10 +277,10 @@ def extract_task_from_gcs(bucket_name: str, task_folder: str) -> Optional[Task]:
 
 def extract_execution_from_gcs(bucket_name: str, task_folder: str) -> Optional[Dict]:
     """Extract execution data from GCS - auto-detects user vs benchmark execution."""
-    from models import UserExecution
+    from fundamental_ocean.models.models import UserExecution
 
     # Find task definition and result files
-    client = storage.Client()
+    client = create_gcs_client()
     bucket = client.bucket(bucket_name)
 
     # Look for task files in the folder
@@ -323,7 +379,7 @@ def extract_verifications_from_gcs(
     summary_data = read_json_from_gcs(bucket_name, summary_path) or {}
 
     # List verification directories
-    client = storage.Client()
+    client = create_gcs_client()
     bucket = client.bucket(bucket_name)
     verification_blobs = bucket.list_blobs(
         prefix=f"{task_folder}/verifications/verification_"
