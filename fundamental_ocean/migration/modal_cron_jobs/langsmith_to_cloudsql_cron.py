@@ -106,7 +106,7 @@ def langsmith_to_cloudsql():
 
 
 @app.local_entrypoint()
-def main():
+def langsmith_to_cloudsql_main():
     """
     Local entrypoint for testing.
     Run with: modal run langsmith_trace_retrieval_cron.py

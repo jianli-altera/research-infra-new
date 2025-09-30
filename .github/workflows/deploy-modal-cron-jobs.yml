@@ -51,7 +51,7 @@ jobs:
       
       - name: Deploy all cron jobs
         run: |
-          python fundamental_ocean/migration/modal_cron_jobs/deploy.py
+          modal deploy -m fundamental_ocean.migration.modal_cron_jobs.modal_app
       
       - name: Deployment summary
         if: always()
