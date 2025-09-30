@@ -35,10 +35,23 @@ agent_traces (
 verification_results (
     verification_id: TEXT
     trace_id: UUID -> traces.id
-    verifier_trace_id: UUID -> agent_traces.id
+    verifier_trace_id: UUID -> agent_traces.id (optional for programmatic)
+    type: 'agent' | 'programmatic'
     score: FLOAT
-    reason: TEXT
+    reason: TEXT (optional for programmatic)
     output_files: TEXT[]
+    metadata: JSONB (contains trial info for programmatic)
+)
+
+-- Programmatic scores (source table)
+benchmark_programmatic_scores (
+    id: SERIAL
+    run_id: TEXT (benchmark_run_id)
+    trial_number: INTEGER (optional)
+    original_task_id: TEXT
+    score: FLOAT
+    output_file: TEXT (optional)
+    created_at: TIMESTAMP
 )
 ```
 
@@ -106,7 +119,7 @@ task/{request-id}/
 
 ### 1. LangSmith User Traces
 
-**Script**: `langsmith_trace_retrieval.py` + `langsmith_utils/`
+**Script**: `langsmith_to_cloudsql.py` + `langsmith_utils/`
 
 **Source**: LangSmith API
 
@@ -181,18 +194,72 @@ benchmark_runs/{benchmark_id}/
    - `verification_id`: `{run_id}_{task_id}_{verification_index}`
    - Verifier traces created with agent_name='verifier'
 
+### 3. Programmatic Verification Migration
+
+**Script**: `programmatic_verification_migration.py`
+
+**Source**: PostgreSQL `benchmark_programmatic_scores` table
+
+#### Migration Process:
+
+1. **Find Matching Trace**:
+   - Query traces where:
+     - `trace_type = 'benchmark'`
+     - `benchmark_run_id` = score's `run_id`
+     - `task_id` = score's `original_task_id`
+
+2. **Extract Trial Number**:
+   - From score's `trial_number` field (if present)
+   - From `output_file` path for SpreadJS: `_run_(\d+)/`
+   - From trace's `client_id` for Excel: `_run_\d+_(\d+)$`
+   - Default to 0 if not found
+
+3. **Create Verification Result**:
+   - `verification_id`: `programmatic-verification-{score_id}`
+   - `type`: 'programmatic'
+   - `score`: From programmatic score
+   - `verifier_trace_id`: NULL (no verifier agent for programmatic)
+   - `metadata`: Contains trial info, migration details, original fields
+
+4. **Update Trace**:
+   - Add verification_id to trace's `verification_ids` array
+
 ## Migration Scripts Summary
 
 | Script | Purpose | Source | Target |
 |--------|---------|--------|--------|
 | `stream_gcs_to_cloudsql.py` | Migrate Shortcut benchmark runs | GCS `task/` folder | CloudSQL (new traces) |
-| `langsmith_trace_retrieval.py` | Extract LangSmith user traces | LangSmith API | JSON files + CloudSQL |
-| `link_gcs_benchmarks_to_langsmith.py` | Link benchmarks to existing traces | GCS `benchmark_runs/` + PostgreSQL | CloudSQL (update existing) |
+| `langsmith_to_cloudsql.py` | Extract LangSmith user traces | LangSmith API | JSON files + CloudSQL |
+| `longcut_gcs_to_cloudsql.py` | Link benchmarks to existing traces | GCS `benchmark_runs/` + PostgreSQL | CloudSQL (update existing) |
+| `programmatic_verification_migration.py` | Migrate programmatic scores | PostgreSQL `benchmark_programmatic_scores` | CloudSQL `verification_results` |
 | `download_benchmark_run.py` | Download specific benchmark runs | GCS | Local filesystem |
+
+## Data Flow and Dependencies
+
+1. **Longcut (Excel) Flow**:
+   ```
+   LangSmith API → langsmith_trace_retrieval.py → traces (type='user')
+                                                    ↓
+   GCS benchmark_runs/ → longcut_gcs_to_cloudsql.py → traces (type='benchmark')
+                                                        ↓
+   benchmark_programmatic_scores → programmatic_verification_migration.py → verification_results
+   ```
+
+2. **Shortcut (SpreadJS) Flow**:
+   ```
+   GCS task/ → stream_gcs_to_cloudsql.py → traces + verification_results
+   ```
+
+3. **Migration Order Requirements**:
+   - LangSmith traces must be imported before linking benchmarks
+   - Benchmark traces must exist before migrating programmatic scores
+   - Run in order: LangSmith → Longcut GCS → Programmatic Verification
 
 ## Common Patterns
 
-1. **Verification IDs**: Always formatted as `{parent_id}_{task_id}_{index}`
+1. **Verification IDs**: 
+   - Agent: `{parent_id}_{task_id}_{index}`
+   - Programmatic: `programmatic-verification-{score_id}`
 2. **GCS Paths**: Always stored as `gs://{bucket_name}/{path}`
 3. **Model Defaults**: 
    - Shortcut: From task definition

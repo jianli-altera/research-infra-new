@@ -19,7 +19,18 @@ This directory contains Modal cron jobs for automated data migration and synchro
   - Scans GCS for benchmark runs with run_id
   - Matches run_id to traces in PostgreSQL
   - Updates traces to source=benchmark
-  - Imports verification results 
+  - Imports verification results
+
+### 3. Programmatic Verification Migration (`programmatic_verification_cron.py`)
+- **Schedule**: Every hour at minute 0
+- **Purpose**: Migrates programmatic verification scores to verification_results table
+- **Time Window**: Processes scores from the past 5 hours (overlap for reliability)
+- **Timeout**: 1 hour
+- **Actions**:
+  - Reads from benchmark_programmatic_scores table
+  - Matches scores to benchmark traces by benchmark_run_id and task_id
+  - Creates verification_results entries with type='programmatic'
+  - Handles multiple trials per trace 
 
 ## Setup
 
@@ -61,6 +72,7 @@ Deploy all cron jobs:
 ```bash
 modal deploy fundamental_ocean/migration/modal_cron_jobs/langsmith_to_cloudsql_cron.py
 modal deploy fundamental_ocean/migration/modal_cron_jobs/longcut_gcs_to_cloudsql_cron.py
+modal deploy fundamental_ocean/migration/modal_cron_jobs/programmatic_verification_cron.py
 ```
 
 ## Usage
@@ -77,6 +89,12 @@ modal run fundamental_ocean/migration/modal_cron_jobs/langsmith_to_cloudsql_cron
 ```bash
 # Run with default settings (past 5 hours)
 modal run fundamental_ocean/migration/modal_cron_jobs/longcut_gcs_to_cloudsql_cron.py
+```
+
+#### Programmatic Verification Migration
+```bash
+# Run with default settings (past 5 hours)
+modal run fundamental_ocean/migration/modal_cron_jobs/programmatic_verification_cron.py
 ```
 
 ### Monitoring
@@ -116,6 +134,10 @@ modal app list fundamental-ocean-cron
 2. **Idempotency**: Jobs can be run multiple times safely - existing data is skipped
 3. **Monitoring**: Check logs regularly for errors or warnings
 4. **Manual Runs**: Use manual runs with `--dry-run` to test changes
+5. **Job Dependencies**: 
+   - Programmatic verification depends on longcut_gcs_to_cloudsql running first
+   - Longcut GCS to CloudSQL depends on langsmith_to_cloudsql running first
+   - Run order: LangSmith → Longcut GCS → Programmatic Verification
 
 ## Troubleshooting
 
