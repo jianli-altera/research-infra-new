@@ -9,7 +9,17 @@ from pathlib import Path
 from typing import Dict, Any, List, Optional, Union
 from dataclasses import dataclass, asdict
 from datetime import datetime
+from decimal import Decimal
 from fundamental_ocean.ocean.core.filesystem import OceanFilesystem
+
+
+class DecimalEncoder(json.JSONEncoder):
+    """JSON encoder that handles Decimal values."""
+
+    def default(self, obj):
+        if isinstance(obj, Decimal):
+            return float(obj)
+        return super().default(obj)
 
 
 @dataclass
@@ -23,7 +33,7 @@ class ManifestEntry:
 
     def to_json(self) -> str:
         """Convert to JSON string for manifest file."""
-        return json.dumps(asdict(self))
+        return json.dumps(asdict(self), cls=DecimalEncoder)
 
     @classmethod
     def from_json(cls, json_str: str) -> "ManifestEntry":
@@ -86,7 +96,7 @@ class Manifest:
             "metadata": self.metadata,
             "entry_count": len(self.entries),
         }
-        lines.append(json.dumps(metadata))
+        lines.append(json.dumps(metadata, cls=DecimalEncoder))
 
         # Add entries
         for entry in self.entries:
