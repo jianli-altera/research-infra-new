@@ -3,10 +3,26 @@
 Extract graph-level I/O data from LangSmith traces with error filtering.
 
 Usage:
-  uv run python fundamental_ocean/migration/langsmith_trace_retrieval.py --project longcut --days 1 --error-threshold 80
+  # Basic usage with days and error threshold
+  uv run python fundamental_ocean/migration/langsmith_trace_retrieval.py --project longcut-benchmark --days 1 --error-threshold 80
+
+  # Query last 3 hours
+  uv run python fundamental_ocean/migration/langsmith_trace_retrieval.py --project longcut --hours 3
+
+  # Exact match on metadata field
   uv run python fundamental_ocean/migration/langsmith_trace_retrieval.py --project longcut --metadata-filter '{"user_id": "123"}'
+
+  # Substring match on metadata field (using contains: prefix)
+  uv run python fundamental_ocean/migration/langsmith_trace_retrieval.py --project longcut --metadata-filter '{"client_id": "contains:run_20250929_211505"}' --save-to-db
+
+  # Query last 3 hours with substring match on client_id
+  uv run python fundamental_ocean/migration/langsmith_trace_retrieval.py --project longcut --hours 3 --metadata-filter '{"client_id": "contains:run_20250929_211505"}' --save-to-db
+
+  # Multiple filters (exact match on version, substring match on client_id)
+  uv run python fundamental_ocean/migration/langsmith_trace_retrieval.py --project longcut --metadata-filter '{"client_id": "contains:run_20250929_211505", "version": "v2"}' --save-to-db
+
+  # Save to database with limit
   uv run python fundamental_ocean/migration/langsmith_trace_retrieval.py --project longcut --save-to-db --limit 10
-  uv run python fundamental_ocean/migration/langsmith_trace_retrieval.py --project longcut --metadata-filter '{"team": "research", "version": "v2"}' --save-to-db
 """
 
 import json
@@ -29,6 +45,9 @@ def main():
     )
     parser.add_argument("--project", default="longcut", help="Project name")
     parser.add_argument("--days", type=int, default=1, help="Days to look back")
+    parser.add_argument(
+        "--hours", type=float, help="Hours to look back (overrides --days if specified)"
+    )
     parser.add_argument(
         "--limit", type=int, help="Max number of traces to return in final output"
     )
@@ -60,6 +79,12 @@ def main():
             print(f"❌ Invalid metadata filter JSON: {args.metadata_filter}")
             return
 
+    # Determine time range
+    time_range = args.days
+    if args.hours is not None:
+        time_range = args.hours / 24.0  # Convert hours to days
+        print(f"⏰ Using hours parameter: {args.hours} hours")
+
     print(
         f"🚀 Extracting conversation threads from {args.project} (threshold: {args.error_threshold}%)"
     )
@@ -69,7 +94,7 @@ def main():
     threads = fetch_and_process_with_limit(
         client=client,
         project=args.project,
-        days=args.days,
+        days=time_range,
         limit=args.limit,
         metadata_filter=metadata_filter,
         error_threshold=args.error_threshold,
