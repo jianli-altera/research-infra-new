@@ -99,3 +99,75 @@ class StatisticsCalculator:
             stats["max_task_score"] = max(avg_scores)
 
         return stats
+
+    @staticmethod
+    def calculate_raw_query_stats(results: List[Dict[str, Any]]) -> Dict[str, Any]:
+        """Calculate statistics for raw query results."""
+        if not results:
+            return {}
+
+        stats = {}
+
+        # Get column count from first result
+        if results:
+            stats["columns_count"] = len(results[0].keys())
+
+        # Detect and calculate stats for common columns
+        detected_stats = {}
+
+        # Check for common numeric columns and calculate stats
+        numeric_columns = [
+            ("score", "Score"),
+            ("avg_verification_score", "Avg verification score"),
+            ("duration_ms", "Duration"),
+            ("verification_count", "Verification count"),
+        ]
+
+        for col_name, display_name in numeric_columns:
+            values = []
+            for r in results:
+                if col_name in r and r[col_name] is not None:
+                    try:
+                        values.append(float(r[col_name]))
+                    except (ValueError, TypeError):
+                        continue
+
+            if values:
+                if col_name == "duration_ms":
+                    # Convert duration to seconds for display
+                    avg_val = sum(values) / len(values) / 1000
+                    min_val = min(values) / 1000
+                    max_val = max(values) / 1000
+                    detected_stats[display_name] = (
+                        f"avg {avg_val:.1f}s (range: {min_val:.1f}s-{max_val:.1f}s)"
+                    )
+                else:
+                    avg_val = sum(values) / len(values)
+                    min_val = min(values)
+                    max_val = max(values)
+                    detected_stats[display_name] = (
+                        f"avg {avg_val:.2f} (range: {min_val:.2f}-{max_val:.2f})"
+                    )
+
+        # Check for categorical columns
+        categorical_columns = [
+            ("agent_name", "Unique agents"),
+            ("code_execution_environment", "Unique environments"),
+            ("task_id", "Unique tasks"),
+            ("type", "Unique types"),
+            ("source", "Unique sources"),
+        ]
+
+        for col_name, display_name in categorical_columns:
+            values = []
+            for r in results:
+                if col_name in r and r[col_name]:
+                    values.append(r[col_name])
+
+            if values:
+                detected_stats[display_name] = len(set(values))
+
+        if detected_stats:
+            stats["detected_stats"] = detected_stats
+
+        return stats

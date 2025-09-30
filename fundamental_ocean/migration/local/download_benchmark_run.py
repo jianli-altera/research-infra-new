@@ -20,7 +20,10 @@ from typing import List, Optional, Dict
 from datetime import datetime
 
 # Import existing utilities
-from fundamental_ocean.migration.gcs_utils import read_json_from_gcs, create_gcs_client
+from fundamental_ocean.migration.utils.gcs_utils import (
+    read_json_from_gcs,
+    create_gcs_client,
+)
 from fundamental_ocean.migration.local.gcs import download_folder_from_gcs
 from fundamental_ocean.migration.local.migrate import migrate_all_tasks
 from fundamental_ocean.config import get_gcs_bucket

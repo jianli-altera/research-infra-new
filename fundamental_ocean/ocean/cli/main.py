@@ -58,7 +58,11 @@ def add_db_commands(subparsers):
     ver_parser.add_argument("--filter", help="Filter condition")
     ver_parser.add_argument("--where", help="Direct WHERE clause")
     ver_parser.add_argument("--limit", type=int, help="Limit results")
-    ver_parser.add_argument(
+
+    # ocean db raw
+    raw_parser = db_subparsers.add_parser("raw", help="Execute raw SQL queries")
+    raw_parser.add_argument("query", help="SQL query to execute")
+    raw_parser.add_argument(
         "--format",
         choices=["table", "json", "csv"],
         default="table",
@@ -95,7 +99,9 @@ def add_select_commands(subparsers):
     exec_parser.add_argument(
         "--out-run-id", help="Run ID for manifest (default: timestamp)"
     )
-    exec_parser.add_argument("--out", required=True, help="Output manifest path")
+    exec_parser.add_argument(
+        "--out", help="Output manifest path (auto-generated if not specified)"
+    )
 
     # ocean select tasks
     task_parser = select_subparsers.add_parser(
@@ -112,7 +118,9 @@ def add_select_commands(subparsers):
         "--split", choices=["train", "test", "val"], default="train", help="Data split"
     )
     task_parser.add_argument("--out-run-id", help="Run ID for manifest")
-    task_parser.add_argument("--out", required=True, help="Output manifest path")
+    task_parser.add_argument(
+        "--out", help="Output manifest path (auto-generated if not specified)"
+    )
 
 
 def add_process_commands(subparsers):
@@ -195,6 +203,7 @@ def main():
         print("  verifications Query verification results")
         print("  examples      Show example queries")
         print("  schema        Show table schemas")
+        print("  raw           Execute raw SQL queries directly")
         print("\nProcessing Pipeline (ocean select/process ...):")
         print("  select executions  Create manifest from execution queries")
         print("  select tasks       Create manifest from task queries")
@@ -249,6 +258,7 @@ def handle_db_command(ocean: Ocean, args):
         print("  verifications Query verification results")
         print("  examples      Show example queries")
         print("  schema        Show table schemas")
+        print("  raw           Execute raw SQL queries")
         print("\nFor more help on a specific command:")
         print("  ocean db [command] --help")
         print("\nExamples:")
@@ -256,6 +266,7 @@ def handle_db_command(ocean: Ocean, args):
         print("  ocean db tasks --limit 10")
         print("  ocean db schema traces")
         print("  ocean db examples")
+        print("  ocean db raw \"SELECT * FROM traces WHERE source = 'user' LIMIT 10\"")
         return
 
     if args.db_command == "examples":
@@ -318,6 +329,25 @@ def handle_db_command(ocean: Ocean, args):
         output = ocean.db.format_output(results, args.format)
         print(output)
 
+    elif args.db_command == "raw":
+        # Execute raw SQL query
+        try:
+            results = ocean.db.execute_raw_query(args.query)
+            output = ocean.db.format_output(results, args.format)
+            print(output)
+
+            # Print summary using the standard method
+            ocean.db.print_query_summary(
+                "raw",
+                results,
+                filter_condition=f"SQL: {args.query[:100]}{'...' if len(args.query) > 100 else ''}",
+                limit=None,
+                exclude_fields=None,
+            )
+        except Exception as e:
+            print(f"❌ Error executing query: {e}", file=sys.stderr)
+            sys.exit(1)
+
 
 def handle_select_command(ocean: Ocean, args):
     """Handle 'ocean select' commands."""
@@ -357,8 +387,27 @@ def handle_select_command(ocean: Ocean, args):
         print(f"❌ Unknown select command: {args.select_command}", file=sys.stderr)
         sys.exit(1)
 
+    # Determine output path
+    if args.out:
+        output_path = args.out
+    else:
+        # Auto-generate path using Ocean filesystem
+        from fundamental_ocean.ocean.core.filesystem import OceanFilesystem
+
+        fs = OceanFilesystem(ocean.config, ocean.profile)
+
+        # Construct manifest path
+        output_path = fs.construct_uri(
+            template="manifests",
+            dataset=args.dataset,
+            split=args.split,
+            filename=f"{manifest.run_id}.jsonl",
+        )
+        # Ensure it ends with the filename
+        if not output_path.endswith(".jsonl"):
+            output_path = f"{output_path}/{manifest.run_id}.jsonl"
+
     # Save manifest
-    output_path = Path(args.out)
     manifest.save(output_path)
 
     # Print summary
@@ -370,6 +419,14 @@ def handle_select_command(ocean: Ocean, args):
     print(f"   Unique tasks: {stats['unique_tasks']}")
     if stats["sources"]:
         print(f"   Sources: {', '.join(stats['sources'])}")
+
+    # Show physical path if using ocean:// URI
+    if str(output_path).startswith("ocean://"):
+        from fundamental_ocean.ocean.core.filesystem import OceanFilesystem
+
+        fs = OceanFilesystem(ocean.config, ocean.profile)
+        physical_path = fs.resolve_uri(output_path)
+        print(f"   Physical path: {physical_path}")
 
 
 def handle_process_command(ocean: Ocean, args):

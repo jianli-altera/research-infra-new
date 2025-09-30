@@ -17,7 +17,7 @@ from fundamental_ocean.models.models import (
     AgentTrace,
     BenchmarkExecution,
 )
-from fundamental_ocean.migration.db_utils import model_to_dict
+from fundamental_ocean.migration.utils.db_utils import model_to_dict
 
 
 def load_json_file(file_path: str) -> Optional[Dict]:

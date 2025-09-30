@@ -74,6 +74,9 @@ class QueryCLI:
         elif results and query_type == "verifications":
             stats = StatisticsCalculator.calculate_verification_stats(results)
             self._print_verification_stats(stats)
+        elif results and query_type == "raw":
+            stats = StatisticsCalculator.calculate_raw_query_stats(results)
+            self._print_raw_query_stats(stats)
 
         print(
             f"   Timestamp: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}",
@@ -117,6 +120,23 @@ class QueryCLI:
                 f"   Unique verification types: {stats['unique_types']}",
                 file=sys.stderr,
             )
+
+    def _print_raw_query_stats(self, stats: Dict[str, Any]):
+        """Print raw query statistics."""
+        # Print table information if available
+        if "tables_accessed" in stats:
+            print(
+                f"   Tables accessed: {', '.join(stats['tables_accessed'])}",
+                file=sys.stderr,
+            )
+
+        if "columns_count" in stats:
+            print(f"   Columns returned: {stats['columns_count']}", file=sys.stderr)
+
+        # Try to detect and print statistics for common columns
+        if "detected_stats" in stats:
+            for stat_name, stat_value in stats["detected_stats"].items():
+                print(f"   {stat_name}: {stat_value}", file=sys.stderr)
 
     def query_executions(
         self,
