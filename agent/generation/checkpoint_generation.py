@@ -93,7 +93,7 @@ def inference_endpoint(request: dict):
 
 # CLI interface for testing
 @app.local_entrypoint()
-def main(prompt: str = "Hello, how are you?"):
+def main(prompt: str = modal.parameter(default="Hello, how are you?")):
     model = VLLMInference()
     response = model.generate.remote(prompt)
     print(f"Prompt: {prompt}")
