@@ -53,9 +53,9 @@ class VLLMInference:
         
         # Override default sampling params if provided
         sampling_params = SamplingParams(
-            temperature=kwargs.get("temperature", 0.7),
-            top_p=kwargs.get("top_p", 0.9),
-            max_tokens=kwargs.get("max_tokens", 512),
+            temperature=kwargs.get("temperature", self.sampling_params.temperature),
+            top_p=kwargs.get("top_p", self.sampling_params.top_p),
+            max_tokens=kwargs.get("max_tokens", self.sampling_params.max_tokens),
         )
         
         outputs = self.llm.generate([prompt], sampling_params)
@@ -66,9 +66,9 @@ class VLLMInference:
         from vllm import SamplingParams
         
         sampling_params = SamplingParams(
-            temperature=kwargs.get("temperature", 0.7),
-            top_p=kwargs.get("top_p", 0.9),
-            max_tokens=kwargs.get("max_tokens", 512),
+            temperature=kwargs.get("temperature", this.sampling_params.temperature),
+            top_p=kwargs.get("top_p", this.sampling_params.top_p),
+            max_tokens=kwargs.get("max_tokens", this.sampling_params.max_tokens),
         )
         
         outputs = self.llm.generate(prompts, sampling_params)
@@ -79,13 +79,15 @@ class VLLMInference:
 @modal.fastapi_endpoint(method="POST")
 def inference_endpoint(request: dict):
     prompt = request.get("prompt", "")
-    temperature = request.get("temperature", 0.7)
-    max_tokens = request.get("max_tokens", 512)
+    temperature = request.get("temperature", model.sampling_params.temperature)
+    top_p = request.get("top_p", model.sampling_params.top_p)
+    max_tokens = request.get("max_tokens", model.sampling_params.max_tokens)
     
     model = VLLMInference()
     response = model.generate.remote(
         prompt, 
-        temperature=temperature, 
+        temperature=temperature,
+        top_p=top_p,
         max_tokens=max_tokens
     )
     
