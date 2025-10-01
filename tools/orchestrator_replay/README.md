@@ -164,7 +164,7 @@ Download notebook files and run files from Modal volumes and GCS.
 This command downloads both:
 
 1. Notebooks from Modal volumes
-2. Run files from GCS (Initial.xlsx, golden_Final.xlsx, output.xlsx)
+2. Run files from GCS (initial.xlsx, golden.xlsx, output.xlsx)
 
 ```bash
 orch-replay artifact download <task_id> <run_id> [OPTIONS]
