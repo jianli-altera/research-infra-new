@@ -27,6 +27,7 @@ import psycopg2
 from typing import Dict, List, Any, Optional
 from fundamental_ocean.config import get_database_url
 from fundamental_ocean.validation.langgraph_validators import ValidationResult
+from fundamental_ocean.validation.trace_deletion_utils import batch_delete_traces
 
 
 def validate_excel_executions(
@@ -162,54 +163,15 @@ def validate_excel_executions(
 
             # Handle deletion if requested
             if delete_invalid and invalid_traces:
-                deleted_count = delete_invalid_traces(conn, invalid_traces)
+                deleted_count, failed_traces = batch_delete_traces(
+                    conn, invalid_traces, verbose=True
+                )
                 summary["deleted_traces"] = deleted_count
 
             return summary
 
     finally:
         conn.close()
-
-
-def delete_invalid_traces(conn, trace_ids: List[str]) -> int:
-    """
-    Delete invalid traces from the database after user confirmation.
-
-    Args:
-        conn: Database connection
-        trace_ids: List of trace IDs to delete
-
-    Returns:
-        Number of traces actually deleted
-    """
-    if not trace_ids:
-        return 0
-
-    print(f"\n⚠️  WARNING: About to delete {len(trace_ids)} invalid traces.")
-    print("This action cannot be undone!")
-
-    deleted_count = 0
-    try:
-        with conn.cursor() as cur:
-            for trace_id in trace_ids:
-                try:
-                    # Delete from traces table (should cascade to related tables)
-                    cur.execute("DELETE FROM traces WHERE id = %s", (trace_id,))
-                    if cur.rowcount > 0:
-                        deleted_count += 1
-                except Exception as e:
-                    print(f"  ❌ Error deleting trace {trace_id}: {e}")
-                    conn.rollback()
-                    continue
-
-            conn.commit()
-            print(f"\n✅ Successfully deleted {deleted_count} traces")
-
-    except Exception as e:
-        print(f"❌ Error during deletion: {e}")
-        conn.rollback()
-
-    return deleted_count
 
 
 def print_excel_validation_summary(summary: Dict[str, Any]):

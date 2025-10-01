@@ -39,6 +39,7 @@ def show_main_help():
     print("  examples      Show example queries")
     print("  schema        Show table schemas")
     print("  raw           Execute raw SQL queries directly")
+    print("  alias         Execute predefined query aliases")
     print("\nProcessing Pipeline (ocean select/process ...):")
     print("  select executions  Create manifest from execution queries")
     print("  select tasks       Create manifest from task queries")

@@ -64,6 +64,27 @@ Example Usage:
 18. Export raw query results to JSON:
     ocean db raw "SELECT * FROM traces WHERE source = 'user' LIMIT 100" --format json > user_traces.json
 
+19. Use the flexible alias system for common queries:
+    ocean db alias client-id client_id=b8221680_run_20250929_065412_2
+    ocean db alias recent days=3 limit=50
+    ocean db alias high-scores min_score=9 limit=20
+    ocean db alias task task_id=Task_35
+    
+    # Pattern matching with LIKE operator:
+    ocean db alias client-id client_id=%run_20250929% operator=LIKE
+    ocean db alias client-pattern pattern=run_20250929 limit=50
+    
+    # Generic field search with any operator:
+    ocean db alias search field=t.benchmark_run_id value=longcut-benchmark operator==
+    ocean db alias search field=t.duration_ms value=30000 operator=>
+    ocean db alias search field=at.agent_name value=%shortcut% operator=LIKE
+
+20. List all available aliases:
+    ocean db alias --list
+
+21. Show an alias query without executing:
+    ocean db alias --show client-id
+
 Available table aliases in filter conditions:
 - t: traces table
 - at: agent_traces table  

@@ -3,10 +3,10 @@
 Bulk export LangSmith traces using the bulk export API.
 
 Usage:
-  uv run python fundamental_ocean/migration/langsmith_bulk_export.py --project longcut --days 7
-  uv run python fundamental_ocean/migration/langsmith_bulk_export.py --project longcut --start-date 2024-01-01 --end-date 2024-01-31
-  uv run python fundamental_ocean/migration/langsmith_bulk_export.py --check-export <export_id>
-  uv run python fundamental_ocean/migration/langsmith_bulk_export.py --list-exports
+  uv run python fundamental_ocean/migration/langsmith_export/langsmith_bulk_export.py --project longcut-benchmark --days 10
+  uv run python fundamental_ocean/migration/langsmith_export/langsmith_bulk_export.py --project longcut-benchmark --start-date 2025-09-01 --end-date 2025-09-30
+  uv run python fundamental_ocean/migration/langsmith_export/langsmith_bulk_export.py --check-export <export_id>
+  uv run python fundamental_ocean/migration/langsmith_export/langsmith_bulk_export.py --list-exports
 """
 
 import argparse

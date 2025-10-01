@@ -14,58 +14,21 @@ Invalid traces can be optionally deleted along with their associated records.
 import psycopg2
 from typing import Dict, List, Any, Optional
 from fundamental_ocean.config import get_database_url
+from fundamental_ocean.validation.trace_deletion_utils import (
+    delete_trace_by_external_id,
+)
 
 
 def delete_invalid_trace(conn, trace_id: str, agent_name: str = "longcut") -> bool:
     """Delete a trace and its associated records from the database."""
     try:
-        with conn.cursor() as cur:
-            # First, find the agent_trace_id and trace record
-            cur.execute(
-                """
-                SELECT at.id as agent_trace_id, t.id as trace_id
-                FROM agent_traces at
-                LEFT JOIN traces t ON t.agent_trace_id = at.id
-                WHERE at.trace_id = %s AND at.agent_name = %s
-            """,
-                (trace_id, agent_name),
-            )
+        # Use the utility function that handles all related records properly
+        deleted_counts = delete_trace_by_external_id(
+            conn, trace_id, agent_name, verbose=True
+        )
 
-            result = cur.fetchone()
-            if not result:
-                print(f"  ⚠️ Trace {trace_id} not found for deletion")
-                return False
-
-            agent_trace_uuid, execution_trace_uuid = result
-
-            # Delete in correct order (child records first)
-            deleted_records = []
-
-            # 1. Delete verification results if any
-            if execution_trace_uuid:
-                cur.execute(
-                    "DELETE FROM verification_results WHERE trace_id = %s",
-                    (execution_trace_uuid,),
-                )
-                deleted_count = cur.rowcount
-                if deleted_count > 0:
-                    deleted_records.append(f"{deleted_count} verification_results")
-
-            # 2. Delete execution trace
-            if execution_trace_uuid:
-                cur.execute("DELETE FROM traces WHERE id = %s", (execution_trace_uuid,))
-                deleted_count = cur.rowcount
-                if deleted_count > 0:
-                    deleted_records.append(f"{deleted_count} execution trace")
-
-            # 3. Delete agent trace
-            cur.execute("DELETE FROM agent_traces WHERE id = %s", (agent_trace_uuid,))
-            deleted_count = cur.rowcount
-            if deleted_count > 0:
-                deleted_records.append(f"{deleted_count} agent trace")
-
-            print(f"  🗑️ Deleted: {', '.join(deleted_records)}")
-            return True
+        # Return True if we deleted at least the agent trace
+        return deleted_counts["agent_traces"] > 0
 
     except Exception as e:
         print(f"  ❌ Error deleting trace {trace_id}: {e}")
