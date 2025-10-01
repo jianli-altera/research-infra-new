@@ -52,11 +52,11 @@ def run_validation_cron():
 
     try:
         # Run all validators
-        # - delete_invalid=False: We don't want the cron job to delete data automatically
+        # - delete_invalid=True: We want the cron job to delete invalid traces
         # - print_results=True: We want to see the results in the logs
         # - connection_string=None: Will use DATABASE_URL from environment
         results = run_all_validators(
-            delete_invalid=False, print_results=True, connection_string=None
+            delete_invalid=True, print_results=True, connection_string=None
         )
 
         # Log summary statistics
