@@ -124,7 +124,7 @@ async def init_sandbox(request: SandboxInitRequest) -> Dict[str, Any]:
                 "TASK_ID": str(request.task_id),
                 "SANDBOX_WORKSPACE": sandbox_workspace,
                 # this is implied from the volume mount above and the build_longcut_volume.py script
-                "PYTHONPATH": "/libs/longcut/",
+                "PYTHONPATH": "/libs/latest/",
             }
         )
 
@@ -137,6 +137,7 @@ async def init_sandbox(request: SandboxInitRequest) -> Dict[str, Any]:
             "/scripts/kernel_manager.py",
             image=sandbox_image,
             app=app,
+            secrets=[modal.Secret.from_name("gcp-model-garden-secret")],
             encrypted_ports=[KERNEL_MANAGER_PORT],
             timeout=SANDBOX_TIMEOUT,
             idle_timeout=SANDBOX_IDLE_TIMEOUT,

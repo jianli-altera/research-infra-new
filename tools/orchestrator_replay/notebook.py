@@ -12,16 +12,8 @@ from typing import Any, Dict, List
 
 import httpx
 
+from .constants import SHORTCUT_VERIFY_BASE_URL, SHORTCUT_VERIFY_PATH
 from .session import cleanup_sandbox, execute_cell, init_sandbox
-
-# GCS path prefixes
-GCS_RESULT_PREFIX = "rlenv/test"
-
-# Verification API configuration
-SHORTCUT_VERIFY_BASE_URL = (
-    "https://shortcut-staging--shortcut-runner-benchmark-api.modal.run"
-)
-SHORTCUT_VERIFY_PATH = "/learning/verify"
 
 
 def parse_notebook(notebook_path: Path) -> List[Dict[str, Any]]:

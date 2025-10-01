@@ -12,13 +12,7 @@ from google.cloud import storage
 
 from rl_env.envs.orchestrator_env.modal_volume import sandbox_volume
 
-# GCS Configuration
-GCS_BUCKET = "shortcut_bg_task"
-GCP_PROJECT_ID = "Shortcut-Infra"
-
-# GCS path prefixes
-GCS_TASK_PREFIX = "benchmarks/ten_tests"
-GCS_RESULT_PREFIX = "rlenv/test"
+from .constants import GCS_BUCKET, GCS_RESULT_PREFIX, GCS_TASK_PREFIX
 
 
 def download_notebook(

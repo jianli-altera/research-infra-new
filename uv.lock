@@ -20,6 +20,7 @@ members = [
     "training-infra-rl-data",
     "training-infra-rl-env",
     "training-infra-sft",
+    "training-infra-tools",
 ]
 
 [[package]]
@@ -4805,6 +4806,36 @@ requires-dist = [
     { name = "vllm", specifier = ">=0.10.0" },
     { name = "wandb", specifier = ">=0.18.0" },
 ]
+
+[[package]]
+name = "training-infra-tools"
+version = "0.1.0"
+source = { virtual = "tools" }
+dependencies = [
+    { name = "google-cloud-storage" },
+    { name = "httpx" },
+    { name = "training-infra-rl-env" },
+    { name = "typer" },
+]
+
+[package.optional-dependencies]
+dev = [
+    { name = "black" },
+    { name = "isort" },
+    { name = "pytest" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "black", marker = "extra == 'dev'", specifier = ">=24.0.0" },
+    { name = "google-cloud-storage", specifier = ">=3.4.0" },
+    { name = "httpx", specifier = ">=0.28.1" },
+    { name = "isort", marker = "extra == 'dev'", specifier = ">=5.13.0" },
+    { name = "pytest", marker = "extra == 'dev'", specifier = ">=8.0.0" },
+    { name = "training-infra-rl-env", editable = "rl_env" },
+    { name = "typer", specifier = ">=0.9.0" },
+]
+provides-extras = ["dev"]
 
 [[package]]
 name = "transformers"

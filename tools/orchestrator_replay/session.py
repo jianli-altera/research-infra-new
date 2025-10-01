@@ -10,7 +10,7 @@ from typing import Any, Dict
 
 import httpx
 
-BASE_URL = "https://fairies-training2--test-app"
+from .constants import ORCHESTRATOR_ENV_BASE_URL
 
 
 def get_session_id(task_id: str, run_id: str) -> str:
@@ -23,6 +23,8 @@ def get_session_id(task_id: str, run_id: str) -> str:
     Returns:
         Session ID in the format: {task_id}_{run_id}
     """
+    return run_id
+    # NOTE:
     return f"{task_id}_{run_id}"
 
 
@@ -49,7 +51,7 @@ def init_sandbox(
 
     try:
         response = client.post(
-            f"{BASE_URL}-init-sandbox.modal.run",
+            f"{ORCHESTRATOR_ENV_BASE_URL}-init-sandbox.modal.run",
             json={
                 "instance_id": task_id,
                 "run_id": run_id,
@@ -110,7 +112,7 @@ def get_sandbox_status(
 
     try:
         response = client.get(
-            f"{BASE_URL}-sandbox-status.modal.run",
+            f"{ORCHESTRATOR_ENV_BASE_URL}-sandbox-status.modal.run",
             params={
                 "instance_id": task_id,
                 "run_id": run_id,
@@ -158,7 +160,7 @@ def cleanup_sandbox(
 
     try:
         response = client.post(
-            f"{BASE_URL}-terminate-sandbox.modal.run",
+            f"{ORCHESTRATOR_ENV_BASE_URL}-terminate-sandbox.modal.run",
             json={
                 "instance_id": task_id,
                 "run_id": run_id,
@@ -201,7 +203,7 @@ def execute_cell(
     """
     try:
         response = client.post(
-            f"{BASE_URL}-execute-cell.modal.run",
+            f"{ORCHESTRATOR_ENV_BASE_URL}-execute-cell.modal.run",
             json={
                 "instance_id": task_id,
                 "run_id": run_id,

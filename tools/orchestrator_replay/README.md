@@ -518,27 +518,6 @@ with httpx.Client(timeout=300) as client:
 
 ## Configuration
 
-### Environment Variables
-
-Ensure your environment has proper GCP authentication configured for GCS access:
-
-```bash
-export GOOGLE_APPLICATION_CREDENTIALS=/path/to/credentials.json
-```
-
-### Service Endpoints
-
-The library connects to:
-
-- **Sandbox API**: `https://fairies-training2--test-app-*.modal.run`
-- **Verification API**: `https://shortcut-staging--shortcut-runner-benchmark-api.modal.run`
-
-### GCS Configuration
-
-- **Bucket**: `shortcut_bg_task`
-- **Task Prefix**: `benchmarks/ten_tests`
-- **Results Path**: `rlenv/test/{task_id}/{run_id}/`
-
 ### Download Locations
 
 When using `orch-replay artifact download`:
@@ -547,14 +526,6 @@ When using `orch-replay artifact download`:
 - Run files: `{output_dir}/runs/{run_id}/` (contains Initial.xlsx, golden_Final.xlsx, output.xlsx)
 
 ## Troubleshooting
-
-### Session Timeout
-
-If sessions are timing out, increase the timeout:
-
-```bash
-orch-replay run notebook my_task ./notebook.ipynb --timeout 600
-```
 
 ### Verification Failures
 
