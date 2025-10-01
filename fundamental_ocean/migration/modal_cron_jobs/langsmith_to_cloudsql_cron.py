@@ -37,7 +37,11 @@ from fundamental_ocean.migration.langsmith_export.langsmith_utils.batch_processo
         initial_delay=60,  # Wait 1 minute before first retry
     ),
 )
-def langsmith_to_cloudsql():
+def langsmith_to_cloudsql(
+    hours: int = 5,
+    project: str = "longcut-benchmark",
+    dry_run: bool = False,
+):
     """
     Retrieve LangSmith traces from the past 5 hours and save to database.
     """
@@ -54,14 +58,13 @@ def langsmith_to_cloudsql():
     )
 
     # Configuration
-    project = "longcut-benchmark"
-    hours = 5
     error_threshold = 80.0
-    save_to_db = True
+    save_to_db = not dry_run  # Don't save to DB if dry_run is True
 
     print(f"🔍 Retrieving traces from project '{project}' for the past {hours} hours")
     print(f"📊 Error threshold: {error_threshold}%")
     print(f"💾 Save to database: {save_to_db}")
+    print(f"🔍 Dry run mode: {dry_run}")
 
     try:
         # Initialize LangSmith client

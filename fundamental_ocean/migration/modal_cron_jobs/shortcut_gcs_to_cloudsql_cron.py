@@ -10,6 +10,7 @@ to handle any temporary failures or delays.
 import os
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from typing import Optional
 
 import modal  # type: ignore
 
@@ -36,7 +37,11 @@ from fundamental_ocean.config import get_database_url, get_gcs_bucket
         initial_delay=60,  # Wait 1 minute before first retry
     ),
 )
-def shortcut_gcs_to_cloudsql():
+def shortcut_gcs_to_cloudsql(
+    hours: int = 5,
+    bucket: Optional[str] = None,
+    dry_run: bool = False,
+):
     """
     Stream benchmark traces from GCS to CloudSQL for the past 5 hours.
     """
@@ -50,18 +55,17 @@ def shortcut_gcs_to_cloudsql():
     )
 
     # Configuration
-    hours = 5
     days = hours / 24.0  # Convert hours to days for the migrator
 
     # Get configuration from environment/config
     try:
         cloudsql_connection = get_database_url()
-        gcs_bucket = get_gcs_bucket()
+        gcs_bucket = bucket or get_gcs_bucket()  # Use provided bucket or default
     except Exception as e:
         print(f"❌ Failed to get configuration: {e}")
         print("💡 Using environment variables directly")
         cloudsql_connection = os.environ.get("DATABASE_URL", "")
-        gcs_bucket = os.environ.get("GCS_BUCKET", "shortcut-bg-task")
+        gcs_bucket = bucket or os.environ.get("GCS_BUCKET", "shortcut-bg-task")
 
     print(f"🪣 GCS Bucket: {gcs_bucket}")
     print(f"📊 Processing traces from the past {hours} hours")
@@ -83,11 +87,17 @@ def shortcut_gcs_to_cloudsql():
 
         # Setup schema (idempotent - safe to run multiple times)
         print("📋 Ensuring database schema is up to date...")
-        migrator.setup_schema()
+        if not dry_run:
+            migrator.setup_schema()
+        else:
+            print("🔍 Dry run: Skipping schema setup")
 
         # Migrate tasks from the past 5 hours
         print(f"\n🎯 Starting migration from GCS (past {hours} hours)...")
-        migrator.migrate_all_tasks()
+        if not dry_run:
+            migrator.migrate_all_tasks()
+        else:
+            print("🔍 Dry run: Would migrate tasks but skipping actual migration")
 
         print("✅ GCS to CloudSQL migration completed successfully")
 

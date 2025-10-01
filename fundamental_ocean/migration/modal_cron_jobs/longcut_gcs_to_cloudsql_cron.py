@@ -17,6 +17,7 @@ import os
 from datetime import datetime
 from pathlib import Path
 import json
+from typing import Optional
 
 import modal  # type: ignore
 
@@ -42,7 +43,12 @@ from fundamental_ocean.migration.longcut_gcs_to_cloudsql import (
         initial_delay=60,  # Wait 1 minute before first retry
     ),
 )
-def longcut_gcs_to_cloudsql():
+def longcut_gcs_to_cloudsql(
+    hours: int = 5,
+    bucket: Optional[str] = None,
+    max_workers: int = 30,
+    dry_run: bool = False,
+):
     """
     Link GCS benchmark runs from the past 5 hours to PostgreSQL traces.
     """
@@ -64,13 +70,8 @@ def longcut_gcs_to_cloudsql():
 
     # Configuration
     connection_string = os.environ["DATABASE_URL"]
-    bucket_name = os.environ["GCS_BUCKET"]
-    hours = 5  # Process benchmarks from the past 5 hours
+    bucket_name = bucket or os.environ["GCS_BUCKET"]  # Use provided bucket or default
     limit = None  # No limit on number of benchmarks to process
-    dry_run = False  # Actually perform the updates
-    max_workers = (
-        30  # Use 10 parallel workers (adjust based on your DB connection limit)
-    )
 
     print(f"🪣 GCS bucket: {bucket_name}")
     print(f"🕐 Processing benchmarks from the past {hours} hours")

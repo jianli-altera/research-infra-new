@@ -33,7 +33,11 @@ import psycopg2
         initial_delay=60,  # Wait 1 minute before first retry
     ),
 )
-def programmatic_verification_to_cloudsql():
+def programmatic_verification_to_cloudsql(
+    hours: int = 5,
+    batch_size: int = 1000,
+    dry_run: bool = False,
+):
     """
     Migrate programmatic verification scores to the verification_results table.
     """
@@ -58,11 +62,12 @@ def programmatic_verification_to_cloudsql():
         conn.autocommit = False
         print("✅ Connected to database")
 
-        # Run migration for the past 5 hours with a reasonable batch size
-        hours_back = 5
-        print(f"🔄 Starting migration with batch size: 1000, hours back: {hours_back}")
+        # Run migration for the past hours with the specified batch size
+        print(
+            f"🔄 Starting migration with batch size: {batch_size}, hours back: {hours}"
+        )
         stats = migrate_programmatic_scores(
-            conn, batch_size=1000, dry_run=False, hours_back=hours_back
+            conn, batch_size=batch_size, dry_run=dry_run, hours_back=hours
         )
 
         # Print summary

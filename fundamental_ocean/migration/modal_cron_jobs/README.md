@@ -79,19 +79,52 @@ modal deploy fundamental_ocean/migration/modal_cron_jobs/programmatic_verificati
 
 ### Running Jobs Manually
 
-#### LangSmith to CloudSQL
+There are two ways to manually trigger migration jobs:
+
+#### Method 1: Using Ocean CLI (Recommended)
+
+The Ocean CLI provides a convenient way to manually trigger migration jobs with custom parameters:
+
+```bash
+# Run LangSmith migration for past 24 hours
+ocean migrate langsmith --hours 24
+
+# Run Longcut migration for past 48 hours with dry-run
+ocean migrate longcut --hours 48 --dry-run
+
+# Run Shortcut migration with custom bucket
+ocean migrate shortcut --hours 24 --bucket my-custom-bucket
+
+# Run programmatic verification with custom batch size
+ocean migrate verification --hours 24 --batch-size 500
+
+# Run all migrations in sequence for past 72 hours
+ocean migrate all --hours 72
+
+# See available options
+ocean migrate --help
+ocean migrate langsmith --help
+```
+
+#### Method 2: Using Modal CLI Directly
+
+You can also run jobs directly using the Modal CLI:
+
+##### LangSmith to CloudSQL
 ```bash
 # Run with default settings (past 5 hours)
 modal run fundamental_ocean/migration/modal_cron_jobs/langsmith_to_cloudsql_cron.py
+
+# Note: Custom parameters are not supported via modal run
 ```
 
-#### Longcut GCS to CloudSQL
+##### Longcut GCS to CloudSQL
 ```bash
 # Run with default settings (past 5 hours)
 modal run fundamental_ocean/migration/modal_cron_jobs/longcut_gcs_to_cloudsql_cron.py
 ```
 
-#### Programmatic Verification Migration
+##### Programmatic Verification Migration
 ```bash
 # Run with default settings (past 5 hours)
 modal run fundamental_ocean/migration/modal_cron_jobs/programmatic_verification_cron.py
