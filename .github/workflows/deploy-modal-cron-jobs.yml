@@ -53,6 +53,7 @@ jobs:
         run: |
           modal deploy -m fundamental_ocean.migration.modal_cron_jobs.modal_app
           modal deploy -m fundamental_ocean.processing.modal_app
+          modal deploy -m fundamental_ocean.validation.modal_app
       
       - name: Deployment summary
         if: always()

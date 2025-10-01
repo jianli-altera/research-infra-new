@@ -1,6 +1,14 @@
 #!/usr/bin/env python3
 """
-Data validation functions for LangGraph trace data in PostgreSQL.
+Validates LangGraph traces from the 'longcut' agent stored in PostgreSQL.
+
+Validation Criteria:
+1. Structure: Must be a dict with 'runs' array containing at least one run
+2. Required fields: Each run must have 'node_name', 'inputs', and 'outputs'
+3. Node sequence: First two nodes must be 'agent' → 'tool_selector'
+4. Valid nodes: Only allows: agent, tool_selector, chat, tools, should_continue
+
+Invalid traces can be optionally deleted along with their associated records.
 """
 
 import psycopg2
@@ -67,7 +75,7 @@ def delete_invalid_trace(conn, trace_id: str, agent_name: str = "longcut") -> bo
 class ValidationResult:
     """Container for validation results."""
 
-    def __init__(self, is_valid: bool, message: str, details: Dict = None):
+    def __init__(self, is_valid: bool, message: str, details: Optional[Dict] = None):
         self.is_valid = is_valid
         self.message = message
         self.details = details or {}
