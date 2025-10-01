@@ -51,6 +51,7 @@ dependencies = [
     "psutil",
     "cloudpickle",
     "pexpect",
+    "langsmith",
 
     # OVERRIDE/LOCAL: duplicate of root but kept to document usage in sandbox
     "fastapi[standard]", # OVERRIDE of fastapi extras for sandbox runtime endpoints

@@ -9,7 +9,6 @@ import asyncio
 import base64
 import logging
 import os
-import queue
 import subprocess
 import time
 from pathlib import Path
@@ -19,8 +18,7 @@ import cloudpickle as cp
 import nbformat as nbf
 import uvicorn
 from fastapi import FastAPI, HTTPException
-from jupyter_client import KernelManager
-from jupyter_client.blocking import BlockingKernelClient
+from jupyter_client import AsyncKernelManager
 from pydantic import BaseModel
 
 # ===== Configuration =====
@@ -113,16 +111,11 @@ class NotebookKernel:
         self.ckpt_path = Path(ckpt_path)
         self.nb = self._load_or_create_notebook()
         self.terminated = False
-        self.kernel_manager: Optional[KernelManager] = None
-        self.kernel_client: Optional[BlockingKernelClient] = None
+        self.kernel_manager: Optional[AsyncKernelManager] = None
+        self.kernel_client = None  # Will be AsyncKernelClient
         self._kernel_started = False
-        self._lock = asyncio.Lock()  # Lock for serializing executions
-
-        # Start kernel
-        self._start_kernel()
-
-        # Restore checkpoint if it exists
-        self._restore_checkpoint_if_exists()
+        self._lock = asyncio.Lock()
+        # NOTE: Kernel will be started lazily on first execute
 
     def _load_or_create_notebook(self) -> nbf.NotebookNode:
         """Load existing notebook or create new one."""
@@ -131,50 +124,41 @@ class NotebookKernel:
                 return nbf.read(f, as_version=4)
         return nbf.v4.new_notebook()
 
-    def _restore_checkpoint_if_exists(self):
+    async def _restore_checkpoint_if_exists(self):
         """Restore checkpoint if it exists."""
         if self.ckpt_path.exists():
             try:
                 with open(self.ckpt_path, "rb") as f:
                     saved_locals = cp.load(f)
-                self._restore_state(saved_locals)
+                await self._restore_state(saved_locals)
                 logger.info(f"Restored state for notebook {self.notebook_id}")
             except Exception as e:
                 logger.error(
                     f"Failed to restore state for notebook {self.notebook_id}: {e}"
                 )
 
-    def _start_kernel(self):
+    async def _start_kernel(self):
         """Start a new Jupyter kernel"""
         if self._kernel_started:
-            logger.debug(f"Kernel already started for notebook {self.notebook_id}")
             return
 
         logger.info(f"Starting new kernel for notebook {self.notebook_id}...")
 
-        # Create kernel manager with PYTHONPATH set to include agent libs
-        self.kernel_manager = KernelManager(kernel_name="python3")
+        self.kernel_manager = AsyncKernelManager(kernel_name="python3")
 
-        # Set environment to include agent libs in Python path
         env = os.environ.copy()
-        # Agent libs are at {SANDBOX_WORKSPACE}/srv/agent_libs
         agent_libs_path = os.path.join(SANDBOX_WORKSPACE, "srv", "agent_libs")
         env["PYTHONPATH"] = f"{agent_libs_path}:" + env.get("PYTHONPATH", "")
 
-        logger.info(f"Setting PYTHONPATH to include: {agent_libs_path}")
-        self.kernel_manager.start_kernel(cwd=SANDBOX_WORKSPACE, env=env)
-
-        # Create kernel client
-        self.kernel_client = self.kernel_manager.blocking_client()
+        await self.kernel_manager.start_kernel(cwd=SANDBOX_WORKSPACE, env=env)
+        self.kernel_client = self.kernel_manager.client()
         self.kernel_client.start_channels()
-
-        # Wait for kernel to be ready
-        self.kernel_client.wait_for_ready(timeout=KERNEL_STARTUP_TIMEOUT)
+        await self.kernel_client.wait_for_ready(timeout=KERNEL_STARTUP_TIMEOUT)
 
         self._kernel_started = True
         logger.info(f"Kernel started successfully for notebook {self.notebook_id}")
 
-    def _restore_state(self, saved_locals: Dict[str, Any]):
+    async def _restore_state(self, saved_locals: Dict[str, Any]):
         """Restore saved state to kernel"""
         # Encode state with cloudpickle and restore in kernel
         serialized = cp.dumps(saved_locals)
@@ -194,114 +178,88 @@ for k, v in saved_locals.items():
 
 print(f"Restored {{len(saved_locals)}} variables")
 """
-        # Execute restoration code
-        self._execute_code_sync(restore_code)
+        # Execute restoration code (now async)
+        await self._execute_code_async(restore_code)
 
-    def _execute_code_sync(
+    async def _execute_code_async(
         self,
         code: str,
         timeout: int = KERNEL_EXECUTION_TIMEOUT,
     ) -> Dict[str, Any]:
-        """Execute code in the kernel and return results (synchronous version)"""
+        """Execute code in the kernel and return results (async version)"""
         if not self._kernel_started:
-            self._start_kernel()
+            await self._start_kernel()
 
-        # Send code to kernel
         preview = code if len(code) <= 300 else code[:300] + "... [truncated]"
         logger.info(
             f"[{self.notebook_id}] Starting execution (timeout={timeout}s). Code preview:\n{preview}"
         )
+
         msg_id = self.kernel_client.execute(code)
 
-        # Collect outputs
         stdout_outputs = []
         stderr_outputs = []
         error_outputs = []
         execute_result_outputs = []
 
-        # Process messages from kernel
         start_time = time.time()
 
         while True:
-            try:
-                # Check timeout
-                if time.time() - start_time > timeout:
-                    logger.error(
-                        f"[{self.notebook_id}] Execution timed out after {timeout} seconds"
-                    )
-                    return {
-                        "stdout": "\n".join(stdout_outputs),
-                        "stderr": f"Execution timed out after {timeout} seconds",
-                        "success": False,
-                    }
-
-                # Get message with short timeout
-                try:
-                    msg = self.kernel_client.get_iopub_msg(timeout=1)
-                except queue.Empty:
-                    continue
-
-                msg_type = msg["msg_type"]
-                content = msg["content"]
-
-                # Check if this message is for our execution
-                if msg["parent_header"].get("msg_id") != msg_id:
-                    continue
-
-                # Handle different message types
-                if msg_type == "stream":
-                    if content["name"] == "stdout":
-                        text_val = content.get("text") or ""
-                        stdout_outputs.append(text_val)
-                        logger.info(f"[{self.notebook_id}] stdout: {text_val.rstrip()}")
-                    elif content["name"] == "stderr":
-                        text_val = content.get("text") or ""
-                        stderr_outputs.append(text_val)
-                        logger.info(f"[{self.notebook_id}] stderr: {text_val.rstrip()}")
-
-                elif msg_type == "error":
-                    error_name = content.get("ename", "Error")
-                    error_value = content.get("evalue", "Unknown error")
-                    error_outputs.append(f"{error_name}: {error_value}")
-                    if "traceback" in content:
-                        error_outputs.extend(content["traceback"])
-                    logger.error(
-                        f"[{self.notebook_id}] error: {error_name}: {error_value}"
-                    )
-                    tb = content.get("traceback", [])
-                    for line in tb:
-                        logger.error(f"[{self.notebook_id}] traceback: {line}")
-
-                elif msg_type == "execute_result":
-                    data = content.get("data", {})
-                    if "text/plain" in data:
-                        execute_result_outputs.append(data["text/plain"])
-                    keys = ", ".join(sorted(list(data.keys())))
-                    logger.info(f"[{self.notebook_id}] execute_result keys: {keys}")
-
-                elif msg_type == "status" and content["execution_state"] == "idle":
-                    # Execution complete
-                    logger.debug(
-                        f"[{self.notebook_id}] status=idle (execution complete)"
-                    )
-                    break
-
-            except Exception as e:
-                logger.error(f"Error processing kernel message: {e}")
+            if time.time() - start_time > timeout:
+                logger.error(
+                    f"[{self.notebook_id}] Execution timed out after {timeout} seconds"
+                )
                 return {
                     "stdout": "\n".join(stdout_outputs),
-                    "stderr": f"Error processing kernel message: {e}",
+                    "stderr": f"Execution timed out after {timeout} seconds",
                     "success": False,
                 }
 
-        # Combine outputs
+            try:
+                # Use async get_iopub_msg with shorter timeout
+                msg = await asyncio.wait_for(
+                    self.kernel_client.get_iopub_msg(),
+                    timeout=0.5,  # Shorter timeout to reduce warnings
+                )
+            except asyncio.TimeoutError:
+                continue
+
+            msg_type = msg["msg_type"]
+            content = msg["content"]
+
+            if msg["parent_header"].get("msg_id") != msg_id:
+                continue
+
+            # Handle different message types
+            if msg_type == "stream":
+                if content["name"] == "stdout":
+                    text_val = content.get("text") or ""
+                    stdout_outputs.append(text_val)
+                    logger.info(f"[{self.notebook_id}] stdout: {text_val.rstrip()}")
+                elif content["name"] == "stderr":
+                    text_val = content.get("text") or ""
+                    stderr_outputs.append(text_val)
+                    logger.info(f"[{self.notebook_id}] stderr: {text_val.rstrip()}")
+
+            elif msg_type == "error":
+                error_name = content.get("ename", "Error")
+                error_value = content.get("evalue", "Unknown error")
+                error_outputs.append(f"{error_name}: {error_value}")
+                if "traceback" in content:
+                    error_outputs.extend(content["traceback"])
+                logger.error(f"[{self.notebook_id}] error: {error_name}: {error_value}")
+
+            elif msg_type == "execute_result":
+                data = content.get("data", {})
+                if "text/plain" in data:
+                    execute_result_outputs.append(data["text/plain"])
+
+            elif msg_type == "status" and content["execution_state"] == "idle":
+                break
+
         all_stderr = stderr_outputs + error_outputs
         all_stdout = stdout_outputs + execute_result_outputs
         success = len(error_outputs) == 0
-
-        logger.info(
-            f"[{self.notebook_id}] Execution finished. success={success}, stdout_len={len('\n'.join(all_stdout))}, stderr_len={len('\n'.join(all_stderr))}"
-        )
 
         return {
             "stdout": "\n".join(all_stdout).strip(),
@@ -325,16 +283,19 @@ print(f"Restored {{len(saved_locals)}} variables")
 
         # Use lock to serialize executions for this notebook
         async with self._lock:
+            # Start kernel if not started (lazy initialization)
+            if not self._kernel_started:
+                await self._start_kernel()
+                await self._restore_checkpoint_if_exists()
+
             # Check for termination signal in code
             if "%%TERMINATE%%" in code:
                 self.terminated = True
-                self.shutdown_kernel()
+                await self.shutdown_kernel()
 
             # Execute code in kernel
             try:
-                result = await asyncio.get_event_loop().run_in_executor(
-                    None, self._execute_code_sync, code
-                )
+                result = await self._execute_code_async(code)
             except Exception as e:
                 result = {
                     "success": False,
@@ -454,13 +415,13 @@ print(f"{CHECKPOINT_START_MARKER}{{encoded}}{CHECKPOINT_END_MARKER}")
         except Exception as e:
             logger.error(f"Failed to save checkpoint: {e}")
 
-    def shutdown_kernel(self):
+    async def shutdown_kernel(self):
         """Shutdown the kernel"""
         if self._kernel_started and self.kernel_client:
             logger.info(f"Shutting down kernel for notebook {self.notebook_id}")
             try:
                 self.kernel_client.stop_channels()
-                self.kernel_manager.shutdown_kernel()
+                await self.kernel_manager.shutdown_kernel()
                 self._kernel_started = False
                 logger.info(
                     f"Kernel shut down successfully for notebook {self.notebook_id}"
@@ -471,11 +432,11 @@ print(f"{CHECKPOINT_START_MARKER}{{encoded}}{CHECKPOINT_END_MARKER}")
         self.kernel_manager = None
         self.kernel_client = None
 
-    def restart_kernel(self):
+    async def restart_kernel(self):
         """Restart the kernel"""
         logger.info(f"Restarting kernel for notebook {self.notebook_id}")
-        self.shutdown_kernel()
-        self._start_kernel()
+        await self.shutdown_kernel()
+        await self._start_kernel()
 
 
 # ===== Global State =====
@@ -503,6 +464,7 @@ async def create_notebook(req: CreateNotebookRequest):
     nb_path = str(NB_DIR / f"{req.notebook_id}.ipynb")
     ckpt_path = str(STATE_DIR / f"{req.notebook_id}.pkl")
 
+    # Kernel starts lazily now, so this is fast
     kernels[req.notebook_id] = NotebookKernel(req.notebook_id, nb_path, ckpt_path)
 
     # Create empty notebook file if it doesn't exist
@@ -559,7 +521,7 @@ async def restart_notebook_kernel(notebook_id: str):
         raise HTTPException(status_code=404, detail="Notebook not found")
 
     kernel = kernels[notebook_id]
-    kernel.restart_kernel()
+    await kernel.restart_kernel()
 
     return {"status": "restarted", "notebook_id": notebook_id}
 
@@ -571,7 +533,7 @@ async def shutdown_notebook_kernel(notebook_id: str):
         raise HTTPException(status_code=404, detail="Notebook not found")
 
     kernel = kernels[notebook_id]
-    kernel.shutdown_kernel()
+    await kernel.shutdown_kernel()
 
     # Remove from registry
     del kernels[notebook_id]
@@ -585,7 +547,7 @@ async def shutdown_event():
     logger.info("Shutting down all kernels...")
     for notebook_id, kernel in list(kernels.items()):
         try:
-            kernel.shutdown_kernel()
+            await kernel.shutdown_kernel()
         except Exception as e:
             logger.error(f"Error shutting down kernel {notebook_id}: {e}")
     kernels.clear()
