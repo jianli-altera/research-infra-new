@@ -647,7 +647,6 @@ async def cleanup_sessions():
         content={
             "message": f"Cleaned up {len(cleaned_sessions)} stale sessions",
             "cleaned_sessions": cleaned_sessions,
-            "total_remaining": len(session_dict),
         },
     )
 
