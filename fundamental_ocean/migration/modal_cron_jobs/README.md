@@ -98,9 +98,6 @@ ocean migrate shortcut --hours 24 --bucket my-custom-bucket
 # Run programmatic verification with custom batch size
 ocean migrate verification --hours 24 --batch-size 500
 
-# Run all migrations in sequence for past 72 hours
-ocean migrate all --hours 72
-
 # See available options
 ocean migrate --help
 ocean migrate langsmith --help

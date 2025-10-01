@@ -60,7 +60,6 @@ def show_main_help():
     print("  longcut       Run Longcut GCS to CloudSQL migration")
     print("  shortcut      Run Shortcut GCS to CloudSQL migration")
     print("  verification  Run programmatic verification migration")
-    print("  all           Run all migration jobs in sequence")
     print("\nExamples:")
     print('  ocean db executions --filter "AVG(vr.score) > 8" --limit 10')
     print(
