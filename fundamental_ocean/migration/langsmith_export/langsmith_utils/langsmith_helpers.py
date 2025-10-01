@@ -1,19 +1,16 @@
 #!/usr/bin/env python3
 """
 LangSmith-specific helper functions for processing traces.
-
-These are standalone utility functions used by the live API ingestion (langsmith_to_cloudsql.py).
-Note: db_saver.py has a class-based version for bulk export processing.
 """
 
 from typing import Dict, List, Optional
-from datetime import datetime
 from fundamental_ocean.models.models import AgentTrace, BaseExecution
 from fundamental_ocean.migration.utils.db_utils import (
     insert_agent_trace,
     insert_user_execution_trace,
     trace_already_exists,
 )
+import datetime
 from fundamental_ocean.config import get_database_url
 import psycopg2
 
@@ -82,7 +79,7 @@ def calculate_duration_ms(thread_runs: List[Dict]) -> Optional[float]:
 def create_agent_trace(trace_id: str, thread_runs: List[Dict]) -> AgentTrace:
     """Create AgentTrace from thread runs with full langgraph_trace data."""
     agent_trace = AgentTrace()
-    agent_trace.agent_name = "user"
+    agent_trace.agent_name = "longcut"
     agent_trace.trace_id = trace_id
     agent_trace.message_history = extract_message_history(thread_runs)
     agent_trace.model = extract_model_info(thread_runs)
@@ -144,13 +141,8 @@ def save_langsmith_thread_to_db(
             print(f"  ⏭️  Trace {trace_id} already exists, skipping")
             return True
 
-        # Insert agent trace with langgraph_trace data
-        langgraph_trace_data = (
-            agent_trace.langgraph_trace
-            if hasattr(agent_trace, "langgraph_trace")
-            else None
-        )
-        agent_trace_uuid = insert_agent_trace(conn, agent_trace, langgraph_trace_data)
+        # Insert agent trace
+        agent_trace_uuid = insert_agent_trace(conn, agent_trace)
 
         # Insert execution trace
         execution_uuid = insert_user_execution_trace(conn, execution, agent_trace_uuid)
