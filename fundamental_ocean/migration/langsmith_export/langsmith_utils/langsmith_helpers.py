@@ -9,6 +9,7 @@ from fundamental_ocean.migration.utils.db_utils import (
     insert_agent_trace,
     insert_user_execution_trace,
     trace_already_exists,
+    sanitize_for_json,
 )
 from datetime import datetime, timezone
 from fundamental_ocean.config import get_database_url
@@ -81,7 +82,10 @@ def create_agent_trace(trace_id: str, thread_runs: List[Dict]) -> AgentTrace:
     agent_trace = AgentTrace()
     agent_trace.agent_name = "longcut"
     agent_trace.trace_id = trace_id
-    agent_trace.message_history = extract_message_history(thread_runs)
+    # Sanitize message_history to handle any UUID objects
+    agent_trace.message_history = sanitize_for_json(
+        extract_message_history(thread_runs)
+    )
     agent_trace.model = extract_model_info(thread_runs)
 
     # Extract tools if available
@@ -89,15 +93,19 @@ def create_agent_trace(trace_id: str, thread_runs: List[Dict]) -> AgentTrace:
     for run in thread_runs:
         if run.get("tools"):
             tools.update(run["tools"])
-    agent_trace.tools = tools if tools else None
+    # Sanitize tools to handle any UUID objects
+    agent_trace.tools = sanitize_for_json(tools) if tools else None
 
     # ✅ Store the full LangSmith trace including metadata with client_id
-    agent_trace.langgraph_trace = {
-        "trace_id": trace_id,
-        "runs": thread_runs,
-        "source": "langsmith",
-        "extracted_at": datetime.now(timezone.utc).isoformat(),
-    }
+    # Sanitize the entire langgraph_trace to handle any UUID objects
+    agent_trace.langgraph_trace = sanitize_for_json(
+        {
+            "trace_id": trace_id,
+            "runs": thread_runs,
+            "source": "langsmith",
+            "extracted_at": datetime.now(timezone.utc).isoformat(),
+        }
+    )
 
     return agent_trace
 
@@ -122,7 +130,8 @@ def create_execution_trace(trace_id: str, thread_runs: List[Dict]) -> BaseExecut
             metadata["session_id"] = run["session_id"]
             break
 
-    execution.metadata = metadata
+    # Sanitize metadata to handle any UUID objects
+    execution.metadata = sanitize_for_json(metadata)
 
     return execution
 
