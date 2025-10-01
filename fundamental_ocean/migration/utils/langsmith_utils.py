@@ -15,15 +15,18 @@ from fundamental_ocean.migration.langsmith_export.langsmith_utils.file_saver imp
 )
 
 
-def calculate_time_window(timestamp_str: Optional[str]) -> Optional[float]:
+def parse_time_window(
+    timestamp_str: Optional[str], end_time_str: Optional[str] = None
+) -> Optional[Dict[str, datetime]]:
     """
-    Calculate time window in days from a timestamp string.
+    Parse start and end timestamps into datetime objects.
 
     Args:
-        timestamp_str: Timestamp string in various formats
+        timestamp_str: Start timestamp string in various formats
+        end_time_str: Optional end timestamp string (defaults to now)
 
     Returns:
-        Days parameter for LangSmith API (includes 2-hour buffer) or None
+        Dict with 'start_time' and 'end_time' datetime objects or None
     """
     if not timestamp_str:
         print("⚠️  No timestamp found in metadata, searching all traces")
@@ -35,32 +38,35 @@ def calculate_time_window(timestamp_str: Optional[str]) -> Optional[float]:
             # ISO format
             timestamp = datetime.fromisoformat(timestamp_str.replace("Z", "+00:00"))
         else:
-            # Try common formats
-            for fmt in ["%Y-%m-%d %H:%M:%S", "%Y-%m-%d %H:%M:%S.%f"]:
-                try:
-                    timestamp = datetime.strptime(timestamp_str, fmt)
-                    break
-                except ValueError:
-                    continue
+            # This handles formats like "2025-10-01 18:16:20+00:00"
+            timestamp = datetime.fromisoformat(timestamp_str)
+
+        # Parse end time if provided
+        if end_time_str:
+            if "T" in end_time_str:
+                end_time = datetime.fromisoformat(end_time_str.replace("Z", "+00:00"))
             else:
-                raise ValueError(f"Could not parse timestamp: {timestamp_str}")
+                end_time = datetime.fromisoformat(end_time_str)
+        else:
+            end_time = datetime.now()
 
-        # Calculate hours from timestamp to now
-        time_diff = datetime.now() - timestamp.replace(tzinfo=None)
-        hours_diff = time_diff.total_seconds() / 3600
+        # Calculate the actual search window for display
+        window_duration = (
+            end_time.replace(tzinfo=None) - timestamp.replace(tzinfo=None)
+        ).total_seconds() / 3600
 
-        # Add 2-hour buffer (1 hour before, 1 hour after the timestamp)
-        days_param = (hours_diff + 2) / 24  # Convert to days for the API
+        print("🕒 Parsed time window:")
+        print(f"   Start: {timestamp_str} -> {timestamp.isoformat()}")
+        if end_time_str:
+            print(f"   End: {end_time_str} -> {end_time.isoformat()}")
+        else:
+            print(f"   End: now -> {end_time.isoformat()}")
+        print(f"   Window duration: {window_duration:.1f} hours")
 
-        print(
-            f"🕒 Using time window: {days_param:.2f} days from now (includes 2-hour buffer)"
-        )
-        print(f"   Benchmark timestamp: {timestamp_str}")
-        print(
-            f"   Search window: ~{hours_diff - 1:.1f} to ~{hours_diff + 1:.1f} hours ago"
-        )
-
-        return days_param
+        return {
+            "start_time": timestamp,
+            "end_time": end_time,
+        }
 
     except Exception as e:
         print(f"⚠️  Could not parse timestamp '{timestamp_str}': {e}")
@@ -70,20 +76,22 @@ def calculate_time_window(timestamp_str: Optional[str]) -> Optional[float]:
 
 def fetch_traces_from_langsmith(
     run_pattern: str,
-    timestamp_str: Optional[str],
-    project: str,
+    start_time: Optional[datetime] = None,
+    end_time: Optional[datetime] = None,
+    project: str = "longcut-benchmark",
     save_to_db: bool = True,
     local_save: bool = False,
 ) -> List[Dict]:
     """
-    Fetch traces from LangSmith using run pattern and optional timestamp.
+    Fetch traces from LangSmith using run pattern and time window.
 
     Args:
         run_pattern: Run pattern to search for in client_id
-        timestamp_str: Optional timestamp string to narrow search window
+        start_time: Optional start time for search window
+        end_time: Optional end time for search window (defaults to now)
         project: LangSmith project name
         save_to_db: Whether to save to database (False for local download)
-        dry_run: If True, only show what would be done
+        local_save: Whether to save locally
 
     Returns:
         List of conversation threads
@@ -92,17 +100,22 @@ def fetch_traces_from_langsmith(
     metadata_filter = {"client_id": f"contains:{run_pattern}"}
     print(f"\n📊 Metadata filter: {json.dumps(metadata_filter)}")
 
-    # Calculate time window from timestamp
-    days_param = calculate_time_window(timestamp_str)
+    # Display time window if provided
+    if start_time:
+        print(
+            f"🕒 Time window: {start_time.isoformat()} to {(end_time or datetime.now()).isoformat()}"
+        )
 
     print("\n📥 Fetching traces from LangSmith...")
 
     try:
         client = Client()
+
         threads = fetch_and_process_with_limit(
             client=client,
             project=project,
-            days=days_param,  # Use calculated time window
+            start_time=start_time,
+            end_time=end_time,
             limit=None,  # No limit, get all matching traces
             metadata_filter=metadata_filter,
             error_threshold=80.0,  # Default error threshold

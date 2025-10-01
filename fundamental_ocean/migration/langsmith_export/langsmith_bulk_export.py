@@ -84,7 +84,6 @@ class LangSmithBulkExporter:
     def create_export(
         self,
         destination_id: str,
-        project_name: str,
         start_time: datetime,
         end_time: datetime,
         filter_expression: Optional[str] = None,
@@ -93,9 +92,11 @@ class LangSmithBulkExporter:
         """Create a bulk export job."""
         url = f"{self.api_url}/api/v1/bulk-exports"
 
+        project_uuid = os.getenv("LANGSMITH_PROJECT_ID")
+
         export_config = {
             "destination_id": destination_id,
-            "session_id": project_name,  # Project name is used as session_id
+            "session_id": project_uuid,  # Project name is used as session_id
             "start_time": start_time.isoformat(),
             "end_time": end_time.isoformat(),
         }
@@ -103,7 +104,16 @@ class LangSmithBulkExporter:
         if filter_expression:
             export_config["filter"] = filter_expression
 
+        print("\n🔍 Creating export with config:")
+        print(f"   URL: {url}")
+        print(f"   Config: {export_config}")
+
         response = requests.post(url, headers=self.headers, json=export_config)
+
+        if response.status_code != 200:
+            print(f"\n❌ Error creating export: {response.status_code}")
+            print(f"   Response: {response.text}")
+
         response.raise_for_status()
 
         result = response.json()
@@ -297,22 +307,10 @@ def main():
     elif args.bucket:
         # Create a new destination
         # Support both AWS and GCS credentials
-        access_key = (
-            os.getenv("AWS_ACCESS_KEY_ID")
-            or os.getenv("GCS_ACCESS_KEY_ID")
-            or os.getenv("GOOGLE_ACCESS_KEY_ID")
-        )
-        secret_key = (
-            os.getenv("AWS_SECRET_ACCESS_KEY")
-            or os.getenv("GCS_SECRET_ACCESS_KEY")
-            or os.getenv("GOOGLE_SECRET_ACCESS_KEY")
-        )
-
+        access_key = os.getenv("GCP_ACCESS_KEY")
+        secret_key = os.getenv("GCP_ACCESS_SECRET_KEY")
         if not access_key or not secret_key:
-            raise ValueError(
-                "Access credentials must be set. For AWS: AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY. "
-                "For GCS: GCS_ACCESS_KEY_ID and GCS_SECRET_ACCESS_KEY"
-            )
+            print("Provide GCP_ACCESS_KEY and GCP_ACCESS_SECRET_KEY in .env")
 
         destination_config = {
             "destination_type": "s3",

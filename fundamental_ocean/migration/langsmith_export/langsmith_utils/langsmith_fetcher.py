@@ -27,7 +27,8 @@ def _sanitize_for_json(obj: Any) -> Any:
 def fetch_runs_generator(
     client: Client,
     project: str,
-    days: float | None = None,
+    start_time: datetime | None = None,
+    end_time: datetime | None = None,
     metadata_filter: Dict | None = None,
 ):
     """Generator that yields batches of runs from LangSmith with time-based pagination.
@@ -35,17 +36,19 @@ def fetch_runs_generator(
     Args:
         client: LangSmith client
         project: Project name
-        days: Number of days to look back (optional, if None fetches all runs)
+        start_time: Start time for the search (optional, if None fetches all runs)
+        end_time: End time for the search (optional, defaults to now)
         metadata_filter: Optional metadata filter dictionary (will be converted to query syntax)
     """
     # Determine time range
-    original_end_time = datetime.now(timezone.utc)
+    original_end_time = end_time or datetime.now(timezone.utc)
+    original_start_time = start_time
 
-    if days is not None:
-        original_start_time = original_end_time - timedelta(days=days)
-    else:
-        # No time constraints - fetch all runs
-        original_start_time = None
+    # Ensure timezone awareness
+    if original_end_time.tzinfo is None:
+        original_end_time = original_end_time.replace(tzinfo=timezone.utc)
+    if original_start_time and original_start_time.tzinfo is None:
+        original_start_time = original_start_time.replace(tzinfo=timezone.utc)
 
     seen_run_ids = set()  # Track run IDs to prevent duplicates
     total_duplicates_skipped = 0  # Track total duplicates across all batches

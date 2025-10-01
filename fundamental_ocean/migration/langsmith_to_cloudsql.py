@@ -30,6 +30,7 @@ Usage:
 
 import json
 import argparse
+from datetime import datetime, timedelta
 from langsmith import Client  # type: ignore
 from dotenv import load_dotenv  # type: ignore
 
@@ -89,11 +90,20 @@ def main():
             print(f"❌ Invalid metadata filter JSON: {args.metadata_filter}")
             return
 
-    # Determine time range
-    time_range = args.days
+    # Calculate start and end times from days/hours parameter
+    end_time = datetime.now()
+    start_time = None
+
     if args.hours is not None:
-        time_range = args.hours / 24.0  # Convert hours to days
+        start_time = end_time - timedelta(hours=args.hours)
         print(f"⏰ Using hours parameter: {args.hours} hours")
+        print(f"🕒 Time window: {start_time.isoformat()} to {end_time.isoformat()}")
+    elif args.days != 0:  # 0 means fetch all
+        start_time = end_time - timedelta(days=args.days)
+        print(f"📅 Using days parameter: {args.days} days")
+        print(f"🕒 Time window: {start_time.isoformat()} to {end_time.isoformat()}")
+    else:
+        print("🌐 Fetching all traces (no time limit)")
 
     print(
         f"🚀 Extracting conversation threads from {args.project} (threshold: {args.error_threshold}%)"
@@ -101,10 +111,12 @@ def main():
 
     # Fetch and process with early stopping
     client = Client()
+
     threads = fetch_and_process_with_limit(
         client=client,
         project=args.project,
-        days=time_range,
+        start_time=start_time,
+        end_time=end_time,
         limit=args.limit,
         metadata_filter=metadata_filter,
         error_threshold=args.error_threshold,

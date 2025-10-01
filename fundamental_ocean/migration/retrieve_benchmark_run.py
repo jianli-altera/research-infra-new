@@ -52,6 +52,7 @@ from fundamental_ocean.migration.utils.benchmark_utils import (
 )
 from fundamental_ocean.migration.utils.langsmith_utils import (
     fetch_traces_from_langsmith,
+    parse_time_window,
 )
 from fundamental_ocean.migration.utils.programmatic_verification_utils import (
     migrate_programmatic_scores_for_benchmark,
@@ -142,6 +143,25 @@ def retrieve_longcut_benchmark(
     run_pattern: str = run_info["run_pattern"]
     timestamp_str = run_info.get("timestamp")
 
+    # Calculate end time automatically - add 2 hours to the start timestamp
+    # This covers most benchmark runs with some buffer
+    end_time_str = None
+    if timestamp_str:
+        try:
+            from datetime import datetime, timedelta
+
+            if "T" in timestamp_str:
+                start_time = datetime.fromisoformat(
+                    timestamp_str.replace("Z", "+00:00")
+                )
+            else:
+                start_time = datetime.fromisoformat(timestamp_str)
+            end_time = start_time + timedelta(hours=2)
+            end_time_str = end_time.isoformat()
+            print(f"📅 Auto-calculated end time: {end_time_str} (start + 2 hours)")
+        except Exception as e:
+            print(f"⚠️  Could not calculate end time: {e}")
+
     # Step 2: Handle dry run
     if dry_run:
         print("\n🔍 DRY RUN - Would execute:")
@@ -159,12 +179,19 @@ def retrieve_longcut_benchmark(
             print("   5. Show summary of imported executions")
         return True
 
-    # Step 3: Fetch traces from LangSmith
+    # Step 3: Parse time window
+    time_window = parse_time_window(timestamp_str, end_time_str)
+    start_time = time_window["start_time"] if time_window else None
+    end_time = time_window["end_time"] if time_window else None
+
+    # Step 4: Fetch traces from LangSmith
     try:
         threads = fetch_traces_from_langsmith(
             run_pattern=run_pattern,
-            timestamp_str=timestamp_str,
+            start_time=start_time,
+            end_time=end_time,
             project=project,
+            save_to_db=not local,
             local_save=local,
         )
 

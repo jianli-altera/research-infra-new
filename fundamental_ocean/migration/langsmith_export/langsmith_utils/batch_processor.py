@@ -3,6 +3,7 @@
 Incremental batch processing for LangSmith traces with early stopping.
 """
 
+from datetime import datetime
 from typing import Dict, List
 from langsmith import Client  # type: ignore
 
@@ -20,7 +21,8 @@ from fundamental_ocean.migration.langsmith_export.langsmith_utils.langsmith_help
 def fetch_and_process_with_limit(
     client: Client,
     project: str,
-    days: float | None = 1,
+    start_time: datetime | None = None,
+    end_time: datetime | None = None,
     limit: int | None = None,
     metadata_filter: Dict | None = None,
     error_threshold: float = 80.0,
@@ -39,7 +41,9 @@ def fetch_and_process_with_limit(
         print("💾 Database saving enabled")
 
     # Process batches incrementally
-    for batch_runs in fetch_runs_generator(client, project, days, metadata_filter):
+    for batch_runs in fetch_runs_generator(
+        client, project, start_time, end_time, metadata_filter
+    ):
         total_runs_processed += len(batch_runs)
 
         # Process this batch into threads
