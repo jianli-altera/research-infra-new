@@ -112,32 +112,24 @@ class Selector:
         # Convert to manifest entries
         entries = []
         for row in results:
-            # Create URI for this execution
-            # For now, use a simple scheme - in production this would resolve to actual data location
-            source = row.get("source", "unknown")
+            # Create data reference for this execution
+            # The data lives in PostgreSQL - we just need the trace ID to fetch it
             trace_id = row.get("trace_id")
 
             if not trace_id:
                 continue  # Skip entries without trace_id
 
-            # Get agent trace info from nested structure if available
+            # URI is now a database reference, not a file path
+            # Format: db://traces/{trace_id}
+            uri = f"db://traces/{trace_id}"
+
+            # Store only metadata for filtering/organization
             agent_trace = row.get("agent_trace", {})
-            agent_trace_external_id = (
-                agent_trace.get("trace_id") if agent_trace else None
-            )
 
-            if source == "langsmith" and agent_trace_external_id:
-                uri = f"ocean://raw/langsmith/{agent_trace_external_id}.jsonl"
-            elif source == "benchmark":
-                uri = f"ocean://raw/benchmark/{row.get('benchmark_run_id', 'unknown')}/{trace_id}.json"
-            else:
-                uri = f"ocean://raw/{source}/{trace_id}.json"
-
-            # Create metadata
             meta = {
                 "trace_id": trace_id,
                 "trace_type": row.get("trace_type"),
-                "source": source,
+                "source": row.get("source", "unknown"),
                 "task_id": row.get("task_id"),
                 "benchmark_run_id": row.get("benchmark_run_id"),
                 "agent_name": agent_trace.get("agent_name") if agent_trace else None,

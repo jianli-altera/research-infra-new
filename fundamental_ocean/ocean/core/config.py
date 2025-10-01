@@ -4,7 +4,7 @@ Handles loading and parsing of Ocean configuration from TOML files.
 """
 
 from pathlib import Path
-from typing import Dict, Optional
+from typing import Dict, Optional, Any
 import toml
 from dataclasses import dataclass, field
 
@@ -212,7 +212,7 @@ class OceanConfig:
         config_path.parent.mkdir(parents=True, exist_ok=True)
 
         # Build config dict
-        config_data = {"default_profile": self.default_profile}
+        config_data: Dict[str, Any] = {"default_profile": self.default_profile}
 
         # Add profiles
         profiles_dict = {}

@@ -12,6 +12,8 @@ from fundamental_ocean.processing.manifest import Manifest
 from fundamental_ocean.ocean.core.config import OceanConfig
 from fundamental_ocean.ocean.core.uri_resolver import resolve_ocean_uri
 
+import modal  # type: ignore
+
 
 class ModalProcessor:
     """Handles processing jobs on Modal."""
@@ -31,6 +33,7 @@ class ModalProcessor:
     def submit(
         self,
         manifest: Manifest,
+        manifest_path: str,
         script: str,
         output_path: Optional[str] = None,
         packages: Optional[List[str]] = None,
@@ -41,7 +44,8 @@ class ModalProcessor:
         """Submit a freeform processing job to Modal.
 
         Args:
-            manifest: Manifest of input data
+            manifest: Manifest of input data (for metadata)
+            manifest_path: Path where manifest is stored (ocean:// or gs://)
             script: Path to processing script (must define a process() function)
             output_path: Output path (ocean:// URI or cloud storage URI).
                         If not specified, defaults to staging/{dataset}/{split}/processed/{run_id}/
@@ -86,50 +90,29 @@ class ModalProcessor:
         with open(script_path) as f:
             script_content = f.read()
 
-        # Determine manifest URI and resolve ocean:// to physical path
-        # Modal needs the actual gs:// or s3:// URI, not ocean:// URI
-        if hasattr(manifest, "_source_path") and manifest._source_path:
-            manifest_uri_input = manifest._source_path
+        # Resolve manifest path: ocean:// → gs:// or s3://
+        if manifest_path.startswith("ocean://"):
+            manifest_uri = self._resolve_uri(manifest_path)
+            print(f"📋 Resolved manifest: {manifest_path} → {manifest_uri}")
         else:
-            # Construct the expected ocean:// URI
-            manifest_uri_input = f"ocean://staging/{manifest.dataset}/{manifest.split}/manifests/{manifest.run_id}.jsonl"
-
-        # Resolve ocean:// URIs to physical cloud storage paths
-        if manifest_uri_input.startswith("ocean://"):
-            # Get storage config from profile
-            if self.profile_config and self.profile_config.store:
-                manifest_uri = resolve_ocean_uri(
-                    manifest_uri_input,
-                    store_scheme=self.profile_config.store.scheme,
-                    store_bucket=self.profile_config.store.bucket,
-                    store_root=self.profile_config.store.root,
-                )
-            else:
-                # Fallback to config.resolve_uri
-                manifest_uri = self.config.resolve_uri(manifest_uri_input, self.profile)
-            print(f"📋 Resolved manifest: {manifest_uri_input} → {manifest_uri}")
-        else:
-            manifest_uri = manifest_uri_input
+            manifest_uri = manifest_path
             print(f"📋 Manifest URI: {manifest_uri}")
 
-        # Prepare storage config for Modal (so it can resolve ocean:// URIs too)
-        storage_config = None
-        if self.profile_config and self.profile_config.store:
-            storage_config = {
-                "scheme": self.profile_config.store.scheme,
-                "bucket": self.profile_config.store.bucket,
-                "root": self.profile_config.store.root,
-            }
+        # Resolve output path: ocean:// → gs:// or s3://
+        if output_path.startswith("ocean://"):
+            output_uri_resolved = self._resolve_uri(output_path)
+            print(f"📤 Resolved output: {output_path} → {output_uri_resolved}")
+        else:
+            output_uri_resolved = output_path
 
         # Prepare job parameters
         job_params = {
             "manifest_uri": manifest_uri,  # Physical GCS/S3 URI
             "script_content": script_content,
-            "output_uri": output_path,
+            "output_uri": output_uri_resolved,  # Physical GCS/S3 URI
             "packages": packages or [],
             "resources": resources or {"cpu": 4, "mem": "8g", "gpu": 0},
             "env_vars": all_env_vars,
-            "storage_config": storage_config,  # For resolving ocean:// URIs in Modal
         }
 
         print(f"🚀 Submitting job {run_id} to Modal...")
@@ -157,6 +140,18 @@ class ModalProcessor:
             print(f"❌ Failed to submit job: {e}")
             raise
 
+    def _resolve_uri(self, ocean_uri: str) -> str:
+        """Resolve ocean:// URI to physical cloud storage URI."""
+        if self.profile_config and self.profile_config.store:
+            return resolve_ocean_uri(
+                ocean_uri,
+                store_scheme=self.profile_config.store.scheme,
+                store_bucket=self.profile_config.store.bucket,
+                store_root=self.profile_config.store.root,
+            )
+        else:
+            return self.config.resolve_uri(ocean_uri, self.profile)
+
     def _submit_to_modal(
         self, run_id: str, job_params: Dict[str, Any]
     ) -> Dict[str, Any]:
@@ -174,8 +169,6 @@ class ModalProcessor:
         """
         try:
             # Import Modal SDK
-            import modal
-
             print(
                 "🔍 Looking up Modal function 'ocean-data-processor::process_with_script'..."
             )

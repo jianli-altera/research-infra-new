@@ -3,10 +3,10 @@
 import os
 from typing import Any, Dict, Optional, Union, Tuple
 from pathlib import Path
-import fsspec
-from fsspec.core import url_to_fs
+import fsspec  # type: ignore
+from fsspec.core import url_to_fs  # type: ignore
 from datetime import datetime
-import gcsfs
+import gcsfs  # type: ignore
 
 from fundamental_ocean.ocean.core.config import OceanConfig
 from fundamental_ocean.migration.utils.gcs_utils import create_gcs_client
