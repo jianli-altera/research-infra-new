@@ -66,9 +66,6 @@ Example Usage:
 
 19. Use the flexible alias system for common queries:
     ocean db alias client-id client_id=b8221680_run_20250929_065412_2
-    ocean db alias recent days=3 limit=50
-    ocean db alias high-scores min_score=9 limit=20
-    ocean db alias task task_id=Task_35
     
     # Pattern matching with LIKE operator:
     ocean db alias client-id client_id=%run_20250929% operator=LIKE

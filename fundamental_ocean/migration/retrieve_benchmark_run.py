@@ -170,11 +170,12 @@ def retrieve_traces_for_benchmark(
     1. Looks in shortcut_bg_task/benchmark_runs/{benchmark_id} for task runs
     2. Reads a metadata.json to get a run_id (e.g., "8e4d9a6b_run_20251001_062401_0")
     3. Extracts the run pattern (e.g., "run_20251001_062401") from the run_id
-    4. Queries LangSmith for all traces where client_id contains this pattern
-    5. Saves matching traces to the fundamental ocean database tables:
+    4. Uses the timestamp from metadata to search within a 2-hour window
+    5. Queries LangSmith for all traces where client_id contains this pattern
+    6. Saves matching traces to the fundamental ocean database tables:
        - agent_traces: stores the full LangSmith trace data
        - traces: stores execution metadata with trace_type='user'
-    6. Runs programmatic verification migration
+    7. Runs programmatic verification migration
 
     Note: This saves to the fundamental ocean database tables, not the Ocean format.
 
@@ -182,6 +183,7 @@ def retrieve_traces_for_benchmark(
         benchmark_id: Benchmark folder ID (e.g., "benchmark_20251001_172652_9a1d854a")
         project: LangSmith project name
         dry_run: If True, only show what would be done
+        local: If True, download traces locally instead of saving to database
 
     Returns:
         True if successful, False otherwise
@@ -256,9 +258,52 @@ def retrieve_traces_for_benchmark(
 
     print(f"\n📊 Metadata filter: {json.dumps(metadata_filter)}")
 
+    # Step 3: Calculate time window from timestamp
+    days_param = None
+    if timestamp_str:
+        try:
+            # Parse timestamp - handle different formats
+            if "T" in timestamp_str:
+                # ISO format
+                timestamp = datetime.fromisoformat(timestamp_str.replace("Z", "+00:00"))
+            else:
+                # Try common formats
+                for fmt in ["%Y-%m-%d %H:%M:%S", "%Y-%m-%d %H:%M:%S.%f"]:
+                    try:
+                        timestamp = datetime.strptime(timestamp_str, fmt)
+                        break
+                    except ValueError:
+                        continue
+                else:
+                    raise ValueError(f"Could not parse timestamp: {timestamp_str}")
+
+            # Calculate hours from timestamp to now
+            time_diff = datetime.now() - timestamp.replace(tzinfo=None)
+            hours_diff = time_diff.total_seconds() / 3600
+
+            # Add 2-hour buffer (1 hour before, 1 hour after the timestamp)
+            days_param = (hours_diff + 2) / 24  # Convert to days for the API
+
+            print(
+                f"🕒 Using time window: {days_param:.2f} days from now (includes 2-hour buffer)"
+            )
+            print(f"   Benchmark timestamp: {timestamp_str}")
+            print(
+                f"   Search window: ~{hours_diff - 1:.1f} to ~{hours_diff + 1:.1f} hours ago"
+            )
+
+        except Exception as e:
+            print(f"⚠️  Could not parse timestamp '{timestamp_str}': {e}")
+            print("   Falling back to searching all traces (no time filter)")
+            days_param = None
+    else:
+        print("⚠️  No timestamp found in metadata, searching all traces")
+
     if dry_run:
         print("\n🔍 DRY RUN - Would execute:")
         print(f"   1. Fetch traces from LangSmith with filter: {metadata_filter}")
+        if days_param:
+            print(f"      Time window: {days_param:.2f} days")
         if local:
             print("   2. Save traces to local files")
         else:
@@ -270,7 +315,7 @@ def retrieve_traces_for_benchmark(
             print("   5. Show summary of imported executions")
         return True
 
-    # Step 3: Fetch traces from LangSmith and save to DB
+    # Step 4: Fetch traces from LangSmith and save to DB
     print("\n📥 Fetching traces from LangSmith...")
 
     try:
@@ -278,15 +323,19 @@ def retrieve_traces_for_benchmark(
         threads = fetch_and_process_with_limit(
             client=client,
             project=project,
-            days=None,  # Fetch all runs matching the metadata filter
+            days=days_param,  # Use calculated time window
             limit=None,  # No limit, get all matching traces
             metadata_filter=metadata_filter,
             error_threshold=80.0,  # Default error threshold
-            save_to_db=True,  # Save to DB only if not local
+            save_to_db=not local,  # Save to DB only if not local
         )
         if local:
             save_threads_to_files(threads, project)
         print(f"✅ Successfully fetched and saved {len(threads)} conversation threads")
+
+        # Skip database operations if in local mode
+        if local:
+            return True
 
     except Exception as e:
         print(f"❌ Error fetching traces from LangSmith: {e}")
@@ -305,7 +354,7 @@ def retrieve_traces_for_benchmark(
     conn.autocommit = False
 
     try:
-        # Step 5: Link GCS benchmark data to traces
+        # Step 6: Link GCS benchmark data to traces
         print("\n🔗 Linking GCS benchmark data to imported traces...")
 
         try:
@@ -347,7 +396,7 @@ def retrieve_traces_for_benchmark(
 
             traceback.print_exc()
 
-        # Step 6: Run programmatic verification migration
+        # Step 7: Run programmatic verification migration
         print("\n🔄 Running programmatic verification migration...")
 
         # Run migration for this specific benchmark_run_id
@@ -375,7 +424,7 @@ def retrieve_traces_for_benchmark(
 
     print(f"\n✅ Successfully retrieved all data for benchmark: {benchmark_id}")
 
-    # Step 6: Run ocean db executions query to show summary
+    # Step 8: Run ocean db executions query to show summary
     print("\n📊 Running query to show imported executions summary...")
 
     try:

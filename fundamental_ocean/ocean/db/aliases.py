@@ -177,163 +177,6 @@ class AliasManager:
             ],
         )
 
-        # Recent traces
-        self.aliases["recent"] = QueryAlias(
-            name="recent",
-            query="""
-                SELECT 
-                    t.id,
-                    t.task_id,
-                    t.benchmark_run_id,
-                    t.code_execution_environment,
-                    t.started_at,
-                    t.duration_ms,
-                    at.agent_name
-                FROM traces t
-                JOIN agent_traces at ON t.agent_trace_id = at.id
-                WHERE t.started_at > NOW() - INTERVAL '{days} days'
-                {AND environment}
-                ORDER BY t.started_at DESC
-                LIMIT {limit}
-            """,
-            description="Get recent traces from the last N days",
-            parameters=[
-                {
-                    "name": "days",
-                    "required": False,
-                    "default": "7",
-                    "description": "Number of days to look back",
-                },
-                {
-                    "name": "limit",
-                    "required": False,
-                    "default": "100",
-                    "description": "Maximum number of results",
-                },
-                {
-                    "name": "environment",
-                    "required": False,
-                    "description": "Filter by environment",
-                },
-            ],
-        )
-
-        # High scoring traces
-        self.aliases["high-scores"] = QueryAlias(
-            name="high-scores",
-            query="""
-                SELECT 
-                    t.id,
-                    t.task_id,
-                    t.code_execution_environment,
-                    at.agent_name,
-                    AVG(vr.score) as avg_score,
-                    COUNT(vr.id) as verification_count
-                FROM traces t
-                JOIN agent_traces at ON t.agent_trace_id = at.id
-                LEFT JOIN verification_results vr ON t.id = vr.trace_id
-                {WHERE where_clause}
-                GROUP BY t.id, t.task_id, t.code_execution_environment, at.agent_name
-                HAVING AVG(vr.score) > {min_score}
-                ORDER BY avg_score DESC
-                LIMIT {limit}
-            """,
-            description="Find traces with high verification scores",
-            parameters=[
-                {
-                    "name": "min_score",
-                    "required": False,
-                    "default": "8",
-                    "description": "Minimum average score",
-                },
-                {
-                    "name": "limit",
-                    "required": False,
-                    "default": "50",
-                    "description": "Maximum number of results",
-                },
-                {
-                    "name": "where_clause",
-                    "required": False,
-                    "description": "Additional WHERE conditions",
-                },
-            ],
-        )
-
-        # Task search
-        self.aliases["task"] = QueryAlias(
-            name="task",
-            query="""
-                SELECT 
-                    t.*,
-                    at.agent_name,
-                    at.model
-                FROM traces t
-                JOIN agent_traces at ON t.agent_trace_id = at.id
-                WHERE t.task_id = '{task_id}'
-                {AND agent}
-                ORDER BY t.started_at DESC
-            """,
-            description="Find all traces for a specific task",
-            parameters=[
-                {
-                    "name": "task_id",
-                    "required": True,
-                    "description": "The task ID to search for",
-                },
-                {
-                    "name": "agent",
-                    "required": False,
-                    "description": "Filter by agent (e.g., \"at.agent_name = 'shortcut'\")",
-                },
-            ],
-        )
-
-        # Generic search alias
-        self.aliases["search"] = QueryAlias(
-            name="search",
-            query="""
-                SELECT 
-                    t.id as trace_id,
-                    t.task_id,
-                    t.benchmark_run_id,
-                    t.code_execution_environment,
-                    t.started_at,
-                    at.agent_name,
-                    {field} as search_result
-                FROM traces t
-                JOIN agent_traces at ON t.agent_trace_id = at.id
-                WHERE {field} {operator} '{value}'
-                ORDER BY t.started_at DESC
-                LIMIT {limit}
-            """,
-            description="Generic search for any field with flexible operators",
-            parameters=[
-                {
-                    "name": "field",
-                    "required": True,
-                    "description": "Field to search (e.g., t.benchmark_run_id, at.agent_name, at.langgraph_trace->>'key')",
-                },
-                {
-                    "name": "value",
-                    "required": True,
-                    "description": "Value to search for",
-                },
-                {
-                    "name": "operator",
-                    "required": False,
-                    "default": "=",
-                    "description": "SQL operator: =, LIKE, ILIKE, >, <, >=, <=, !=",
-                },
-                {
-                    "name": "limit",
-                    "required": False,
-                    "default": "100",
-                    "description": "Maximum number of results",
-                },
-            ],
-        )
-
     def get_alias(self, name: str) -> Optional[QueryAlias]:
         """Get an alias by name."""
         return self.aliases.get(name)
@@ -359,10 +202,6 @@ class AliasManager:
         builtin_aliases = [
             "client-id",
             "client-pattern",
-            "recent",
-            "high-scores",
-            "task",
-            "search",
         ]
         if name in builtin_aliases:
             return False
@@ -391,10 +230,6 @@ class AliasManager:
         builtin_aliases = [
             "client-id",
             "client-pattern",
-            "recent",
-            "high-scores",
-            "task",
-            "search",
         ]
         for name, alias in self.aliases.items():
             if name not in builtin_aliases:

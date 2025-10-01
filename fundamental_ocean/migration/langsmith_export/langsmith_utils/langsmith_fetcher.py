@@ -76,7 +76,7 @@ def fetch_runs_generator(
                 filter_parts.append(
                     f'and(eq(metadata_key, "{key}"), eq(metadata_value, "{value}"))'
                 )
-        
+
         if filter_parts:
             filter_query = (
                 "and(" + ", ".join(filter_parts) + ")"
@@ -109,11 +109,13 @@ def fetch_runs_generator(
                     continue
 
                 run_dict = _convert_run_to_dict(r, run_id)
-                
+
                 # Apply client-side filtering for substring matches
-                if metadata_filter and not _passes_metadata_filter(run_dict, metadata_filter):
+                if metadata_filter and not _passes_metadata_filter(
+                    run_dict, metadata_filter
+                ):
                     continue
-                    
+
                 seen_run_ids.add(run_id)
                 batch.append(run_dict)
 
@@ -174,9 +176,11 @@ def fetch_runs_generator(
                     continue
 
                 run_dict = _convert_run_to_dict(r, run_id)
-                
+
                 # Apply client-side filtering for substring matches
-                if metadata_filter and not _passes_metadata_filter(run_dict, metadata_filter):
+                if metadata_filter and not _passes_metadata_filter(
+                    run_dict, metadata_filter
+                ):
                     continue
 
                 # Add to seen set and batch
@@ -239,22 +243,22 @@ def _convert_run_to_dict(r, run_id: str) -> Dict:
 
 def _passes_metadata_filter(run_dict: Dict, metadata_filter: Dict) -> bool:
     """Check if a run passes the metadata filter.
-    
+
     Only used for substring matching since LangSmith API handles exact matches.
     """
     metadata = run_dict.get("metadata") or {}
-    
+
     for key, value in metadata_filter.items():
         if isinstance(value, str) and value.startswith("contains:"):
             # Substring match
             substring = value[9:]  # Remove 'contains:' prefix
-            
+
             if key not in metadata:
                 return False
-                
+
             metadata_value = str(metadata[key])
             if substring not in metadata_value:
                 return False
         # Exact matches are handled by the API filter, so we don't check them here
-    
+
     return True
