@@ -30,8 +30,8 @@ Usage:
 
 import json
 import argparse
-from langsmith import Client
-from dotenv import load_dotenv
+from langsmith import Client  # type: ignore
+from dotenv import load_dotenv  # type: ignore
 
 from fundamental_ocean.migration.langsmith_export.langsmith_utils.batch_processor import (
     fetch_and_process_with_limit,

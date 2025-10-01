@@ -88,7 +88,7 @@ def longcut_gcs_to_cloudsql():
             hours=hours,
             dry_run=dry_run,
             max_workers=max_workers,
-            verbose=False,  # Less verbose in cron job
+            verbose=True,  # Less verbose in cron job
         )
 
         print("✅ Benchmark linking completed successfully")
