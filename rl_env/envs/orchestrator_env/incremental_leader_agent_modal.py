@@ -11,6 +11,7 @@ import httpx
 import modal
 
 from rl_env.envs.orchestrator_env.config import (
+    APP_NAME,
     DEFAULT_WORK_DIR,
     KERNEL_MANAGER_PORT,
     SANDBOX_CPU,
@@ -43,7 +44,7 @@ from rl_env.envs.orchestrator_env.models import (
 # Modal Setup
 # ============================================================================
 
-app = modal.App("TEST_APP")
+app = modal.App(APP_NAME)
 
 # Build base image using shared helper
 image = build_app_image()

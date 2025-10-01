@@ -4,7 +4,7 @@ SHORTCUT_VERIFY_BASE_URL = (
 )
 SHORTCUT_VERIFY_PATH = "/learning/verify"
 
-ORCHESTRATOR_ENV_BASE_URL = "https://fairies-training2--test-app"
+ORCHESTRATOR_ENV_BASE_URL = "https://fairies-training2--sheet-leader-env"
 
 # GCS Configuration
 GCP_PROJECT_ID = "Shortcut-Infra"
