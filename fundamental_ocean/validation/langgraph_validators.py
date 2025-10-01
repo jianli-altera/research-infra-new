@@ -344,3 +344,44 @@ def print_validation_summary(summary: Dict[str, Any]):
             print(f"  ... and {len(stats['validation_errors']) - 5} more errors")
 
     print("=" * 60)
+
+
+def run_langgraph_validation_cron(delete_invalid: bool = True) -> Dict[str, Any]:
+    """
+    Modal cron job entry point for LangGraph trace validation.
+
+    Args:
+        delete_invalid: Whether to delete invalid traces (default: True for cron job)
+
+    Returns:
+        Validation summary dictionary
+    """
+    from datetime import datetime
+
+    start_time = datetime.now()
+    print(f"🚀 Starting LangGraph trace validation at {start_time}")
+
+    try:
+        # Run validation
+        summary = validate_all_longcut_traces(delete_invalid=delete_invalid)
+        print_validation_summary(summary)
+
+        # Log high error rates
+        if summary["total_traces"] > 0:
+            error_rate = (
+                summary["overall_stats"]["invalid_traces"] / summary["total_traces"]
+            ) * 100
+            if error_rate > 10:
+                print(f"\n⚠️  WARNING: High LangGraph error rate: {error_rate:.1f}%")
+
+        end_time = datetime.now()
+        duration = end_time - start_time
+        print(
+            f"\n⏱️ LangGraph validation completed in {duration.total_seconds():.2f} seconds"
+        )
+
+        return summary
+
+    except Exception as e:
+        print(f"\n❌ LangGraph validation failed: {type(e).__name__}: {e}")
+        raise

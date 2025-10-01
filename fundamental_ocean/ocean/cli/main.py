@@ -21,6 +21,10 @@ from fundamental_ocean.ocean.cli.commands.list import (
     add_list_commands,
     handle_list_command,
 )
+from fundamental_ocean.ocean.cli.commands.migrate import (
+    add_migrate_commands,
+    handle_migrate_command,
+)
 
 
 def show_main_help():
@@ -32,6 +36,7 @@ def show_main_help():
     print("  select   Select data and create manifests for processing")
     print("  process  Process data on Modal using custom scripts")
     print("  list     List datasets and manifests")
+    print("  migrate  Run data migration jobs on Modal")
     print("\nDatabase Commands (ocean db ...):")
     print("  executions    Query execution traces with SQL filtering")
     print("  tasks         Query benchmark tasks")
@@ -50,6 +55,12 @@ def show_main_help():
     print("  list datasets          List all datasets in staging")
     print("  list manifests         List manifests (with filters)")
     print("  list manifest-details  Show detailed manifest info")
+    print("\nMigration Commands (ocean migrate ...):")
+    print("  langsmith     Run LangSmith to CloudSQL migration")
+    print("  longcut       Run Longcut GCS to CloudSQL migration")
+    print("  shortcut      Run Shortcut GCS to CloudSQL migration")
+    print("  verification  Run programmatic verification migration")
+    print("  all           Run all migration jobs in sequence")
     print("\nExamples:")
     print('  ocean db executions --filter "AVG(vr.score) > 8" --limit 10')
     print(
@@ -82,6 +93,7 @@ def main():
     add_select_commands(subparsers)
     add_process_commands(subparsers)
     add_list_commands(subparsers)
+    add_migrate_commands(subparsers)
 
     # Parse arguments
     args = parser.parse_args()
@@ -104,6 +116,8 @@ def main():
             handle_process_command(ocean, args)
         elif args.command == "list":
             handle_list_command(ocean, args)
+        elif args.command == "migrate":
+            handle_migrate_command(ocean, args)
         else:
             parser.print_help()
             sys.exit(1)

@@ -289,6 +289,47 @@ def validate_single_excel_trace(conn, trace_id: str) -> List[ValidationResult]:
     return validations
 
 
+def run_excel_validation_cron(delete_invalid: bool = True) -> Dict[str, Any]:
+    """
+    Modal cron job entry point for Excel trace validation.
+
+    Args:
+        delete_invalid: Whether to delete invalid traces (default: True for cron job)
+
+    Returns:
+        Validation summary dictionary
+    """
+    from datetime import datetime
+
+    start_time = datetime.now()
+    print(f"🚀 Starting Excel trace validation at {start_time}")
+
+    try:
+        # Run validation
+        summary = validate_excel_executions(delete_invalid=delete_invalid)
+        print_excel_validation_summary(summary)
+
+        # Log high error rates
+        if summary["total_excel_traces"] > 0:
+            error_rate = (
+                summary["invalid_traces"] / summary["total_excel_traces"]
+            ) * 100
+            if error_rate > 10:
+                print(f"\n⚠️  WARNING: High Excel error rate: {error_rate:.1f}%")
+
+        end_time = datetime.now()
+        duration = end_time - start_time
+        print(
+            f"\n⏱️ Excel validation completed in {duration.total_seconds():.2f} seconds"
+        )
+
+        return summary
+
+    except Exception as e:
+        print(f"\n❌ Excel validation failed: {type(e).__name__}: {e}")
+        raise
+
+
 if __name__ == "__main__":
     # Run validation when script is executed directly
     import argparse

@@ -22,6 +22,7 @@ Usage:
 
 import argparse
 import psycopg2
+from typing import Dict
 from fundamental_ocean.config import get_database_url
 from fundamental_ocean.validation.trace_deletion_utils import (
     find_orphaned_agent_traces,
@@ -175,6 +176,73 @@ def main():
                 "\n💡 Tip: Use --delete flag to actually delete these orphaned records"
             )
 
+    finally:
+        conn.close()
+
+
+def run_orphan_cleanup_cron(delete_orphans: bool = False) -> Dict[str, int]:
+    """
+    Modal cron job entry point for orphaned records cleanup.
+
+    Args:
+        delete_orphans: Whether to delete orphaned records (default: False for safety)
+
+    Returns:
+        Dictionary with counts of orphaned/deleted records
+    """
+    from datetime import datetime
+
+    start_time = datetime.now()
+    print(f"🚀 Starting orphaned records cleanup at {start_time}")
+
+    # Connect to database
+    conn = psycopg2.connect(get_database_url())
+
+    try:
+        result = {
+            "orphaned_agent_traces": 0,
+            "orphaned_verification_results": 0,
+            "deleted_agent_traces": 0,
+            "deleted_verification_results": 0,
+        }
+
+        # Find orphaned agent traces
+        orphaned_agent_traces = find_orphaned_agent_traces(conn)
+        result["orphaned_agent_traces"] = len(orphaned_agent_traces)
+        print(f"🔍 Found {len(orphaned_agent_traces)} orphaned agent_traces")
+
+        # Find orphaned verification results
+        orphaned_verifications = find_orphaned_verification_results(conn)
+        result["orphaned_verification_results"] = len(orphaned_verifications)
+        print(f"🔍 Found {len(orphaned_verifications)} orphaned verification_results")
+
+        # Delete if requested
+        if delete_orphans:
+            if orphaned_agent_traces:
+                deleted = delete_orphaned_agent_traces(
+                    conn, dry_run=False, verbose=True
+                )
+                result["deleted_agent_traces"] = deleted
+
+            if orphaned_verifications:
+                deleted = delete_orphaned_verification_results(
+                    conn, dry_run=False, verbose=True
+                )
+                result["deleted_verification_results"] = deleted
+        else:
+            print(
+                "\n🔍 DRY RUN - No records deleted (set delete_orphans=True to delete)"
+            )
+
+        end_time = datetime.now()
+        duration = end_time - start_time
+        print(f"\n⏱️ Orphan cleanup completed in {duration.total_seconds():.2f} seconds")
+
+        return result
+
+    except Exception as e:
+        print(f"\n❌ Orphan cleanup failed: {type(e).__name__}: {e}")
+        raise
     finally:
         conn.close()
 
