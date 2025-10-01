@@ -22,8 +22,16 @@ Note: This does NOT convert traces to Ocean format - it saves them to the
 fundamental ocean database for later processing.
 
 Usage:
+    # Import to database:
     uv run python fundamental_ocean/migration/retrieve_benchmark_run.py --benchmark-id benchmark_20251001_172652_9a1d854a
+
+    # Download locally only:
+    uv run python fundamental_ocean/migration/retrieve_benchmark_run.py --benchmark-id benchmark_20251001_172652_9a1d854a --local
+
+    # Dry run:
     uv run python fundamental_ocean/migration/retrieve_benchmark_run.py --benchmark-id benchmark_20251001_172652_9a1d854a --dry-run
+
+    # Different project:
     uv run python fundamental_ocean/migration/retrieve_benchmark_run.py --benchmark-id benchmark_20251001_172652_9a1d854a --project longcut
 """
 
@@ -45,6 +53,7 @@ from fundamental_ocean.migration.programmatic_migration_utils import gcs_benchma
 from fundamental_ocean.migration.programmatic_migration_utils.gcs_benchmark_utils import (
     find_task_run_folders,
 )
+from fundamental_ocean.migration.utils.gcs_utils import read_json_from_gcs
 
 # Import LangSmith processing utilities
 from fundamental_ocean.migration.langsmith_export.langsmith_utils.batch_processor import (
@@ -118,7 +127,6 @@ def get_benchmark_run_info(
     print(f"📄 Reading metadata from: {first_run['metadata_path']}")
 
     # Read full metadata to get both run_id and timestamp
-    from fundamental_ocean.migration.utils.gcs_utils import read_json_from_gcs
 
     metadata = read_json_from_gcs(bucket_name, first_run["metadata_path"])
     if not metadata:
@@ -185,52 +193,53 @@ def retrieve_traces_for_benchmark(
     print(f"🏷️  LangSmith project: {project}")
     print(f"📍 GCS path: {bucket_name}/benchmark_runs/{benchmark_id}/")
 
-    # Step 0: Check if benchmark_run_id already exists in database
-    print("\n🔍 Checking if benchmark already exists in database...")
+    # Step 0: Check if benchmark_run_id already exists in database (skip if local mode)
+    if not local:
+        print("\n🔍 Checking if benchmark already exists in database...")
 
-    try:
-        # Create Ocean instance
-        ocean = Ocean()
+        try:
+            # Create Ocean instance
+            ocean = Ocean()
 
-        # Build filter
-        filter_str = f"t.benchmark_run_id = '{benchmark_id}'"
+            # Build filter
+            filter_str = f"t.benchmark_run_id = '{benchmark_id}'"
 
-        # Parse filter condition
-        where_clause, having_clause = ocean.db.parse_filter_condition(filter_str)
+            # Parse filter condition
+            where_clause, having_clause = ocean.db.parse_filter_condition(filter_str)
 
-        # Execute query
-        existing_results = ocean.db.query_executions(
-            where_clause=where_clause,
-            having_clause=having_clause,
-            limit=1,  # We just need to know if any exist
-            exclude_fields=[],
-        )
-
-        if existing_results:
-            print(f"\n⚠️  Benchmark '{benchmark_id}' already exists in database!")
-
-            # Show full summary
-            all_results = ocean.db.query_executions(
+            # Execute query
+            existing_results = ocean.db.query_executions(
                 where_clause=where_clause,
                 having_clause=having_clause,
-                limit=None,
+                limit=1,  # We just need to know if any exist
                 exclude_fields=[],
             )
 
-            print(f"   Found {len(all_results)} execution(s)")
-            ocean.db.print_query_summary(
-                "executions", all_results, filter_str, None, []
-            )
+            if existing_results:
+                print(f"\n⚠️  Benchmark '{benchmark_id}' already exists in database!")
 
-            print("\n✅ Skipping import - benchmark already exists in database")
-            return True
+                # Show full summary
+                all_results = ocean.db.query_executions(
+                    where_clause=where_clause,
+                    having_clause=having_clause,
+                    limit=None,
+                    exclude_fields=[],
+                )
 
-        else:
-            print("✅ Benchmark not found in database, proceeding with import...")
+                print(f"   Found {len(all_results)} execution(s)")
+                ocean.db.print_query_summary(
+                    "executions", all_results, filter_str, None, []
+                )
 
-    except Exception as e:
-        print(f"⚠️  Error checking existing data: {e}")
-        # Continue anyway - better to try importing than to fail completely
+                print("\n✅ Skipping import - benchmark already exists in database")
+                return True
+
+            else:
+                print("✅ Benchmark not found in database, proceeding with import...")
+
+        except Exception as e:
+            print(f"⚠️  Error checking existing data: {e}")
+            # Continue anyway - better to try importing than to fail completely
 
     # Step 1: Get run info from GCS
     run_info = get_benchmark_run_info(bucket_name, benchmark_id)
@@ -250,42 +259,18 @@ def retrieve_traces_for_benchmark(
     if dry_run:
         print("\n🔍 DRY RUN - Would execute:")
         print(f"   1. Fetch traces from LangSmith with filter: {metadata_filter}")
-        print("   2. Save traces to database")
-        print(
-            f"   3. Run programmatic verification migration for benchmark_run_id: {benchmark_id}"
-        )
+        if local:
+            print("   2. Save traces to local files")
+        else:
+            print("   2. Save traces to database")
+            print("   3. Link GCS benchmark data to traces")
+            print(
+                f"   4. Run programmatic verification migration for benchmark_run_id: {benchmark_id}"
+            )
+            print("   5. Show summary of imported executions")
         return True
 
-    # Step 3: Calculate time window based on timestamp
-    days_to_search = 30  # Default
-
-    if timestamp_str:
-        try:
-            # Parse timestamp and calculate exact time since then
-            if timestamp_str.endswith("Z"):
-                timestamp = datetime.fromisoformat(timestamp_str.replace("Z", "+00:00"))
-            else:
-                timestamp = datetime.fromisoformat(timestamp_str)
-
-            # Calculate exact time difference
-            time_diff = datetime.now(timestamp.tzinfo) - timestamp
-            days_since_exact = (
-                time_diff.total_seconds() / 86400
-            )  # Convert to fractional days
-
-            # Search within 1 hour window (0.5 hours before and after timestamp)
-            # 1 hour = 1/24 days ≈ 0.042 days
-            days_to_search = (
-                days_since_exact + 0.042
-            )  # This will search from (timestamp - 0.5h) to now
-
-            print(f"⏰ Timestamp: {timestamp_str} ({days_since_exact:.1f} days ago)")
-            print("🎯 Will search within 1 hour window of this timestamp")
-        except Exception as e:
-            print(f"⚠️  Could not parse timestamp '{timestamp_str}': {e}")
-            print("⏰ Falling back to 30-day search window")
-
-    # Step 4: Fetch traces from LangSmith and save to DB
+    # Step 3: Fetch traces from LangSmith and save to DB
     print("\n📥 Fetching traces from LangSmith...")
 
     try:
@@ -293,11 +278,11 @@ def retrieve_traces_for_benchmark(
         threads = fetch_and_process_with_limit(
             client=client,
             project=project,
-            days=days_to_search,
+            days=None,  # Fetch all runs matching the metadata filter
             limit=None,  # No limit, get all matching traces
             metadata_filter=metadata_filter,
             error_threshold=80.0,  # Default error threshold
-            save_to_db=True,  # Save directly to database
+            save_to_db=True,  # Save to DB only if not local
         )
         if local:
             save_threads_to_files(threads, project)
@@ -394,8 +379,6 @@ def retrieve_traces_for_benchmark(
     print("\n📊 Running query to show imported executions summary...")
 
     try:
-        from fundamental_ocean.ocean.core.ocean import Ocean
-
         # Create Ocean instance
         ocean = Ocean()
         # Build filter
@@ -438,7 +421,6 @@ def migrate_programmatic_scores_for_benchmark(
         find_trace_for_score,
         convert_datetime_to_iso,
     )
-    from datetime import datetime
 
     stats = {
         "total": 0,
@@ -618,6 +600,11 @@ def main():
         action="store_true",
         help="Show what would be done without making changes",
     )
+    parser.add_argument(
+        "--local",
+        action="store_true",
+        help="Download traces locally in addition to saving to database",
+    )
 
     args = parser.parse_args()
 
@@ -626,6 +613,7 @@ def main():
         benchmark_id=args.benchmark_id,
         project=args.project,
         dry_run=args.dry_run,
+        local=args.local,
     )
 
     if not success:

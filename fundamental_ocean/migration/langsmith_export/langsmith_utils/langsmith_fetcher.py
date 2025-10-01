@@ -27,7 +27,7 @@ def _sanitize_for_json(obj: Any) -> Any:
 def fetch_runs_generator(
     client: Client,
     project: str,
-    days: float = 1,
+    days: float | None = None,
     metadata_filter: Dict | None = None,
 ):
     """Generator that yields batches of runs from LangSmith with time-based pagination.
@@ -35,22 +35,102 @@ def fetch_runs_generator(
     Args:
         client: LangSmith client
         project: Project name
-        days: Number of days to look back (supports fractional days, e.g., 0.125 for 3 hours)
-        metadata_filter: Optional metadata filter dictionary
+        days: Number of days to look back (optional, if None fetches all runs)
+        metadata_filter: Optional metadata filter dictionary (will be converted to query syntax)
     """
+    # Determine time range
     original_end_time = datetime.now(timezone.utc)
-    original_start_time = original_end_time - timedelta(days=days)
+
+    if days is not None:
+        original_start_time = original_end_time - timedelta(days=days)
+    else:
+        # No time constraints - fetch all runs
+        original_start_time = None
 
     seen_run_ids = set()  # Track run IDs to prevent duplicates
     total_duplicates_skipped = 0  # Track total duplicates across all batches
-    current_start_time = original_start_time
-    batch_duration = timedelta(hours=1)  # Process 1 hour chunks at a time
     total_runs_yielded = 0
 
-    print(f"📦 Fetching runs from {project} (last {days} days)")
-    print(
-        f"🕐 Time range: {original_start_time.isoformat()} to {original_end_time.isoformat()}"
-    )
+    print(f"📦 Fetching runs from {project}")
+    if original_start_time and original_end_time:
+        print(
+            f"🕐 Time range: {original_start_time.isoformat()} to {original_end_time.isoformat()}"
+        )
+    else:
+        print("🕐 No time constraints specified")
+
+    # Convert metadata filter to LangSmith query syntax
+    filter_query = None
+    if metadata_filter:
+        filter_parts = []
+        for key, value in metadata_filter.items():
+            if isinstance(value, str) and value.startswith("contains:"):
+                # For substring matching, we need to fetch all and filter client-side
+                # LangSmith doesn't support substring matching in metadata filters
+                # So we'll fetch with a broader time window and filter in Python
+                print(f"⚠️  Note: Substring matching for {key} will be done client-side")
+                # Don't add to filter_query
+                continue
+            else:
+                # Exact match - this is supported
+                filter_parts.append(
+                    f'and(eq(metadata_key, "{key}"), eq(metadata_value, "{value}"))'
+                )
+        
+        if filter_parts:
+            filter_query = (
+                "and(" + ", ".join(filter_parts) + ")"
+                if len(filter_parts) > 1
+                else filter_parts[0]
+            )
+            print(f"📋 Using filter: {filter_query}")
+
+    # If no time constraints, fetch all at once
+    if original_start_time is None:
+        try:
+            print("Fetching all runs (no time constraints)")
+            kwargs = {"project_name": project}
+            if filter_query:
+                kwargs["filter"] = filter_query
+
+            runs = list(client.list_runs(**kwargs))
+
+            if not runs:
+                print("  📊 No runs found")
+                return
+
+            # Process all runs in one batch
+            batch = []
+            for r in runs:
+                run_id = str(r.id)
+
+                if run_id in seen_run_ids:
+                    total_duplicates_skipped += 1
+                    continue
+
+                run_dict = _convert_run_to_dict(r, run_id)
+                
+                # Apply client-side filtering for substring matches
+                if metadata_filter and not _passes_metadata_filter(run_dict, metadata_filter):
+                    continue
+                    
+                seen_run_ids.add(run_id)
+                batch.append(run_dict)
+
+            total_runs_yielded += len(batch)
+            print(f"  📊 Fetched {len(batch)} runs")
+
+            if batch:
+                yield batch
+
+            return
+        except Exception as e:
+            print(f"Error fetching runs: {e}")
+            return
+
+    # Time-based pagination
+    current_start_time = original_start_time
+    batch_duration = timedelta(hours=1)  # Process 1 hour chunks at a time
 
     while current_start_time < original_end_time:
         # Set the end time for this batch (either 1 hour later or the original end time)
@@ -61,13 +141,15 @@ def fetch_runs_generator(
         )
 
         try:
-            runs = list(
-                client.list_runs(
-                    project_name=project,
-                    start_time=current_start_time,
-                    end_time=batch_end_time,
-                )
-            )
+            kwargs = {
+                "project_name": project,
+                "start_time": current_start_time,
+                "end_time": batch_end_time,
+            }
+            if filter_query:
+                kwargs["filter"] = filter_query
+
+            runs = list(client.list_runs(**kwargs))
 
             if not runs:
                 print("  📊 No runs found in this time window")
@@ -92,11 +174,9 @@ def fetch_runs_generator(
                     continue
 
                 run_dict = _convert_run_to_dict(r, run_id)
-
-                # Apply metadata filtering if specified
-                if metadata_filter and not _passes_metadata_filter(
-                    run_dict, metadata_filter
-                ):
+                
+                # Apply client-side filtering for substring matches
+                if metadata_filter and not _passes_metadata_filter(run_dict, metadata_filter):
                     continue
 
                 # Add to seen set and batch
@@ -108,16 +188,10 @@ def fetch_runs_generator(
 
             print(f"  📊 Fetched {len(batch)} runs (total: {total_runs_yielded})")
 
-            # Log duplicate and metadata filtering results
+            # Log duplicate results
             if duplicates_in_batch > 0:
                 print(
                     f"  🔄 Skipped {duplicates_in_batch} duplicate runs in this batch"
-                )
-
-            if metadata_filter and len(batch) + duplicates_in_batch < len(runs):
-                filtered_out = len(runs) - len(batch) - duplicates_in_batch
-                print(
-                    f"  📋 Metadata filter excluded {filtered_out}/{len(runs)} runs in this batch"
                 )
 
             # Yield the batch for processing
@@ -165,26 +239,22 @@ def _convert_run_to_dict(r, run_id: str) -> Dict:
 
 def _passes_metadata_filter(run_dict: Dict, metadata_filter: Dict) -> bool:
     """Check if a run passes the metadata filter.
-
-    Supports both exact matching and substring matching:
-    - For regular values: performs exact match
-    - For values starting with 'contains:': performs substring match
+    
+    Only used for substring matching since LangSmith API handles exact matches.
     """
-    metadata = run_dict["metadata"] or {}
-    for key, expected_value in metadata_filter.items():
-        if key not in metadata:
-            return False
-
-        metadata_value = str(metadata[key])
-        expected_value_str = str(expected_value)
-
-        # Check if this is a substring match request
-        if expected_value_str.startswith("contains:"):
-            substring = expected_value_str[9:]  # Remove 'contains:' prefix
+    metadata = run_dict.get("metadata") or {}
+    
+    for key, value in metadata_filter.items():
+        if isinstance(value, str) and value.startswith("contains:"):
+            # Substring match
+            substring = value[9:]  # Remove 'contains:' prefix
+            
+            if key not in metadata:
+                return False
+                
+            metadata_value = str(metadata[key])
             if substring not in metadata_value:
                 return False
-        else:
-            # Regular exact match
-            if metadata_value != expected_value_str:
-                return False
+        # Exact matches are handled by the API filter, so we don't check them here
+    
     return True

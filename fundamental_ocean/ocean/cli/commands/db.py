@@ -130,7 +130,7 @@ def add_db_commands(subparsers):
     benchmark_parser.add_argument(
         "--local",
         action="store_true",
-        help="Download traces locally instead of saving to database",
+        help="Download traces locally in addition to saving to database",
     )
     # Allow arbitrary parameters for the alias
     alias_parser.add_argument(
