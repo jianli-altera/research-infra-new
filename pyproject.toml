@@ -7,7 +7,9 @@ name = "training-infra"
 version = "0.1.0"
 description = "Training infrastructure using Modal"
 requires-python = ">=3.10"
-dependencies = ["modal>=1.1.4"]
+dependencies = [
+    "modal>=1.1.4",
+]
 
 [tool.setuptools]
 # Prevent automatic package discovery - we use uv workspace for that
@@ -22,6 +24,7 @@ include = [
     "rl_data*",
     "rl_env*",
     "tools*",
+    "longcut_proxy*",
 ] # include these packages
 
 [project.optional-dependencies]
@@ -34,12 +37,21 @@ dev = [
 ]
 
 [tool.uv.workspace]
-members = ["agent", "sft", "rl_env", "rl_data", "eval", "tools"]
+members = [
+    "agent",
+    "sft",
+    "rl_env",
+    "rl_data",
+    "eval",
+    "tools",
+    "longcut_proxy",
+]
 
 [tool.uv.sources]
 # Workspace member source declarations
 training-infra-rl-env = { workspace = true }
 training-infra-tools = { workspace = true }
+longcut-proxy = { workspace = true }
 
 # Note: verl is installed from Modal Docker image, not from PyPI
 # The verlai/verl:base-verl0.5-cu126-cudnn9.8-torch2.7.1-fa2.7.4 image
