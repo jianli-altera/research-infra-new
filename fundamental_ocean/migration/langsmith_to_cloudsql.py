@@ -25,7 +25,7 @@ Usage:
   uv run python fundamental_ocean/migration/langsmith_export/langsmith_to_cloudsql.py --project longcut --save-to-db --limit 10
 
   # Save to database only, skip local file saving (useful for Modal)
-  uv run python fundamental_ocean/migration/langsmith_export/langsmith_to_cloudsql.py --project longcut --save-to-db --skip-local-save
+  uv run python fundamental_ocean/migration/langsmith_to_cloudsql.py --project longcut-benchmark --save-to-db --skip-local-save
 """
 
 import json
@@ -49,7 +49,7 @@ def main():
         description="Extract LangSmith conversation threads"
     )
     parser.add_argument("--project", default="longcut", help="Project name")
-    parser.add_argument("--days", type=int, default=1, help="Days to look back")
+    parser.add_argument("--days", type=int, default=10, help="Days to look back")
     parser.add_argument(
         "--hours", type=float, help="Hours to look back (overrides --days if specified)"
     )

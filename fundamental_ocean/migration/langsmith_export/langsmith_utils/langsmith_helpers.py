@@ -10,7 +10,7 @@ from fundamental_ocean.migration.utils.db_utils import (
     insert_user_execution_trace,
     trace_already_exists,
 )
-import datetime
+from datetime import datetime, timezone
 from fundamental_ocean.config import get_database_url
 import psycopg2
 
@@ -96,7 +96,7 @@ def create_agent_trace(trace_id: str, thread_runs: List[Dict]) -> AgentTrace:
         "trace_id": trace_id,
         "runs": thread_runs,
         "source": "langsmith",
-        "extracted_at": datetime.utcnow().isoformat(),
+        "extracted_at": datetime.now(timezone.utc).isoformat(),
     }
 
     return agent_trace
