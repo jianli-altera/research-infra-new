@@ -107,7 +107,7 @@ def run_notebook(
                 typer.echo(f"\n⚠️  Session {session_id} is still active")
                 typer.echo("To stop it, run:")
                 typer.echo(f"  orch-replay session stop {task_id} {run_id}")
-            raise typer.Exit(code=0)
+            return result
         else:
             typer.echo("\n❌ Notebook replay failed", err=True)
             raise typer.Exit(code=1)
