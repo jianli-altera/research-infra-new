@@ -19,8 +19,8 @@ import json
 from fundamental_ocean.migration.langsmith_export.langsmith_utils.thread_processor import (
     process_runs_batch_to_threads,
 )
-from fundamental_ocean.migration.langsmith_export.langsmith_utils.db_saver import (
-    LangSmithDBSaver,
+from fundamental_ocean.migration.langsmith_export.langsmith_utils.langsmith_helpers import (
+    save_langsmith_threads_to_db,
 )
 from fundamental_ocean.migration.langsmith_export.langsmith_utils.file_saver import (
     save_threads_to_files,
@@ -35,9 +35,6 @@ class BulkExportProcessor:
     def __init__(self, save_to_db: bool = False, save_to_files: bool = True):
         self.save_to_db = save_to_db
         self.save_to_files = save_to_files
-
-        if self.save_to_db:
-            self.db_saver = LangSmithDBSaver()
 
     def process_s3_export(
         self,
@@ -200,7 +197,7 @@ class BulkExportProcessor:
         # Save results
         if self.save_to_db:
             print("\n💾 Saving to database...")
-            self.db_saver.save_threads_to_db(all_threads)
+            save_langsmith_threads_to_db(all_threads)
 
         if self.save_to_files:
             print("\n📝 Saving to files...")
