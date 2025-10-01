@@ -1,0 +1,62 @@
+[project]
+name = "spreadsheet-worker-sandbox"
+version = "0.0.1"
+description = "Sandbox environment dependencies for the orchestrator (installed inside Modal sandbox)."
+requires-python = ">=3.12"
+
+# Dependencies installed into the SANDBOX image.
+#
+# Notes on origin:
+# - ROOT: These are already declared in the repo root `pyproject.toml` and are installed first.
+# - LOCAL: These are unique to the sandbox and declared here.
+# - OVERRIDE: These appear in both root and local; the local spec here will win because we install it after root.
+dependencies = [
+    # ROOT (already in repo root): runtime framework and infra libs
+    "langgraph>=0.2.6",                  # ROOT
+    "python-dotenv>=1.0.1",              # ROOT
+    "langchain-openai>=0.1.0",           # ROOT
+    "langchain-anthropic>=0.1.0",        # ROOT
+    "fastapi>=0.116.1",                  # ROOT
+    "python-jose[cryptography]>=3.5.0",  # ROOT
+    "httpx>=0.28.1",                     # ROOT
+    "pydantic-settings>=2.10.1",         # ROOT
+    "async-lru>=2.0.5",                  # ROOT
+    "aiofiles>=24.1.0",                  # ROOT
+    "invoke>=2.2.0",                     # ROOT
+    "langchain-google-vertexai>=2.0.28", # ROOT
+    "supabase>=2.18.1",                  # ROOT
+    "python-multipart>=0.0.20",          # ROOT
+    "langchain-google-genai>=2.1.11",    # ROOT
+    "redis>=6.4.0",                      # ROOT
+    "types-redis>=4.6.0.20241004",       # ROOT
+    "modal>=1.1.4",                      # ROOT
+
+    # LOCAL: notebook/kernel and data-science stack needed inside sandbox
+    "dill",
+    "torch",
+    "tqdm",
+    "nbformat",
+    "requests",
+    "transformers",
+    "jupyter",
+    "nbconvert",
+    "rpds-py",
+    "chardet",
+    "beautifulsoup4",
+    "jupyter_client",
+    "ipykernel",
+    "pyzmq",
+    "tornado",
+    "aiohttp",
+    "psutil",
+    "cloudpickle",
+    "pexpect",
+
+    # OVERRIDE/LOCAL: duplicate of root but kept to document usage in sandbox
+    "fastapi[standard]", # OVERRIDE of fastapi extras for sandbox runtime endpoints
+    "toml",              # used by image build scripts inside sandbox
+]
+
+[build-system]
+requires = ["setuptools>=73.0.0", "wheel"]
+build-backend = "setuptools.build_meta"
