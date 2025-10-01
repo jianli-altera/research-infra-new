@@ -95,13 +95,6 @@ def fetch_traces_from_langsmith(
     # Calculate time window from timestamp
     days_param = calculate_time_window(timestamp_str)
 
-    if dry_run:
-        print("\n🔍 DRY RUN - Would execute:")
-        print(f"   1. Fetch traces from LangSmith with filter: {metadata_filter}")
-        if days_param:
-            print(f"      Time window: {days_param:.2f} days")
-        return []
-
     print("\n📥 Fetching traces from LangSmith...")
 
     try:

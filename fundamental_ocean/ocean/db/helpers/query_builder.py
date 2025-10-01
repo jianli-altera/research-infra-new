@@ -70,6 +70,7 @@ class QueryBuilder:
                 t.ended_at,
                 t.duration_ms,
                 t.source,
+                t.verification_ids,
                 at.agent_name,
                 at.model,
                 -- Full agent trace content
@@ -96,7 +97,7 @@ class QueryBuilder:
             group_by = """
             GROUP BY t.id, t.trace_type, t.task_id, t.benchmark_run_id, t.agent_trace_id,
                      t.code_execution_environment, t.started_at, t.ended_at, t.duration_ms,
-                     t.source, at.agent_name, at.model, at.id, at.trace_id, 
+                     t.source, t.verification_ids, at.agent_name, at.model, at.id, at.trace_id, 
                      at.message_history, at.tools, at.langgraph_trace, at.created_at
             """
 
