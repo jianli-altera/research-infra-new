@@ -133,7 +133,7 @@ async def init_sandbox(request: SandboxInitRequest) -> Dict[str, Any]:
         cpu_count = request.num_cpus if request.num_cpus is not None else SANDBOX_CPU
         print(f"[INIT] Creating sandbox with {cpu_count} CPUs")
 
-        sandbox = modal.Sandbox.create(
+        sandbox = await modal.Sandbox.create.aio(
             "python",
             "/scripts/kernel_manager.py",
             image=sandbox_image,
