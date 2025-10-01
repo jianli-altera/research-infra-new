@@ -183,6 +183,7 @@ def handle_db_command(ocean: Ocean, args):
             where_clause=where_clause,
             having_clause=having_clause,
             limit=args.limit,
+            output_format=args.format,
             exclude_fields=args.exclude,
         )
 
