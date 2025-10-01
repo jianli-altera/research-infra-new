@@ -12,8 +12,15 @@ from typing import Any, Dict, List
 
 import httpx
 
-from .constants import SHORTCUT_VERIFY_BASE_URL, SHORTCUT_VERIFY_PATH
-from .session import cleanup_sandbox, execute_cell, init_sandbox
+from tools.orchestrator_replay.constants import (
+    SHORTCUT_VERIFY_BASE_URL,
+    SHORTCUT_VERIFY_PATH,
+)
+from tools.orchestrator_replay.session import (
+    cleanup_sandbox,
+    execute_cell,
+    init_sandbox,
+)
 
 
 def parse_notebook(notebook_path: Path) -> List[Dict[str, Any]]:

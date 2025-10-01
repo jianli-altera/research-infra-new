@@ -14,9 +14,13 @@ CLI Usage:
 """
 
 # Core library exports
-from .artifact import download_notebook, download_run_files
-from .notebook import parse_notebook, replay_notebook, verify_run
-from .session import (
+from tools.orchestrator_replay.artifact import download_notebook, download_run_files
+from tools.orchestrator_replay.notebook import (
+    parse_notebook,
+    replay_notebook,
+    verify_run,
+)
+from tools.orchestrator_replay.session import (
     cleanup_sandbox,
     execute_cell,
     get_sandbox_status,

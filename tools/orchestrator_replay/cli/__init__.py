@@ -1,5 +1,5 @@
 """CLI interface for orchestrator replay."""
 
-from .commands import main
+from tools.orchestrator_replay.cli.commands import main
 
 __all__ = ["main"]

@@ -5,7 +5,7 @@ from pathlib import Path
 import typer
 from typing_extensions import Annotated
 
-from ..artifact import download_notebook, download_run_files
+from tools.orchestrator_replay.artifact import download_notebook, download_run_files
 
 # Create artifact subcommand app
 artifact_app = typer.Typer(

@@ -10,7 +10,7 @@ from typing import Any, Dict
 
 import httpx
 
-from .constants import ORCHESTRATOR_ENV_BASE_URL
+from tools.orchestrator_replay.constants import ORCHESTRATOR_ENV_BASE_URL
 
 
 def init_sandbox(

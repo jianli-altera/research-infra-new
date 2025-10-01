@@ -7,7 +7,7 @@ from typing import Optional
 import typer
 from typing_extensions import Annotated
 
-from ..notebook import replay_notebook, verify_run
+from tools.orchestrator_replay.notebook import replay_notebook, verify_run
 
 # Create run subcommand app
 run_app = typer.Typer(

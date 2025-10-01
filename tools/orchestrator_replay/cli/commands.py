@@ -5,9 +5,9 @@ This module wires together all the CLI subcommands from their respective modules
 
 import typer
 
-from .artifact_commands import artifact_app
-from .notebook_commands import run_app
-from .session_commands import session_app
+from tools.orchestrator_replay.cli.artifact_commands import artifact_app
+from tools.orchestrator_replay.cli.notebook_commands import run_app
+from tools.orchestrator_replay.cli.session_commands import session_app
 
 # Create main app
 app = typer.Typer(

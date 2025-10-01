@@ -11,8 +11,12 @@ from pathlib import Path
 from google.cloud import storage
 
 from rl_env.envs.orchestrator_env.modal_volume import sandbox_volume
-
-from .constants import GCP_PROJECT_ID, GCS_BUCKET, GCS_RESULT_PREFIX, GCS_TASK_PREFIX
+from tools.orchestrator_replay.constants import (
+    GCP_PROJECT_ID,
+    GCS_BUCKET,
+    GCS_RESULT_PREFIX,
+    GCS_TASK_PREFIX,
+)
 
 
 def download_notebook(
