@@ -4,7 +4,7 @@ Error filtering utilities for LangSmith runs.
 """
 
 import json
-from typing import Dict, List
+from typing import Dict, List, Optional
 
 
 def calculate_error_percentage(runs: List[Dict]) -> float:
@@ -40,7 +40,7 @@ def calculate_error_percentage(runs: List[Dict]) -> float:
 def filter_runs_by_error_threshold(
     traces: Dict[str, List[Dict]],
     error_threshold: float = 80.0,
-    graph_nodes: set = None,
+    graph_nodes: Optional[set] = None,
 ) -> tuple[List[Dict], int]:
     """
     Filter runs by error threshold and return valid runs and filtered count.

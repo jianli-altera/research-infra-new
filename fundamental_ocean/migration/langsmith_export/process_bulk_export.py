@@ -11,9 +11,9 @@ Usage:
 import argparse
 import os
 from typing import Dict, List, Any, Optional
-import pyarrow.parquet as pq
-import pyarrow.fs as fs
-from dotenv import load_dotenv
+import pyarrow.parquet as pq  # type: ignore
+import pyarrow.fs as fs  # type: ignore
+from dotenv import load_dotenv  # type: ignore
 import json
 
 from fundamental_ocean.migration.langsmith_export.langsmith_utils.thread_processor import (
@@ -60,8 +60,6 @@ class BulkExportProcessor:
         if s3_path.startswith("gs://"):
             # Use GCS filesystem for Google Cloud Storage
             try:
-                import pyarrow.fs as fs
-
                 fs_s3 = fs.GcsFileSystem()
             except Exception as e:
                 print(f"⚠️  Failed to use native GCS filesystem: {e}")

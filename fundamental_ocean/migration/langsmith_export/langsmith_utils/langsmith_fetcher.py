@@ -7,7 +7,7 @@ import time
 from datetime import datetime, timezone, timedelta
 from typing import Dict, Any
 from uuid import UUID
-from langsmith import Client
+from langsmith import Client  # type: ignore
 
 
 def _sanitize_for_json(obj: Any) -> Any:

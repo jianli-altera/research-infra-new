@@ -15,7 +15,7 @@ import time
 from datetime import datetime, timezone, timedelta
 from typing import Dict, Optional, List, Any
 import requests
-from dotenv import load_dotenv
+from dotenv import load_dotenv  # type: ignore
 
 load_dotenv()
 

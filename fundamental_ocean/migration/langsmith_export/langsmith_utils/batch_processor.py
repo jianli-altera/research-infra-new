@@ -4,7 +4,7 @@ Incremental batch processing for LangSmith traces with early stopping.
 """
 
 from typing import Dict, List
-from langsmith import Client
+from langsmith import Client  # type: ignore
 
 from fundamental_ocean.migration.langsmith_export.langsmith_utils.langsmith_fetcher import (
     fetch_runs_generator,
