@@ -303,6 +303,9 @@ def delete_orphaned_agent_traces(
     """
     Delete all orphaned agent_traces records.
 
+    This will first delete any verification_results that reference these orphaned
+    agent_traces (as verifier_trace_id), then delete the agent_traces themselves.
+
     Args:
         conn: Database connection
         dry_run: If True, only show what would be deleted without actually deleting
@@ -331,8 +334,32 @@ def delete_orphaned_agent_traces(
         return 0
 
     deleted_count = 0
+    verification_results_deleted = 0
+
     try:
         with conn.cursor() as cur:
+            # First, delete verification_results that reference these orphaned agent_traces
+            orphaned_ids = [record["id"] for record in orphaned]
+
+            # Delete in batches to avoid query being too large
+            batch_size = 100
+            for i in range(0, len(orphaned_ids), batch_size):
+                batch = orphaned_ids[i : i + batch_size]
+                placeholders = ",".join(["%s"] * len(batch))
+
+                # Delete verification_results that reference these orphaned agent_traces
+                cur.execute(
+                    "DELETE FROM verification_results WHERE verifier_trace_id = ANY(%s::uuid[])",
+                    (batch,),
+                )
+                verification_results_deleted += cur.rowcount
+
+            if verbose and verification_results_deleted > 0:
+                print(
+                    f"\n🗑️  Deleted {verification_results_deleted} verification_results that referenced orphaned agent_traces"
+                )
+
+            # Now delete the orphaned agent_traces
             for record in orphaned:
                 try:
                     cur.execute(
@@ -343,7 +370,7 @@ def delete_orphaned_agent_traces(
                 except Exception as e:
                     if verbose:
                         print(f"  ❌ Error deleting agent_trace {record['id']}: {e}")
-                    conn.rollback()
+                    # Don't rollback here, continue with other deletions
                     continue
 
         conn.commit()
