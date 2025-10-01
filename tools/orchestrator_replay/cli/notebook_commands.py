@@ -32,13 +32,6 @@ def run_notebook(
         bool, typer.Option(help="Include markdown cells in execution")
     ] = False,
     timeout: Annotated[int, typer.Option(help="HTTP timeout in seconds")] = 300,
-    use_existing_session: Annotated[
-        bool,
-        typer.Option(
-            "--use-existing-session",
-            help="Use an existing session (skip init and cleanup)",
-        ),
-    ] = False,
     no_cleanup: Annotated[
         bool,
         typer.Option(
@@ -52,7 +45,6 @@ def run_notebook(
 
     Session Management:
     - Default: Creates new session, runs notebook, cleans up (one-off replay)
-    - --use-existing-session: Uses existing session without init/cleanup
     - --no-cleanup: Creates session but keeps it alive after completion
 
     Example:
@@ -61,7 +53,7 @@ def run_notebook(
 
         # Use existing session (fast iteration)
         orch-replay session start my_task_id --run-id my_run
-        orch-replay run notebook my_task_id ./notebook.ipynb --run-id my_run --use-existing-session
+        orch-replay run notebook my_task_id ./notebook.ipynb --run-id my_run
 
         # Start session and keep it alive
         orch-replay run notebook my_task_id ./notebook.ipynb --no-cleanup
@@ -69,15 +61,12 @@ def run_notebook(
         # Verify results after replay
         orch-replay run verify my_task_id my_run_id
     """
-    if run_id is None:
-        run_id = f"replay_{task_id}_{int(time.time())}"
-
     if not notebook.exists():
         typer.echo(f"❌ Notebook not found: {notebook}", err=True)
         raise typer.Exit(code=1)
 
     # Determine session lifecycle flags
-    if use_existing_session:
+    if run_id is not None:
         init_session = False
         cleanup_session = False
     elif no_cleanup:
@@ -87,6 +76,9 @@ def run_notebook(
         # Default: one-off replay
         init_session = True
         cleanup_session = True
+
+    if run_id is None:
+        run_id = f"replay_{task_id}_{int(time.time())}"
 
     session_id = run_id
     typer.echo(f"📓 Replaying notebook: {notebook}")

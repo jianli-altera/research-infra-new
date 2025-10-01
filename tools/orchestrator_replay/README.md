@@ -97,16 +97,15 @@ orch-replay run notebook <task_id> <notebook_path> [OPTIONS]
 - `--end INTEGER`: Ending cell index, inclusive (default: last cell)
 - `--include-markdown`: Include markdown cells in execution (default: skip)
 - `--timeout INTEGER`: HTTP timeout in seconds (default: 300)
-- `--use-existing-session`: Use existing session (skip init and cleanup)
 - `--no-cleanup`: Don't cleanup session after completion (keep it alive)
 
 **Session Management Modes:**
 
-| Mode                         | Flags                    | Use Case                           |
-| ---------------------------- | ------------------------ | ---------------------------------- |
-| **One-off replay** (default) | None                     | Quick replay, auto cleanup         |
-| **Use existing session**     | `--use-existing-session` | Fast iteration on existing session |
-| **Keep session alive**       | `--no-cleanup`           | Start session, keep for future use |
+| Mode                         | Flags            | Use Case                           |
+| ---------------------------- | ---------------- | ---------------------------------- |
+| **One-off replay** (default) | None             | Quick replay, auto cleanup         |
+| **Use existing session**     | provide `run_id` | Fast iteration on existing session |
+| **Keep session alive**       | `--no-cleanup`   | Start session, keep for future use |
 
 **Examples:**
 
@@ -116,8 +115,8 @@ orch-replay run notebook my_task ./notebook.ipynb
 
 # Use existing session for fast iteration
 orch-replay session start my_task --run-id my_run
-orch-replay run notebook my_task ./notebook.ipynb --run-id my_run --use-existing-session
-orch-replay run notebook my_task ./another.ipynb --run-id my_run --use-existing-session
+orch-replay run notebook my_task ./notebook.ipynb --run-id my_run
+orch-replay run notebook my_task ./another.ipynb --run-id my_run
 orch-replay session stop my_task my_run
 
 # Start session and keep it alive for future use
@@ -399,13 +398,13 @@ orch-replay session start my_task --run-id dev_session
 
 # 2. Iterate quickly - run multiple times on same session
 orch-replay run notebook my_task ./notebook_v1.ipynb \
-  --run-id dev_session --use-existing-session
+  --run-id dev_session
 
 orch-replay run notebook my_task ./notebook_v2.ipynb \
-  --run-id dev_session --use-existing-session --start 5
+  --run-id dev_session --start 5
 
 orch-replay run notebook my_task ./notebook_v3.ipynb \
-  --run-id dev_session --use-existing-session
+  --run-id dev_session
 
 # 3. Check session status
 orch-replay session status my_task dev_session
@@ -426,7 +425,7 @@ orch-replay session status my_task debug_001
 
 # 3. Continue from where you left off
 orch-replay run notebook my_task ./debug.ipynb \
-  --run-id debug_001 --use-existing-session --start 6 --end 10
+  --run-id debug_001 --start 6 --end 10
 
 # 4. Stop when done
 orch-replay session stop my_task debug_001
