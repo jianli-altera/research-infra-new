@@ -16,7 +16,6 @@ The job:
 import os
 from datetime import datetime
 from pathlib import Path
-import psycopg2
 import json
 
 import modal  # type: ignore
@@ -64,29 +63,32 @@ def longcut_gcs_to_cloudsql():
         raise ValueError(f"Missing required environment variables: {missing_vars}")
 
     # Configuration
+    connection_string = os.environ["DATABASE_URL"]
     bucket_name = os.environ["GCS_BUCKET"]
     hours = 5  # Process benchmarks from the past 5 hours
     limit = None  # No limit on number of benchmarks to process
     dry_run = False  # Actually perform the updates
+    max_workers = (
+        30  # Use 10 parallel workers (adjust based on your DB connection limit)
+    )
 
     print(f"🪣 GCS bucket: {bucket_name}")
     print(f"🕐 Processing benchmarks from the past {hours} hours")
     print(f"🔢 Limit: {'None' if limit is None else limit}")
+    print(f"⚙️  Workers: {max_workers}")
     print(f"🔍 Dry run: {dry_run}")
 
-    # Connect to database
-    conn = None
+    # Run the parallel linking process
     try:
-        print("🔌 Connecting to CloudSQL...")
-        connection_string = os.environ["DATABASE_URL"]
-        conn = psycopg2.connect(connection_string)
-        conn.autocommit = False
-        print("✅ Connected to CloudSQL")
-
-        # Run the linking process
-        print("🔗 Starting benchmark linking process...")
+        print("🔗 Starting parallel benchmark linking process...")
         link_gcs_benchmarks_to_traces(
-            conn, bucket_name, limit=limit, dry_run=dry_run, hours=hours
+            connection_string,
+            bucket_name,
+            limit=limit,
+            hours=hours,
+            dry_run=dry_run,
+            max_workers=max_workers,
+            verbose=False,  # Less verbose in cron job
         )
 
         print("✅ Benchmark linking completed successfully")
@@ -97,10 +99,6 @@ def longcut_gcs_to_cloudsql():
 
         traceback.print_exc()
         raise
-    finally:
-        if conn:
-            conn.close()
-            print("🔌 Disconnected from CloudSQL")
 
     # Log completion time
     end_time = datetime.now()
