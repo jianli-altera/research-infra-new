@@ -29,7 +29,7 @@ POSTGRES_SECRET = Secret.from_name("postgres")
 
 
 @app.function(
-    schedule=modal.Cron("0 * * * *"),  # Run every hour at minute 0
+    schedule=modal.Cron("45 * * * *"),  # Run every hour at minute 0
     secrets=[POSTGRES_SECRET],
     timeout=1800,  # 30 minutes timeout
     retries=modal.Retries(
