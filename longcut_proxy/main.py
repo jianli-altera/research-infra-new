@@ -20,7 +20,7 @@ logging.basicConfig(
     datefmt="%Y-%m-%d %H:%M:%S",
 )
 
-app = modal.App(name="longcut-proxy-test")
+app = modal.App(name="longcut-proxy")
 proxy = modal.Proxy.from_name("longcut-proxy", environment_name="training2")
 
 
