@@ -10,6 +10,7 @@ import uuid
 
 from fundamental_ocean.processing.manifest import Manifest
 from fundamental_ocean.ocean.core.config import OceanConfig
+from fundamental_ocean.ocean.core.uri_resolver import resolve_ocean_uri
 
 
 class ModalProcessor:
@@ -23,7 +24,8 @@ class ModalProcessor:
             profile: Profile name to use
         """
         self.config = config
-        self.profile_config = config.get_profile(profile)
+        self.profile = profile
+        self.profile_config = config.get_profile(profile) if profile else None
         self.modal_app_path = Path(__file__).parent / "modal_app.py"
 
     def submit(
@@ -84,18 +86,50 @@ class ModalProcessor:
         with open(script_path) as f:
             script_content = f.read()
 
-        # Save manifest to a temporary location that Modal can access
-        # In production, this should be in cloud storage
-        manifest_uri = self._save_manifest_for_modal(manifest, run_id)
+        # Determine manifest URI and resolve ocean:// to physical path
+        # Modal needs the actual gs:// or s3:// URI, not ocean:// URI
+        if hasattr(manifest, "_source_path") and manifest._source_path:
+            manifest_uri_input = manifest._source_path
+        else:
+            # Construct the expected ocean:// URI
+            manifest_uri_input = f"ocean://staging/{manifest.dataset}/{manifest.split}/manifests/{manifest.run_id}.jsonl"
+
+        # Resolve ocean:// URIs to physical cloud storage paths
+        if manifest_uri_input.startswith("ocean://"):
+            # Get storage config from profile
+            if self.profile_config and self.profile_config.store:
+                manifest_uri = resolve_ocean_uri(
+                    manifest_uri_input,
+                    store_scheme=self.profile_config.store.scheme,
+                    store_bucket=self.profile_config.store.bucket,
+                    store_root=self.profile_config.store.root,
+                )
+            else:
+                # Fallback to config.resolve_uri
+                manifest_uri = self.config.resolve_uri(manifest_uri_input, self.profile)
+            print(f"📋 Resolved manifest: {manifest_uri_input} → {manifest_uri}")
+        else:
+            manifest_uri = manifest_uri_input
+            print(f"📋 Manifest URI: {manifest_uri}")
+
+        # Prepare storage config for Modal (so it can resolve ocean:// URIs too)
+        storage_config = None
+        if self.profile_config and self.profile_config.store:
+            storage_config = {
+                "scheme": self.profile_config.store.scheme,
+                "bucket": self.profile_config.store.bucket,
+                "root": self.profile_config.store.root,
+            }
 
         # Prepare job parameters
         job_params = {
-            "manifest_uri": manifest_uri,
+            "manifest_uri": manifest_uri,  # Physical GCS/S3 URI
             "script_content": script_content,
             "output_uri": output_path,
             "packages": packages or [],
             "resources": resources or {"cpu": 4, "mem": "8g", "gpu": 0},
             "env_vars": all_env_vars,
+            "storage_config": storage_config,  # For resolving ocean:// URIs in Modal
         }
 
         print(f"🚀 Submitting job {run_id} to Modal...")
@@ -123,32 +157,6 @@ class ModalProcessor:
             print(f"❌ Failed to submit job: {e}")
             raise
 
-    def _save_manifest_for_modal(self, manifest: Manifest, run_id: str) -> str:
-        """
-        Save manifest to a location Modal can access.
-
-        In production, this should save to cloud storage (S3/GCS).
-        For development, saves locally.
-
-        Args:
-            manifest: Manifest to save
-            run_id: Processing run ID
-
-        Returns:
-            URI to the saved manifest
-        """
-        # TODO: Use cloud storage in production
-        # For now, save to local temp directory
-        temp_dir = Path("/tmp/ocean_manifests")
-        temp_dir.mkdir(exist_ok=True, parents=True)
-
-        manifest_path = temp_dir / f"{run_id}.jsonl"
-        manifest.save(manifest_path)
-
-        # Return local path (Modal can access /tmp)
-        # In production, return s3:// or gs:// URI
-        return str(manifest_path)
-
     def _submit_to_modal(
         self, run_id: str, job_params: Dict[str, Any]
     ) -> Dict[str, Any]:
@@ -168,23 +176,34 @@ class ModalProcessor:
             # Import Modal SDK
             import modal
 
+            print(
+                "🔍 Looking up Modal function 'ocean-data-processor::process_with_script'..."
+            )
+
             # Get reference to the deployed function
             # See: https://modal.com/docs/reference/modal.Function#from_name
             process_fn = modal.Function.from_name(
                 "ocean-data-processor", "process_with_script"
             )
 
-            # Spawn the function (async execution)
+            print("✅ Found Modal function")
+            print(
+                f"🚀 Launching job on Modal with {len(job_params.get('packages', []))} custom packages..."
+            )
+
             # See: https://modal.com/docs/reference/modal.Function#spawn
             call = process_fn.spawn(**job_params)
+
+            print("✅ Modal job launched successfully!")
+            print(f"   Function call ID: {call.object_id}")
 
             return {
                 "function_id": call.object_id,
                 "status": "submitted",
             }
 
-        except ImportError:
-            print("⚠️  Modal SDK not available. Running in mock mode.")
+        except ImportError as e:
+            print(f"❌ Modal SDK not available: {e}")
             print("   To submit real jobs, install Modal: pip install modal")
             print(f"   Then deploy the app: modal deploy {self.modal_app_path}")
 
@@ -195,21 +214,26 @@ class ModalProcessor:
             }
 
         except Exception as e:
+            # Show the ACTUAL error before handling it
+            print(f"\n❌ Modal error: {type(e).__name__}: {e}")
+
             # Catch Modal-specific errors
             error_msg = str(e)
             if (
                 "not found" in error_msg.lower()
                 or "does not exist" in error_msg.lower()
             ):
-                print("⚠️  Modal app 'ocean-data-processor' not found.")
+                print("\n⚠️  Modal app 'ocean-data-processor' not found.")
                 print(f"   Deploy it first: modal deploy {self.modal_app_path}")
+                print("\n   To check deployed apps: modal app list")
 
                 return {
                     "function_id": f"mock-{run_id}",
                     "status": "not_deployed",
                 }
             else:
-                # Re-raise other exceptions
+                # Re-raise other exceptions with full traceback
+                print("\n   This is an unexpected error - see full traceback above")
                 raise
 
     def logs(self, run_id: str, follow: bool = False) -> str:

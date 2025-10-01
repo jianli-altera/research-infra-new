@@ -67,6 +67,8 @@ def handle_process_command(ocean: Ocean, args):
     if args.process_command == "submit":
         # Load manifest
         manifest = Manifest.load(args.manifest)
+        # Track the source path so we can pass it to Modal
+        manifest._source_path = args.manifest
 
         # Parse resources
         resources = {}

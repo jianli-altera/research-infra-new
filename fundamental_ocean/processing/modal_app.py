@@ -16,7 +16,7 @@ import importlib.util
 from typing import Dict, Any, Optional, List
 import traceback
 from fundamental_ocean.migration.utils.gcs_utils import create_gcs_client
-
+from fundamental_ocean.ocean.core.uri_resolver import resolve_ocean_uri
 # Note: This import will be available in the Modal image after pip install
 # from fundamental_ocean.migration.utils.gcs_utils import create_gcs_client
 
@@ -73,17 +73,19 @@ def process_with_script(
     packages: Optional[List[str]] = None,
     resources: Optional[Dict[str, Any]] = None,
     env_vars: Optional[Dict[str, str]] = None,
+    storage_config: Optional[Dict[str, str]] = None,
 ) -> Dict[str, Any]:
     """
     Execute a processing script with the given manifest.
 
     Args:
-        manifest_uri: Cloud storage URI to manifest (s3://, gs://, or local path)
+        manifest_uri: Cloud storage URI to manifest (gs://, s3://)
         script_content: Python script content to execute
         output_uri: Cloud storage URI for output
         packages: Additional pip packages to install at runtime
         resources: Resource configuration (cpu, memory, gpu)
-        env_vars: Environment variables to set
+        env_vars: Environment variables (must include GCS_CREDENTIALS_JSON for GCS access)
+        storage_config: Storage configuration dict for resolving ocean:// URIs
 
     Returns:
         Processing results including stats and output location
@@ -103,6 +105,10 @@ def process_with_script(
         os.environ["OCEAN_OUTPUT_URI"] = output_uri
         os.environ["OCEAN_CACHE_DIR"] = "/cache"
 
+        # Store storage config for URI resolution
+        if storage_config:
+            os.environ["OCEAN_STORAGE_CONFIG"] = json.dumps(storage_config)
+
         # Load manifest
         print(f"📋 Loading manifest from {manifest_uri}")
         manifest = load_manifest(manifest_uri)
@@ -116,6 +122,7 @@ def process_with_script(
             script_content=script_content,
             manifest=manifest,
             output_uri=output_uri,
+            storage_config=storage_config,
         )
 
         # Commit volume changes
@@ -147,29 +154,27 @@ def process_with_script(
 
 def load_manifest(uri: str) -> Dict[str, Any]:
     """
-    Load manifest from cloud storage or local path.
+    Load manifest from cloud storage.
 
     Manifest format (JSONL):
     Line 1: Metadata (run_id, created_at, entry_count, etc.)
     Lines 2+: Individual entries (uri, sha256, bytes, meta)
 
     Args:
-        uri: Manifest location (gs://, s3://, or local path)
+        uri: Physical manifest location (gs://, s3://)
+             Note: ocean:// URIs should be resolved before calling this
 
     Returns:
         Manifest dictionary with metadata and entries
     """
     import fsspec
 
-    # Use fsspec to read manifest (works with local, s3, gs, etc.)
-    try:
-        with fsspec.open(uri, "r") as f:
-            lines = f.read().strip().split("\n")
-    except Exception as e:
-        # Fallback to local file read
-        print(f"⚠️  fsspec failed, trying local read: {e}")
-        with open(uri, "r") as f:
-            lines = f.read().strip().split("\n")
+    print(f"📥 Reading manifest from: {uri}")
+
+    # Use fsspec to read manifest from cloud storage
+    # GCS authentication comes from GCS_CREDENTIALS_JSON in env_vars
+    with fsspec.open(uri, "r") as f:
+        lines = f.read().strip().split("\n")
 
     if not lines:
         raise ValueError("Empty manifest file")
@@ -196,6 +201,7 @@ def execute_freeform_script(
     script_content: str,
     manifest: Dict[str, Any],
     output_uri: str,
+    storage_config: Optional[Dict[str, str]] = None,
 ) -> Dict[str, Any]:
     """
     Execute user script in freeform mode.
@@ -220,12 +226,17 @@ def execute_freeform_script(
     user_module = importlib.util.module_from_spec(spec)
 
     # Add Ocean helper functions to the module namespace
-    user_module.ocean_helpers = create_ocean_helpers(manifest, output_uri)
+    user_module.ocean_helpers = create_ocean_helpers(
+        manifest, output_uri, storage_config
+    )
     user_module.manifest = manifest
     user_module.output_uri = output_uri
 
     # Add GCS client helper
     user_module.create_gcs_client = create_gcs_client
+
+    # Add URI resolution helper
+    user_module.resolve_ocean_uri = lambda uri: resolve_ocean_uri(uri, storage_config)
 
     # Execute the script in the module's namespace
     exec(script_content, user_module.__dict__)
@@ -241,7 +252,9 @@ def execute_freeform_script(
     return result or {"status": "completed"}
 
 
-def create_ocean_helpers(manifest: Dict[str, Any], output_uri: str) -> Dict[str, Any]:
+def create_ocean_helpers(
+    manifest: Dict[str, Any], output_uri: str, storage_config: Optional[Dict] = None
+) -> Dict[str, Any]:
     """
     Create helper functions available to user scripts.
 
@@ -369,6 +382,7 @@ def main(
         script_content=script_content,
         output_uri=output_uri,
         packages=package_list,
+        storage_config=None,  # Not needed for local testing
     )
 
     print("\n✅ Processing complete!")
