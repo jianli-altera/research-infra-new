@@ -37,7 +37,7 @@ Usage:
 
 from fundamental_ocean.ocean.core.ocean import Ocean
 import argparse
-from dotenv import load_dotenv
+from dotenv import load_dotenv  # type: ignore
 from fundamental_ocean.migration.programmatic_migration_utils.longcut_worker import (
     process_single_task_run,
     Statistics,
@@ -139,7 +139,7 @@ def retrieve_longcut_benchmark(
         print(f"❌ Failed to extract run pattern for benchmark: {benchmark_id}")
         return False
 
-    run_pattern = run_info["run_pattern"]
+    run_pattern: str = run_info["run_pattern"]
     timestamp_str = run_info.get("timestamp")
 
     # Step 2: Handle dry run

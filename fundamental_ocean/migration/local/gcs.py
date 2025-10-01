@@ -6,7 +6,7 @@ Downloads all files from a specific folder/prefix in Google Cloud Storage
 
 import sys
 from pathlib import Path
-from google.cloud.exceptions import NotFound
+from google.cloud.exceptions import NotFound  # type: ignore
 from fundamental_ocean.migration.utils.gcs_utils import create_gcs_client
 
 

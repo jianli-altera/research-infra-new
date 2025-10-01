@@ -6,7 +6,7 @@ LangSmith-related utility functions for fetching and processing traces.
 import json
 from typing import Optional, Dict, List
 from datetime import datetime
-from langsmith import Client
+from langsmith import Client  # type: ignore
 from fundamental_ocean.migration.langsmith_export.langsmith_utils.batch_processor import (
     fetch_and_process_with_limit,
 )

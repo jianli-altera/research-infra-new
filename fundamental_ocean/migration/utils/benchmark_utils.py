@@ -33,7 +33,7 @@ def extract_run_pattern(run_id: str) -> Optional[str]:
 
 def get_benchmark_run_info(
     bucket_name: str, benchmark_id: str
-) -> Optional[Dict[str, Optional[str]]]:
+) -> Optional[Dict[str, str]]:
     """
     Get the run pattern and timestamp from a benchmark folder by reading one metadata.json.
 
@@ -93,7 +93,7 @@ def get_benchmark_run_info(
     if timestamp:
         print(f"🕐 Found timestamp: {timestamp}")
 
-    return {"run_pattern": run_pattern, "timestamp": timestamp}
+    return {"run_pattern": run_pattern, "timestamp": timestamp or ""}
 
 
 def check_benchmark_exists(ocean, benchmark_id: str) -> bool:

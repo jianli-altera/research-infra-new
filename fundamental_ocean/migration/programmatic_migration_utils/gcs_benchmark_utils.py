@@ -2,7 +2,7 @@
 GCS utilities for reading benchmark run data.
 """
 
-from typing import Dict, List, Optional
+from typing import Dict, List, Optional, Any
 from datetime import datetime, timedelta, timezone
 from fundamental_ocean.migration.utils.gcs_utils import (
     read_json_from_gcs,
@@ -98,7 +98,7 @@ def get_run_id_from_metadata(bucket_name: str, metadata_path: str) -> Optional[s
 
 def extract_verification_results_for_folder(
     bucket_name: str, task_folder: str, task_id: str, run_id: str
-) -> List[Dict[str, any]]:
+) -> List[Dict[str, Any]]:
     """Extract verification results from a task folder in GCS."""
     verification_results = []
     client = create_gcs_client()
@@ -197,7 +197,7 @@ def extract_verification_results_for_folder(
 
 
 # Deprecated - kept for backwards compatibility
-def list_benchmark_runs(bucket_name: str) -> List[Dict[str, any]]:
+def list_benchmark_runs(bucket_name: str) -> List[Dict[str, Any]]:
     """
     DEPRECATED: Use list_benchmark_folders() instead.
     This function loads all metadata upfront which is inefficient.
@@ -223,7 +223,7 @@ def list_benchmark_runs(bucket_name: str) -> List[Dict[str, any]]:
 
 def list_task_folders_in_benchmark(
     bucket_name: str, benchmark_folder: str
-) -> List[Dict[str, any]]:
+) -> List[Dict[str, Any]]:
     """
     DEPRECATED: Use find_task_run_folders() and get_run_id_from_metadata() instead.
     This function loads all metadata upfront which is inefficient.

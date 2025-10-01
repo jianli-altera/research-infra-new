@@ -6,8 +6,8 @@ GCS utility functions for reading benchmark data.
 import json
 import os
 from functools import lru_cache
-from google.cloud import storage
-from google.oauth2 import service_account
+from google.cloud import storage  # type: ignore
+from google.oauth2 import service_account  # type: ignore
 from typing import Dict, List, Optional
 from datetime import datetime
 from fundamental_ocean.models.models import (
@@ -16,7 +16,7 @@ from fundamental_ocean.models.models import (
     BenchmarkExecution,
     Task,
 )
-from dotenv import load_dotenv
+from dotenv import load_dotenv  # type: ignore
 
 load_dotenv()
 
