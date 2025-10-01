@@ -142,7 +142,9 @@ def save_langsmith_thread_to_db(
             return True
 
         # Insert agent trace
-        agent_trace_uuid = insert_agent_trace(conn, agent_trace)
+        agent_trace_uuid = insert_agent_trace(
+            conn, agent_trace, agent_trace.langgraph_trace
+        )
 
         # Insert execution trace
         execution_uuid = insert_user_execution_trace(conn, execution, agent_trace_uuid)

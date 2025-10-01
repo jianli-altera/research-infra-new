@@ -1,0 +1,1 @@
+This is where all the schema validators live. We'll need a way to standardize this and simplify the validator creation process.

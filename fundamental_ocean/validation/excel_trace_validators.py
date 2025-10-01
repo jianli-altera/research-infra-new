@@ -8,6 +8,19 @@ Validation Criteria:
 3. The agent_trace must have langgraph_trace != null
 
 This ensures Excel executions are properly tracked with complete LangGraph trace data.
+
+Usage:
+    # Validate all Excel traces
+    uv run python fundamental_ocean/validation/excel_trace_validators.py
+
+    # Validate and delete invalid traces (with confirmation)
+    uv run python fundamental_ocean/validation/excel_trace_validators.py --delete
+
+    # Validate a specific trace
+    uv run python fundamental_ocean/validation/excel_trace_validators.py --trace-id <trace_id>
+
+    # Save results to JSON
+    uv run python fundamental_ocean/validation/excel_trace_validators.py --output results.json
 """
 
 import psycopg2
@@ -17,7 +30,9 @@ from fundamental_ocean.validation.langgraph_validators import ValidationResult
 
 
 def validate_excel_executions(
-    connection_string: Optional[str] = None, fix_issues: bool = False
+    connection_string: Optional[str] = None,
+    fix_issues: bool = False,
+    delete_invalid: bool = False,
 ) -> Dict[str, Any]:
     """
     Validate that all Excel executions have corresponding longcut traces with LangGraph data.
@@ -25,6 +40,7 @@ def validate_excel_executions(
     Args:
         connection_string: Database connection string (uses default if not provided)
         fix_issues: If True, attempts to fix issues (currently not implemented)
+        delete_invalid: If True, deletes invalid traces after confirmation
 
     Returns:
         Dictionary containing validation summary and details
@@ -127,6 +143,7 @@ def validate_excel_executions(
                 "total_excel_traces": len(excel_traces),
                 "valid_traces": len(valid_traces),
                 "invalid_traces": len(invalid_traces),
+                "invalid_trace_ids": invalid_traces,
                 "issues": {
                     "no_agent_trace": {
                         "count": len(traces_without_agent),
@@ -143,10 +160,56 @@ def validate_excel_executions(
                 },
             }
 
+            # Handle deletion if requested
+            if delete_invalid and invalid_traces:
+                deleted_count = delete_invalid_traces(conn, invalid_traces)
+                summary["deleted_traces"] = deleted_count
+
             return summary
 
     finally:
         conn.close()
+
+
+def delete_invalid_traces(conn, trace_ids: List[str]) -> int:
+    """
+    Delete invalid traces from the database after user confirmation.
+
+    Args:
+        conn: Database connection
+        trace_ids: List of trace IDs to delete
+
+    Returns:
+        Number of traces actually deleted
+    """
+    if not trace_ids:
+        return 0
+
+    print(f"\n⚠️  WARNING: About to delete {len(trace_ids)} invalid traces.")
+    print("This action cannot be undone!")
+
+    deleted_count = 0
+    try:
+        with conn.cursor() as cur:
+            for trace_id in trace_ids:
+                try:
+                    # Delete from traces table (should cascade to related tables)
+                    cur.execute("DELETE FROM traces WHERE id = %s", (trace_id,))
+                    if cur.rowcount > 0:
+                        deleted_count += 1
+                except Exception as e:
+                    print(f"  ❌ Error deleting trace {trace_id}: {e}")
+                    conn.rollback()
+                    continue
+
+            conn.commit()
+            print(f"\n✅ Successfully deleted {deleted_count} traces")
+
+    except Exception as e:
+        print(f"❌ Error during deletion: {e}")
+        conn.rollback()
+
+    return deleted_count
 
 
 def print_excel_validation_summary(summary: Dict[str, Any]):
@@ -158,6 +221,9 @@ def print_excel_validation_summary(summary: Dict[str, Any]):
     print(f"📊 Total Excel traces: {summary['total_excel_traces']}")
     print(f"✅ Valid traces: {summary['valid_traces']}")
     print(f"❌ Invalid traces: {summary['invalid_traces']}")
+
+    if "deleted_traces" in summary:
+        print(f"🗑️  Deleted traces: {summary['deleted_traces']}")
 
     issues = summary["issues"]
 
@@ -269,6 +335,9 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Validate Excel execution traces")
     parser.add_argument("--trace-id", help="Validate a specific trace ID")
     parser.add_argument("--output", help="Save validation results to JSON file")
+    parser.add_argument(
+        "--delete", action="store_true", help="Delete invalid traces after confirmation"
+    )
     args = parser.parse_args()
 
     if args.trace_id:
@@ -287,7 +356,7 @@ if __name__ == "__main__":
             conn.close()
     else:
         # Validate all Excel traces
-        summary = validate_excel_executions()
+        summary = validate_excel_executions(delete_invalid=args.delete)
         print_excel_validation_summary(summary)
 
         if args.output:

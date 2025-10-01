@@ -57,7 +57,9 @@ def run_all_validators(
     if print_results:
         print("\n🎯 Validating all Excel execution traces...")
 
-    excel_summary = validate_excel_executions(connection_string=connection_string)
+    excel_summary = validate_excel_executions(
+        connection_string=connection_string, delete_invalid=delete_invalid
+    )
 
     if print_results:
         print_excel_validation_summary(excel_summary)
