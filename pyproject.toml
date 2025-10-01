@@ -37,6 +37,10 @@ dev = [
 members = ["agent", "sft", "rl_env", "rl_data", "eval", "tools"]
 
 [tool.uv.sources]
+# Workspace member source declarations
+training-infra-rl-env = { workspace = true }
+training-infra-tools = { workspace = true }
+
 # Note: verl is installed from Modal Docker image, not from PyPI
 # The verlai/verl:base-verl0.5-cu126-cudnn9.8-torch2.7.1-fa2.7.4 image
 # contains verl and its dependencies

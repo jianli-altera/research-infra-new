@@ -11,6 +11,7 @@ import httpx
 import modal
 
 from rl_env.envs.orchestrator_env.config import (
+    APP_NAME,
     DEFAULT_WORK_DIR,
     KERNEL_MANAGER_PORT,
     SANDBOX_CPU,
@@ -43,7 +44,7 @@ from rl_env.envs.orchestrator_env.models import (
 # Modal Setup
 # ============================================================================
 
-app = modal.App("TEST_APP")
+app = modal.App(APP_NAME)
 
 # Build base image using shared helper
 image = build_app_image()
@@ -124,7 +125,7 @@ async def init_sandbox(request: SandboxInitRequest) -> Dict[str, Any]:
                 "TASK_ID": str(request.task_id),
                 "SANDBOX_WORKSPACE": sandbox_workspace,
                 # this is implied from the volume mount above and the build_longcut_volume.py script
-                "PYTHONPATH": "/libs/longcut/",
+                "PYTHONPATH": "/libs/latest/",
             }
         )
 
@@ -137,6 +138,7 @@ async def init_sandbox(request: SandboxInitRequest) -> Dict[str, Any]:
             "/scripts/kernel_manager.py",
             image=sandbox_image,
             app=app,
+            secrets=[modal.Secret.from_name("gcp-model-garden-secret")],
             encrypted_ports=[KERNEL_MANAGER_PORT],
             timeout=SANDBOX_TIMEOUT,
             idle_timeout=SANDBOX_IDLE_TIMEOUT,
