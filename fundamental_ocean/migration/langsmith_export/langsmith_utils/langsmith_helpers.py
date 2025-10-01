@@ -144,8 +144,13 @@ def save_langsmith_thread_to_db(
             print(f"  ⏭️  Trace {trace_id} already exists, skipping")
             return True
 
-        # Insert agent trace
-        agent_trace_uuid = insert_agent_trace(conn, agent_trace)
+        # Insert agent trace with langgraph_trace data
+        langgraph_trace_data = (
+            agent_trace.langgraph_trace
+            if hasattr(agent_trace, "langgraph_trace")
+            else None
+        )
+        agent_trace_uuid = insert_agent_trace(conn, agent_trace, langgraph_trace_data)
 
         # Insert execution trace
         execution_uuid = insert_user_execution_trace(conn, execution, agent_trace_uuid)

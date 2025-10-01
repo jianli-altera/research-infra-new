@@ -14,11 +14,6 @@ import psycopg2
 from typing import Dict, List, Any, Optional
 from fundamental_ocean.config import get_database_url
 from fundamental_ocean.validation.langgraph_validators import ValidationResult
-import modal  # type: ignore
-from fundamental_ocean.utils.modal import (
-    app,
-    POSTGRES_SECRET,
-)
 
 
 def validate_excel_executions(
@@ -299,15 +294,3 @@ if __name__ == "__main__":
             with open(args.output, "w") as f:
                 json.dump(summary, f, indent=2, default=str)
             print(f"\n💾 Results saved to {args.output}")
-
-
-@app.function(
-    schedule=modal.Cron("0 * * * *"),
-    secrets=[POSTGRES_SECRET],
-)
-def validate_excel_executions_cron():
-    """
-    Validate all Excel execution traces hourly.
-    """
-    summary = validate_excel_executions()
-    print_excel_validation_summary(summary)
