@@ -8,7 +8,6 @@ import typer
 from typing_extensions import Annotated
 
 from ..notebook import replay_notebook, verify_run
-from ..session import get_session_id
 
 # Create run subcommand app
 run_app = typer.Typer(
@@ -89,7 +88,7 @@ def run_notebook(
         init_session = True
         cleanup_session = True
 
-    session_id = get_session_id(task_id, run_id)
+    session_id = run_id
     typer.echo(f"📓 Replaying notebook: {notebook}")
     typer.echo(f"   Session ID: {session_id}")
     typer.echo(f"   Init session: {init_session}")
@@ -155,7 +154,7 @@ def run_verify(
     """
     from ..notebook import GCS_RESULT_PREFIX
 
-    session_id = get_session_id(task_id, run_id)
+    session_id = run_id
     output_file = f"{GCS_RESULT_PREFIX}/{task_id}/{run_id}/output.xlsx"
 
     typer.echo("🔍 Verifying run...")

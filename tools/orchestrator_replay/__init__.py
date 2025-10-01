@@ -20,7 +20,6 @@ from .session import (
     cleanup_sandbox,
     execute_cell,
     get_sandbox_status,
-    get_session_id,
     init_sandbox,
 )
 
@@ -30,7 +29,6 @@ __all__ = [
     "cleanup_sandbox",
     "execute_cell",
     "get_sandbox_status",
-    "get_session_id",
     # Notebook replay
     "replay_notebook",
     "parse_notebook",

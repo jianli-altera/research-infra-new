@@ -8,7 +8,7 @@ import typer
 from typing_extensions import Annotated
 
 from ..constants import GCS_BUCKET
-from ..session import cleanup_sandbox, get_sandbox_status, get_session_id, init_sandbox
+from ..session import cleanup_sandbox, get_sandbox_status, init_sandbox
 
 # Create session subcommand app
 session_app = typer.Typer(
@@ -41,7 +41,7 @@ def session_start(
     if run_id is None:
         run_id = f"session_{task_id}_{int(time.time())}"
 
-    session_id = get_session_id(task_id, run_id)
+    session_id = run_id
 
     typer.echo("🚀 Starting session...")
     typer.echo(f"   Task ID:    {task_id}")
@@ -85,7 +85,7 @@ def session_stop(
     Example:
         orch-replay session stop my_task_id my_run_id
     """
-    session_id = get_session_id(task_id, run_id)
+    session_id = run_id
 
     typer.echo("🛑 Stopping session...")
     typer.echo(f"   Task ID:    {task_id}")
@@ -121,7 +121,7 @@ def session_reset(
     Example:
         orch-replay session reset my_task_id my_run_id
     """
-    session_id = get_session_id(task_id, run_id)
+    session_id = run_id
 
     typer.echo("🔄 Resetting session...")
     typer.echo(f"   Task ID:    {task_id}")
@@ -164,7 +164,7 @@ def session_status(
     Example:
         orch-replay session status my_task_id my_run_id
     """
-    session_id = get_session_id(task_id, run_id)
+    session_id = run_id
 
     typer.echo("🔍 Checking session status...")
     typer.echo(f"   Task ID:    {task_id}")

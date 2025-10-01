@@ -221,14 +221,12 @@ from orchestrator_replay import (
     cleanup_sandbox,
     execute_cell,
     get_sandbox_status,
-    get_session_id
 )
 
 # Get the session ID from task_id and run_id
 task_id = "my_task"
 run_id = "my_run"
-session_id = get_session_id(task_id, run_id)
-print(f"Session ID: {session_id}")  # Output: my_task_my_run
+print(f"Session ID: {run_id}")  # Output: my_task_my_run
 
 # Initialize a sandbox
 with httpx.Client(timeout=300) as client:
@@ -440,14 +438,12 @@ orch-replay session stop my_task debug_001
 
 ```python
 from pathlib import Path
-from orchestrator_replay import replay_notebook, get_session_id
 
 task_id = "my_task"
 run_id = "dev_session_001"
-session_id = get_session_id(task_id, run_id)
 
 # Start session once
-print(f"Starting session: {session_id}")
+print(f"Starting session: {run_id}")
 replay_notebook(
     task_id=task_id,
     run_id=run_id,
@@ -485,7 +481,6 @@ from orchestrator_replay import (
     cleanup_sandbox,
     execute_cell,
     parse_notebook,
-    get_session_id
 )
 
 # Custom workflow: parse notebook and execute cells with custom logic

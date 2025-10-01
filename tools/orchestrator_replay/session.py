@@ -13,21 +13,6 @@ import httpx
 from .constants import ORCHESTRATOR_ENV_BASE_URL
 
 
-def get_session_id(task_id: str, run_id: str) -> str:
-    """Generate a session ID from task_id and run_id.
-
-    Args:
-        task_id: Task identifier
-        run_id: Run identifier
-
-    Returns:
-        Session ID in the format: {task_id}_{run_id}
-    """
-    return run_id
-    # NOTE:
-    return f"{task_id}_{run_id}"
-
-
 def init_sandbox(
     client: httpx.Client,
     run_id: str,
@@ -47,7 +32,7 @@ def init_sandbox(
         - error (str|None): Error message if failed
         - session_id (str): Session ID (task_id_run_id)
     """
-    session_id = get_session_id(task_id, run_id)
+    session_id = run_id
 
     try:
         response = client.post(
@@ -108,7 +93,7 @@ def get_sandbox_status(
         - notebook_id (str): Notebook ID
         - session_id (str): Session ID (task_id_run_id)
     """
-    session_id = get_session_id(task_id, run_id)
+    session_id = run_id
 
     try:
         response = client.get(
@@ -154,7 +139,7 @@ def cleanup_sandbox(
     Returns:
         Output file path if cleanup was successful, None otherwise
     """
-    session_id = get_session_id(task_id, run_id)
+    session_id = run_id
     print(f"\n🧹 Cleaning up sandbox (session: {session_id})...")
     output_file = None
 
