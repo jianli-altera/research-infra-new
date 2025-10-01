@@ -15,11 +15,8 @@ def add_db_commands(subparsers):
 
     # ocean db executions
     exec_parser = db_subparsers.add_parser("executions", help="Query execution traces")
-    exec_parser.add_argument(
-        "--filter", help="SQL filter condition (auto-parsed to WHERE/HAVING)"
-    )
+    exec_parser.add_argument("--filter", help="SQL filter condition")
     exec_parser.add_argument("--where", help="Direct WHERE clause")
-    exec_parser.add_argument("--having", help="Direct HAVING clause")
     exec_parser.add_argument("--limit", type=int, help="Limit results")
     exec_parser.add_argument(
         "--format",
@@ -103,19 +100,22 @@ def handle_db_command(ocean: Ocean, args):
         return
 
     if args.db_command == "executions":
-        # Parse filter into WHERE/HAVING if provided
-        where_clause = args.where or ""
-        having_clause = args.having or ""
+        # Query executions
+        where_clause = ""
+        having_clause = ""
 
-        if args.filter and not (args.where or args.having):
+        # Parse filter condition if provided
+        if args.filter:
             where_clause, having_clause = ocean.db.parse_filter_condition(args.filter)
 
-        # Query executions
+        # Override with direct where clause if provided
+        if args.where:
+            where_clause = args.where
+
         results = ocean.db.query_executions(
             where_clause=where_clause,
             having_clause=having_clause,
             limit=args.limit,
-            output_format=args.format,
             exclude_fields=args.exclude,
         )
 
@@ -125,7 +125,7 @@ def handle_db_command(ocean: Ocean, args):
         ocean.db.print_query_summary(
             "executions",
             results,
-            filter_condition=args.filter or where_clause,
+            filter_condition=args.filter or args.where,
             limit=args.limit,
             exclude_fields=args.exclude,
         )
@@ -161,25 +161,24 @@ def handle_db_command(ocean: Ocean, args):
         )
 
     elif args.db_command == "verifications":
-        # Parse filter into WHERE clause if provided
+        # Query verifications
         where_clause = args.where or ""
 
+        # Convert filter to where clause if provided
         if args.filter and not args.where:
-            where_clause, _ = ocean.db.parse_filter_condition(args.filter)
+            where_clause = args.filter
 
-        # Query verifications
         results = ocean.db.query_verification_details(
-            where_clause=where_clause,
-            limit=args.limit,
+            where_clause=where_clause, limit=args.limit
         )
 
-        output = ocean.db.format_output(results, "table")
+        output = ocean.db.format_output(results, args.format)
         print(output)
 
         ocean.db.print_query_summary(
             "verifications",
             results,
-            filter_condition=args.filter or where_clause,
+            filter_condition=args.filter or args.where,
             limit=args.limit,
         )
 

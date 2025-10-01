@@ -168,13 +168,14 @@ class ModalProcessor:
             # Import Modal SDK
             import modal
 
-            # Get reference to the deployed app
-            app = modal.App.lookup("ocean-data-processor", create_if_missing=False)
-
-            # Get the processing function
-            process_fn = app.function("process_with_script")
+            # Get reference to the deployed function
+            # See: https://modal.com/docs/reference/modal.Function#from_name
+            process_fn = modal.Function.from_name(
+                "ocean-data-processor", "process_with_script"
+            )
 
             # Spawn the function (async execution)
+            # See: https://modal.com/docs/reference/modal.Function#spawn
             call = process_fn.spawn(**job_params)
 
             return {
@@ -193,15 +194,23 @@ class ModalProcessor:
                 "status": "mock",
             }
 
-        except modal.exception.NotFoundError:
-            print("⚠️  Modal app 'ocean-data-processor' not found.")
-            print(f"   Deploy it first: modal deploy {self.modal_app_path}")
+        except Exception as e:
+            # Catch Modal-specific errors
+            error_msg = str(e)
+            if (
+                "not found" in error_msg.lower()
+                or "does not exist" in error_msg.lower()
+            ):
+                print("⚠️  Modal app 'ocean-data-processor' not found.")
+                print(f"   Deploy it first: modal deploy {self.modal_app_path}")
 
-            # Return mock result
-            return {
-                "function_id": f"mock-{run_id}",
-                "status": "not_deployed",
-            }
+                return {
+                    "function_id": f"mock-{run_id}",
+                    "status": "not_deployed",
+                }
+            else:
+                # Re-raise other exceptions
+                raise
 
     def logs(self, run_id: str, follow: bool = False) -> str:
         """Get logs for a processing run.
@@ -214,20 +223,38 @@ class ModalProcessor:
             Log output
         """
         try:
-            import modal
+            import subprocess
 
-            # Get the app
-            app = modal.App.lookup("ocean-data-processor", create_if_missing=False)
+            # Use Modal CLI to get app logs
+            # See: https://modal.com/docs/reference/cli/app#modal-app-logs
+            print("📋 Fetching logs for ocean-data-processor...")
 
-            # Get function call by object_id
-            # Note: In production, you'd need to store the object_id from submission
-            # For now, return placeholder
-            print(f"📋 Fetching logs for {run_id}...")
-            print("   (Log fetching requires storing Modal call object_id)")
-            return f"[Logs for {run_id}]\n(Implement log fetching using Modal SDK)"
+            cmd = ["modal", "app", "logs", "ocean-data-processor"]
+            if follow:
+                # Stream logs in real-time (not implemented yet)
+                pass
 
-        except (ImportError, Exception) as e:
-            return f"⚠️  Unable to fetch logs: {e}\n(Modal SDK required)"
+            result = subprocess.run(
+                cmd,
+                capture_output=True,
+                text=True,
+                timeout=30,
+            )
+
+            if result.returncode == 0:
+                return result.stdout
+            else:
+                return f"⚠️  Error fetching logs:\n{result.stderr}"
+
+        except FileNotFoundError:
+            return (
+                "⚠️  Modal CLI not found. Install it with: pip install modal\n"
+                "   Or check if the app is deployed: modal app list"
+            )
+        except subprocess.TimeoutExpired:
+            return "⚠️  Timeout while fetching logs"
+        except Exception as e:
+            return f"⚠️  Unable to fetch logs: {e}"
 
     def list_runs(self, limit: int = 20) -> List[Dict[str, Any]]:
         """List recent processing runs.
@@ -238,19 +265,10 @@ class ModalProcessor:
         Returns:
             List of run details
         """
-        try:
-            import modal
-
-            # Get the app
-            app = modal.App.lookup("ocean-data-processor", create_if_missing=False)
-
-            # List recent function calls
-            # Note: Modal SDK doesn't provide easy listing of all function calls
-            # In production, store run metadata in a database
-            print("📋 Listing recent runs...")
-            print("   (Run listing requires storing metadata in database)")
-            return []
-
-        except (ImportError, Exception) as e:
-            print(f"⚠️  Unable to list runs: {e}")
-            return []
+        print("📋 Checking Modal apps...")
+        print("\nTo see all Modal apps, run:")
+        print("  modal app list")
+        print("\nTo see logs for ocean-data-processor:")
+        print("  modal app logs ocean-data-processor")
+        print("\nNote: Run metadata should be stored in a database for production.")
+        return []

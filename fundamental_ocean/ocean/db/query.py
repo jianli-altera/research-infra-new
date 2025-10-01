@@ -276,3 +276,17 @@ class QueryCLI:
 
         # Convert to list of dicts
         return [dict(row) for row in results]
+
+    def get_statistics(self, summary: bool = False) -> Dict[str, Any]:
+        """Get statistics about database tables."""
+        tables = ["traces", "executions", "tasks", "verifications"]
+        stats = {}
+
+        for table in tables:
+            query = f"SELECT COUNT(*) as count FROM {table}"
+            with self.conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
+                cur.execute(query)
+                result = cur.fetchone()
+                stats[table] = result["count"]
+
+        return stats
