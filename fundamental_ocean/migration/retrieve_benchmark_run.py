@@ -27,6 +27,7 @@ Usage:
     uv run python fundamental_ocean/migration/retrieve_benchmark_run.py --benchmark-id benchmark_20251001_172652_9a1d854a --project longcut
 """
 
+from fundamental_ocean.ocean.core.ocean import Ocean
 import argparse
 import re
 import json
@@ -152,6 +153,7 @@ def retrieve_traces_for_benchmark(
     benchmark_id: str,
     project: str = "longcut-benchmark",
     dry_run: bool = False,
+    local: bool = False,
 ) -> bool:
     """
     Retrieve traces for a benchmark by extracting run pattern and querying LangSmith.
@@ -187,8 +189,6 @@ def retrieve_traces_for_benchmark(
     print("\n🔍 Checking if benchmark already exists in database...")
 
     try:
-        from fundamental_ocean.ocean.core.ocean import Ocean
-
         # Create Ocean instance
         ocean = Ocean()
 
@@ -299,7 +299,8 @@ def retrieve_traces_for_benchmark(
             error_threshold=80.0,  # Default error threshold
             save_to_db=True,  # Save directly to database
         )
-        save_threads_to_files(threads, project)
+        if local:
+            save_threads_to_files(threads, project)
         print(f"✅ Successfully fetched and saved {len(threads)} conversation threads")
 
     except Exception as e:

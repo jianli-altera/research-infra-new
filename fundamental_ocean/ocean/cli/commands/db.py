@@ -127,6 +127,11 @@ def add_db_commands(subparsers):
         action="store_true",
         help="Show what would be done without making changes",
     )
+    benchmark_parser.add_argument(
+        "--local",
+        action="store_true",
+        help="Download traces locally instead of saving to database",
+    )
     # Allow arbitrary parameters for the alias
     alias_parser.add_argument(
         "params", nargs="*", help="Parameters for the alias in key=value format"
@@ -421,6 +426,7 @@ def handle_db_command(ocean: Ocean, args):
                 benchmark_id=args.benchmark_id,
                 project=args.project,
                 dry_run=args.dry_run,
+                local=args.local,
             )
 
             if not success:
