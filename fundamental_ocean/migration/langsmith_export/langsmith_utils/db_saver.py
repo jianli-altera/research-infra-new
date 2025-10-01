@@ -12,6 +12,9 @@ from uuid import UUID
 from fundamental_ocean.models.models import AgentTrace, BenchmarkExecution
 from fundamental_ocean.config import get_database_url
 from fundamental_ocean.migration.utils.db_utils import model_to_dict
+from fundamental_ocean.migration.langsmith_export.langsmith_utils.langsmith_helpers import (
+    create_agent_trace,
+)
 
 
 class LangSmithDBSaver:
@@ -49,46 +52,6 @@ class LangSmithDBSaver:
         else:
             return obj
 
-    def extract_message_history(self, thread_runs: List[Dict]) -> List[Dict]:
-        """Extract message_history from the 'agent' node's outputs.messages."""
-        for run in thread_runs:
-            if run.get("node_name") == "agent" and run.get("outputs"):
-                messages = run["outputs"].get("messages", [])
-                if messages:
-                    print(f"  📝 Extracted {len(messages)} messages from agent node")
-                    return messages
-
-        print("  ⚠️ No messages found in agent node, using empty list")
-        return []
-
-    def extract_model_info(self, thread_runs: List[Dict]) -> str:
-        """Extract model information from runs."""
-        # Look for model info in inputs or metadata
-        for run in thread_runs:
-            if run.get("inputs"):
-                # Check if model is specified in inputs
-                if "model" in run["inputs"]:
-                    return run["inputs"]["model"]
-
-            # Could also check metadata if model info is stored there
-            if run.get("metadata") and "model" in run.get("metadata", {}):
-                return run["metadata"]["model"]
-
-        # Default fallback - common LangSmith model
-        return "claude-sonnet-4-5-20250929"
-
-    def extract_tools_info(self, thread_runs: List[Dict]) -> Optional[Dict]:
-        """Extract tools information from runs."""
-        tools = {}
-        for run in thread_runs:
-            if run.get("node_name") == "tools" and run.get("inputs"):
-                # Aggregate tool calls/inputs
-                tools.update(run["inputs"])
-            elif run.get("inputs") and "tools" in run.get("inputs", {}):
-                tools.update(run["inputs"]["tools"])
-
-        return tools if tools else None
-
     def calculate_duration_ms(self, thread_runs: List[Dict]) -> Optional[float]:
         """Calculate duration from start/end times of runs."""
         start_times = []
@@ -117,29 +80,6 @@ class LangSmithDBSaver:
             return duration
 
         return None
-
-    def create_agent_trace(self, trace_id: str, thread_runs: List[Dict]) -> AgentTrace:
-        """Create AgentTrace object from thread runs."""
-        agent_trace = AgentTrace()
-        agent_trace.agent_name = "longcut"
-        agent_trace.trace_id = trace_id
-        agent_trace.message_history = self.sanitize_for_json(
-            self.extract_message_history(thread_runs)
-        )
-        agent_trace.model = self.extract_model_info(thread_runs)
-        agent_trace.tools = self.sanitize_for_json(self.extract_tools_info(thread_runs))
-
-        # Store the full LangSmith trace in langgraph_trace field
-        # Sanitize the data to convert UUIDs to strings
-        sanitized_runs = self.sanitize_for_json(thread_runs)
-        agent_trace.langgraph_trace = {
-            "trace_id": trace_id,
-            "runs": sanitized_runs,
-            "source": "langsmith",
-            "extracted_at": datetime.utcnow().isoformat(),
-        }
-
-        return agent_trace
 
     def create_benchmark_execution(
         self, trace_id: str, thread_runs: List[Dict], agent_trace_uuid: str
@@ -274,8 +214,10 @@ class LangSmithDBSaver:
                 print(f"  ⏭️  Trace {trace_id} already exists, skipping")
                 return True
 
-            # Create and insert agent trace
-            agent_trace = self.create_agent_trace(trace_id, thread_runs)
+            # Create and insert agent trace using standalone function
+            # Sanitize the runs for JSON serialization
+            sanitized_runs = self.sanitize_for_json(thread_runs)
+            agent_trace = create_agent_trace(trace_id, sanitized_runs)
             agent_trace_uuid = self.insert_agent_trace(agent_trace)
             print(f"  ✅ Inserted agent trace: {agent_trace_uuid}")
 

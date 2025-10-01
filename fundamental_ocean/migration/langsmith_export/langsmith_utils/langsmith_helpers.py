@@ -1,9 +1,13 @@
 #!/usr/bin/env python3
 """
 LangSmith-specific helper functions for processing traces.
+
+These are standalone utility functions used by the live API ingestion (langsmith_to_cloudsql.py).
+Note: db_saver.py has a class-based version for bulk export processing.
 """
 
 from typing import Dict, List, Optional
+from datetime import datetime
 from fundamental_ocean.models.models import AgentTrace, BaseExecution
 from fundamental_ocean.migration.utils.db_utils import (
     insert_agent_trace,
@@ -76,7 +80,7 @@ def calculate_duration_ms(thread_runs: List[Dict]) -> Optional[float]:
 
 
 def create_agent_trace(trace_id: str, thread_runs: List[Dict]) -> AgentTrace:
-    """Create AgentTrace from thread runs."""
+    """Create AgentTrace from thread runs with full langgraph_trace data."""
     agent_trace = AgentTrace()
     agent_trace.agent_name = "user"
     agent_trace.trace_id = trace_id
@@ -88,8 +92,15 @@ def create_agent_trace(trace_id: str, thread_runs: List[Dict]) -> AgentTrace:
     for run in thread_runs:
         if run.get("tools"):
             tools.update(run["tools"])
-
     agent_trace.tools = tools if tools else None
+
+    # ✅ Store the full LangSmith trace including metadata with client_id
+    agent_trace.langgraph_trace = {
+        "trace_id": trace_id,
+        "runs": thread_runs,
+        "source": "langsmith",
+        "extracted_at": datetime.utcnow().isoformat(),
+    }
 
     return agent_trace
 
@@ -155,10 +166,6 @@ def save_langsmith_threads_to_db(
     Save multiple LangSmith threads to the database.
     Returns a dict with counts of successful and failed saves.
     """
-    from fundamental_ocean.migration.langsmith_export.langsmith_utils.langsmith_helpers import (
-        create_agent_trace,
-        create_execution_trace,
-    )
 
     connection_string = connection_string or get_database_url()
 

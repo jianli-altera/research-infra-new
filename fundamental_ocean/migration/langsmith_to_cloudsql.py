@@ -4,10 +4,10 @@ Extract graph-level I/O data from LangSmith traces with error filtering.
 
 Usage:
   # Basic usage with days and error threshold
-  uv run python fundamental_ocean/migration/langsmith_export/langsmith_to_cloudsql.py --project longcut-benchmark --days 1 --error-threshold 80
+  uv run python fundamental_ocean/migration/langsmith_to_cloudsql.py --project longcut-benchmark --days 1 --error-threshold 80
 
   # Query last 3 hours
-  uv run python fundamental_ocean/migration/langsmith_export/langsmith_to_cloudsql.py --project longcut --hours 3
+  uv run python fundamental_ocean/migration/langsmith_to_cloudsql.py --project longcut --hours 3
 
   # Exact match on metadata field
   uv run python fundamental_ocean/migration/langsmith_export/langsmith_to_cloudsql.py --project longcut --metadata-filter '{"user_id": "123"}'

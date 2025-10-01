@@ -156,7 +156,7 @@ def main():
     parser.add_argument(
         "--workers",
         type=int,
-        default=5,
+        default=30,
         help="Number of parallel workers (default: 5)",
     )
     parser.add_argument(
