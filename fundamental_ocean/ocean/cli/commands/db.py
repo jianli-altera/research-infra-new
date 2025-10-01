@@ -5,6 +5,9 @@ import sys
 from fundamental_ocean.ocean.core.ocean import Ocean
 from fundamental_ocean.ocean.db.examples import show_examples
 from fundamental_ocean.ocean.db.aliases import AliasManager
+from fundamental_ocean.migration.retrieve_benchmark_run import (
+    retrieve_traces_for_benchmark,
+)
 
 
 def add_db_commands(subparsers):
@@ -29,7 +32,7 @@ def add_db_commands(subparsers):
         "--exclude",
         nargs="+",
         help="Fields to exclude from output",
-        default=["agent_trace"],
+        default=[],
     )
 
     # ocean db tasks
@@ -81,7 +84,9 @@ def add_db_commands(subparsers):
     alias_parser = db_subparsers.add_parser(
         "alias", help="Execute predefined query aliases"
     )
-    alias_parser.add_argument("alias_name", nargs="?", help="Name of the alias to execute")
+    alias_parser.add_argument(
+        "alias_name", nargs="?", help="Name of the alias to execute"
+    )
     alias_parser.add_argument(
         "--format",
         choices=["table", "json", "csv"],
@@ -92,7 +97,35 @@ def add_db_commands(subparsers):
         "--list", action="store_true", help="List all available aliases"
     )
     alias_parser.add_argument(
-        "--show", action="store_true", help="Show the query for an alias without executing"
+        "--show",
+        action="store_true",
+        help="Show the query for an alias without executing",
+    )
+
+    # ocean db import - Import data from external sources
+    import_parser = db_subparsers.add_parser(
+        "import", help="Import data from external sources"
+    )
+    import_subparsers = import_parser.add_subparsers(
+        dest="import_type", help="Import commands"
+    )
+
+    # ocean db import benchmark
+    benchmark_parser = import_subparsers.add_parser(
+        "benchmark", help="Import benchmark data from GCS and LangSmith"
+    )
+    benchmark_parser.add_argument(
+        "benchmark_id", help="Benchmark ID (e.g., ca9af7a9_longcut_20251001_160411)"
+    )
+    benchmark_parser.add_argument(
+        "--project",
+        default="longcut-benchmark",
+        help="LangSmith project name (default: longcut-benchmark)",
+    )
+    benchmark_parser.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="Show what would be done without making changes",
     )
     # Allow arbitrary parameters for the alias
     alias_parser.add_argument(
@@ -113,6 +146,7 @@ def handle_db_command(ocean: Ocean, args):
         print("  schema        Show table schemas")
         print("  raw           Execute raw SQL queries")
         print("  alias         Execute predefined query aliases")
+        print("  import        Import data from external sources")
         print("\nFor more help on a specific command:")
         print("  ocean db [command] --help")
         print("\nExamples:")
@@ -124,6 +158,7 @@ def handle_db_command(ocean: Ocean, args):
         print("  ocean db alias client-id client_id=b8221680_run_20250929_065412_2")
         print("  ocean db alias recent days=3 limit=50")
         print("  ocean db alias --list")
+        print("  ocean db import benchmark ca9af7a9_longcut_20251001_160411")
         return
 
     if args.db_command == "executions":
@@ -256,40 +291,52 @@ def handle_db_command(ocean: Ocean, args):
     elif args.db_command == "alias":
         # Handle alias commands
         alias_manager = AliasManager()
-        
+
         # List aliases
         if args.list or (not args.alias_name and not args.params):
             aliases = alias_manager.list_aliases()
             if not aliases:
                 print("No aliases found.")
                 return
-            
+
             print("\n📋 Available query aliases:\n")
             for alias in sorted(aliases, key=lambda a: a.name):
                 print(f"  {alias.name:<20} {alias.description}")
                 if alias.parameters:
-                    required = [p['name'] for p in alias.parameters if p.get('required', True)]
-                    optional = [p['name'] for p in alias.parameters if not p.get('required', True)]
+                    required = [
+                        p["name"] for p in alias.parameters if p.get("required", True)
+                    ]
+                    optional = [
+                        p["name"]
+                        for p in alias.parameters
+                        if not p.get("required", True)
+                    ]
                     if required:
                         print(f"    Required: {', '.join(required)}")
                     if optional:
                         print(f"    Optional: {', '.join(optional)}")
-            
-            print("\n💡 Usage: ocean db alias <alias_name> [param1=value1] [param2=value2] ...")
-            print("   Example: ocean db alias client-id client_id=b8221680_run_20250929_065412_2")
+
+            print(
+                "\n💡 Usage: ocean db alias <alias_name> [param1=value1] [param2=value2] ..."
+            )
+            print(
+                "   Example: ocean db alias client-id client_id=b8221680_run_20250929_065412_2"
+            )
             return
-        
+
         if not args.alias_name:
-            print("❌ Please specify an alias name or use --list to see available aliases.")
+            print(
+                "❌ Please specify an alias name or use --list to see available aliases."
+            )
             return
-        
+
         # Get the alias
         alias = alias_manager.get_alias(args.alias_name)
         if not alias:
             print(f"❌ Alias '{args.alias_name}' not found.")
             print("\n💡 Use 'ocean db alias --list' to see available aliases.")
             return
-        
+
         # Show query without executing
         if args.show:
             print(f"\n📋 Alias: {alias.name}")
@@ -299,44 +346,52 @@ def handle_db_command(ocean: Ocean, args):
             if alias.parameters:
                 print("\n   Parameters:")
                 for param in alias.parameters:
-                    req = "required" if param.get('required', True) else "optional"
-                    default = f" (default: {param['default']})" if 'default' in param else ""
-                    print(f"     - {param['name']} ({req}){default}: {param.get('description', '')}")
+                    req = "required" if param.get("required", True) else "optional"
+                    default = (
+                        f" (default: {param['default']})" if "default" in param else ""
+                    )
+                    print(
+                        f"     - {param['name']} ({req}){default}: {param.get('description', '')}"
+                    )
             return
-        
+
         # Parse parameters
         params = {}
         for param_str in args.params:
-            if '=' not in param_str:
+            if "=" not in param_str:
                 print(f"❌ Invalid parameter format: {param_str}")
                 print("   Parameters should be in key=value format")
                 return
-            key, value = param_str.split('=', 1)
+            key, value = param_str.split("=", 1)
             params[key] = value
-        
+
         # Add defaults for optional parameters
         for param in alias.parameters:
-            if param['name'] not in params and 'default' in param:
-                params[param['name']] = param['default']
-        
+            if param["name"] not in params and "default" in param:
+                params[param["name"]] = param["default"]
+
         # Check required parameters
         required_params = alias.get_required_params()
         missing = [p for p in required_params if p not in params]
         if missing:
             print(f"❌ Missing required parameters: {', '.join(missing)}")
-            print(f"\n💡 Usage: ocean db alias {alias.name} {' '.join(f'{p}=<value>' for p in required_params)}")
+            print(
+                f"\n💡 Usage: ocean db alias {alias.name} {' '.join(f'{p}=<value>' for p in required_params)}"
+            )
             if alias.get_optional_params():
-                print(f"   Optional: {' '.join(f'[{p}=<value>]' for p in alias.get_optional_params())}")
+                print(
+                    f"   Optional: {' '.join(f'[{p}=<value>]' for p in alias.get_optional_params())}"
+                )
             return
-        
+
         # Format and execute the query
         try:
             query = alias.format_query(**params)
             results = ocean.db.execute_raw_query(query)
-            
+
             output = ocean.db.format_output(results, args.format)
             print(output)
-            
+
             # Print summary
             ocean.db.print_query_summary(
                 f"alias '{alias.name}'",
@@ -345,7 +400,28 @@ def handle_db_command(ocean: Ocean, args):
                 limit=None,
                 exclude_fields=None,
             )
-            
+
         except Exception as e:
             print(f"❌ Error executing alias '{alias.name}': {e}", file=sys.stderr)
             sys.exit(1)
+
+    elif args.db_command == "import":
+        # Handle import commands
+        if not args.import_type:
+            print("Usage: ocean db import [type]\n")
+            print("Available import types:")
+            print("  benchmark    Import benchmark data from GCS and LangSmith")
+            return
+
+        if args.import_type == "benchmark":
+            # Import the retrieve function
+
+            # Run the import
+            success = retrieve_traces_for_benchmark(
+                benchmark_id=args.benchmark_id,
+                project=args.project,
+                dry_run=args.dry_run,
+            )
+
+            if not success:
+                sys.exit(1)

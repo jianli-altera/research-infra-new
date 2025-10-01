@@ -19,7 +19,7 @@ Usage:
   uv run python fundamental_ocean/migration/langsmith_export/langsmith_to_cloudsql.py --project longcut --hours 3 --metadata-filter '{"client_id": "contains:run_20250929_211505"}' --save-to-db
 
   # Multiple filters (exact match on version, substring match on client_id)
-  uv run python fundamental_ocean/migration/langsmith_export/langsmith_to_cloudsql.py --project longcut --metadata-filter '{"client_id": "contains:run_20250929_211505", "version": "v2"}' --save-to-db
+  uv run python fundamental_ocean/migration/langsmith_export/langsmith_to_cloudsql.py --project longcut-benchmark --metadata-filter '{"client_id": "contains:run_20250929_211505", "version": "v2"}' --save-to-db
 
   # Save to database with limit
   uv run python fundamental_ocean/migration/langsmith_export/langsmith_to_cloudsql.py --project longcut --save-to-db --limit 10

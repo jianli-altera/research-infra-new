@@ -161,9 +161,21 @@ class QueryCLI:
 
         results_list = [dict(row) for row in results]
 
+        exclude_fields = exclude_fields or []
+
         if output_format == "json":
-            exclude_fields = exclude_fields or []
             self._enrich_json_results(results_list, exclude_fields)
+
+        # Remove agent_trace_id since we have the full agent_trace object (for all formats)
+        if "agent_trace" not in exclude_fields:
+            for result in results_list:
+                if "agent_trace_id" in result and "agent_trace" in result:
+                    del result["agent_trace_id"]
+
+        # Apply field exclusions for non-JSON formats too
+        if output_format != "json":
+            for result in results_list:
+                FieldExclusionHelper.apply_field_exclusions(result, exclude_fields)
 
         return results_list
 

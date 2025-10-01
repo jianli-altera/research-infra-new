@@ -26,7 +26,7 @@ import psycopg2
 @app.function(
     schedule=modal.Cron("30 * * * *"),  # Run every hour at minute 15
     secrets=[POSTGRES_SECRET],
-    timeout=3600,  # 1 hour timeout
+    timeout=18000,  # 5 hours timeout
     retries=modal.Retries(
         max_retries=4,  # Total of 5 attempts (1 initial + 4 retries)
         backoff_coefficient=2.0,

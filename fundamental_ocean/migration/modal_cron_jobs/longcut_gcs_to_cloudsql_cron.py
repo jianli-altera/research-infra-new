@@ -36,7 +36,7 @@ from fundamental_ocean.migration.longcut_gcs_to_cloudsql import (
     schedule=modal.Cron("15 * * * *"),  # Run every hour at minute 0
     secrets=[POSTGRES_SECRET, GCS_SECRET],
     volumes={"/data": benchmark_volume},
-    timeout=3600,  # 1 hour timeout
+    timeout=18000,  # 5 hours timeout
     retries=modal.Retries(
         max_retries=4,  # Total of 5 attempts (1 initial + 4 retries)
         backoff_coefficient=2.0,

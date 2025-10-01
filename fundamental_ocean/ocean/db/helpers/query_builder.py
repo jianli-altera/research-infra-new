@@ -72,6 +72,17 @@ class QueryBuilder:
                 t.source,
                 at.agent_name,
                 at.model,
+                -- Full agent trace content
+                jsonb_build_object(
+                    'id', at.id,
+                    'agent_name', at.agent_name,
+                    'trace_id', at.trace_id,
+                    'message_history', at.message_history,
+                    'tools', at.tools,
+                    'model', at.model,
+                    'langgraph_trace', at.langgraph_trace,
+                    'created_at', at.created_at
+                ) as agent_trace,
                 -- Aggregate verification scores
                 ROUND(AVG(vr.score)::numeric, 2) as avg_verification_score,
                 COUNT(vr.verification_id) as verification_count,
@@ -85,7 +96,8 @@ class QueryBuilder:
             group_by = """
             GROUP BY t.id, t.trace_type, t.task_id, t.benchmark_run_id, t.agent_trace_id,
                      t.code_execution_environment, t.started_at, t.ended_at, t.duration_ms,
-                     t.source, at.agent_name, at.model
+                     t.source, at.agent_name, at.model, at.id, at.trace_id, 
+                     at.message_history, at.tools, at.langgraph_trace, at.created_at
             """
 
         if where_clause:
