@@ -18,6 +18,7 @@ A comprehensive tool for managing orchestrator replay sessions, running notebook
 Install using uv (from the workspace root):
 
 ```bash
+uv venv && source .venv/bin/activate && uv sync
 uv pip install -e tools/
 ```
 
@@ -87,7 +88,7 @@ orch-replay session stop 62ce1abd_13bd_4589_8abb_186b67881718 session_62ce1abd_1
 Replay notebooks with flexible session management.
 
 ```bash
-orch-replay run notebook <task_id> <notebook_path> [OPTIONS]
+orch-replay run replay <task_id> <notebook_path> [OPTIONS]
 ```
 
 **Options:**
@@ -111,22 +112,22 @@ orch-replay run notebook <task_id> <notebook_path> [OPTIONS]
 
 ```bash
 # One-off replay (default) - creates session, runs, cleans up
-orch-replay run notebook my_task ./notebook.ipynb
+orch-replay run replay my_task ./notebook.ipynb
 
 # Use existing session for fast iteration
 orch-replay session start my_task --run-id my_run
-orch-replay run notebook my_task ./notebook.ipynb --run-id my_run
-orch-replay run notebook my_task ./another.ipynb --run-id my_run
+orch-replay run replay my_task ./notebook.ipynb --run-id my_run
+orch-replay run replay my_task ./another.ipynb --run-id my_run
 orch-replay session stop my_task my_run
 
 # Start session and keep it alive for future use
-orch-replay run notebook my_task ./notebook.ipynb --no-cleanup --run-id my_run
+orch-replay run replay my_task ./notebook.ipynb --no-cleanup --run-id my_run
 # Session is still active, can be reused or stopped later
 orch-replay session status my_task my_run
 orch-replay session stop my_task my_run
 
 # Replay specific cell range
-orch-replay run notebook 62ce1abd ./notebook.ipynb --start 1 --end 10
+orch-replay run replay 62ce1abd ./notebook.ipynb --start 1 --end 10
 
 # Verify results after replay
 orch-replay run verify 62ce1abd replay_run_id_123
@@ -148,7 +149,7 @@ orch-replay run verify <task_id> <run_id> [OPTIONS]
 
 ```bash
 # After running a notebook
-orch-replay run notebook my_task ./notebook.ipynb --run-id my_run
+orch-replay run replay my_task ./notebook.ipynb --run-id my_run
 
 # Verify the results
 orch-replay run verify my_task my_run
@@ -204,7 +205,7 @@ orch-replay artifact --help
 # Help for specific commands
 orch-replay session start --help
 orch-replay session status --help
-orch-replay run notebook --help
+orch-replay run replay --help
 ```
 
 ## Library Usage
@@ -379,7 +380,7 @@ ocean tasks --filter "user_query LIKE '%financial analyst%'" --limit 10 --format
 orch-replay artifact download Task_3 test_imports_1758820801
 
 # 3. One-off replay (auto creates and cleans up session)
-orch-replay run notebook 62ce1abd \
+orch-replay run replay 62ce1abd \
   ./downloads/Task_3/test_imports_1758820801/notebooks/main.ipynb \
   --start 1 --run-id my_run
 
@@ -397,13 +398,13 @@ orch-replay artifact download 62ce1abd replay_123456
 orch-replay session start my_task --run-id dev_session
 
 # 2. Iterate quickly - run multiple times on same session
-orch-replay run notebook my_task ./notebook_v1.ipynb \
+orch-replay run replay my_task ./notebook_v1.ipynb \
   --run-id dev_session
 
-orch-replay run notebook my_task ./notebook_v2.ipynb \
+orch-replay run replay my_task ./notebook_v2.ipynb \
   --run-id dev_session --start 5
 
-orch-replay run notebook my_task ./notebook_v3.ipynb \
+orch-replay run replay my_task ./notebook_v3.ipynb \
   --run-id dev_session
 
 # 3. Check session status
@@ -417,14 +418,14 @@ orch-replay session stop my_task dev_session
 
 ```bash
 # 1. Start session and run partial notebook
-orch-replay run notebook my_task ./debug.ipynb \
+orch-replay run replay my_task ./debug.ipynb \
   --no-cleanup --run-id debug_001 --start 0 --end 5
 
 # 2. Session is still active - check status
 orch-replay session status my_task debug_001
 
 # 3. Continue from where you left off
-orch-replay run notebook my_task ./debug.ipynb \
+orch-replay run replay my_task ./debug.ipynb \
   --run-id debug_001 --start 6 --end 10
 
 # 4. Stop when done
