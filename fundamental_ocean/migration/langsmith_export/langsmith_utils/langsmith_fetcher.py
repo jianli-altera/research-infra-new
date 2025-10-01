@@ -5,8 +5,23 @@ LangSmith data fetching with time-based pagination and duplicate tracking.
 
 import time
 from datetime import datetime, timezone, timedelta
-from typing import Dict
+from typing import Dict, Any
+from uuid import UUID
 from langsmith import Client
+
+
+def _sanitize_for_json(obj: Any) -> Any:
+    """Recursively convert UUIDs and other non-serializable objects to strings."""
+    if isinstance(obj, UUID):
+        return str(obj)
+    elif isinstance(obj, dict):
+        return {key: _sanitize_for_json(value) for key, value in obj.items()}
+    elif isinstance(obj, list):
+        return [_sanitize_for_json(item) for item in obj]
+    elif isinstance(obj, datetime):
+        return obj.isoformat()
+    else:
+        return obj
 
 
 def fetch_runs_generator(
@@ -127,19 +142,24 @@ def fetch_runs_generator(
 
 def _convert_run_to_dict(r, run_id: str) -> Dict:
     """Convert a LangSmith run object to dictionary format."""
+
+    # Helper to safely convert to string
+    def safe_str(val):
+        return str(val) if val is not None else None
+
     return {
         "run_id": run_id,
-        "trace_id": str(r.trace_id) if r.trace_id else None,
+        "trace_id": safe_str(r.trace_id),
         "name": r.name,
         "start_time": r.start_time.isoformat() if r.start_time else None,
         "end_time": r.end_time.isoformat() if r.end_time else None,
-        "inputs": r.inputs or {},
-        "outputs": r.outputs or {},
+        "inputs": _sanitize_for_json(r.inputs or {}),
+        "outputs": _sanitize_for_json(r.outputs or {}),
         "error": r.error,
         "session_id": getattr(r, "session_id", None),
-        "parent_run_id": getattr(r, "parent_run_id", None),
-        "root_run_id": getattr(r, "root_run_id", None),
-        "metadata": getattr(r, "metadata", {}),
+        "parent_run_id": safe_str(getattr(r, "parent_run_id", None)),
+        "root_run_id": safe_str(getattr(r, "root_run_id", None)),
+        "metadata": _sanitize_for_json(getattr(r, "metadata", {})),
     }
 
 
