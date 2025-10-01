@@ -1,0 +1,15 @@
+[project]
+name = "training-infra-tools"
+version = "0.1.0"
+description = "Utilities and CLIs for orchestrator replay and notebook downloads"
+requires-python = ">=3.10"
+
+dependencies = [
+    "httpx>=0.28.1",
+    "google-cloud-storage>=3.4.0",
+    # Depend on rl_env workspace package for Modal volume helpers, etc.
+    "training-infra-rl-env>=0.1.0",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8.0.0", "black>=24.0.0", "isort>=5.13.0"]

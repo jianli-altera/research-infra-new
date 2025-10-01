@@ -7,17 +7,22 @@ name = "training-infra"
 version = "0.1.0"
 description = "Training infrastructure using Modal"
 requires-python = ">=3.10"
-dependencies = [
-    "modal>=1.1.4",
-]
+dependencies = ["modal>=1.1.4"]
 
 [tool.setuptools]
 # Prevent automatic package discovery - we use uv workspace for that
 py-modules = []
 
 [tool.setuptools.packages.find]
-where = ["."]  # look in the root directory
-include = ["agent*", "sft*", "eval*", "rl_data*", "rl_env*"]  # include these packages
+where = ["."] # look in the root directory
+include = [
+    "agent*",
+    "sft*",
+    "eval*",
+    "rl_data*",
+    "rl_env*",
+    "tools*",
+] # include these packages
 
 [project.optional-dependencies]
 dev = [
@@ -29,7 +34,7 @@ dev = [
 ]
 
 [tool.uv.workspace]
-members = ["agent", "sft", "rl_env", "rl_data", "eval"]
+members = ["agent", "sft", "rl_env", "rl_data", "eval", "tools"]
 
 [tool.uv.sources]
 # Note: verl is installed from Modal Docker image, not from PyPI

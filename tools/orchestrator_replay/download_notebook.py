@@ -13,7 +13,7 @@ Usage: (assuming you are in the root directory)
     uv run rl_env/envs/utils/download_notebook.py --help
 
 To find available task_id and run_id values, check:
-https://modal.com/storage/fairies/main/spreadsheet_orchestrator_agent_volume
+https://modal.com/storage/fairies/training2/spreadsheet_orchestrator_agent_volume
 """
 
 import argparse
@@ -22,9 +22,7 @@ import os
 from rl_env.envs.orchestrator_env.modal_volume import sandbox_volume
 
 
-def download_notebook(
-    task_id: str, run_id: str, local_dir: str = "./downloads"
-) -> str:
+def download_notebook(task_id: str, run_id: str, local_dir: str = "./downloads") -> str:
     notebook_dir = f"{task_id}/{run_id}/notebooks"
 
     # Create local directory if it doesn't exist
