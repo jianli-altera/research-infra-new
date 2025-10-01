@@ -91,27 +91,40 @@ def download_run_files(run_id: str, task_id: str, root: Path | str = "./download
 
     # Create run directory structure
     root_path = Path(root)
-    runs_dir = root_path / "runs"
+    runs_dir = root_path / task_id / run_id / "runs"
     runs_dir.mkdir(exist_ok=True, parents=True)
-
-    run_dir = runs_dir / run_id
-    run_dir.mkdir(exist_ok=True)
 
     print("📥 Downloading run files from GCS...")
     print(f"   Task ID: {task_id}")
     print(f"   Run ID:  {run_id}")
-    print(f"   Output:  {run_dir}")
+    print(f"   Output:  {runs_dir}")
 
-    # Download input files
-    print("   Downloading Initial.xlsx...")
-    blob = bucket.blob(f"{GCS_TASK_PREFIX}/{task_id}/Initial.xlsx")
-    blob.download_to_filename(run_dir / "Initial.xlsx")
-    print("   ✅ Initial.xlsx")
-
-    print("   Downloading golden_Final.xlsx...")
-    blob = bucket.blob(f"{GCS_TASK_PREFIX}/{task_id}/golden_Final.xlsx")
-    blob.download_to_filename(run_dir / "golden_Final.xlsx")
-    print("   ✅ golden_Final.xlsx")
+    # List all files in the task directory and download Excel files with specific patterns
+    print("   Listing files in GCS directory...")
+    blobs = bucket.list_blobs(prefix=f"{GCS_TASK_PREFIX}/{task_id}/")
+    
+    downloaded_files = []
+    for blob in blobs:
+        filename = blob.name.split('/')[-1]  # Get just the filename
+        
+        # Check if it's an Excel file
+        if filename.lower().endswith('.xlsx'):
+            # Check for "init" pattern (case-insensitive)
+            if 'init' in filename.lower():
+                print(f"   Downloading {filename} as initial.xlsx...")
+                blob.download_to_filename(runs_dir / "initial.xlsx")
+                print("   ✅ initial.xlsx")
+                downloaded_files.append("initial.xlsx")
+            
+            # Check for "gold" pattern (case-insensitive)
+            elif 'gold' in filename.lower():
+                print(f"   Downloading {filename} as golden.xlsx...")
+                blob.download_to_filename(runs_dir / "golden.xlsx")
+                print("   ✅ Golden.xlsx")
+                downloaded_files.append("Golden.xlsx")
+    
+    if not downloaded_files:
+        print("   ⚠️  No Excel files with 'init' or 'gold' patterns found")
 
     # Download output file (wait for it to be available)
     print("   Waiting for output.xlsx...")
@@ -127,8 +140,8 @@ def download_run_files(run_id: str, task_id: str, root: Path | str = "./download
             f"Output file not available after 5 minutes: {GCS_RESULT_PREFIX}/{task_id}/{run_id}/output.xlsx"
         )
 
-    blob.download_to_filename(run_dir / "output.xlsx")
+    blob.download_to_filename(runs_dir / "output.xlsx")
     print("   ✅ output.xlsx")
 
-    print(f"\n✅ Successfully downloaded run files to: {run_dir}")
-    return str(run_dir)
+    print(f"\n✅ Successfully downloaded run files to: {runs_dir}")
+    return str(runs_dir)
