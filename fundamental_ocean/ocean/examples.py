@@ -71,6 +71,10 @@ Example Usage:
     ocean db alias client-id client_id=%run_20250929% operator=LIKE
     ocean db alias client-pattern pattern=run_20250929 limit=50
     
+    # Benchmark run ID search:
+    ocean db alias benchmark-run-id benchmark_run_id=longcut-benchmark-v1
+    ocean db alias benchmark-run-id benchmark_run_id=%longcut% operator=LIKE
+    
     # Generic field search with any operator:
     ocean db alias search field=t.benchmark_run_id value=longcut-benchmark operator==
     ocean db alias search field=t.duration_ms value=30000 operator=>

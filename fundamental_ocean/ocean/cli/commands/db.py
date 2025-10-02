@@ -10,6 +10,61 @@ from fundamental_ocean.migration.retrieve_benchmark_run import (
 )
 
 
+def show_alias_usage(alias):
+    """Show usage information for an alias."""
+    required = alias.get_required_params()
+    optional = alias.get_optional_params()
+
+    if len(required) == 1:
+        # Special syntax for single required parameter
+        print(f"\n💡 Usage: ocean db alias {alias.name} <{required[0]}> [options...]")
+        print(f"   OR: ocean db alias {alias.name} {required[0]}=<value> [options...]")
+    else:
+        # Standard key=value syntax
+        req_params = " ".join(f"{p}=<value>" for p in required)
+        print(f"\n💡 Usage: ocean db alias {alias.name} {req_params} [options...]")
+
+    if optional:
+        print(f"   Optional: {' '.join(f'[{p}=<value>]' for p in optional)}")
+
+
+def parse_alias_params(alias, param_list):
+    """Parse parameters for an alias, supporting positional args for single required params.
+
+    Args:
+        alias: QueryAlias object
+        param_list: List of parameter strings from command line
+
+    Returns:
+        Dict of parsed parameters or None if parsing failed
+    """
+    params = {}
+    required_params = alias.get_required_params()
+
+    # Special case: single required parameter can be positional
+    if len(required_params) == 1 and len(param_list) > 0 and "=" not in param_list[0]:
+        params[required_params[0]] = param_list[0]
+        remaining_params = param_list[1:]
+    else:
+        remaining_params = param_list
+
+    # Parse key=value pairs
+    for param_str in remaining_params:
+        if "=" not in param_str:
+            print(f"❌ Invalid parameter format: {param_str}")
+            print("   Parameters should be in key=value format")
+            return None
+        key, value = param_str.split("=", 1)
+        params[key] = value
+
+    # Add defaults for optional parameters
+    for param in alias.parameters:
+        if param.name not in params and param.default is not None:
+            params[param.name] = param.default
+
+    return params
+
+
 def add_db_commands(subparsers):
     """Add 'ocean db' subcommands."""
     db_parser = subparsers.add_parser("db", help="Database query operations")
@@ -160,7 +215,8 @@ def handle_db_command(ocean: Ocean, args):
         print("  ocean db schema traces")
         print("  ocean db examples")
         print("  ocean db raw \"SELECT * FROM traces WHERE source = 'user' LIMIT 10\"")
-        print("  ocean db alias client-id client_id=b8221680_run_20250929_065412_2")
+        print("  ocean db alias client-id b8221680_run_20250929_065412_2")
+        print("  ocean db alias benchmark-run-id 1d609651_longcut_20251001_181620")
         print("  ocean db alias recent days=3 limit=50")
         print("  ocean db alias --list")
         print("  ocean db import benchmark ca9af7a9_longcut_20251001_160411")
@@ -309,14 +365,8 @@ def handle_db_command(ocean: Ocean, args):
             for alias in sorted(aliases, key=lambda a: a.name):
                 print(f"  {alias.name:<20} {alias.description}")
                 if alias.parameters:
-                    required = [
-                        p["name"] for p in alias.parameters if p.get("required", True)
-                    ]
-                    optional = [
-                        p["name"]
-                        for p in alias.parameters
-                        if not p.get("required", True)
-                    ]
+                    required = [p.name for p in alias.parameters if p.required]
+                    optional = [p.name for p in alias.parameters if not p.required]
                     if required:
                         print(f"    Required: {', '.join(required)}")
                     if optional:
@@ -352,42 +402,26 @@ def handle_db_command(ocean: Ocean, args):
             if alias.parameters:
                 print("\n   Parameters:")
                 for param in alias.parameters:
-                    req = "required" if param.get("required", True) else "optional"
+                    req = "required" if param.required else "optional"
                     default = (
-                        f" (default: {param['default']})" if "default" in param else ""
+                        f" (default: {param.default})"
+                        if param.default is not None
+                        else ""
                     )
-                    print(
-                        f"     - {param['name']} ({req}){default}: {param.get('description', '')}"
-                    )
+                    print(f"     - {param.name} ({req}){default}: {param.description}")
             return
 
         # Parse parameters
-        params = {}
-        for param_str in args.params:
-            if "=" not in param_str:
-                print(f"❌ Invalid parameter format: {param_str}")
-                print("   Parameters should be in key=value format")
-                return
-            key, value = param_str.split("=", 1)
-            params[key] = value
-
-        # Add defaults for optional parameters
-        for param in alias.parameters:
-            if param["name"] not in params and "default" in param:
-                params[param["name"]] = param["default"]
+        params = parse_alias_params(alias, args.params)
+        if params is None:
+            return
 
         # Check required parameters
         required_params = alias.get_required_params()
         missing = [p for p in required_params if p not in params]
         if missing:
             print(f"❌ Missing required parameters: {', '.join(missing)}")
-            print(
-                f"\n💡 Usage: ocean db alias {alias.name} {' '.join(f'{p}=<value>' for p in required_params)}"
-            )
-            if alias.get_optional_params():
-                print(
-                    f"   Optional: {' '.join(f'[{p}=<value>]' for p in alias.get_optional_params())}"
-                )
+            show_alias_usage(alias)
             return
 
         # Format and execute the query

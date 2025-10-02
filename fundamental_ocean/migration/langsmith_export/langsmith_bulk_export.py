@@ -81,6 +81,19 @@ class LangSmithBulkExporter:
 
         return response.json()
 
+    def find_destination_by_bucket(self, bucket_name: str) -> Optional[str]:
+        """Find an existing destination ID by bucket name."""
+        destinations = self.list_destinations()
+
+        for dest in destinations:
+            if dest.get("config", {}).get("bucket_name") == bucket_name:
+                print(
+                    f"✅ Found existing destination for bucket '{bucket_name}': {dest['id']}"
+                )
+                return dest["id"]
+
+        return None
+
     def create_export(
         self,
         destination_id: str,
@@ -95,8 +108,8 @@ class LangSmithBulkExporter:
         project_uuid = os.getenv("LANGSMITH_PROJECT_ID")
 
         export_config = {
-            "destination_id": destination_id,
-            "session_id": project_uuid,  # Project name is used as session_id
+            "bulk_export_destination_id": destination_id,
+            "session_id": project_uuid,  # Project UUID (not name)
             "start_time": start_time.isoformat(),
             "end_time": end_time.isoformat(),
         }
@@ -119,7 +132,7 @@ class LangSmithBulkExporter:
         result = response.json()
         export_id = result["id"]
         print(f"✅ Created export job: {export_id}")
-        print(f"   Project: {project_name}")
+        print(f"   Project UUID: {project_uuid}")
         print(f"   Time range: {start_time.isoformat()} to {end_time.isoformat()}")
 
         if wait_for_completion:
@@ -305,38 +318,63 @@ def main():
     if args.destination_id:
         destination_id = args.destination_id
     elif args.bucket:
-        # Create a new destination
-        # Support both AWS and GCS credentials
-        access_key = os.getenv("GCP_ACCESS_KEY")
-        secret_key = os.getenv("GCP_ACCESS_SECRET_KEY")
-        if not access_key or not secret_key:
-            print("Provide GCP_ACCESS_KEY and GCP_ACCESS_SECRET_KEY in .env")
+        # Check if a destination already exists for this bucket
+        existing_destinations = exporter.list_destinations()
+        matching_destination = None
 
-        destination_config = {
-            "destination_type": "s3",
-            "display_name": f"LangSmith Export - {args.bucket}",
-            "config": {
-                "bucket_name": args.bucket,
-                "prefix": args.prefix,
-            },
-            "credentials": {
-                "access_key_id": access_key,
-                "secret_access_key": secret_key,
-            },
-        }
+        for dest in existing_destinations:
+            if (
+                dest.get("config", {}).get("bucket_name") == args.bucket
+                and dest.get("config", {}).get("prefix") == args.prefix
+            ):
+                matching_destination = dest
+                break
 
-        if args.endpoint_url:
-            destination_config["config"]["endpoint_url"] = args.endpoint_url
-            # For GCS, we don't need to specify a region
-            if "storage.googleapis.com" in args.endpoint_url:
-                # GCS doesn't use regions in the same way as AWS
-                pass
+        if matching_destination:
+            destination_id = matching_destination["id"]
+            print(f"\n♻️  Using existing destination: {destination_id}")
+            print(f"   Name: {matching_destination.get('display_name', 'Unknown')}")
+            print(f"   Bucket: {args.bucket}")
+            print(f"   Prefix: {args.prefix}")
+        else:
+            # Create a new destination only if one doesn't exist
+            print(
+                f"\n🆕 No existing destination found for bucket '{args.bucket}' with prefix '{args.prefix}'"
+            )
+            print("   Creating new destination...")
+
+            # Support both AWS and GCS credentials
+            access_key = os.getenv("GCP_ACCESS_KEY")
+            secret_key = os.getenv("GCP_ACCESS_SECRET_KEY")
+            if not access_key or not secret_key:
+                print("Provide GCP_ACCESS_KEY and GCP_ACCESS_SECRET_KEY in .env")
+                parser.error("Missing required GCS credentials")
+
+            destination_config = {
+                "destination_type": "s3",
+                "display_name": f"LangSmith Export - {args.bucket}",
+                "config": {
+                    "bucket_name": args.bucket,
+                    "prefix": args.prefix,
+                },
+                "credentials": {
+                    "access_key_id": access_key,
+                    "secret_access_key": secret_key,
+                },
+            }
+
+            if args.endpoint_url:
+                destination_config["config"]["endpoint_url"] = args.endpoint_url
+                # For GCS, we don't need to specify a region
+                if "storage.googleapis.com" in args.endpoint_url:
+                    # GCS doesn't use regions in the same way as AWS
+                    pass
+                else:
+                    destination_config["config"]["region"] = args.region
             else:
                 destination_config["config"]["region"] = args.region
-        else:
-            destination_config["config"]["region"] = args.region
 
-        destination_id = exporter.create_destination(destination_config)
+            destination_id = exporter.create_destination(destination_config)
     else:
         # List existing destinations and prompt
         destinations = exporter.list_destinations()
@@ -358,7 +396,6 @@ def main():
     # Create the export
     export_id = exporter.create_export(
         destination_id=destination_id,
-        project_name=args.project,
         start_time=start_time,
         end_time=end_time,
         filter_expression=args.filter,
