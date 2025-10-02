@@ -37,25 +37,11 @@ class ModalProcessor:
         script: str,
         output_path: Optional[str] = None,
         packages: Optional[List[str]] = None,
-        resources: Optional[Dict[str, Any]] = None,
         env_vars: Optional[Dict[str, str]] = None,
-        env_from: Optional[str] = None,
     ) -> Dict[str, Any]:
-        """Submit a freeform processing job to Modal.
+        """Submit a processing job using the clean v2 interface.
 
-        Args:
-            manifest: Manifest of input data (for metadata)
-            manifest_path: Path where manifest is stored (ocean:// or gs://)
-            script: Path to processing script (must define a process() function)
-            output_path: Output path (ocean:// URI or cloud storage URI).
-                        If not specified, defaults to staging/{dataset}/{split}/processed/{run_id}/
-            packages: Additional pip packages to install (e.g., ["torch==2.0.0"])
-            resources: Resource requirements (cpu, mem, gpu)
-            env_vars: Environment variables (include GCS_CREDENTIALS_JSON for GCS auth)
-            env_from: File to load environment variables from
-
-        Returns:
-            Job submission details including run_id
+        This version uses the simplified process(dataset, output_path) interface.
         """
         # Generate run ID
         run_id = (
@@ -64,23 +50,10 @@ class ModalProcessor:
 
         # Determine output path
         if not output_path:
-            # Default to staging area based on manifest metadata
             dataset = manifest.dataset or "default"
             split = manifest.split or "train"
             output_path = f"ocean://staging/{dataset}/{split}/processed/{run_id}/"
             print(f"ℹ️  No output path specified, using default: {output_path}")
-
-        # Load environment variables from file if specified
-        all_env_vars = env_vars or {}
-        if env_from:
-            env_path = Path(env_from)
-            if env_path.exists():
-                with open(env_path) as f:
-                    for line in f:
-                        line = line.strip()
-                        if line and not line.startswith("#") and "=" in line:
-                            key, value = line.split("=", 1)
-                            all_env_vars[key.strip()] = value.strip()
 
         # Read script content
         script_path = Path(script)
@@ -90,40 +63,38 @@ class ModalProcessor:
         with open(script_path) as f:
             script_content = f.read()
 
-        # Resolve manifest path: ocean:// → gs:// or s3://
+        # Resolve paths
         if manifest_path.startswith("ocean://"):
             manifest_uri = self._resolve_uri(manifest_path)
-            print(f"📋 Resolved manifest: {manifest_path} → {manifest_uri}")
         else:
             manifest_uri = manifest_path
-            print(f"📋 Manifest URI: {manifest_uri}")
 
-        # Resolve output path: ocean:// → gs:// or s3://
         if output_path.startswith("ocean://"):
-            output_uri_resolved = self._resolve_uri(output_path)
-            print(f"📤 Resolved output: {output_path} → {output_uri_resolved}")
+            output_uri = self._resolve_uri(output_path)
         else:
-            output_uri_resolved = output_path
+            output_uri = output_path
 
-        # Prepare job parameters
+        # Add database DSN to environment
+        all_env_vars = env_vars or {}
+        if self.profile_config and self.profile_config.registry:
+            all_env_vars["DATABASE_DSN"] = self.profile_config.registry.dsn
+
+        # Prepare job parameters for v2
         job_params = {
-            "manifest_uri": manifest_uri,  # Physical GCS/S3 URI
+            "manifest_uri": manifest_uri,
             "script_content": script_content,
-            "output_uri": output_uri_resolved,  # Physical GCS/S3 URI
+            "output_path": output_uri,
             "packages": packages or [],
-            "resources": resources or {"cpu": 4, "mem": "8g", "gpu": 0},
             "env_vars": all_env_vars,
         }
 
-        print(f"🚀 Submitting job {run_id} to Modal...")
+        print(f"🚀 Submitting job {run_id}")
         print(f"   Script: {script}")
-        print(f"   Input: {len(manifest)} entries from manifest {manifest.run_id}")
+        print(f"   Dataset: {len(manifest)} entries")
         print(f"   Output: {output_path}")
-        print(f"   Packages: {packages or 'none'}")
-        print(f"   Resources: {resources}")
 
         try:
-            # Submit to Modal using the Modal SDK
+            # Submit to Modal app
             result = self._submit_to_modal(run_id, job_params)
 
             return {
@@ -131,9 +102,7 @@ class ModalProcessor:
                 "status": "submitted",
                 "modal_function_id": result.get("function_id"),
                 "submitted_at": datetime.now().isoformat(),
-                "manifest_uri": manifest_uri,
                 "output_uri": output_path,
-                "job_params": job_params,
             }
 
         except Exception as e:
@@ -155,36 +124,16 @@ class ModalProcessor:
     def _submit_to_modal(
         self, run_id: str, job_params: Dict[str, Any]
     ) -> Dict[str, Any]:
-        """
-        Submit job to Modal using the Modal SDK.
-
-        This uses the persistent Modal app (modal_app.py) to execute the processing.
-
-        Args:
-            run_id: Processing run ID
-            job_params: Job parameters
-
-        Returns:
-            Modal submission result
-        """
+        """Submit job to Modal app with clean interface."""
         try:
-            # Import Modal SDK
-            print(
-                "🔍 Looking up Modal function 'ocean-data-processor::process_with_script'..."
-            )
+            print("🔍 Looking up Modal function 'ocean-data-processor::process'...")
 
-            # Get reference to the deployed function
-            # See: https://modal.com/docs/reference/modal.Function#from_name
-            process_fn = modal.Function.from_name(
-                "ocean-data-processor", "process_with_script"
-            )
+            # Get reference to the function
+            process_fn = modal.Function.from_name("ocean-data-processor", "process")
 
             print("✅ Found Modal function")
-            print(
-                f"🚀 Launching job on Modal with {len(job_params.get('packages', []))} custom packages..."
-            )
 
-            # See: https://modal.com/docs/reference/modal.Function#spawn
+            # Submit the job
             call = process_fn.spawn(**job_params)
 
             print("✅ Modal job launched successfully!")
@@ -197,37 +146,17 @@ class ModalProcessor:
 
         except ImportError as e:
             print(f"❌ Modal SDK not available: {e}")
-            print("   To submit real jobs, install Modal: pip install modal")
-            print(f"   Then deploy the app: modal deploy {self.modal_app_path}")
-
-            # Return mock result for development
             return {
                 "function_id": f"mock-{run_id}",
                 "status": "mock",
             }
 
         except Exception as e:
-            # Show the ACTUAL error before handling it
-            print(f"\n❌ Modal error: {type(e).__name__}: {e}")
-
-            # Catch Modal-specific errors
-            error_msg = str(e)
-            if (
-                "not found" in error_msg.lower()
-                or "does not exist" in error_msg.lower()
-            ):
+            print(f"❌ Modal submission failed: {e}")
+            if "not found" in str(e).lower():
                 print("\n⚠️  Modal app 'ocean-data-processor' not found.")
-                print(f"   Deploy it first: modal deploy {self.modal_app_path}")
-                print("\n   To check deployed apps: modal app list")
-
-                return {
-                    "function_id": f"mock-{run_id}",
-                    "status": "not_deployed",
-                }
-            else:
-                # Re-raise other exceptions with full traceback
-                print("\n   This is an unexpected error - see full traceback above")
-                raise
+                print("   Deploy it first: modal deploy modal_app.py")
+            raise
 
     def logs(self, run_id: str, follow: bool = False) -> str:
         """Get logs for a processing run.

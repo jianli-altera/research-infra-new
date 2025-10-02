@@ -93,13 +93,11 @@ def handle_process_command(ocean: Ocean, args):
         # Submit job
         result = processor.submit(
             manifest=manifest,
-            manifest_path=args.manifest,  # Pass the path separately
+            manifest_path=args.manifest,
             script=args.script,
             output_path=args.out,
             packages=args.packages,
-            resources=resources,
             env_vars=env_vars,
-            env_from=args.env_from,
         )
 
         run_id = result["run_id"]

@@ -320,10 +320,10 @@ class QueryCLI:
         alias_params: Optional[Dict[str, Any]] = None,
     ) -> List[Dict[str, Any]]:
         """Generic query method that all commands can use.
-
+        
         This method provides a unified interface for all query types,
         ensuring consistency between ocean db and ocean select commands.
-
+        
         Args:
             query_type: Type of query ("executions", "tasks", "verifications", "raw", "alias")
             filter: Combined filter condition (parsed into WHERE/HAVING)
@@ -336,14 +336,14 @@ class QueryCLI:
             raw_query: Raw SQL query (for query_type="raw")
             alias_name: Alias name (for query_type="alias")
             alias_params: Alias parameters (for query_type="alias")
-
+            
         Returns:
             List of result dictionaries
         """
         # Parse filter if provided and not already split
         if filter and not (where or having):
             where, having = self.parse_filter_condition(filter)
-
+        
         # Route to appropriate query method
         if query_type == "executions":
             return self.query_executions(
@@ -352,15 +352,19 @@ class QueryCLI:
                 params=params,
                 limit=limit,
                 output_format=output_format,
-                exclude_fields=exclude_fields,
+                exclude_fields=exclude_fields
             )
         elif query_type == "tasks":
             return self.query_tasks(
-                where_clause=where or "", params=params, limit=limit
+                where_clause=where or "",
+                params=params,
+                limit=limit
             )
         elif query_type == "verifications":
             return self.query_verification_details(
-                where_clause=where or "", params=params, limit=limit
+                where_clause=where or "",
+                params=params,
+                limit=limit
             )
         elif query_type == "raw":
             if not raw_query:
@@ -371,7 +375,6 @@ class QueryCLI:
                 raise ValueError("alias_name parameter required for query_type='alias'")
             # Import here to avoid circular dependency
             from fundamental_ocean.ocean.db.aliases import AliasManager
-
             alias_manager = AliasManager()
             alias = alias_manager.get_alias(alias_name)
             if not alias:

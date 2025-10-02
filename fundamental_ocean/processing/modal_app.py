@@ -1,169 +1,240 @@
 """
-Modal App for Ocean Data Processing (Freeform Mode)
+Modal App for Ocean Data Processing
 
-This is a persistent Modal app that executes arbitrary data processing scripts
-with full control over I/O. It supports:
-- Dynamic package installation
-- GCS authentication and storage I/O
-- Manifest-based processing
-- Custom processing scripts
+This provides a clean process(dataset, output_path) interface for data processing.
 """
 
-import time
-import modal  # type: ignore
 import json
 import os
+import time
 import traceback
-from typing import Dict, Any, Optional, List
-from fundamental_ocean.processing.utils import load_manifest, execute_freeform_script
-from fundamental_ocean.migration.modal_cron_jobs.modal_app import GCS_SECRET
+import modal
+from typing import Dict, Any, List, Optional
+from fundamental_ocean.ocean.core.unified_query import UnifiedQueryHandler
+import importlib.util
+from pathlib import Path
+from fundamental_ocean.migration.utils.gcs_utils import create_gcs_client
 
 # Create the Modal app
 app = modal.App("ocean-data-processor")
 
-# Base image with common dependencies
-# Note: We need to install fundamental_ocean package to get access to gcs_utils
-# Create base image with all common dependencies
+# Base image with dependencies
 base_image = (
     modal.Image.debian_slim(python_version="3.11")
-    # Install all required dependencies
     .pip_install_from_pyproject("pyproject.toml")
-    # Install additional dependencies for cron jobs
-    .pip_install(
-        "google-cloud-storage>=2.10.0",  # For GCS operations
-    )
-    # Add the fundamental_ocean package
+    .pip_install("google-cloud-storage>=2.10.0")
     .add_local_python_source("fundamental_ocean")
-    .add_local_file(
-        local_path="fundamental_ocean/models/schema.sql",
-        remote_path="/root/fundamental_ocean/models/schema.sql",
-    )
 )
-# Volume for caching shards and intermediate data
-cache_volume = modal.Volume.from_name("ocean-cache", create_if_missing=True)
+
+# Volume for output data
+output_volume = modal.Volume.from_name("ocean-output", create_if_missing=True)
+
+# GCS credentials secret
+GCS_SECRET = modal.Secret.from_name("gcp-credentials")
 
 
 @app.function(
     image=base_image,
-    volumes={"/cache": cache_volume},
+    volumes={"/output": output_volume},
     timeout=3600 * 4,  # 4 hour timeout
     secrets=[GCS_SECRET],
 )
-def process_with_script(
+def process(
     manifest_uri: str,
     script_content: str,
-    output_uri: str,
+    output_path: str,
     packages: Optional[List[str]] = None,
-    resources: Optional[Dict[str, Any]] = None,
     env_vars: Optional[Dict[str, str]] = None,
 ) -> Dict[str, Any]:
     """
-    Execute a processing script with the given manifest.
+    Execute processing with clean interface: process(dataset, output_path).
 
     Args:
-        manifest_uri: Cloud storage URI to manifest (gs://, s3://)
-        script_content: Python script content to execute
-        output_uri: Cloud storage URI for output
-        packages: Additional pip packages to install at runtime
-        resources: Resource configuration (cpu, memory, gpu)
-        env_vars: Environment variables (must include GCS_CREDENTIALS_JSON for GCS access)
+        manifest_uri: URI to manifest file (gs:// or local)
+        script_content: Python script defining process(dataset, output_path)
+        output_path: Where outputs should be written (gs:// or local)
+        packages: Additional packages to install
+        env_vars: Environment variables to set
 
     Returns:
-        Processing results including stats and output location
+        Processing results
     """
 
     start_time = time.time()
 
     try:
-        # Set environment variables (including GCS credentials)
+        # Set environment variables
         if env_vars:
             for key, value in env_vars.items():
                 os.environ[key] = value
 
-        # Set Ocean-specific environment variables
-        os.environ["OCEAN_MANIFEST_URI"] = manifest_uri
-        os.environ["OCEAN_OUTPUT_URI"] = output_uri
-        os.environ["OCEAN_CACHE_DIR"] = "/cache"
+        # Install additional packages if needed
+        if packages:
+            import subprocess
 
-        # Load manifest
+            for package in packages:
+                print(f"📦 Installing {package}")
+                subprocess.check_call(["pip", "install", package])
+
+        # Load manifest to get query parameters
         print(f"📋 Loading manifest from {manifest_uri}")
-        manifest = load_manifest(manifest_uri)
-        print(f"✓ Loaded {manifest['entry_count']} entries")
+        manifest_data = load_manifest(manifest_uri)
 
-        # Store manifest for script access
-        os.environ["OCEAN_MANIFEST_JSON"] = json.dumps(manifest)
+        # Fetch the full dataset using the same query that created the manifest
+        print(f"🔍 Fetching dataset ({manifest_data['entry_count']} entries)")
+        dataset = fetch_dataset_from_manifest(manifest_data)
+        print(f"✅ Loaded {len(dataset)} records")
 
-        # Execute freeform script
-        result = execute_freeform_script(
-            script_content=script_content,
-            manifest=manifest,
-            output_uri=output_uri,
-        )
+        # Prepare output directory
+        if output_path.startswith("gs://"):
+            # For GCS, use a local temp directory first
+            local_output = Path("/output/temp_" + str(int(time.time())))
+            local_output.mkdir(parents=True, exist_ok=True)
+        else:
+            local_output = Path(output_path)
+            local_output.mkdir(parents=True, exist_ok=True)
+
+        # Execute user script
+        print("🚀 Executing processing script")
+        spec = importlib.util.spec_from_loader("user_script", loader=None)
+        user_module = importlib.util.module_from_spec(spec)
+
+        # Execute the script
+        exec(script_content, user_module.__dict__)
+
+        # Check for process function
+        if not hasattr(user_module, "process"):
+            raise ValueError(
+                "Script must define a process(dataset, output_path) function"
+            )
+
+        # Call the process function with clean interface
+        result = user_module.process(dataset, str(local_output))
+
+        # If output was GCS, upload the results
+        if output_path.startswith("gs://"):
+            print(f"📤 Uploading results to {output_path}")
+            upload_directory_to_gcs(local_output, output_path)
+            # Clean up local temp directory
+            import shutil
+
+            shutil.rmtree(local_output)
 
         # Commit volume changes
-        cache_volume.commit()
+        output_volume.commit()
 
-        duration_s = time.time() - start_time
+        duration = time.time() - start_time
 
         return {
             "status": "success",
-            "duration_s": duration_s,
-            "input_entries": manifest["entry_count"],
-            "output_uri": output_uri,
+            "duration_seconds": duration,
+            "dataset_size": len(dataset),
+            "output_path": output_path,
             "result": result,
         }
 
     except Exception as e:
-        duration_s = time.time() - start_time
+        duration = time.time() - start_time
         error_trace = traceback.format_exc()
         print(f"❌ Processing failed: {e}")
         print(error_trace)
 
         return {
             "status": "failed",
-            "duration_s": duration_s,
+            "duration_seconds": duration,
             "error": str(e),
             "traceback": error_trace,
         }
 
 
-# ============================================================================
-# Local Entry Point (for Modal CLI deployment)
-# ============================================================================
+def load_manifest(uri: str) -> Dict[str, Any]:
+    """Load manifest from file or GCS."""
+    if uri.startswith("gs://"):
+        client = create_gcs_client()
+
+        # Parse GCS path
+        parts = uri.replace("gs://", "").split("/", 1)
+        bucket_name = parts[0]
+        blob_name = parts[1] if len(parts) > 1 else ""
+
+        bucket = client.bucket(bucket_name)
+        blob = bucket.blob(blob_name)
+        content = blob.download_as_text()
+    else:
+        with open(uri) as f:
+            content = f.read()
+
+    # Parse manifest (first line is metadata)
+    lines = content.strip().split("\n")
+    metadata = json.loads(lines[0])
+
+    return metadata
 
 
-@app.local_entrypoint()
-def main(
-    manifest_uri: str = "/tmp/ocean_manifests/test.jsonl",
-    script_path: str = "./process_script.py",
-    output_uri: str = "gs://test-bucket/output/",
-    packages: str = "",
-):
+def fetch_dataset_from_manifest(
+    manifest_metadata: Dict[str, Any],
+) -> List[Dict[str, Any]]:
     """
-    Local entry point for testing Modal deployment.
-
-    Usage:
-        modal run modal_app.py --manifest-uri /path/to/manifest.jsonl --script-path ./script.py
+    Fetch the full dataset by re-running the query that created the manifest.
+    This ensures we get the exact same format as 'ocean db --format json'.
     """
-    # Read script content
-    with open(script_path) as f:
-        script_content = f.read()
+    # Get database connection from environment
+    dsn = os.environ.get("DATABASE_DSN")
+    if not dsn:
+        raise ValueError("DATABASE_DSN environment variable required")
 
-    # Parse packages
-    package_list = [p.strip() for p in packages.split(",")] if packages else []
+    # Initialize query handler
+    handler = UnifiedQueryHandler(dsn)
 
-    # Submit processing job
-    print("🚀 Submitting job...")
-    print(f"   Manifest: {manifest_uri}")
-    print(f"   Script: {script_path}")
-    print(f"   Packages: {package_list}")
+    # Extract query parameters from manifest metadata
+    query_params = manifest_metadata.get("metadata", {}).get("query_params", {})
+    query_type = manifest_metadata.get("metadata", {}).get("selector", "executions")
 
-    result = process_with_script.remote(
-        manifest_uri=manifest_uri,
-        script_content=script_content,
-        output_uri=output_uri,
-        packages=package_list,
+    # Execute the same query that created the manifest
+    results = handler.execute(
+        mode="display",  # We want the full data, not a manifest
+        query_type=query_type,
+        output_format="json",  # Always JSON format for dataset
+        **query_params,
     )
 
-    print("\n✅ Processing complete!")
-    print(json.dumps(result, indent=2))
+    # The handler returns formatted output string, but we need the raw data
+    # So we'll query directly
+    results = handler.query_cli.query_generic(
+        query_type=query_type, output_format="json", **query_params
+    )
+
+    handler.disconnect()
+
+    return results
+
+
+def upload_directory_to_gcs(local_dir: Path, gcs_uri: str):
+    """Upload a directory to GCS."""
+
+    client = create_gcs_client()
+
+    # Parse GCS URI
+    parts = gcs_uri.replace("gs://", "").split("/", 1)
+    bucket_name = parts[0]
+    prefix = parts[1] if len(parts) > 1 else ""
+
+    bucket = client.bucket(bucket_name)
+
+    # Upload all files
+    for file_path in local_dir.rglob("*"):
+        if file_path.is_file():
+            relative_path = file_path.relative_to(local_dir)
+            blob_name = f"{prefix}/{relative_path}".replace("//", "/")
+
+            blob = bucket.blob(blob_name)
+            blob.upload_from_filename(str(file_path))
+            print(f"  ✅ Uploaded {relative_path} -> gs://{bucket_name}/{blob_name}")
+
+
+# Local entry point for testing
+@app.local_entrypoint()
+def main():
+    """Test entry point."""
+    print("🧪 Ocean Data Processor V2 - Clean Interface")
+    print("Deploy with: modal deploy modal_app_v2.py")
