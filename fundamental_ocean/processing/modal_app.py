@@ -8,40 +8,32 @@ import json
 import os
 import time
 import traceback
-import modal  # type: ignore
 from typing import Dict, Any, List, Optional
 from fundamental_ocean.core.unified_query import UnifiedQueryHandler
 import importlib.util
 from pathlib import Path
 from fundamental_ocean.migration.utils.gcs_utils import create_gcs_client
+from fundamental_ocean.utils.modal_utils import base_image, GCS_SECRET
+import modal  # type: ignore
+
+# Base image with dependencies
+updated_image = base_image.add_local_file(
+    local_path="fundamental_ocean/processing/scripts/orchestrator_processor/graph.py",
+    remote_path="/app/graph.py",
+).add_local_file(
+    local_path="fundamental_ocean/processing/scripts/orchestrator_processor/auto_generated_script.py",
+    remote_path="/app/auto_generated_script.py",
+)
 
 # Create the Modal app
 app = modal.App("ocean-data-processor")
 
-# Base image with dependencies
-base_image = (
-    modal.Image.debian_slim(python_version="3.11")
-    .pip_install_from_pyproject("pyproject.toml")
-    .add_local_python_source("fundamental_ocean")
-    .add_local_file(
-        local_path="fundamental_ocean/processing/scripts/orchestrator_processor/graph.py",
-        remote_path="/app/graph.py",
-    )
-    .add_local_file(
-        local_path="fundamental_ocean/processing/scripts/orchestrator_processor/auto_generated_script.py",
-        remote_path="/app/auto_generated_script.py",
-    )
-)
-
 # Volume for output data
 output_volume = modal.Volume.from_name("ocean-output", create_if_missing=True)
 
-# GCS credentials secret
-GCS_SECRET = modal.Secret.from_name("gcs")
-
 
 @app.function(
-    image=base_image,
+    image=updated_image,
     volumes={"/output": output_volume},
     timeout=3600 * 4,  # 4 hour timeout
     secrets=[GCS_SECRET],

@@ -11,9 +11,7 @@ import os
 from datetime import datetime
 
 import modal  # type: ignore
-
-from fundamental_ocean.migration.modal_cron_jobs.modal_app import (
-    app,
+from fundamental_ocean.utils.modal_utils import (
     POSTGRES_SECRET,
 )
 from fundamental_ocean.migration.programmatic_verification_migration import (
@@ -21,6 +19,7 @@ from fundamental_ocean.migration.programmatic_verification_migration import (
 )
 from fundamental_ocean.config import get_database_url
 import psycopg2
+from fundamental_ocean.migration.modal_cron_jobs.modal_app import app
 
 
 @app.function(

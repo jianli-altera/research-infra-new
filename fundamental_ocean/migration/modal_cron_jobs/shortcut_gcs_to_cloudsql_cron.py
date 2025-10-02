@@ -14,14 +14,14 @@ from typing import Optional
 
 import modal  # type: ignore
 
-from fundamental_ocean.migration.modal_cron_jobs.modal_app import (
-    app,
+from fundamental_ocean.utils.modal_utils import (
     benchmark_volume,
     POSTGRES_SECRET,
     GCS_SECRET,
 )
 from fundamental_ocean.migration.shortcut_gcs_to_cloudsql import GCSToCloudSQLMigrator
 from fundamental_ocean.config import get_database_url, get_gcs_bucket
+from fundamental_ocean.migration.modal_cron_jobs.modal_app import app
 
 
 @app.function(

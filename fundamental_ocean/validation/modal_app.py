@@ -1,6 +1,7 @@
-from modal import App, Image, Secret  # type: ignore
-import modal  # type: ignore
+from fundamental_ocean.utils.modal_utils import App  # type: ignore
 import os
+import modal  # type: ignore
+from fundamental_ocean.utils.modal_utils import base_image, POSTGRES_SECRET
 
 # Import validator functions
 from fundamental_ocean.validation.excel_trace_validators import (
@@ -13,25 +14,10 @@ from fundamental_ocean.validation.remove_orphans_validator import (
     run_orphan_cleanup_cron,
 )
 
-# Create base image with all common dependencies
-base_image = (
-    Image.debian_slim(python_version="3.11")
-    # Install all required dependencies
-    .pip_install_from_pyproject("pyproject.toml")
-    # Install additional dependencies for cron jobs
-    # Add the fundamental_ocean package
-    .add_local_python_source("fundamental_ocean")
-    .add_local_file(
-        local_path="fundamental_ocean/models/schema.sql",
-        remote_path="/root/fundamental_ocean/models/schema.sql",
-    )
-)
-
 # Create the main Modal app for validation
 app = App("fundamental-ocean-validation-cron", image=base_image)
 
 # Define secret reference
-POSTGRES_SECRET = Secret.from_name("postgres")
 
 
 # Excel validation cron job - runs every hour at minute 15

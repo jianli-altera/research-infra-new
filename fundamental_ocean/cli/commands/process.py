@@ -134,6 +134,18 @@ def add_process_commands(subparsers):
         help="Only list files without downloading",
     )
 
+    # ocean process logs
+    logs_parser = process_subparsers.add_parser(
+        "logs", help="View logs for a processing run"
+    )
+    logs_parser.add_argument("run_id", help="Processing run ID")
+    logs_parser.add_argument(
+        "--follow",
+        "-f",
+        action="store_true",
+        help="Follow logs in real-time (not implemented yet)",
+    )
+
 
 def handle_process_command(ocean: Ocean, args):
     """Handle 'ocean process' commands."""
@@ -380,3 +392,16 @@ def handle_process_command(ocean: Ocean, args):
         except Exception as e:
             print(f"❌ Error during download: {e}")
             sys.exit(1)
+
+    elif args.process_command == "logs":
+        # View logs for a processing run
+        print(f"📋 Fetching logs for run: {args.run_id}\n")
+
+        # Get logs using the processor
+        logs = processor.logs(args.run_id, follow=args.follow)
+
+        # Print the logs
+        print(logs)
+
+        if args.follow:
+            print("\n⚠️  Note: Real-time log following is not implemented yet")

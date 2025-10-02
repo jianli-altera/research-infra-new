@@ -19,17 +19,17 @@ from pathlib import Path
 import json
 from typing import Optional
 
-import modal  # type: ignore
-
-from fundamental_ocean.migration.modal_cron_jobs.modal_app import (
-    app,
+from fundamental_ocean.utils.modal_utils import (
     benchmark_volume,
     POSTGRES_SECRET,
     GCS_SECRET,
 )
+from fundamental_ocean.migration.modal_cron_jobs.modal_app import app
 from fundamental_ocean.migration.longcut_gcs_to_cloudsql import (
     link_gcs_benchmarks_to_traces,
 )
+
+import modal  # type: ignore
 
 
 @app.function(

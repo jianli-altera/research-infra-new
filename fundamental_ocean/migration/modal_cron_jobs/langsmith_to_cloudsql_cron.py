@@ -15,8 +15,7 @@ import modal  # type: ignore
 from langsmith import Client  # type: ignore
 
 
-from fundamental_ocean.migration.modal_cron_jobs.modal_app import (
-    app,
+from fundamental_ocean.utils.modal_utils import (
     trace_volume,
     LANGSMITH_SECRET,
     POSTGRES_SECRET,
@@ -24,6 +23,8 @@ from fundamental_ocean.migration.modal_cron_jobs.modal_app import (
 from fundamental_ocean.migration.langsmith_export.langsmith_utils.batch_processor import (
     fetch_and_process_with_limit,
 )
+
+from fundamental_ocean.migration.modal_cron_jobs.modal_app import app
 
 
 @app.function(
