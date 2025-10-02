@@ -11,7 +11,7 @@ from uuid import uuid4
 from verl.experimental.agent_loop.agent_loop import AgentLoopBase, AgentLoopOutput, register
 
 # Import our modular components (all use adapter/strategy pattern)
-from .modal_client import ModalSandboxClient
+from .modal_sandbox_client import ModalSandboxClient
 from .json_file_oracle_manager import JsonFileOracleManager
 from .generation_backend import MultiBackendGenerator
 from .verl_tokenizer import VerlTokenizer

@@ -5,11 +5,11 @@ OrchestratorExcelAgentLoop from orchestrator_excel_agent_loop.py
 """
 
 from .excel_agent import ExcelAgent
-from .modal_client import ModalSandboxClient
+from .modal_sandbox_client import ModalSandboxClient
 from .json_file_oracle_manager import JsonFileOracleManager  # Adapter for JSON files
 from .generation_backend import MultiBackendGenerator
 from .verl_tokenizer import VerlTokenizer  # Adapter for verl
-from .code_extractor import PythonCodeExtractor  # Language-specific strategy
+from .python_code_extractor import PythonCodeExtractor  # Language-specific strategy
 from .truncation_strategy import ASTTruncationStrategy  # Algorithm-specific strategy
 from .filesystem_logging_manager import FileSystemLoggingManager  # Adapter for filesystem
 from .modal_notebook_execution_manager import ModalNotebookExecutionManager  # Adapter for Modal

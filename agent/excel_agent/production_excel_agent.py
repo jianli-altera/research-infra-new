@@ -13,7 +13,6 @@ import httpx
 # NO verl imports! Pure production dependencies
 from .modal_sandbox_client import ModalSandboxClient
 from .python_code_extractor import PythonCodeExtractor
-from .interactive_notebook_session_manager import InteractiveNotebookSessionManager
 from .filesystem_logging_manager import FileSystemLoggingManager
 
 logger = logging.getLogger(__name__)
@@ -93,8 +92,7 @@ class ProductionExcelAgent:
         self.code_extractor = PythonCodeExtractor()
         
         self.logging_manager = FileSystemLoggingManager(
-            log_dir=log_directory,
-            enabled=enable_logging
+            log_base_path=log_directory,
         ) if enable_logging else None
         
         # Initialize LLM client based on provider
@@ -156,7 +154,14 @@ class ProductionExcelAgent:
         
         # Log task start
         if self.logging_manager:
-            self.logging_manager.log_task_start(instance_id, task_description)
+            self.logging_manager.log_to_volume(
+                content=f"[TASK_START] instance_id={instance_id}\ntask_description={task_description}\nrun_id={run_id}\n",
+                log_path=None
+            )
+        
+        # Initialize counters before try block so they're available in except handler
+        assistant_turns = 0
+        user_turns = 0
         
         try:
             # Initialize sandbox
@@ -167,6 +172,8 @@ class ProductionExcelAgent:
                     notebook_id=notebook_id,
                     dataset_name="production_tasks"
                 )
+            print(f"First cell code: {first_cell_code}")
+            print(f"First cell output: {first_cell_output}")
             
             # Add first cell results to conversation if available
             if first_cell_code:
@@ -181,15 +188,13 @@ class ProductionExcelAgent:
                 })
             
             # Main interaction loop
-            assistant_turns = 0
-            user_turns = 0
-            
             while assistant_turns < self.max_assistant_turns:
                 # Generate response
                 response_text = await self._generate_response(
                     conversation_messages,
                     temperature=temperature
                 )
+                print(f"Response text: {response_text}")
                 
                 conversation_messages.append({
                     "role": "assistant",
@@ -198,7 +203,8 @@ class ProductionExcelAgent:
                 assistant_turns += 1
                 
                 # Extract and execute code
-                code_blocks = self.code_extractor.extract_code(response_text)
+                code_blocks = self.code_extractor.extract_code_blocks(response_text)
+                print(f"Code blocks: {code_blocks}")
                 
                 if not code_blocks:
                     # No code - ask for clarification
@@ -250,10 +256,9 @@ class ProductionExcelAgent:
             
             # Log success
             if self.logging_manager:
-                self.logging_manager.log_task_complete(
-                    instance_id,
-                    success=True,
-                    excel_file_path=excel_file_path
+                self.logging_manager.log_to_volume(
+                    content=f"[TASK_COMPLETE] instance_id={instance_id}\nsuccess=True\nexcel_file_path={excel_file_path}\nexecution_time={execution_time:.2f}s\nassistant_turns={assistant_turns}\nuser_turns={user_turns}\n",
+                    log_path=None
                 )
             
             return ExcelTaskResult(
@@ -270,10 +275,9 @@ class ProductionExcelAgent:
             
             # Log failure
             if self.logging_manager:
-                self.logging_manager.log_task_complete(
-                    instance_id,
-                    success=False,
-                    error=str(e)
+                self.logging_manager.log_to_volume(
+                    content=f"[TASK_COMPLETE] instance_id={instance_id}\nsuccess=False\nerror={str(e)}\nexecution_time={time.time() - start_time:.2f}s\nassistant_turns={assistant_turns}\nuser_turns={user_turns}\n",
+                    log_path=None
                 )
             
             return ExcelTaskResult(
@@ -290,19 +294,26 @@ class ProductionExcelAgent:
 # Example usage
 async def main():
     """Example production usage."""
+    # Configure logging
+    logging.basicConfig(
+        level=logging.INFO,
+        format='%(asctime)s - %(name)s - %(levelname)s - %(message)s',
+        datefmt='%Y-%m-%d %H:%M:%S'
+    )
+    
     agent = ProductionExcelAgent(
-        llm_base_url="https://fairies-training2--vllm-inference-inference-endpoint-dev.modal.run",
+        llm_base_url="https://fairies-training2--vllm-inference-inference-endpoint.modal.run",
         sandbox_base_url="https://fairies--sheet-leader-env",
         enable_logging=True
     )
     
     result = await agent.run_task(
         task_description="Create a sales report with monthly trends chart",
-        instance_id="sales_report_001"
+        instance_id="CFS_only_60_min_3_statements_model"
     )
     
     if result.success:
-        print(f"✅ Task completed!")
+        print("✅ Task completed!")
         print(f"Excel file: {result.excel_file_path}")
         print(f"Turns: {result.assistant_turns} assistant, {result.user_turns} user")
         print(f"Time: {result.execution_time_seconds:.2f}s")
