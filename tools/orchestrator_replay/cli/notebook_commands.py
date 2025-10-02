@@ -152,7 +152,7 @@ def run_verify(
         # With longer wait time
         orch-replay run verify my_task my_run --wait-seconds 200
     """
-    from ..notebook import GCS_RESULT_PREFIX
+    from ..constants import GCS_RESULT_PREFIX
 
     session_id = run_id
     output_file = f"{GCS_RESULT_PREFIX}/{task_id}/{run_id}/output.xlsx"
