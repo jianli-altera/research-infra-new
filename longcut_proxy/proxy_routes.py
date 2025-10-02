@@ -295,7 +295,7 @@ def get_output_file_path(session: dict) -> str:
     task_id = session.get("task_id", "unknown")
     session_id = session.get("session_id", "unknown")
 
-    return f"rlenv/{experiment}/{task_id}/{session_id}/output.xlsx"
+    return f"rl_env/{experiment}/{task_id}/{session_id}/output.xlsx"
 
 
 async def gracefully_end_session(
