@@ -14,6 +14,7 @@ import httpx
 from .modal_sandbox_client import ModalSandboxClient
 from .python_code_extractor import PythonCodeExtractor
 from .filesystem_logging_manager import FileSystemLoggingManager
+from tools.orchestrator_replay.notebook import verify_run
 
 logger = logging.getLogger(__name__)
 
@@ -290,8 +291,21 @@ class ProductionExcelAgent:
                 user_turns=user_turns
             )
 
+async def run_eval(task_description: str, instance_id: str):
+    agent = ProductionExcelAgent(
+        llm_base_url="https://fairies-training2--vllm-inference-inference-endpoint.modal.run",
+        sandbox_base_url="https://fairies--sheet-leader-env",
+        enable_logging=True
+    )
+    result = await agent.run_task(task_description, instance_id)
+    if result.success:
+        response = verify_run(result.excel_file_path, instance_id)
+    else:
+        raise Exception(f"Task failed: {result.error}")
+    print(f"verify_run response: {response}")
+    return response
 
-# Example usage
+
 async def main():
     """Example production usage."""
     # Configure logging
@@ -300,25 +314,13 @@ async def main():
         format='%(asctime)s - %(name)s - %(levelname)s - %(message)s',
         datefmt='%Y-%m-%d %H:%M:%S'
     )
-    
-    agent = ProductionExcelAgent(
-        llm_base_url="https://fairies-training2--vllm-inference-inference-endpoint.modal.run",
-        sandbox_base_url="https://fairies--sheet-leader-env",
-        enable_logging=True
-    )
-    
-    result = await agent.run_task(
+
+    response = await run_eval(
         task_description="Create a sales report with monthly trends chart",
         instance_id="CFS_only_60_min_3_statements_model"
     )
+    print(f"verify_run response: {response}")
     
-    if result.success:
-        print("✅ Task completed!")
-        print(f"Excel file: {result.excel_file_path}")
-        print(f"Turns: {result.assistant_turns} assistant, {result.user_turns} user")
-        print(f"Time: {result.execution_time_seconds:.2f}s")
-    else:
-        print(f"❌ Task failed: {result.error}")
 
 
 if __name__ == "__main__":

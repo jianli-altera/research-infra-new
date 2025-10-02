@@ -109,6 +109,7 @@ def verify_run(output_file: str, task_id: str, wait_result_seconds: int = 100):
 
     response = response.json()
     print(f"verify_run response: {response}")
+    return response
 
 
 def replay_notebook(
