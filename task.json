@@ -1,0 +1,50 @@
+[
+  {
+    "task_id": "BIWS_ModelTabOnly_MergerModel",
+    "user_query": "Complete the \"Merger-Model\" tab using the rest of the excel",
+    "initial_file": "/ten_tests/BIWS_ModelTabOnly_MergerModel/Init_BIWS_ModelTabOnly_MergerModel.xlsx",
+    "reference_file": "/ten_tests/BIWS_ModelTabOnly_MergerModel/Golden_BIWS_ModelTabOnly_MergerModel.xlsx",
+    "golden_query": "",
+    "verifiers_dict": {
+      "check_content": true,
+      "check_formatting": true
+    },
+    "supplementary_files": [],
+    "tags": [
+      "medium",
+      "mergers_and_acquisitions",
+      "blank_template",
+      "release_tests"
+    ],
+    "created_at": "2025-09-14 23:06:41.788220+00:00",
+    "updated_at": "2025-09-30 19:08:54.384807+00:00",
+    "golden_diff": "## Sheets Present in Both Files:\nBoth the initial and final files contain the same 7 sheets:\n- **Merger-Model**: Primary analysis sheet (B3:N169)\n- **Acquirer**: Acquirer company data (B5:N148)\n- **Target**: Target company data (B5:N225)\n- **Synergies**: Synergy assumptions (B5:N37)\n- **BS-Combination**: Balance sheet combination (B5:L46)\n- **Public Comps**: Public comparables analysis (B2:R43)\n- **M&A-Comps**: M&A comparables analysis (B2:I20)\n\n## Key Range Differences Between Initial and Final Files:\n\n**Merger-Model Sheet:**\n- **G9**: Added offer price calculation ($21.00)\n- **G11**: Added purchase equity value formula ($1,367.4M)\n- **K54:N58**: Added combined company revenue projections\n- **K60:N70**: Added consolidated operating income calculations\n\n**Target Sheet:**\n- **G11**: Updated offer price per share from $0 to $21.00\n\n**Synergies Sheet:**\n- **J9**: Added integration cost calculation ($68.4M)\n\n**BS-Combination Sheet:**\n- **J9**: Added pro-forma cash adjustment ($(928.2)M)\n- **K9**: Updated final cash balance to $2,762.5M after adjustments\n\nThe final file transforms the initial template structure into a fully functional merger model with complete formulas, cross-sheet references, and calculated outputs across all key financial metrics and projections.",
+    "extracted_ranges": [],
+    "golden_query_hash": null,
+    "verification_script_path": null
+  },
+  {
+    "task_id": "_simple_BIWS_Merger_ModelTabOnly",
+    "user_query": "Complete the \"Merger-Model\" tab using the rest of the excel",
+    "initial_file": "/ten_tests/_simple_BIWS_Merger_ModelTabOnly/Init_BIWS_ModelTabOnly_MergerModel_Simple.xlsx",
+    "reference_file": "/ten_tests/_simple_BIWS_Merger_ModelTabOnly/golden_Golden_BIWS_ModelTabOnly_MergerModel_Simple.xlsx",
+    "golden_query": "Compare rows 95:97 in output and golden file",
+    "verifiers_dict": {
+      "check_content": true,
+      "check_formatting": true
+    },
+    "supplementary_files": [],
+    "tags": [
+      "newly_added",
+      "simple"
+    ],
+    "created_at": "2025-08-20 20:20:11.950828+00:00",
+    "updated_at": "2025-09-30 22:34:41.259300+00:00",
+    "golden_diff": "## Sheets Comparison\n\n**Initial File:** Contains 1 sheet named \"Merger-Model\"\n**Final File:** Contains 1 sheet named \"Merger-Model\" \n\n## Range Differences\n\n### Transaction Structure Section (B9-N21)\n**G9:** Added offer price formula showing $21.00\n**G11-G14:** Added purchase metrics (Equity Value: $1,367.4, Enterprise Value: 1,284.8, EV/EBITDA: 17.5x, EV/Revenue: 2.5x)\n**G17, G20:** Added maximum available amounts (Cash: 879.9, Debt: 11,029.3)\n**L16-L19:** Added financing structure formulas (Cash Used: $879.9, Debt Issued: 487.5, Stock Used: $0.0, New Shares: 0.000)\n**M16-N21:** Added cost percentages and target yield calculations\n\n### Sources & Uses Analysis (G26-M31)\n**G26-G31:** Added complete sources calculations with formulas\n**M26-M30:** Added uses calculations including transaction and financing fees\n\n### Purchase Price Allocation (G35-M49)\n**G36-G45:** Added goodwill calculation and purchase price allocation formulas\n**M37, M41, M43, M46, M49:** Added asset write-up values for PP&E, intangibles, and deferred tax liabilities\n\n### Financial Projections (K54-N169)\n**K54-N58:** Added 4-year revenue projections with synergies\n**K60-N83:** Added complete income statement with operating expenses, EBITDA, interest, taxes, and EPS\n**K85-N97:** Added dilution analysis and pro forma EPS calculations\n**K102-N135:** Added cash flow statement with debt schedules\n**K140-N169:** Added comprehensive financial ratios and metrics analysis\n\nThe final file transforms the initial template into a fully functional merger model with complete calculations across all financial statement projections and analysis sections.",
+    "extracted_ranges": [
+      "Merger-Model!95:97"
+    ],
+    "golden_query_hash": "3c09b1e4ae62b4593aa7b2122fb3816525e6fe52c59eff8ead6a94fbc6c69589",
+    "verification_script_path": null
+  }
+]
