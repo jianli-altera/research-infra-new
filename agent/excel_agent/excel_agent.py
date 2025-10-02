@@ -155,21 +155,7 @@ class ExcelAgent(AgentLoopBase):
             truncation_max_tokens=getattr(self, 'truncation_max_tokens', 16000)
         )
     
-    async def run(self, sampling_params: dict[str, Any], **kwargs) -> list[AgentLoopOutput]:
-        """Run the Excel agent loop.
-        
-        Main entry point corresponding to lines 928-945 and 1326-1508 
-        in orchestrator_excel_agent_loop.py
-        """
-        instance_id = kwargs.get("instance_id", "default_instance")
-        
-        # Log trajectory start (lines 929-934)
-        logger.info(f"🚀 TRAJECTORY STARTED for instance: {instance_id}")
-        logger.info(f"   Oracle generation: {self.generation_backend.use_oracle_generation}")
-        logger.info(f"   Modal endpoint: {self.generation_backend.use_modal_endpoint}")
-        
-        # Call the main agent loop logic
-        return await self._run_agent_loop_safe(sampling_params, **kwargs)
+    
     
     async def _run_agent_loop_safe(self, sampling_params: dict[str, Any], **kwargs) -> list[AgentLoopOutput]:
         """Internal method that runs the actual agent loop logic.

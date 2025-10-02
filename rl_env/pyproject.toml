@@ -1,0 +1,28 @@
+
+[build-system]
+requires = ["setuptools>=61.0", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "training-infra-rl-env"
+version = "0.1.0"
+description = "Reinforcement Learning environment definitions"
+requires-python = ">=3.10"
+
+dependencies = [
+    "dotenv>=0.9.9",
+    "google-cloud-storage>=3.4.0",
+    "httpx>=0.28.1",
+    "langchain-core>=0.3.76",
+    "langgraph>=0.6.8",
+    "modal>=1.1.4",
+    "pydantic>=2.11.9",
+    "typing-extensions>=4.15.0",
+]
+
+[tool.setuptools]
+py-modules = []
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["rl_env*"]

@@ -1,16 +1,15 @@
 import os
-import json
 import shlex
-import subprocess
-from datetime import datetime
+import shutil
 import socket
-from pathlib import Path
+import subprocess
 import threading
 import time
-import shutil
+from datetime import datetime
+from getpass import getuser
+from pathlib import Path
 
 import modal
-
 
 image = (
     modal.Image.from_registry(
@@ -49,7 +48,7 @@ def _get_initiator_name() -> str:
     """Get the name of the computer/user that's starting the modal script."""
     try:
         # Try to get username first
-        username = os.environ.get("USER") or os.environ.get("USERNAME")
+        username = os.environ.get("USER") or os.environ.get("USERNAME") or getuser()
         # Get hostname
         hostname = socket.gethostname()
 
@@ -277,8 +276,8 @@ GCS_BUCKET = os.environ.get("GCS_BUCKET", "training-tianhang")
 GCS_PREFIX = os.environ.get("GCS_PREFIX", "home/tianhangzhu/")  # must end with '/'
 
 gcs_secret = modal.Secret.from_name("googlecloud-secret")
-wandb_secret = modal.Secret.from_name("wandb")
-hf_secret = modal.Secret.from_name("hf_secrets")
+wandb_secret = modal.Secret.from_name("wandb-secret")
+hf_secret = modal.Secret.from_name("huggingface-secret")
 
 # Create a Modal volume for local checkpoint storage
 checkpoint_volume = modal.Volume.from_name(
@@ -493,7 +492,7 @@ def main(
     # Get initiator name locally (before sending to Modal)
     initiator_name = _get_initiator_name()
 
-    print(f"Starting training with configuration:")
+    print("Starting training with configuration:")
     print(f"  GPU specification: {gpu_spec}")
     print(f"  Number of processes per node: {nproc_per_node}")
     print(f"  Model: {initial_model_path}")
