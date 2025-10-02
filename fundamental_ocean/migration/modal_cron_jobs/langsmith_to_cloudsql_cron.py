@@ -8,7 +8,7 @@ to handle any temporary failures or delays.
 """
 
 import os
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 
 import modal  # type: ignore
@@ -69,13 +69,19 @@ def langsmith_to_cloudsql(
     try:
         # Initialize LangSmith client
         client = Client()
+        # Calculate start and end times from days/hours parameter
+        end_time = datetime.now()
+        start_time = end_time - timedelta(hours=hours)
+        print(f"⏰ Using hours parameter: {hours} hours")
+        print(f"🕒 Time window: {start_time.isoformat()} to {end_time.isoformat()}")
 
         # Fetch and process traces
         print("🎯 Starting trace retrieval...")
         threads = fetch_and_process_with_limit(
             client=client,
             project=project,
-            days=hours / 24.0,  # Convert hours to days
+            start_time=start_time,
+            end_time=end_time,
             limit=None,  # No limit
             metadata_filter=None,
             error_threshold=error_threshold,
