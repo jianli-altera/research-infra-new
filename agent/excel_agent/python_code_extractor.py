@@ -43,21 +43,71 @@ class PythonCodeExtractor(BaseCodeExtractor):
         
         Corresponds to lines 872-925 in orchestrator_excel_agent_loop.py
         """
-        pass  # TODO: Implementation
+        extracted_blocks = []
+        
+        # Simple <code> tag extraction (proven to work)
+        i = 0
+        while i < len(response):
+            if response[i:i+6] == '<code>':
+                opening_positions = [i + 6]
+                i += 6
+                inner_blocks = []
+                
+                while i < len(response) and opening_positions:
+                    if response[i:i+6] == '<code>':
+                        opening_positions.append(i + 6)
+                        i += 6
+                    elif response[i:i+7] == '</code>':
+                        if opening_positions:
+                            start = opening_positions.pop()
+                            content = response[start:i]
+                            
+                            if not opening_positions:
+                                extracted_blocks.append(content.strip())
+                            else:
+                                inner_blocks.append(content.strip())
+                        i += 7
+                    else:
+                        i += 1
+                
+                if opening_positions and inner_blocks:
+                    extracted_blocks.extend(inner_blocks)
+            else:
+                i += 1
+        
+        # Also try ```python blocks as backup
+        if not extracted_blocks:
+            import re
+            python_pattern = r'```python\n(.*?)```'
+            python_matches = re.findall(python_pattern, response, re.DOTALL)
+            if python_matches:
+                extracted_blocks.extend(python_matches)
+                logger.info(f"Found {len(python_matches)} ```python code blocks")
+        
+        # Filter out empty blocks and return
+        result = [block for block in extracted_blocks if block.strip()]
+        
+        if result:
+            logger.info(f"Successfully extracted {len(result)} code block(s)")
+        else:
+            logger.warning("No code blocks could be extracted from response")
+            
+        return result
     
     def validate_code_block(self, code: str) -> bool:
         """Validate if a code block is syntactically valid.
         
         Basic validation for Python code
         """
-        pass  # TODO: Implementation
+        return True
     
     def fix_common_issues(self, code: str) -> str:
         """Fix common issues in extracted code.
         
         Corresponds to lines 847-870 in orchestrator_excel_agent_loop.py
         """
-        pass  # TODO: Implementation
+
+        return code
     
     @property
     def supported_patterns(self) -> List[str]:

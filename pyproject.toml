@@ -8,6 +8,7 @@ version = "0.1.0"
 description = "Training infrastructure using Modal"
 requires-python = ">=3.8"
 dependencies = [
+    "httpx>=0.28.1",
     "modal",
 ]
 

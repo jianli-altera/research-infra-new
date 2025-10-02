@@ -9,7 +9,7 @@ import logging
 from typing import Any, Dict, List, Optional
 from uuid import uuid4
 from dataclasses import dataclass
-
+import httpx
 # NO verl imports! Pure production dependencies
 from .modal_sandbox_client import ModalSandboxClient
 from .python_code_extractor import PythonCodeExtractor
@@ -65,10 +65,8 @@ class ProductionExcelAgent:
     
     def __init__(
         self,
-        llm_api_key: str,
-        llm_model: str = "gpt-4",
-        llm_provider: str = "openai",  # or "anthropic"
-        modal_base_url: str = "",
+        llm_base_url: str = "",
+        sandbox_base_url: str = "",
         modal_timeout: int = 3000,
         max_assistant_turns: int = 25,
         enable_logging: bool = True,
@@ -77,25 +75,20 @@ class ProductionExcelAgent:
         """Initialize production Excel agent.
         
         Args:
-            llm_api_key: API key for LLM provider
-            llm_model: Model name (e.g., "gpt-4", "claude-3-opus")
-            llm_provider: "openai" or "anthropic"
             modal_base_url: Modal API base URL for sandbox execution
             modal_timeout: Timeout for Modal API calls
             max_assistant_turns: Max turns before stopping
             enable_logging: Whether to log conversations
             log_directory: Where to save logs
         """
-        self.llm_api_key = llm_api_key
-        self.llm_model = llm_model
-        self.llm_provider = llm_provider
         self.max_assistant_turns = max_assistant_turns
         
         # Initialize components (same as training, but simpler config)
         self.sandbox_client = ModalSandboxClient(
-            base_url=modal_base_url,
+            base_url=sandbox_base_url,
             timeout=modal_timeout
         )
+        self.llm_base_url = llm_base_url
         
         self.code_extractor = PythonCodeExtractor()
         
@@ -108,15 +101,7 @@ class ProductionExcelAgent:
         self._init_llm_client()
     
     def _init_llm_client(self):
-        """Initialize the appropriate LLM client."""
-        if self.llm_provider == "openai":
-            from openai import AsyncOpenAI
-            self.llm_client = AsyncOpenAI(api_key=self.llm_api_key)
-        elif self.llm_provider == "anthropic":
-            from anthropic import AsyncAnthropic
-            self.llm_client = AsyncAnthropic(api_key=self.llm_api_key)
-        else:
-            raise ValueError(f"Unsupported LLM provider: {self.llm_provider}")
+        pass
     
     async def _generate_response(
         self,
@@ -127,24 +112,11 @@ class ProductionExcelAgent:
         
         This replaces the complex verl server_manager with direct API calls.
         """
-        if self.llm_provider == "openai":
-            response = await self.llm_client.chat.completions.create(
-                model=self.llm_model,
-                messages=messages,
-                temperature=temperature
-            )
-            return response.choices[0].message.content
-        
-        elif self.llm_provider == "anthropic":
-            response = await self.llm_client.messages.create(
-                model=self.llm_model,
-                messages=messages,
-                temperature=temperature,
-                max_tokens=4096
-            )
-            return response.content[0].text
-        
-        raise ValueError(f"Unsupported provider: {self.llm_provider}")
+
+        client = httpx.AsyncClient(timeout=3000)
+        response = await client.post(self.llm_base_url, json={"prompt": str(messages)})
+        return response.json()["generated_text"]
+
     
     async def run_task(
         self,
@@ -319,10 +291,8 @@ class ProductionExcelAgent:
 async def main():
     """Example production usage."""
     agent = ProductionExcelAgent(
-        llm_api_key="sk-...",  # Your OpenAI/Anthropic API key
-        llm_model="gpt-4",
-        llm_provider="openai",
-        modal_base_url="https://fairies--sheet-leader-env",
+        llm_base_url="https://fairies-training2--vllm-inference-inference-endpoint-dev.modal.run",
+        sandbox_base_url="https://fairies--sheet-leader-env",
         enable_logging=True
     )
     
