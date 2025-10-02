@@ -71,8 +71,6 @@ The Ocean Agent has been tested and verified to work with the following benchmar
 - `88b8f32d_longcut_20250930_182548` (30 tasks) - Good for development
 - `801b1e69_longcut_20251001_175150` (25 tasks) - High success rate
 
-For a complete list of verified benchmark IDs, see [VERIFIED_BENCHMARK_IDS.md](../VERIFIED_BENCHMARK_IDS.md).
-
 ## Troubleshooting
 
 ### Common Issues

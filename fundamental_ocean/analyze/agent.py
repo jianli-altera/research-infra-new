@@ -1,0 +1,214 @@
+#!/usr/bin/env python3
+"""
+Ocean Agent - LangGraph-based agent for analyzing benchmark runs.
+
+Key features:
+- Proper tool binding to the model (so tool calls actually fire)
+- Safe default Postgres client when `ocean_db` isn't provided
+- Reliable "initial summary" generation on the first chat for a run id
+- Modular design with separate tools and constants
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import sys
+from datetime import datetime
+from typing import Dict, List, Any, Optional, TypedDict, Annotated
+from pathlib import Path
+
+import psycopg2
+import psycopg2.extras
+from langchain_anthropic import ChatAnthropic
+from langchain_openai import ChatOpenAI
+from langchain_core.tools import tool
+from langchain_core.messages import BaseMessage, HumanMessage, AIMessage, SystemMessage
+from langgraph.graph import StateGraph, END
+from langgraph.checkpoint.memory import MemorySaver
+from langgraph.prebuilt import ToolNode
+from langgraph.graph.message import add_messages
+
+from fundamental_ocean.analyze.tools import DatabaseTools
+from fundamental_ocean.analyze.summary_generator import SummaryGenerator
+from fundamental_ocean.analyze.constants import SYSTEM_PROMPT, DEFAULT_MODELS, DEFAULT_TEMPERATURE
+
+
+class AgentState(TypedDict):
+    """State for the Ocean Agent."""
+    messages: Annotated[List[BaseMessage], add_messages]
+    system_context: Optional[str]
+
+
+class PostgresDB:
+    """Simple PostgresDB wrapper for raw SQL execution."""
+
+    def __init__(self, dsn: Optional[str]):
+        if not dsn:
+            raise RuntimeError(
+                "No DATABASE_URL available. Set DATABASE_URL or install fundamental_ocean."
+            )
+        self._dsn = dsn
+
+    def execute_raw_query(self, sql: str) -> List[Dict[str, Any]]:
+        with psycopg2.connect(self._dsn) as conn:
+            with conn.cursor(cursor_factory=psycopg2.extras.DictCursor) as cur:
+                cur.execute(sql)
+                return [dict(row) for row in cur.fetchall()]
+
+
+class OceanAgent:
+    """Ocean Agent for analyzing benchmark runs."""
+
+    def __init__(
+        self,
+        model_name: str = "claude-3-5-sonnet-20241022",
+        temperature: float = DEFAULT_TEMPERATURE,
+        use_anthropic: bool = True,
+        ocean_db: Optional[PostgresDB] = None,
+        benchmark_run_id: Optional[str] = None,
+    ):
+        """
+        Args:
+            model_name: Model name to use
+            temperature: Temperature for the model
+            use_anthropic: Whether to use Anthropic (True) or OpenAI (False)
+            ocean_db: Ocean database instance
+            benchmark_run_id: Optional benchmark run ID to generate initial summary for
+        """
+        self.model_name = model_name
+        self.temperature = temperature
+        self.use_anthropic = use_anthropic
+        self.benchmark_run_id = benchmark_run_id
+        self.current_datetime = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+        
+        # Initialize database connection
+        if ocean_db:
+            self.ocean_db = ocean_db
+        else:
+            dsn = os.getenv("DATABASE_URL")
+            self.ocean_db = PostgresDB(dsn)
+        
+        # Initialize LLM first
+        if use_anthropic:
+            self.llm = ChatAnthropic(
+                model=model_name,
+                temperature=temperature,
+            )
+        else:
+            self.llm = ChatOpenAI(
+                model=model_name,
+                temperature=temperature,
+            )
+        
+        # Initialize tools and summary generator
+        self.db_tools = DatabaseTools(self.ocean_db)
+        # Create a separate summary generator to avoid state conflicts
+        self.summary_generator = SummaryGenerator(self.ocean_db, self.current_datetime, self.llm)
+        
+        # Create SQL tool
+        self.run_sql_tool = self.db_tools.make_run_sql_tool()
+        self.model = self.llm.bind_tools([self.run_sql_tool])
+        
+        # Build the graph
+        self.graph = self._build_graph()
+        
+        # Generate initial summary if benchmark_run_id is provided
+        self.initial_summary = None
+        if benchmark_run_id:
+            # Generate summary without affecting the agent's conversation state
+            self.initial_summary = self._generate_initial_summary(benchmark_run_id)
+            self._mark_seen(benchmark_run_id)
+
+    def _build_graph(self) -> StateGraph:
+        """Build the LangGraph workflow."""
+        tools = [self.run_sql_tool]
+        tool_node = ToolNode(tools)
+
+        workflow = StateGraph(AgentState)
+        workflow.add_node("agent", self._call_model)
+        workflow.add_node("tools", tool_node)
+
+        workflow.set_entry_point("agent")
+        workflow.add_conditional_edges(
+            "agent",
+            self._should_continue,
+            {"continue": "tools", "end": END},
+        )
+        workflow.add_edge("tools", "agent")
+
+        return workflow.compile(checkpointer=MemorySaver())
+
+    def _call_model(self, state: AgentState) -> AgentState:
+        """Call the chat model, always injecting system context if present."""
+        messages = list(state["messages"])
+        system_ctx = state.get("system_context")
+        
+        # Add system context if present
+        if system_ctx:
+                messages = [SystemMessage(content=system_ctx)] + messages
+
+        response = self.model.invoke(messages)
+        return {"messages": [response]}
+
+    def _should_continue(self, state: AgentState) -> str:
+        """Determine whether to continue with tools or end."""
+        last_message = state["messages"][-1]
+        has_calls = hasattr(last_message, "tool_calls") and last_message.tool_calls
+        return "continue" if has_calls else "end"
+
+    def chat(self, message: str, benchmark_run_id: str) -> str:
+        """
+        Chat with the agent about a benchmark run.
+        
+        Args:
+            message: User message
+            benchmark_run_id: Benchmark run ID to analyze
+            
+        Returns:
+            Agent response
+        """
+        # Return pre-generated initial summary if available and this is the first message
+        message_clean = message.strip().lower()
+        if self.initial_summary and (not message_clean or message_clean in ["hi", "hello", "start", "begin", "summary"]):
+            return self.initial_summary
+
+        # Create initial state for the graph
+        initial_state = {
+            "messages": [HumanMessage(content=message)],
+            "system_context": SYSTEM_PROMPT
+        }
+
+        # Run the graph with a fresh thread ID to avoid state conflicts
+        import time
+        thread_id = f"benchmark_{benchmark_run_id}_{int(time.time())}"
+        config = {"configurable": {"thread_id": thread_id}}
+        result = self.graph.invoke(initial_state, config=config)
+        
+        # Extract the final response
+        final_message = result["messages"][-1]
+        if hasattr(final_message, "content"):
+            return final_message.content
+        else:
+            return str(final_message)
+
+    def _generate_initial_summary(self, benchmark_run_id: str) -> str:
+        """Generate initial summary for a benchmark run."""
+        return self.summary_generator.generate_initial_summary(benchmark_run_id)
+
+    def _mark_seen(self, benchmark_run_id: str):
+        """Mark a benchmark run as seen."""
+        files_dir = Path("files")
+        files_dir.mkdir(exist_ok=True)
+        
+        seen_path = files_dir / f"{benchmark_run_id}.json"
+        with open(seen_path, "w") as f:
+            json.dump(
+                {
+                    "benchmark_run_id": benchmark_run_id,
+                    "analysis_completed": True,
+                    "timestamp": self.current_datetime,
+                },
+                f,
+                indent=2,
+            )
