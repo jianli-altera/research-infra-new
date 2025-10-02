@@ -4,6 +4,7 @@ import json
 
 from fundamental_ocean.core.ocean import Ocean
 from fundamental_ocean.core.dataset_manager import DatasetManager
+from fundamental_ocean.cli.utils import console, create_table
 
 
 def add_list_commands(subparsers):
@@ -95,20 +96,28 @@ def handle_list_command(ocean: Ocean, args):
                 print("No datasets found")
                 return
 
-            print("\n📊 Datasets in Ocean:\n")
-            print(
-                f"{'Dataset':<30} {'Splits':<20} {'Manifests':<12} {'Entries':<12} {'Size (MB)':<12}"
-            )
-            print("-" * 96)
+            table = create_table("📊 Datasets in Ocean")
 
+            # Add columns
+            table.add_column("Dataset", style="yellow", no_wrap=True)
+            table.add_column("Splits", style="magenta")
+            table.add_column("Manifests", justify="right", style="green")
+            table.add_column("Entries", justify="right", style="blue")
+            table.add_column("Size (MB)", justify="right", style="cyan")
+
+            # Add rows
             for dataset in datasets:
                 splits_str = ", ".join(dataset.splits) if dataset.splits else "none"
-                print(
-                    f"{dataset.name:<30} {splits_str:<20} {dataset.manifest_count:<12} "
-                    f"{dataset.total_entries:<12} {dataset.total_size_mb:<12.2f}"
+                table.add_row(
+                    dataset.name,
+                    splits_str,
+                    str(dataset.manifest_count),
+                    str(dataset.total_entries),
+                    f"{dataset.total_size_mb:.2f}",
                 )
 
-            print(f"\nTotal: {len(datasets)} datasets")
+            console.print(table)
+            console.print(f"\n[bold]Total:[/bold] {len(datasets)} datasets")
 
     elif args.list_command == "manifests":
         manifests = dm.list_manifests(dataset=args.dataset, split=args.split)
@@ -156,24 +165,38 @@ def handle_list_command(ocean: Ocean, args):
                 print("No manifests found")
                 return
 
-            print("\n📑 Manifests:\n")
-            print(
-                f"{'Run ID':<40} {'Dataset':<20} {'Split':<8} {'Entries':<10} {'Size (MB)':<12} {'Created':<20}"
-            )
-            print("-" * 120)
+            table = create_table("📑 Manifests")
 
+            # Add columns
+            table.add_column(
+                "Run ID", style="yellow", overflow="ellipsis", no_wrap=True
+            )
+            table.add_column("Dataset", style="magenta")
+            table.add_column("Split", style="green")
+            table.add_column("Entries", justify="right", style="blue")
+            table.add_column("Size (MB)", justify="right", style="cyan")
+            table.add_column("Created", style="dim")
+
+            # Add rows
             for manifest in manifests:
                 created_str = manifest.created_at.strftime("%Y-%m-%d %H:%M")
-                print(
-                    f"{manifest.run_id:<40} {manifest.dataset:<20} {manifest.split:<8} "
-                    f"{manifest.entry_count:<10} {manifest.total_size_mb:<12.2f} {created_str:<20}"
+                table.add_row(
+                    manifest.run_id,
+                    manifest.dataset,
+                    manifest.split,
+                    str(manifest.entry_count),
+                    f"{manifest.total_size_mb:.2f}",
+                    created_str,
                 )
 
-            print(f"\nTotal: {len(manifests)} manifests")
-            print(
-                "\n💡 Tip: View details with: ocean list manifest-details <RUN_ID> --dataset <DATASET>"
+            console.print(table)
+            console.print(f"\n[bold]Total:[/bold] {len(manifests)} manifests")
+            console.print(
+                "\n💡 [dim]Tip: View details with:[/dim] ocean list manifest-details <RUN_ID> --dataset <DATASET>"
             )
-            print("    Or use --format detailed to see URIs and commands")
+            console.print(
+                "    [dim]Or use --format detailed to see URIs and commands[/dim]"
+            )
 
     elif args.list_command == "manifest-details":
         # Determine if identifier is a URI or run ID

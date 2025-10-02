@@ -10,6 +10,7 @@ from fundamental_ocean.processing.manifest import Manifest
 from fundamental_ocean.processing.modal_processor import ModalProcessor
 from fundamental_ocean.migration.utils.gcs_utils import create_gcs_client
 from fundamental_ocean.migration.local.gcs import download_folder_from_gcs
+from fundamental_ocean.cli.utils import console, create_table
 
 
 def parse_gcs_uri(uri: str) -> Tuple[str, str]:
@@ -209,10 +210,15 @@ def handle_process_command(ocean: Ocean, args):
             )
             return
 
-        print("\n📋 Recent Processing Runs:\n")
-        print(f"{'Run ID':<40} {'Status':<12} {'Submitted':<20} {'Output'}")
-        print("-" * 120)
+        table = create_table("📋 Recent Processing Runs")
 
+        # Add columns
+        table.add_column("Run ID", style="yellow", overflow="ellipsis", no_wrap=True)
+        table.add_column("Status", justify="center")
+        table.add_column("Submitted", style="dim")
+        table.add_column("Output", style="blue", overflow="fold")
+
+        # Add rows
         for run in runs:
             run_id = run.get("run_id", "")
             status = run.get("status", "unknown")
@@ -221,18 +227,19 @@ def handle_process_command(ocean: Ocean, args):
 
             # Color code status
             if status == "completed":
-                status_display = f"\033[92m{status:<12}\033[0m"  # Green
+                status_display = f"[green]{status}[/green]"
             elif status == "running":
-                status_display = f"\033[93m{status:<12}\033[0m"  # Yellow
+                status_display = f"[yellow]{status}[/yellow]"
             elif status == "failed":
-                status_display = f"\033[91m{status:<12}\033[0m"  # Red
+                status_display = f"[red]{status}[/red]"
             else:
-                status_display = f"{status:<12}"
+                status_display = status
 
-            print(f"{run_id:<40} {status_display} {submitted:<20} {output}")
+            table.add_row(run_id, status_display, submitted, output)
 
-        print(f"\n📊 Showing {len(runs)} most recent runs")
-        print("\nTo check status: ocean process status <run_id>")
+        console.print(table)
+        console.print(f"\n📊 Showing {len(runs)} most recent runs")
+        console.print("\n[dim]To check status:[/dim] ocean process status <run_id>")
 
     elif args.process_command == "status":
         # Check job status
