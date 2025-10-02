@@ -42,7 +42,6 @@ modal app logs fundamental-ocean-validation-cron
 
 1. Create a Python file with validation logic and a `run_*_validation_cron()` function
 2. Add Modal function to `modal_app.py` with schedule and configuration
-3. (Optional) Add to `validate_data.py` for combined runs
 
 ## Environment Variables
 
