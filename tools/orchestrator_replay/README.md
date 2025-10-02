@@ -21,6 +21,8 @@ Install using uv (from the workspace root):
 uv venv && source .venv/bin/activate && uv sync
 uv pip install -e tools/
 ```
+cd {your-training-infra repo}
+export PYTHONPATH=$(pwd):$PYTHONPATH
 
 This will install the `orch-replay` CLI command and make the library available for import.
 
