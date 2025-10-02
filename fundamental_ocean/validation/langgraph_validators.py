@@ -14,7 +14,7 @@ Invalid traces can be optionally deleted along with their associated records.
 import psycopg2
 from typing import Dict, List, Any, Optional
 from fundamental_ocean.config import get_database_url
-from fundamental_ocean.validation.trace_deletion_utils import (
+from fundamental_ocean.validation.utils.trace_deletion import (
     delete_trace_by_external_id,
 )
 

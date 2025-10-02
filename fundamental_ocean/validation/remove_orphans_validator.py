@@ -24,7 +24,7 @@ import argparse
 import psycopg2
 from typing import Dict
 from fundamental_ocean.config import get_database_url
-from fundamental_ocean.validation.trace_deletion_utils import (
+from fundamental_ocean.validation.utils.trace_deletion import (
     find_orphaned_agent_traces,
     find_orphaned_verification_results,
     delete_orphaned_agent_traces,

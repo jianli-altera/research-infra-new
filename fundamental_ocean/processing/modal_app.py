@@ -22,7 +22,6 @@ app = modal.App("ocean-data-processor")
 base_image = (
     modal.Image.debian_slim(python_version="3.11")
     .pip_install_from_pyproject("pyproject.toml")
-    .pip_install("google-cloud-storage>=2.10.0")
     .add_local_python_source("fundamental_ocean")
     .add_local_file(
         local_path="fundamental_ocean/processing/scripts/orchestrator_processor/graph.py",

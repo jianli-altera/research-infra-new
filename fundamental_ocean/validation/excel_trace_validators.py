@@ -27,7 +27,7 @@ import psycopg2
 from typing import Dict, List, Any, Optional
 from fundamental_ocean.config import get_database_url
 from fundamental_ocean.validation.langgraph_validators import ValidationResult
-from fundamental_ocean.validation.trace_deletion_utils import batch_delete_traces
+from fundamental_ocean.validation.utils.trace_deletion import batch_delete_traces
 
 
 def validate_excel_executions(

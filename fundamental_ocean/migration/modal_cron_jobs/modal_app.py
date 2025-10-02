@@ -17,9 +17,6 @@ base_image = (
     # Install all required dependencies
     .pip_install_from_pyproject("pyproject.toml")
     # Install additional dependencies for cron jobs
-    .pip_install(
-        "google-cloud-storage>=2.10.0",  # For GCS operations
-    )
     # Add the fundamental_ocean package
     .add_local_python_source("fundamental_ocean")
     .add_local_file(
