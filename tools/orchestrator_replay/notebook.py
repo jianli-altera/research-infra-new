@@ -121,6 +121,7 @@ def replay_notebook(
     timeout: int = 300,
     init_session: bool = True,
     cleanup_session: bool = True,
+    stop_on_end: bool = False,
 ) -> str | None:
     """Replay a Jupyter notebook cell by cell.
 
@@ -171,6 +172,7 @@ def replay_notebook(
 
     success = True
     executed_count = 0
+    terminated_early = False
     client_ref = {"client": None, "run_id": run_id, "task_id": task_id}
 
     def signal_handler(signum, frame):
@@ -243,6 +245,11 @@ def replay_notebook(
                         if line.strip():
                             print(f"   {line}")
 
+                    if stop_on_end and "should_continue: end" in cell_result["stdout"].lower():
+                        print("🔚 Detected should_continue: end; stopping early by request")
+                        terminated_early = True
+                        break
+
                 if cell_result.get("stderr"):
                     print(f"⚠️  Stderr: {cell_result['stderr']}")
 
@@ -252,6 +259,9 @@ def replay_notebook(
 
                 executed_count += 1
                 print()  # Add spacing between cells
+
+            if terminated_early:
+                print("⏹️  Early termination requested; skipping remaining cells")
 
         except KeyboardInterrupt:
             print("\n🛑 Keyboard interrupt received. Cleanup already performed.")

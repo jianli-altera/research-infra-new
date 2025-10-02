@@ -284,7 +284,7 @@ run_id = replay_notebook(
     cleanup_session=False     # But keep it alive
 )
 
-# Advanced replay with all options
+        # Advanced replay with all options
 run_id = replay_notebook(
     task_id="my_task",
     run_id="my_run_123",
@@ -294,7 +294,8 @@ run_id = replay_notebook(
     skip_markdown=False,
     timeout=600,
     init_session=True,        # Session lifecycle control
-    cleanup_session=True
+            cleanup_session=True,
+            stop_on_end=True          # Stop when logs show should_continue: end
 )
 
 if run_id:
