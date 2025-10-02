@@ -8,7 +8,7 @@ from fsspec.core import url_to_fs  # type: ignore
 from datetime import datetime
 import gcsfs  # type: ignore
 
-from fundamental_ocean.ocean.core.config import OceanConfig
+from fundamental_ocean.core.config import OceanConfig
 from fundamental_ocean.migration.utils.gcs_utils import create_gcs_client
 
 

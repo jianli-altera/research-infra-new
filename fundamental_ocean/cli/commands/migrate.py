@@ -3,7 +3,7 @@
 import sys
 import modal  # type: ignore
 
-from fundamental_ocean.ocean.core.ocean import Ocean
+from fundamental_ocean.core.ocean import Ocean
 
 
 MODAL_DASHBOARD_URL = "https://modal.com/apps/fundamental-ocean-cron"

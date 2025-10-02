@@ -2,8 +2,8 @@
 
 import sys
 
-from fundamental_ocean.ocean.core.ocean import Ocean
-from fundamental_ocean.ocean.cli.commands.unified_handler import handle_unified_query
+from fundamental_ocean.core.ocean import Ocean
+from fundamental_ocean.cli.commands.unified_handler import handle_unified_query
 
 
 def add_select_commands(subparsers):

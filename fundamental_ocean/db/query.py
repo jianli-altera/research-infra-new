@@ -9,7 +9,7 @@ import psycopg2.extras
 from typing import List, Dict, Any, Optional
 from datetime import datetime
 
-from fundamental_ocean.ocean.db.helpers import (
+from fundamental_ocean.db.helpers import (
     QueryBuilder,
     StatisticsCalculator,
     FieldExclusionHelper,
@@ -392,7 +392,7 @@ class QueryCLI:
             if not alias_name:
                 raise ValueError("alias_name parameter required for query_type='alias'")
             # Import here to avoid circular dependency
-            from fundamental_ocean.ocean.db.aliases import AliasManager
+            from fundamental_ocean.db.aliases import AliasManager
 
             alias_manager = AliasManager()
             alias = alias_manager.get_alias(alias_name)

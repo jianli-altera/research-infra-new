@@ -5,8 +5,8 @@ from datetime import datetime
 from dataclasses import dataclass
 from collections import defaultdict
 
-from fundamental_ocean.ocean.core.filesystem import OceanFilesystem
-from fundamental_ocean.ocean.core.config import OceanConfig
+from fundamental_ocean.core.filesystem import OceanFilesystem
+from fundamental_ocean.core.config import OceanConfig
 from fundamental_ocean.processing.manifest import Manifest
 
 

@@ -50,9 +50,11 @@ def extract_model_info(thread_runs: List[Dict]) -> str:
     return "claude-sonnet-4-5-20250929"
 
 
-def calculate_duration_and_times(thread_runs: List[Dict]) -> tuple[Optional[float], Optional[str], Optional[str]]:
+def calculate_duration_and_times(
+    thread_runs: List[Dict],
+) -> tuple[Optional[float], Optional[str], Optional[str]]:
     """Calculate total duration in milliseconds and return start/end times from thread runs.
-    
+
     Returns:
         tuple of (duration_ms, started_at, ended_at)
     """
@@ -78,8 +80,8 @@ def calculate_duration_and_times(thread_runs: List[Dict]) -> tuple[Optional[floa
 
     # Parse ISO format strings to calculate duration
     try:
-        start_dt = datetime.fromisoformat(earliest_start.replace('Z', '+00:00'))
-        end_dt = datetime.fromisoformat(latest_end.replace('Z', '+00:00'))
+        start_dt = datetime.fromisoformat(earliest_start.replace("Z", "+00:00"))
+        end_dt = datetime.fromisoformat(latest_end.replace("Z", "+00:00"))
         duration_seconds = (end_dt - start_dt).total_seconds()
         duration_ms = duration_seconds * 1000  # Convert to milliseconds
     except Exception:
@@ -127,7 +129,7 @@ def create_execution_trace(trace_id: str, thread_runs: List[Dict]) -> BaseExecut
 
     # Set default values for user traces
     execution.code_execution_environment = "excel"
-    
+
     # Calculate duration and get start/end times
     duration_ms, started_at, ended_at = calculate_duration_and_times(thread_runs)
     execution.duration_ms = duration_ms
@@ -149,8 +151,12 @@ def create_execution_trace(trace_id: str, thread_runs: List[Dict]) -> BaseExecut
     # Add additional metadata about the trace
     metadata["langsmith_trace_id"] = trace_id
     metadata["total_runs"] = len(thread_runs)
-    metadata["node_types"] = list(set(run.get("node_name", run.get("name", "unknown")) for run in thread_runs))
-    metadata["run_ids"] = [run.get("run_id") for run in thread_runs if run.get("run_id")]
+    metadata["node_types"] = list(
+        set(run.get("node_name", run.get("name", "unknown")) for run in thread_runs)
+    )
+    metadata["run_ids"] = [
+        run.get("run_id") for run in thread_runs if run.get("run_id")
+    ]
 
     # Sanitize metadata to handle any UUID objects
     execution.metadata = sanitize_for_json(metadata)

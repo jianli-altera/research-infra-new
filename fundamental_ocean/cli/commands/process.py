@@ -5,7 +5,7 @@ import sys
 from typing import Tuple
 from urllib.parse import urlparse
 
-from fundamental_ocean.ocean.core.ocean import Ocean
+from fundamental_ocean.core.ocean import Ocean
 from fundamental_ocean.processing.manifest import Manifest
 from fundamental_ocean.processing.modal_processor import ModalProcessor
 from fundamental_ocean.migration.utils.gcs_utils import create_gcs_client

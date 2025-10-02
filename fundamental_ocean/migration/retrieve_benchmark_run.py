@@ -35,7 +35,7 @@ Usage:
     uv run python fundamental_ocean/migration/retrieve_benchmark_run.py --benchmark-id benchmark_20251001_172652_9a1d854a --project longcut
 """
 
-from fundamental_ocean.ocean.core.ocean import Ocean
+from fundamental_ocean.core.ocean import Ocean
 import argparse
 from dotenv import load_dotenv  # type: ignore
 from fundamental_ocean.migration.programmatic_migration_utils.longcut_worker import (

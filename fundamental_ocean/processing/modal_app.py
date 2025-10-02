@@ -10,7 +10,7 @@ import time
 import traceback
 import modal  # type: ignore
 from typing import Dict, Any, List, Optional
-from fundamental_ocean.ocean.core.unified_query import UnifiedQueryHandler
+from fundamental_ocean.core.unified_query import UnifiedQueryHandler
 import importlib.util
 from pathlib import Path
 from fundamental_ocean.migration.utils.gcs_utils import create_gcs_client

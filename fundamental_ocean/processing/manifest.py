@@ -10,7 +10,7 @@ from typing import Dict, Any, List, Optional, Union
 from dataclasses import dataclass, asdict
 from datetime import datetime
 from decimal import Decimal
-from fundamental_ocean.ocean.core.filesystem import OceanFilesystem
+from fundamental_ocean.core.filesystem import OceanFilesystem
 
 
 class DecimalEncoder(json.JSONEncoder):

@@ -3,10 +3,10 @@
 from typing import Optional, Dict, Any
 from pathlib import Path
 
-from fundamental_ocean.ocean.core.config import OceanConfig
-from fundamental_ocean.ocean.core.unified_query import UnifiedQueryHandler
+from fundamental_ocean.core.config import OceanConfig
+from fundamental_ocean.core.unified_query import UnifiedQueryHandler
 from fundamental_ocean.processing.manifest import Manifest
-from fundamental_ocean.ocean.db.query import QueryCLI
+from fundamental_ocean.db.query import QueryCLI
 
 
 class Ocean:

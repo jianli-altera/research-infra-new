@@ -2,8 +2,8 @@
 
 import json
 
-from fundamental_ocean.ocean.core.ocean import Ocean
-from fundamental_ocean.ocean.core.dataset_manager import DatasetManager
+from fundamental_ocean.core.ocean import Ocean
+from fundamental_ocean.core.dataset_manager import DatasetManager
 
 
 def add_list_commands(subparsers):

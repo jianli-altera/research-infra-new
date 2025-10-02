@@ -5,23 +5,23 @@ import sys
 import argparse
 from pathlib import Path
 
-from fundamental_ocean.ocean.core.ocean import Ocean
+from fundamental_ocean.core.ocean import Ocean
 
 # Import command modules
-from fundamental_ocean.ocean.cli.commands.db import add_db_commands, handle_db_command
-from fundamental_ocean.ocean.cli.commands.select import (
+from fundamental_ocean.cli.commands.db import add_db_commands, handle_db_command
+from fundamental_ocean.cli.commands.select import (
     add_select_commands,
     handle_select_command,
 )
-from fundamental_ocean.ocean.cli.commands.process import (
+from fundamental_ocean.cli.commands.process import (
     add_process_commands,
     handle_process_command,
 )
-from fundamental_ocean.ocean.cli.commands.list import (
+from fundamental_ocean.cli.commands.list import (
     add_list_commands,
     handle_list_command,
 )
-from fundamental_ocean.ocean.cli.commands.migrate import (
+from fundamental_ocean.cli.commands.migrate import (
     add_migrate_commands,
     handle_migrate_command,
 )

@@ -6,9 +6,9 @@ using the same underlying query logic.
 
 import sys
 
-from fundamental_ocean.ocean.core.ocean import Ocean
-from fundamental_ocean.ocean.core.unified_query import UnifiedQueryHandler
-from fundamental_ocean.ocean.core.filesystem import OceanFilesystem
+from fundamental_ocean.core.ocean import Ocean
+from fundamental_ocean.core.unified_query import UnifiedQueryHandler
+from fundamental_ocean.core.filesystem import OceanFilesystem
 
 
 def handle_unified_query(ocean: Ocean, args, mode: str):
@@ -67,8 +67,8 @@ def handle_unified_query(ocean: Ocean, args, mode: str):
             params["alias_name"] = args.alias_name
             # Parse alias parameters
             if hasattr(args, "params"):
-                from fundamental_ocean.ocean.cli.commands.db import parse_alias_params
-                from fundamental_ocean.ocean.db.aliases import AliasManager
+                from fundamental_ocean.cli.commands.db import parse_alias_params
+                from fundamental_ocean.db.aliases import AliasManager
 
                 alias_manager = AliasManager()
                 alias = alias_manager.get_alias(args.alias_name)

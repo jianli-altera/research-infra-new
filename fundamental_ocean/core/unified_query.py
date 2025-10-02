@@ -8,7 +8,7 @@ import random
 import hashlib
 from typing import List, Dict, Any, Optional, Literal
 
-from fundamental_ocean.ocean.db.query import QueryCLI
+from fundamental_ocean.db.query import QueryCLI
 from fundamental_ocean.processing.manifest import Manifest, ManifestEntry
 
 

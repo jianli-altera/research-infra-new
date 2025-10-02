@@ -2,10 +2,10 @@
 
 import sys
 
-from fundamental_ocean.ocean.core.ocean import Ocean
-from fundamental_ocean.ocean.db.examples import show_examples
-from fundamental_ocean.ocean.db.aliases import AliasManager
-from fundamental_ocean.ocean.cli.commands.unified_handler import handle_unified_query
+from fundamental_ocean.core.ocean import Ocean
+from fundamental_ocean.db.examples import show_examples
+from fundamental_ocean.db.aliases import AliasManager
+from fundamental_ocean.cli.commands.unified_handler import handle_unified_query
 from fundamental_ocean.migration.retrieve_benchmark_run import (
     retrieve_traces_for_benchmark,
 )

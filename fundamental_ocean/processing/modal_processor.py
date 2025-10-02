@@ -10,8 +10,8 @@ import uuid
 import json
 
 from fundamental_ocean.processing.manifest import Manifest
-from fundamental_ocean.ocean.core.config import OceanConfig
-from fundamental_ocean.ocean.core.uri_resolver import resolve_ocean_uri
+from fundamental_ocean.core.config import OceanConfig
+from fundamental_ocean.core.uri_resolver import resolve_ocean_uri
 
 import modal  # type: ignore
 
