@@ -222,11 +222,13 @@ def handle_db_command(ocean: Ocean, args):
         print("  ocean db alias --list")
         print("  ocean db import benchmark ca9af7a9_longcut_20251001_160411")
         return
-    
+
     # Try to handle with unified handler first
     if args.db_command in ["executions", "tasks", "verifications", "raw", "alias"]:
         # Special handling for alias --list and --show
-        if args.db_command == "alias" and (getattr(args, 'list', False) or getattr(args, 'show', False)):
+        if args.db_command == "alias" and (
+            getattr(args, "list", False) or getattr(args, "show", False)
+        ):
             # Fall through to handle these special cases below
             pass
         else:
@@ -259,7 +261,6 @@ def handle_db_command(ocean: Ocean, args):
         print("\n📊 Database Statistics:")
         for table, count in stats.items():
             print(f"  {table}: {count:,} records")
-
 
     elif args.db_command == "alias":
         # Handle alias commands
@@ -321,7 +322,6 @@ def handle_db_command(ocean: Ocean, args):
                     )
                     print(f"     - {param.name} ({req}){default}: {param.description}")
             return
-
 
     elif args.db_command == "import":
         # Handle import commands

@@ -12,7 +12,6 @@ on:
       - 'fundamental_ocean/migration/**/*.py'
       # Deploy when dependencies change
       - 'pyproject.toml'
-      - 'requirements.txt'
       # Deploy when this workflow changes
       - '.github/workflows/deploy-modal-cron-jobs.yml'
   
