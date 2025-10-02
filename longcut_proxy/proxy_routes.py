@@ -15,10 +15,11 @@ from fastapi.responses import JSONResponse, StreamingResponse
 from modal import Dict, Queue
 from pydantic import BaseModel
 
-# from rl_env.shortcut_runner.database import BenchmarkDatabase
-
 logger = logging.getLogger(__name__)
 
+from longcut_proxy.db import BenchmarkDatabase
+
+db = BenchmarkDatabase()
 
 # Session status enum for better type safety
 class SessionStatus(str, Enum):
@@ -27,21 +28,19 @@ class SessionStatus(str, Enum):
     DISCONNECTED = "disconnected"
     ENDED = "ended"
 
-
 class RegisterSessionRequest(BaseModel):
     session_id: str
     task_id: str
     api_url: Optional[str] = None
     experiment: Optional[str] = None
 
-
 class SendMessageRequest(BaseModel):
     session_id: str
     message: dict
     timeout_seconds: Optional[int] = 300  # 5 minute default timeout
 
-
 class DeleteSessionsRequest(BaseModel):
+    regex: str = "*"
     confirmation_code: Optional[str] = None
 
 
@@ -296,7 +295,7 @@ def get_output_file_path(session: dict) -> str:
     task_id = session.get("task_id", "unknown")
     session_id = session.get("session_id", "unknown")
 
-    return f"/data/rlenv/{experiment}/{task_id}/{session_id}/output.xlsx"
+    return f"rlenv/{experiment}/{task_id}/{session_id}/output.xlsx"
 
 
 async def gracefully_end_session(
@@ -412,16 +411,19 @@ async def setup_aws_resources(
         MessageGroupId=session_id,
         MessageDeduplicationId=session_id,
         MessageBody=json.dumps(
-            {"info": f"session run at timestamp {datetime.utcnow().isoformat()}"}
+            {
+                "files": [], 
+                "prompts": ["say hi in cell a1"]
+            }
         ),
         MessageAttributes={
-            "initial": {"DataType": "String", "StringValue": initial_file},
-            "experiment": {"DataType": "String", "StringValue": experiment},
-            "task": {"DataType": "String", "StringValue": task_id},
-            "apiUrl": {"DataType": "String", "StringValue": api_url},
-            "agentUrl": {
+            "initial_sheet": {"DataType": "String", "StringValue": initial_file},
+            "be_id": {"DataType": "String", "StringValue": experiment},
+            "task_id": {"DataType": "String", "StringValue": task_id},
+            "api_url": {"DataType": "String", "StringValue": api_url},
+            "agent_url": {
                 "DataType": "String",
-                "StringValue": "https://shortcut-longdev--longcut-proxy-longcut-proxy-api.modal.run",
+                "StringValue": "https://fairies-training2--longcut-proxy-longcut-proxy-api.modal.run",
             },
             "session": {"DataType": "String", "StringValue": "true"},
         },
@@ -505,7 +507,6 @@ async def wait_for_response(
 # ============================================================================
 # ROUTE HANDLERS
 # ============================================================================
-
 
 @proxy_router.post("/register_session")
 async def register_session(request: RegisterSessionRequest):
@@ -654,16 +655,34 @@ async def cleanup_sessions():
 @proxy_router.post("/delete_sessions")
 async def delete_sessions(request: DeleteSessionsRequest):
     """
-    Two-phase deletion for safety:
-    1. First call (no confirmation_code): generates a temporary confirmation code
-    2. Second call (with valid confirmation_code): deletes all sessions
+    Two-phase deletion for safety with regex filtering:
+    1. First call (with regex, no confirmation_code): generates a temporary confirmation code
+    2. Second call (with same regex + confirmation_code): deletes matching sessions
 
-    Confirmation codes expire after 5 minutes for security.
+    Regex patterns:
+    - "*" matches all sessions (treated as ".*" regex)
+    - Any other string is treated as a regex pattern matching session IDs
+    
+    Confirmation codes expire after 5 minutes for security and are tied to the regex pattern.
     """
+    import re
+    
     current_time = datetime.utcnow()
+    
+    # Convert "*" to ".*" for "match all" convenience
+    regex_pattern = request.regex if request.regex != "*" else ".*"
+    
+    # Compile regex to validate it and use for matching
+    try:
+        pattern = re.compile(regex_pattern)
+    except re.error as e:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Invalid regex pattern: {str(e)}"
+        )
 
     if not request.confirmation_code:
-        # Phase 1: Generate confirmation code
+        # Phase 1: Generate confirmation code and show matching sessions
         # Clean up expired confirmation codes first
         expired_codes = [
             code
@@ -674,33 +693,57 @@ async def delete_sessions(request: DeleteSessionsRequest):
         for code in expired_codes:
             confirmation_codes_dict.pop(code)
 
+        # Find sessions matching the regex pattern
+        matching_sessions = []
+        for session_id, session_data in session_dict.items():
+            if pattern.search(session_id):
+                matching_sessions.append({
+                    "session_id": session_id,
+                    "status": session_data.get("status", "unknown"),
+                    "created_at": session_data.get("created_at", "unknown")
+                })
+        
+        session_count = len(matching_sessions)
+        
+        if session_count == 0:
+            return JSONResponse(
+                status_code=200,
+                content={
+                    "status": "no_matches",
+                    "message": f"No sessions match the regex pattern: {request.regex}",
+                    "regex": request.regex,
+                    "matching_sessions": []
+                }
+            )
+
         # Generate new confirmation code
         confirmation_code = secrets.token_urlsafe(16)
         expiry_time = current_time + timedelta(minutes=5)
 
-        # Store the confirmation code with expiration
+        # Store the confirmation code with expiration AND the regex pattern
         confirmation_codes_dict[confirmation_code] = {
             "created_at": current_time.isoformat(),
             "expires_at": expiry_time.isoformat(),
-            "action": "delete_all_sessions",
+            "action": "delete_sessions_regex",
+            "regex": request.regex,  # Store the original regex pattern
             "requestor": "api_user",
         }
 
-        # Count current sessions
-        session_count = len(session_dict)
-
         logger.warning(
-            f"Delete sessions confirmation requested. {session_count} sessions will be affected."
+            f"Delete sessions confirmation requested. {session_count} sessions matching regex '{request.regex}' will be affected."
         )
 
         return JSONResponse(
             status_code=200,
             content={
                 "status": "confirmation_required",
-                "message": f"⚠️ WARNING: This will delete {session_count} active sessions! To confirm, call this endpoint again with the confirmation code.",
+                "message": f"⚠️ WARNING: This will delete {session_count} sessions matching regex '{request.regex}'! To confirm, call this endpoint again with the confirmation code and the SAME regex.",
                 "confirmation_code": confirmation_code,
                 "expires_at": expiry_time.isoformat(),
+                "regex": request.regex,
                 "sessions_to_delete": session_count,
+                "matching_sessions": [s["session_id"] for s in matching_sessions],
+                "session_details": matching_sessions
             },
         )
 
@@ -728,20 +771,34 @@ async def delete_sessions(request: DeleteSessionsRequest):
                 status_code=403,
                 detail="Confirmation code has expired. Please request a new one.",
             )
+        
+        # Validate that the regex matches the one stored in the confirmation code
+        stored_regex = code_data.get("regex")
+        if stored_regex != request.regex:
+            logger.error(
+                f"Regex mismatch: confirmation code expects '{stored_regex}' but got '{request.regex}'"
+            )
+            raise HTTPException(
+                status_code=403,
+                detail=f"Regex pattern mismatch. The confirmation code was generated for regex '{stored_regex}'. Please use the same regex pattern or request a new confirmation code.",
+            )
 
-        # Code is valid - proceed with deletion
-        # Capture all sessions
-        session_items = list(session_dict.items())
+        # Code is valid and regex matches - proceed with deletion
+        # Filter sessions based on the regex pattern
+        matching_session_items = []
+        for session_id, session_data in session_dict.items():
+            if pattern.search(session_id):
+                matching_session_items.append((session_id, session_data))
 
-        if session_items:
+        if matching_session_items:
             logger.info(
-                f"Attempting graceful shutdown of {len(session_items)} sessions..."
+                f"Attempting graceful shutdown of {len(matching_session_items)} sessions matching regex '{request.regex}'..."
             )
 
             # Run all graceful shutdowns in parallel
             shutdown_tasks = [
                 gracefully_end_session(session_id, session_data)
-                for session_id, session_data in session_items
+                for session_id, session_data in matching_session_items
             ]
 
             # Wait for all shutdowns to complete (or timeout)
@@ -749,12 +806,9 @@ async def delete_sessions(request: DeleteSessionsRequest):
         else:
             deleted_sessions = []
 
-        # Now forcefully clear all sessions from memory
-        for session_id, _ in session_items:
-            cleanup_session(session_id, "bulk_delete")
-
-        # Also clean up any orphaned pending results
-        pending_results.clear()
+        # Now forcefully clear matching sessions from memory
+        for session_id, _ in matching_session_items:
+            cleanup_session(session_id, "bulk_delete_regex")
 
         # Remove the used confirmation code
         confirmation_codes_dict.pop(request.confirmation_code)
@@ -766,14 +820,15 @@ async def delete_sessions(request: DeleteSessionsRequest):
         forced_count = len(deleted_sessions) - graceful_count
 
         logger.warning(
-            f"🔥 DELETED {len(deleted_sessions)} sessions (💚 {graceful_count} graceful, ⚠️ {forced_count} forced)"
+            f"🔥 DELETED {len(deleted_sessions)} sessions matching regex '{request.regex}' (💚 {graceful_count} graceful, ⚠️ {forced_count} forced)"
         )
 
         return JSONResponse(
             status_code=200,
             content={
                 "status": "success",
-                "message": f"Successfully deleted {len(deleted_sessions)} sessions ({graceful_count} graceful, {forced_count} forced)",
+                "message": f"Successfully deleted {len(deleted_sessions)} sessions matching regex '{request.regex}' ({graceful_count} graceful, {forced_count} forced)",
+                "regex": request.regex,
                 "deleted_sessions": deleted_sessions,
                 "graceful_shutdowns": graceful_count,
                 "forced_shutdowns": forced_count,
@@ -990,10 +1045,10 @@ async def send_message(request: SendMessageRequest):
         )
 
 
-# @proxy_router.get("/task_definition")
-# async def task_definition(task_id: str):
-#     logger.info(f"Getting task definition for {task_id}")
-#     return JSONResponse(status_code=200, content=db.get_test_case(task_id))
+@proxy_router.get("/task_definition")
+async def task_definition(task_id: str):
+    logger.info(f"Getting task definition for {task_id}")
+    return JSONResponse(status_code=200, content=db.get_test_case(task_id))
 
 
 """
