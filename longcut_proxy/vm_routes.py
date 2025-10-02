@@ -15,9 +15,8 @@ from pydantic import BaseModel
 vm_router = APIRouter()
 logger = logging.getLogger(__name__)
 
-# Simple cache for AWS status checks (instance_id -> (status, timestamp))
-_aws_status_cache: TypeDict[str, Tuple[str, float]] = {}
-AWS_CACHE_TTL = 30  # Cache AWS status for 30 seconds
+# VM heartbeat TTL (2 minutes in seconds)
+VM_HEARTBEAT_TTL = 120
 
 # Initialize EC2 client
 try:
@@ -94,6 +93,58 @@ def safe_dict_len(dict_obj) -> int:
         return len(dict_obj)
 
 
+def check_and_update_stale_vm(hostname: str, status_data: dict) -> dict:
+    """
+    Check if VM status is stale (older than TTL) and update to dead if so.
+    
+    Args:
+        hostname: The VM hostname
+        status_data: The current VM status dict
+    
+    Returns:
+        Updated status_data (marked as dead if stale)
+    """
+    if not status_data or "last_updated" not in status_data:
+        return status_data
+    
+    try:
+        last_updated = datetime.fromisoformat(status_data["last_updated"])
+        now = datetime.now()
+        age_seconds = (now - last_updated).total_seconds()
+        
+        if age_seconds > VM_HEARTBEAT_TTL:
+            logger.warning(
+                f"VM {hostname} status is stale ({age_seconds:.0f}s old, TTL={VM_HEARTBEAT_TTL}s). "
+                f"Marking as dead."
+            )
+            
+            # Clear session mappings if this VM had a session
+            if status_data.get("job_type") == "session" and status_data.get("run_or_session_id"):
+                session_id = status_data.get("run_or_session_id")
+                old_session = vm_to_session_dict.get(hostname)
+                if old_session == session_id:
+                    clear_vm_session_mappings(hostname)
+                    logger.info(f"Cleared stale session mappings for VM {hostname}")
+            
+            # Update status to dead
+            status_data.update({
+                "status": "stopped",
+                "state": "dead",
+                "job_type": "none",
+                "benchmark_or_experiment_id": "",
+                "task_id": "",
+                "run_or_session_id": "",
+            })
+            
+            # Persist the dead status
+            vm_status_dict[hostname] = status_data
+            
+    except (ValueError, TypeError) as e:
+        logger.error(f"Error parsing timestamp for VM {hostname}: {e}")
+    
+    return status_data
+
+
 def clear_session_and_checkpoint_data(session_id: str) -> None:
     """
     Clear session and associated checkpoint data.
@@ -168,185 +219,12 @@ def update_vm_session_mappings(hostname: str, session_id: str) -> None:
     session_to_vm_dict[session_id] = hostname
     logger.info(f"VM {hostname} mapped to session {session_id}")
 
-
-def sync_vm_status_with_aws(hostname: str, status_data: dict) -> Tuple[dict, bool]:
-    """
-    Check AWS for actual VM status and sync our records if needed.
-
-    Args:
-        hostname: The VM hostname
-        status_data: Current status data from our records
-
-    Returns:
-        Tuple of (updated_status_data, was_updated)
-    """
-    if not ec2_client or not status_data.get("ec2_instance_id"):
-        return status_data, False
-
-    try:
-        aws_status = get_ec2_instance_status(status_data["ec2_instance_id"])
-        if not aws_status:
-            return status_data, False
-
-        # Create a copy to avoid modifying the original
-        updated_data = dict(status_data)
-        updated_data["aws_actual_status"] = aws_status
-
-        # If AWS says stopped/terminated but our records don't, update them
-        if (
-            aws_status in ["stopped", "terminated"]
-            and status_data.get("status") != "stopped"
-        ):
-            logger.warning(
-                f"VM {hostname} is {aws_status} in AWS but our records show {status_data.get('status')} "
-                f"- updating to stopped"
-            )
-
-            # Update our records to reflect AWS reality
-            updated_data["status"] = "stopped"
-            updated_data["job_type"] = "none"
-            updated_data["last_updated"] = datetime.utcnow().isoformat()
-            vm_status_dict[hostname] = updated_data
-
-            # Clear any session mappings since VM is dead
-            clear_vm_session_mappings(hostname)
-
-            return updated_data, True
-
-        elif aws_status == "running" and status_data.get("status") == "stopped":
-            logger.info(
-                f"VM {hostname} is running in AWS but our records show stopped (VM may have restarted)"
-            )
-
-        return updated_data, False
-
-    except Exception as e:
-        logger.error(f"Failed to check AWS status for {hostname}: {e}")
-        status_data["aws_check_error"] = str(e)
-        return status_data, False
-
-
-def get_ec2_instance_status(instance_id: str, use_cache: bool = True) -> Optional[str]:
-    """
-    Get the actual status of an EC2 instance from AWS with caching.
-
-    Args:
-        instance_id: The EC2 instance ID to check
-        use_cache: Whether to use cached results (default: True)
-
-    Returns:
-        'running', 'stopped', 'stopping', 'pending', 'terminated', or None if error
-    """
-    if not ec2_client:
-        logger.warning("EC2 client not initialized, skipping AWS status check")
-        return None
-
-    # Check cache first
-    if use_cache and instance_id in _aws_status_cache:
-        cached_status, cache_time = _aws_status_cache[instance_id]
-        if time.time() - cache_time < AWS_CACHE_TTL:
-            logger.debug(f"Using cached AWS status for {instance_id}: {cached_status}")
-            return cached_status
-
-    try:
-        response = ec2_client.describe_instances(InstanceIds=[instance_id])
-
-        if response["Reservations"] and response["Reservations"][0]["Instances"]:
-            instance = response["Reservations"][0]["Instances"][0]
-            aws_state = instance["State"]["Name"]
-
-            # Map AWS states to our simplified states
-            if aws_state == "running":
-                status = "running"
-            elif aws_state in ["stopped", "stopping", "terminated"]:
-                status = "stopped"
-            elif aws_state in ["pending"]:
-                status = "running"  # Treat as running since it's starting up
-            else:
-                status = aws_state
-
-            # Cache the result
-            _aws_status_cache[instance_id] = (status, time.time())
-            return status
-
-        return None
-
-    except ClientError as e:
-        if e.response["Error"]["Code"] == "InvalidInstanceID.NotFound":
-            logger.error(f"Instance {instance_id} not found in AWS")
-            status = "terminated"
-            _aws_status_cache[instance_id] = (status, time.time())
-            return status
-        else:
-            logger.error(f"Error checking EC2 instance {instance_id}: {e}")
-            return None
-    except Exception as e:
-        logger.error(f"Unexpected error checking EC2 status for {instance_id}: {e}")
-        return None
-
-
-# this endpoint is called by the vm to update its status on a run
-@vm_router.post("/vm/{hostname}")
-async def post_vm_status(hostname: str, request: VMPostStatusRequest):
-    """Update VM status and manage session mappings."""
-
-    try:
-        # Create status object with timestamp
-        status_data = {
-            "hostname": hostname,
-            "ec2_instance_id": request.ec2_instance_id,
-            "status": request.status,
-            "job_type": request.job_type,
-            "benchmark_or_experiment_id": request.benchmark_or_experiment_id,
-            "task_id": request.task_id,
-            "run_or_session_id": request.run_or_session_id,
-            "last_updated": datetime.utcnow().isoformat(),
-        }
-
-        # Store VM status
-        vm_status_dict[hostname] = status_data
-
-        # Handle session mappings based on job type
-        if request.job_type == "session" and request.run_or_session_id:
-            # Update to new session mapping
-            update_vm_session_mappings(hostname, request.run_or_session_id)
-
-        elif request.job_type in ["none", "run"] or not request.run_or_session_id:
-            # Clear session mappings when VM is no longer in a session
-            clear_vm_session_mappings(hostname)
-
-        logger.info(
-            f"VM status updated: {hostname} -> {request.status} "
-            f"({request.job_type}: {request.run_or_session_id or 'none'})"
-        )
-
-        return JSONResponse(
-            status_code=200,
-            content={
-                "message": f"VM status posted successfully from hostname {hostname}",
-                "hostname": hostname,
-                "status": request.status,
-                "job_type": request.job_type,
-                "session_mapped": bool(vm_to_session_dict.get(hostname)),
-            },
-        )
-
-    except Exception as e:
-        logger.error(f"Error updating VM status for {hostname}: {e}")
-        raise HTTPException(
-            status_code=500, detail=f"Failed to update VM status: {str(e)}"
-        )
-
-
 @vm_router.get("/vm/{hostname}")
 async def get_vm_status(
     hostname: str,
-    check_aws: bool = Query(default=True, description="Check actual AWS EC2 status"),
 ):
     """
     Retrieve VM status and session mapping information.
-    If check_aws=true, also polls AWS for the actual EC2 instance status.
-    If AWS says the VM is stopped/terminated, automatically updates our records.
     """
 
     try:
@@ -358,15 +236,11 @@ async def get_vm_status(
                 status_code=404, detail=f"No status found for VM {hostname}"
             )
 
+        # Check if status is stale and update if necessary
+        status_data = check_and_update_stale_vm(hostname, status_data)
+
         # Start with a copy of the current status
         response_data = dict(status_data)
-
-        # Check and sync with AWS if requested
-        if check_aws:
-            updated_data, was_updated = sync_vm_status_with_aws(hostname, status_data)
-            response_data = updated_data
-            if was_updated:
-                response_data["status_updated_from_aws"] = True
 
         return JSONResponse(status_code=200, content=response_data)
 
@@ -376,6 +250,226 @@ async def get_vm_status(
         logger.error(f"Error retrieving VM status for {hostname}: {e}")
         raise HTTPException(
             status_code=500, detail=f"Failed to retrieve VM status: {str(e)}"
+        )
+
+class VMHeartbeatRequest(BaseModel):
+    timestamp: str
+    state: Literal["idle", "running", "draining", "syncing", "stopping", "dead"]
+    metadata: Optional[dict] = None
+    instance: str
+
+
+class VMLogRequest(BaseModel):
+    timestamp: str
+    category: str
+    message: str
+    metadata: Optional[dict] = None
+    instance: str
+
+
+@vm_router.post("/vm/{hostname}/heartbeat")
+async def post_vm_heartbeat(hostname: str, heartbeat: VMHeartbeatRequest):
+    """Receive heartbeat from VM and update its status."""
+    try:
+        logger.info(
+            f"VM {hostname} heartbeat: state={heartbeat.state}, instance={heartbeat.instance}"
+        )
+
+        # Map zweihander state to our status enum
+        status_map = {
+            "idle": "idle",
+            "running": "running",
+            "draining": "running",  # Still working
+            "syncing": "running",   # Still working
+            "stopping": "idle",     # Transitioning to idle
+            "dead": "stopped",
+        }
+        status = status_map.get(heartbeat.state, "idle")
+
+        # Get current VM status or create new one
+        current_status = vm_status_dict.get(hostname, {})
+        old_status = current_status.get("status", "idle")
+        old_job_type = current_status.get("job_type", "none")
+
+        # Extract job info from metadata if present
+        job_type = current_status.get("job_type", "none")
+        job_id = current_status.get("run_or_session_id", "")
+        task_id = current_status.get("task_id", "")
+        benchmark_id = current_status.get("benchmark_or_experiment_id", "")
+
+        # Determine if we're actively running jobs based on metadata
+        running_count = (heartbeat.metadata or {}).get("running_count", 0)
+        
+        # If we have running_count in metadata, we're processing jobs
+        if running_count > 0:
+            if job_type == "none":
+                job_type = "run"  # Default to run if not set
+        else:
+            # No running jobs - if state is idle and we had a job, clean up
+            if heartbeat.state == "idle" and old_job_type != "none":
+                # Clean up session mappings if this was a session job
+                if old_job_type == "session" and job_id:
+                    old_session = vm_to_session_dict.get(hostname)
+                    if old_session == job_id:
+                        clear_vm_session_mappings(hostname)
+                        logger.info(
+                            f"Cleaned up session mappings for {job_id} on idle VM {hostname}"
+                        )
+                
+                # Clear job info when transitioning to idle with no jobs
+                job_type = "none"
+                job_id = ""
+                task_id = ""
+                benchmark_id = ""
+
+        # Update VM status
+        updated_status = {
+            "hostname": hostname,
+            "ec2_instance_id": current_status.get("ec2_instance_id", ""),
+            "status": status,
+            "job_type": job_type,
+            "benchmark_or_experiment_id": benchmark_id,
+            "task_id": task_id,
+            "run_or_session_id": job_id,
+            "last_updated": heartbeat.timestamp,
+            "instance": heartbeat.instance,
+            "state": heartbeat.state,
+            "metadata": heartbeat.metadata or {},
+        }
+
+        vm_status_dict[hostname] = updated_status
+
+        return JSONResponse(
+            status_code=200,
+            content={"message": "Heartbeat received", "status": updated_status},
+        )
+
+    except Exception as e:
+        logger.error(f"Error processing heartbeat from {hostname}: {e}")
+        raise HTTPException(
+            status_code=500, detail=f"Failed to process heartbeat: {str(e)}"
+        )
+
+
+@vm_router.post("/vm/{hostname}/log")
+async def post_vm_log(hostname: str, log_entry: VMLogRequest):
+    """Receive log from VM and process job information."""
+    try:
+        logger.info(
+            f"VM {hostname} log [{log_entry.category}]: {log_entry.message}"
+        )
+
+        # If this is a job log, extract and update job information
+        if log_entry.category == "job" and log_entry.metadata:
+            job_info = log_entry.metadata.get("job", {})
+            
+            if job_info:
+                # Extract job details
+                job_id = job_info.get("job_id", "")
+                task_id = job_info.get("task_id", "")
+                be_id = job_info.get("be_id", "")
+                is_session = job_info.get("is_session", False)
+
+                # Get current status
+                current_status = vm_status_dict.get(hostname, {})
+
+                # Determine if job is starting or finishing
+                is_starting = "started" in log_entry.message.lower()
+                is_result = "result" in log_entry.message.lower()
+
+                # Handle job lifecycle for reverse indices
+                if is_result:
+                    # Job is finishing - clean up indices
+                    if is_session and job_id:
+                        # Clear session mappings for completed session
+                        old_session = vm_to_session_dict.get(hostname)
+                        if old_session == job_id:
+                            clear_vm_session_mappings(hostname)
+                            logger.info(
+                                f"Cleared session mappings for completed session {job_id} on VM {hostname}"
+                            )
+                    
+                    # Update VM status to idle with no active job
+                    updated_status = {
+                        "hostname": hostname,
+                        "ec2_instance_id": current_status.get("ec2_instance_id", ""),
+                        "status": "idle",
+                        "job_type": "none",
+                        "benchmark_or_experiment_id": "",
+                        "task_id": "",
+                        "run_or_session_id": "",
+                        "last_updated": log_entry.timestamp,
+                        "instance": log_entry.instance,
+                    }
+                else:
+                    # Job is starting or running - update with job info
+                    updated_status = {
+                        "hostname": hostname,
+                        "ec2_instance_id": current_status.get("ec2_instance_id", ""),
+                        "status": "running",
+                        "job_type": "session" if is_session else "run",
+                        "benchmark_or_experiment_id": be_id,
+                        "task_id": task_id,
+                        "run_or_session_id": job_id,
+                        "last_updated": log_entry.timestamp,
+                        "instance": log_entry.instance,
+                    }
+                    
+                    # Update session mappings if this is a session job starting
+                    if is_session and job_id and is_starting:
+                        update_vm_session_mappings(hostname, job_id)
+                        logger.info(
+                            f"Updated session mappings: VM {hostname} -> session {job_id}"
+                        )
+
+                vm_status_dict[hostname] = updated_status
+
+                logger.info(
+                    f"Updated VM {hostname} status from job log: "
+                    f"job_id={job_id}, task_id={task_id}, is_session={is_session}, "
+                    f"is_starting={is_starting}, is_result={is_result}"
+                )
+
+        return JSONResponse(
+            status_code=200,
+            content={"message": "Log received", "category": log_entry.category},
+        )
+
+    except Exception as e:
+        logger.error(f"Error processing log from {hostname}: {e}")
+        raise HTTPException(
+            status_code=500, detail=f"Failed to process log: {str(e)}"
+        )
+
+
+@vm_router.post("/vm/{hostname}/err")
+async def post_vm_err(hostname: str, error_entry: VMLogRequest):
+    """Receive error from VM and log it."""
+    try:
+        logger.error(
+            f"VM {hostname} error [{error_entry.category}]: {error_entry.message}"
+        )
+
+        # Optionally update VM status to indicate error state
+        current_status = vm_status_dict.get(hostname, {})
+        if current_status:
+            current_status["last_error"] = {
+                "timestamp": error_entry.timestamp,
+                "category": error_entry.category,
+                "message": error_entry.message,
+                "metadata": error_entry.metadata,
+            }
+            vm_status_dict[hostname] = current_status
+
+        return JSONResponse(
+            status_code=200,
+            content={"message": "Error received", "category": error_entry.category},
+        )
+
+    except Exception as e:
+        logger.error(f"Error processing error from {hostname}: {e}")
+        raise HTTPException(
+            status_code=500, detail=f"Failed to process error: {str(e)}"
         )
 
 
@@ -393,6 +487,10 @@ async def get_vm_by_session(session_id: str):
 
         # Also get the VM's full status
         status_data = vm_status_dict.get(hostname)
+        
+        # Check if status is stale and update if necessary
+        if status_data:
+            status_data = check_and_update_stale_vm(hostname, status_data)
 
         return JSONResponse(
             status_code=200,
@@ -411,38 +509,15 @@ async def get_vm_by_session(session_id: str):
             status_code=500, detail=f"Failed to retrieve VM for session: {str(e)}"
         )
 
-
-@vm_router.get("/vm/aws-status/{instance_id}")
-async def get_aws_instance_status_direct(instance_id: str):
-    """
-    Directly poll AWS for an EC2 instance status. Simple and straightforward.
-    """
-    if not ec2_client:
-        raise HTTPException(status_code=503, detail="EC2 client not available")
-
-    try:
-        aws_status = get_ec2_instance_status(instance_id)
-
-        if aws_status is None:
-            raise HTTPException(
-                status_code=404,
-                detail=f"Could not retrieve status for instance {instance_id}",
-            )
-
-        return JSONResponse(
-            status_code=200,
-            content={
-                "instance_id": instance_id,
-                "aws_status": aws_status,
-                "checked_at": datetime.utcnow().isoformat(),
-            },
-        )
-    except HTTPException:
-        raise
-    except Exception as e:
-        logger.error(f"Error polling AWS for instance {instance_id}: {e}")
-        raise HTTPException(status_code=500, detail=f"Failed to poll AWS: {str(e)}")
-
+@vm_router.delete("/vm/stats/all")
+async def delete_all_vm_stats():
+    """Delete all VM stats."""
+    vm_status_dict.clear()
+    vm_to_session_dict.clear()
+    session_to_vm_dict.clear()
+    session_dict.clear()
+    checkpoint_dict.clear()
+    return JSONResponse(status_code=200, content={"message": "All VM stats deleted"})
 
 @vm_router.get("/vm/stats/all")
 async def get_all_vm_stats():
@@ -462,6 +537,9 @@ async def get_all_vm_stats():
             """Process a single VM's data for statistics."""
             if not vm_data:
                 return
+
+            # Check if VM status is stale and update if necessary
+            vm_data = check_and_update_stale_vm(hostname, vm_data)
 
             # Increment counters safely
             status = vm_data.get("status", "unknown")

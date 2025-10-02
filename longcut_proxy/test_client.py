@@ -12,8 +12,7 @@ from typing import Optional
 
 import requests
 
-BASE_URL = "https://fairies-training2--longcut-proxy-test-longcut-proxy-api.modal.run"
-
+BASE_URL = "https://fairies-training2--longcut-proxy-longcut-proxy-api.modal.run"
 
 class LongcutProxyClient:
     """Client for interacting with the Longcut Proxy API."""
@@ -261,23 +260,57 @@ class LongcutProxyClient:
             return {"success": False, "error": response.text}
 
     def delete_sessions(
-        self, confirmation_code: Optional[str] = None, print_all: bool = True
+        self, regex: str = "*", confirmation_code: Optional[str] = None, print_all: bool = True
     ) -> dict:
+        """
+        Delete sessions matching a regex pattern (two-phase with confirmation).
+        
+        Args:
+            regex: Regex pattern to match session IDs. Use "*" to match all sessions.
+            confirmation_code: Confirmation code from the first call (optional)
+            print_all: Whether to print detailed output
+            
+        Returns:
+            Response dictionary
+        """
         response = self.session.post(
             f"{self.base_url}/delete_sessions",
-            json={"confirmation_code": confirmation_code},
+            json={"regex": regex, "confirmation_code": confirmation_code},
         )
+        
         if response.status_code == 200:
             result_json = response.json()
             if print_all:
-                print("✅ Request completed")
-
-                # Enhanced display for graceful shutdown results
-                if (
-                    result_json.get("status") == "success"
-                    and "graceful_shutdowns" in result_json
-                ):
-                    print("\n📊 Shutdown Summary:")
+                # Phase 1: Confirmation request
+                if result_json.get("status") == "confirmation_required":
+                    print("⚠️  DELETION CONFIRMATION REQUIRED")
+                    print("=" * 60)
+                    print(f"Regex pattern: {result_json.get('regex', regex)}")
+                    print(f"Sessions to delete: {result_json.get('sessions_to_delete', 0)}")
+                    
+                    matching_sessions = result_json.get("matching_sessions", [])
+                    if matching_sessions:
+                        print("\n📋 Sessions that will be deleted:")
+                        for session_id in matching_sessions:
+                            print(f"   • {session_id}")
+                    
+                    print(f"\n🔑 Confirmation code: {result_json.get('confirmation_code')}")
+                    print(f"⏰ Expires at: {result_json.get('expires_at')}")
+                    print("\n💡 To confirm deletion, run:")
+                    print(f"   python -m test_client delete {regex} {result_json.get('confirmation_code')}")
+                    print("=" * 60)
+                
+                # Phase 1 alternative: No matches
+                elif result_json.get("status") == "no_matches":
+                    print(f"ℹ️  No sessions match the regex pattern: {result_json.get('regex')}")
+                
+                # Phase 2: Deletion completed
+                elif result_json.get("status") == "success":
+                    print("✅ DELETION COMPLETED")
+                    print("=" * 60)
+                    
+                    print(f"Regex pattern: {result_json.get('regex', regex)}")
+                    print(f"\n📊 Shutdown Summary:")
                     print(
                         f"   💚 Graceful shutdowns: {result_json.get('graceful_shutdowns', 0)}"
                     )
@@ -286,7 +319,7 @@ class LongcutProxyClient:
                     )
 
                     if result_json.get("deleted_sessions"):
-                        print("\n📋 Session Details:")
+                        print("\n📋 Deleted Sessions:")
                         for session in result_json["deleted_sessions"]:
                             method = session.get("shutdown_method", "unknown")
                             emoji = "💚" if method == "graceful" else "⚠️"
@@ -303,8 +336,10 @@ class LongcutProxyClient:
                         print(
                             f"\n⚠️  Failed graceful shutdowns: {result_json['failed_graceful_sessions']}"
                         )
+                    
+                    print("=" * 60)
                 else:
-                    print(f"   Response: {result_json}")
+                    print(f"✅ Response: {result_json}")
 
             return {"success": True, "response": result_json}
         else:
@@ -481,7 +516,7 @@ def main():
     """Main CLI interface."""
 
     # You can change this to your actual Modal URL
-    BASE_URL = "https://shortcut-longdev--longcut-proxy-longcut-proxy-api.modal.run"
+    BASE_URL = "https://fairies-training2--longcut-proxy-longcut-proxy-api.modal.run"
 
     if len(sys.argv) < 2:
         print("Basic Usage:")
@@ -495,10 +530,10 @@ def main():
         print("Bulk Commands:")
         print("  python -m test_client list")
         print(
-            "  python -m test_client cleanup          # Clean up disconnected/stale sessions"
+            "  python -m test_client cleanup                     # Clean up disconnected/stale sessions"
         )
-        print("  python -m test_client delete")
-        print("  python -m test_client delete <confirmation_code>")
+        print("  python -m test_client delete [regex]              # Request deletion (use * for all)")
+        print("  python -m test_client delete [regex] <code>       # Confirm deletion")
         print("")
         print("VM Commands:")
         print("  python -m test_client vm <hostname>")
@@ -564,12 +599,29 @@ def main():
         client.cleanup_sessions()
 
     elif command == "delete":
-        if len(sys.argv) == 2:  # request phase
-            client.delete_sessions()
-        elif len(sys.argv) == 3:  # confirmation phase
-            client.delete_sessions(sys.argv[2])
+        if len(sys.argv) == 2:
+            # No arguments: delete all (request phase with "*")
+            print("❌ Error: regex pattern required")
+            print("💡 Use: python -m test_client delete [regex]")
+            print("   Examples:")
+            print("     delete *              # Delete all sessions")
+            print("     delete test-.*        # Delete sessions starting with 'test-'")
+            print("     delete .*-prod-.*     # Delete sessions containing '-prod-'")
+            sys.exit(1)
+        elif len(sys.argv) == 3:
+            # Regex provided (request phase)
+            regex = sys.argv[2]
+            client.delete_sessions(regex=regex)
+        elif len(sys.argv) == 4:
+            # Regex + confirmation code (confirmation phase)
+            regex = sys.argv[2]
+            confirmation_code = sys.argv[3]
+            client.delete_sessions(regex=regex, confirmation_code=confirmation_code)
         else:
-            print("❌ Error: delete command takes 0 or 1 arguments")
+            print("❌ Error: delete command takes 1 or 2 arguments")
+            print("💡 Usage:")
+            print("   python -m test_client delete [regex]         # Request deletion")
+            print("   python -m test_client delete [regex] <code>  # Confirm deletion")
             sys.exit(1)
 
     elif command == "task":
