@@ -16,21 +16,25 @@ workbook_summary = get_workbook_summary("initial.xlsx")
 human_message = HumanMessage(
     content=user_query,
     id="6b6fac92-d31a-4de4-8047-75ad8c10146a",
-    additional_kwargs={'query': user_query, 'file_uploads': file_uploads, 'workbook_summary': workbook_summary}
+    additional_kwargs={
+        "query": user_query,
+        "file_uploads": file_uploads,
+        "workbook_summary": workbook_summary,
+    },
 )
 input_messages = history + [human_message]
 
 
 from langgraph._internal._config import ensure_config
 
-from langgraph.prebuilt import ToolNode
 from agent.tools import all_tools
+
 config = ensure_config()
 from agent.prompts.api_reference import API_REFERENCE
+
 print(f"workbook_summary: {workbook_summary}")
 
 ########################################################
-import uuid
 from langgraph.graph.state import _pick_mapper
 from langgraph.pregel._algo import _proc_input
 from langgraph.pregel._read import PregelNode
@@ -38,7 +42,7 @@ from langgraph.graph import StateGraph
 from langgraph.graph.message import add_messages
 
 from langchain_core.tools import StructuredTool
-from langchain_core.messages import BaseMessage, HumanMessage, SystemMessage, AIMessage
+from langchain_core.messages import HumanMessage
 from langchain_core.runnables import RunnableConfig
 from langchain_core.tools import BaseTool
 
@@ -73,16 +77,19 @@ def add_file_uploads(
 
     return left
 
+
 def update_todo_list(
     left: list[TodoListData], right: list[TodoListData]
 ) -> list[TodoListData]:
     return right
+
 
 class AgentState(TypedDict):
     messages: Annotated[list[BaseMessage], add_messages]
     file_uploads: Annotated[list[FileUploadData], add_file_uploads]
     selected_tools: list[str]
     todo_list: Annotated[list[TodoListData], update_todo_list]
+
 
 ########################################################
 
@@ -383,6 +390,8 @@ def construct_tool_prompt(tools: Sequence[BaseTool]) -> str:
                 tool_prompts += tool_prompt
 
     return tool_prompts
+
+
 ########################################################
 # system prompt for main agent
 SYSTEM_PROMPT_MAIN_AGENT = """
@@ -439,6 +448,7 @@ WORKBOOK_SUMMARY_PROMPT = """
 {workbook_summary}
 """
 
+
 def construct_system_prompt(
     tools: list[StructuredTool],
 ) -> str:
@@ -491,9 +501,11 @@ def enrich_messages(messages: list[BaseMessage]) -> list[BaseMessage]:
             new_messages.append(message)
     return new_messages
 
+
 ########################################################
-#define nodes and edges
+# define nodes and edges
 DEFAULT_MODEL = "claude-opus-4-1-20250805"
+
 
 class SelectedTools(BaseModel):
     """Structured response for tool selection."""
@@ -609,28 +621,29 @@ async def tool_chat_node(state: AgentState, config: RunnableConfig) -> dict:
 ########################################################
 # initialize the code to execute the nodes and edge calls
 
+
 class SimpleOfficialExecutor:
     """Use official channels directly"""
-    
+
     def __init__(self):
         # Use ACTUAL StateGraph to create REAL channels
         temp_builder = StateGraph(AgentState)
         temp_builder._add_schema(AgentState)
-        
+
         # Get the REAL channels that StateGraph creates
         self.channels = temp_builder.channels.copy()
-        
+
         # Initialize channels properly
         for channel in self.channels.values():
             channel.update([])
-        
+
         # Get OFFICIAL mapper for AgentState
         state_keys = ["messages", "selected_tools", "file_uploads", "todo_list"]
         self.mapper = _pick_mapper(state_keys, AgentState)
-        
+
         # Create OFFICIAL PregelNodes with proper mapper
         self.nodes = {}
-        for node_name in ['tool_selector', 'tools', 'chat', 'should_continue']:
+        for node_name in ["tool_selector", "tools", "chat", "should_continue"]:
             self.nodes[node_name] = PregelNode(
                 tags=[node_name],
                 triggers=state_keys,
@@ -638,22 +651,22 @@ class SimpleOfficialExecutor:
                 writers=[],
                 mapper=self.mapper,
                 retry_policy=None,
-                cache_policy=None
+                cache_policy=None,
             )
-    
+
     def create_input_official(self, node_name: str) -> Any:
         """Use OFFICIAL _proc_input"""
         node = self.nodes[node_name]
-        
+
         return _proc_input(
             proc=node,
             managed={},
             channels=self.channels,
             for_execution=True,
             scratchpad=None,
-            input_cache=None
+            input_cache=None,
         )
-    
+
     def update_channels_simple(self, node_output: Dict[str, Any]):
         """Update channels directly (simpler than apply_writes)"""
         if isinstance(node_output, dict):
@@ -662,7 +675,7 @@ class SimpleOfficialExecutor:
                     # Handle different channel types properly
                     channel = self.channels[key]
                     channel_type = type(channel).__name__
-                    
+
                     if channel_type == "LastValue":
                         # LastValue channels expect single values
                         channel.update([value])
@@ -678,7 +691,7 @@ class SimpleOfficialExecutor:
                             channel.update(value)
                         else:
                             channel.update([value])
-    
+
     def get_state(self) -> Dict[str, Any]:
         """Get current state from channels"""
         state = {}
@@ -687,9 +700,11 @@ class SimpleOfficialExecutor:
                 state[name] = channel.get()
         return state
 
+
 # Create async context for notebook-friendly execution
 import asyncio
 import nest_asyncio
+
 nest_asyncio.apply()  # Allow nested event loops for Jupyter
 
 # Get or create event loop
@@ -699,16 +714,19 @@ except RuntimeError:
     loop = asyncio.new_event_loop()
     asyncio.set_event_loop(loop)
 
+
 # Helper function for async calls
 def run_async(coro):
     """Run async function in current event loop"""
     if loop.is_running():
         import concurrent.futures
+
         with concurrent.futures.ThreadPoolExecutor() as executor:
             future = executor.submit(asyncio.run, coro)
             return future.result()
     else:
         return loop.run_until_complete(coro)
+
 
 # Initialize executor
 executor = SimpleOfficialExecutor()
