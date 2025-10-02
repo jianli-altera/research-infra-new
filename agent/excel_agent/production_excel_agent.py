@@ -278,23 +278,3 @@ async def run_eval(task_description: str, instance_id: str):
         raise Exception(f"Task failed: {result.error}")
     print(f"verify_run response: {response}")
     return response
-
-
-async def main():
-    """Example production usage."""
-    # Configure logging
-    logging.basicConfig(
-        level=logging.INFO,
-        format="%(asctime)s - %(name)s - %(levelname)s - %(message)s",
-        datefmt="%Y-%m-%d %H:%M:%S",
-    )
-
-    response = await run_eval(
-        task_description="Create a sales report with monthly trends chart",
-        instance_id="CFS_only_60_min_3_statements_model",
-    )
-    print(f"verify_run response: {response}")
-
-
-if __name__ == "__main__":
-    asyncio.run(main())
