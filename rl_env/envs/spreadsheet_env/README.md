@@ -74,7 +74,7 @@ No additional dependencies are required beyond what's already in the project. Th
 
 ### Default Values
 
-- Base URL: `https://shortcut-longdev--longcut-proxy-longcut-proxy-api.modal.run`
+- Base URL: `https://fairies-training2--longcut-proxy-longcut-proxy-api.modal.run`
 - Timeout: 30 seconds
 - Task ID: "default-task"
 
@@ -151,7 +151,7 @@ The environment executes JavaScript code within the Excel Office.js context. You
 async function execute() {
   return await Excel.run(async (context) => {
     const sheets = context.workbook.worksheets;
-    sheets.load('name');
+    sheets.load("name");
     await context.sync();
     return sheets.items.map((sheet) => sheet.name);
   });
@@ -160,9 +160,9 @@ async function execute() {
 // Read cell values
 async function execute() {
   return await Excel.run(async (context) => {
-    const sheet = context.workbook.worksheets.getItem('Sheet1');
-    const range = sheet.getRange('A1:C3');
-    range.load('values');
+    const sheet = context.workbook.worksheets.getItem("Sheet1");
+    const range = sheet.getRange("A1:C3");
+    range.load("values");
     await context.sync();
     return range.values;
   });
@@ -171,11 +171,11 @@ async function execute() {
 // Write to cells
 async function execute() {
   return await Excel.run(async (context) => {
-    const sheet = context.workbook.worksheets.getItem('Sheet1');
-    const range = sheet.getRange('A1');
-    range.values = [['Hello World']];
+    const sheet = context.workbook.worksheets.getItem("Sheet1");
+    const range = sheet.getRange("A1");
+    range.values = [["Hello World"]];
     await context.sync();
-    return 'Data written successfully';
+    return "Data written successfully";
   });
 }
 ```
