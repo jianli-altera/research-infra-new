@@ -9,6 +9,7 @@ from fundamental_ocean.cli import (
     commands_list,
     commands_process,
     commands_migrate,
+    commands_analyze,
 )
 
 app = typer.Typer(
@@ -24,7 +25,7 @@ app.add_typer(commands_select.app, name="select")
 app.add_typer(commands_list.app, name="list")
 app.add_typer(commands_process.app, name="process")
 app.add_typer(commands_migrate.app, name="migrate")
-
+app.add_typer(commands_analyze.app, name="analyze")
 
 def main():
     """Main entry point."""
