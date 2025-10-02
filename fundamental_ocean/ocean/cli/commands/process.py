@@ -108,10 +108,6 @@ def add_process_commands(subparsers):
         "--env-from", help="File to load environment variables from (.env file)"
     )
 
-    # ocean process logs
-    logs_parser = process_subparsers.add_parser("logs", help="Get processing logs")
-    logs_parser.add_argument("run_id", help="Processing run ID")
-
     # ocean process list
     list_parser = process_subparsers.add_parser("list", help="List processing runs")
     list_parser.add_argument(
@@ -189,12 +185,7 @@ def handle_process_command(ocean: Ocean, args):
         print(f"   Input: {args.manifest} ({len(manifest)} entries)")
         print(f"   Output: {args.out}")
         print(f"   Script: {args.script}")
-        print(f"\nMonitor progress with: ocean process logs {run_id}")
-
-    elif args.process_command == "logs":
-        # Get logs
-        logs_output = processor.logs(args.run_id)
-        print(logs_output)
+        print(f"\nMonitor progress with: ocean process status {run_id}")
 
     elif args.process_command == "list":
         # List runs
@@ -255,7 +246,7 @@ def handle_process_command(ocean: Ocean, args):
             print(f"\n❌ Job failed: {status.get('error', 'Unknown error')}")
         elif status.get("status") == "running":
             print("\n⏳ Job is still running...")
-            print(f"Check logs: ocean process logs {args.run_id}")
+            print("Check logs on the modal dashboard under ocean-data-processor")
 
     elif args.process_command == "retrieve":
         # Retrieve/download processed data
