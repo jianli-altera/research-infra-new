@@ -5309,6 +5309,15 @@ dependencies = [
 ]
 
 [package.optional-dependencies]
+all = [
+    { name = "longcut-proxy" },
+    { name = "training-infra-agent" },
+    { name = "training-infra-eval" },
+    { name = "training-infra-rl-data" },
+    { name = "training-infra-rl-env" },
+    { name = "training-infra-sft" },
+    { name = "training-infra-tools" },
+]
 dev = [
     { name = "black" },
     { name = "flake8" },
@@ -5323,11 +5332,18 @@ requires-dist = [
     { name = "flake8", marker = "extra == 'dev'", specifier = ">=7.0.0" },
     { name = "httpx", specifier = ">=0.28.1" },
     { name = "isort", marker = "extra == 'dev'", specifier = ">=5.13.0" },
+    { name = "longcut-proxy", marker = "extra == 'all'", editable = "longcut_proxy" },
     { name = "modal", specifier = ">=1.1.4" },
     { name = "mypy", marker = "extra == 'dev'", specifier = ">=1.8.0" },
     { name = "pytest", marker = "extra == 'dev'", specifier = ">=8.0.0" },
+    { name = "training-infra-agent", marker = "extra == 'all'", editable = "agent" },
+    { name = "training-infra-eval", marker = "extra == 'all'", editable = "eval" },
+    { name = "training-infra-rl-data", marker = "extra == 'all'", editable = "rl_data" },
+    { name = "training-infra-rl-env", marker = "extra == 'all'", editable = "rl_env" },
+    { name = "training-infra-sft", marker = "extra == 'all'", editable = "sft" },
+    { name = "training-infra-tools", marker = "extra == 'all'", editable = "tools" },
 ]
-provides-extras = ["dev"]
+provides-extras = ["dev", "all"]
 
 [[package]]
 name = "training-infra-agent"
@@ -5374,7 +5390,7 @@ provides-extras = ["dev"]
 [[package]]
 name = "training-infra-eval"
 version = "0.1.0"
-source = { virtual = "eval" }
+source = { editable = "eval" }
 dependencies = [
     { name = "modal" },
 ]
@@ -5385,7 +5401,7 @@ requires-dist = [{ name = "modal", specifier = ">=1.1.4" }]
 [[package]]
 name = "training-infra-rl-data"
 version = "0.1.0"
-source = { virtual = "rl_data" }
+source = { editable = "rl_data" }
 dependencies = [
     { name = "modal" },
 ]
@@ -5423,7 +5439,7 @@ requires-dist = [
 [[package]]
 name = "training-infra-sft"
 version = "0.1.0"
-source = { virtual = "sft" }
+source = { editable = "sft" }
 dependencies = [
     { name = "httpx" },
     { name = "modal" },
@@ -5456,7 +5472,7 @@ requires-dist = [
 [[package]]
 name = "training-infra-tools"
 version = "0.1.0"
-source = { virtual = "tools" }
+source = { editable = "tools" }
 dependencies = [
     { name = "google-cloud-storage" },
     { name = "httpx" },

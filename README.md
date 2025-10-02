@@ -12,25 +12,27 @@ Install uv:
 `curl -LsSf https://astral.sh/uv/install.sh | sh`
 
 Set up environment:
+
 ```
 uv venv --python 3.12
 source .venv/bin/activate
-uv sync
+uv sync --extra all
 ```
 
 You should now run `modal setup` and authenticate into the `fairies` workspace. You will need to run `source .venv/bin/activate` to activate the uv venv.
-
 
 ### 2) Example command
 
 Note: use `--detach` so that the run can continue when you computer sleeps.
 
 By default the model uses 14b model with 8 H200
+
 ```bash
 modal run --detach --env training sft/orchestrator_sft_training.py
 ```
 
 Run a SFT job for 05b model with 4 H100
+
 ```bash
 modal run --detach --env training sft/orchestrator_sft_training.py --initial-model-path "Qwen/Qwen2.5-Coder-0.5B-Instruct" --gpu-spec "H100:4" --nproc-per-node 4
 ```

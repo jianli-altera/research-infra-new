@@ -39,6 +39,13 @@ def run_notebook(
             help="Don't cleanup session after completion (keep it alive)",
         ),
     ] = False,
+    stop_on_end: Annotated[
+        bool,
+        typer.Option(
+            "--stop-on-end",
+            help="Stop replay early if logs contain 'should_continue: end'",
+        ),
+    ] = False,
 ):
     """
     Replay a notebook from start to finish.
@@ -98,6 +105,7 @@ def run_notebook(
             timeout=timeout,
             init_session=init_session,
             cleanup_session=cleanup_session,
+            stop_on_end=stop_on_end,
         )
 
         if result:

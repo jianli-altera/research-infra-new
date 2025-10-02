@@ -1,7 +1,9 @@
-
 [build-system]
-requires = ["setuptools>=61.0", "wheel"]
-build-backend = "setuptools.build_meta"
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["rl_env"]
 
 [project]
 name = "training-infra-rl-env"
@@ -19,10 +21,3 @@ dependencies = [
     "pydantic>=2.11.9",
     "typing-extensions>=4.15.0",
 ]
-
-[tool.setuptools]
-py-modules = []
-
-[tool.setuptools.packages.find]
-where = ["."]
-include = ["rl_env*"]
