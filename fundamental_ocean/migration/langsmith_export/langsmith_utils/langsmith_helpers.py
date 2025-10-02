@@ -50,31 +50,42 @@ def extract_model_info(thread_runs: List[Dict]) -> str:
     return "claude-sonnet-4-5-20250929"
 
 
-def calculate_duration_ms(thread_runs: List[Dict]) -> Optional[float]:
-    """Calculate total duration in milliseconds from thread runs."""
+def calculate_duration_and_times(thread_runs: List[Dict]) -> tuple[Optional[float], Optional[str], Optional[str]]:
+    """Calculate total duration in milliseconds and return start/end times from thread runs.
+    
+    Returns:
+        tuple of (duration_ms, started_at, ended_at)
+    """
     if not thread_runs:
-        return None
+        return None, None, None
 
     # Find earliest start and latest end times
     start_times = []
     end_times = []
 
     for run in thread_runs:
-        if run.get("created_at"):
-            start_times.append(run["created_at"])
-        if run.get("last_updated_at"):
-            end_times.append(run["last_updated_at"])
+        if run.get("start_time"):
+            start_times.append(run["start_time"])
+        if run.get("end_time"):
+            end_times.append(run["end_time"])
 
     if not start_times or not end_times:
-        return None
+        return None, None, None
 
-    # Calculate duration in milliseconds
+    # Get earliest start and latest end times
     earliest_start = min(start_times)
     latest_end = max(end_times)
 
-    # Assuming these are Unix timestamps in seconds
-    duration_seconds = latest_end - earliest_start
-    return duration_seconds * 1000  # Convert to milliseconds
+    # Parse ISO format strings to calculate duration
+    try:
+        start_dt = datetime.fromisoformat(earliest_start.replace('Z', '+00:00'))
+        end_dt = datetime.fromisoformat(latest_end.replace('Z', '+00:00'))
+        duration_seconds = (end_dt - start_dt).total_seconds()
+        duration_ms = duration_seconds * 1000  # Convert to milliseconds
+    except Exception:
+        duration_ms = None
+
+    return duration_ms, earliest_start, latest_end
 
 
 def create_agent_trace(trace_id: str, thread_runs: List[Dict]) -> AgentTrace:
@@ -116,7 +127,12 @@ def create_execution_trace(trace_id: str, thread_runs: List[Dict]) -> BaseExecut
 
     # Set default values for user traces
     execution.code_execution_environment = "excel"
-    execution.duration_ms = calculate_duration_ms(thread_runs)
+    
+    # Calculate duration and get start/end times
+    duration_ms, started_at, ended_at = calculate_duration_and_times(thread_runs)
+    execution.duration_ms = duration_ms
+    execution.started_at = started_at
+    execution.ended_at = ended_at
 
     # Extract metadata
     metadata = {}
@@ -129,6 +145,12 @@ def create_execution_trace(trace_id: str, thread_runs: List[Dict]) -> BaseExecut
         if run.get("session_id"):
             metadata["session_id"] = run["session_id"]
             break
+
+    # Add additional metadata about the trace
+    metadata["langsmith_trace_id"] = trace_id
+    metadata["total_runs"] = len(thread_runs)
+    metadata["node_types"] = list(set(run.get("node_name", run.get("name", "unknown")) for run in thread_runs))
+    metadata["run_ids"] = [run.get("run_id") for run in thread_runs if run.get("run_id")]
 
     # Sanitize metadata to handle any UUID objects
     execution.metadata = sanitize_for_json(metadata)
