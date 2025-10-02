@@ -214,6 +214,18 @@ class QueryCLI:
 
         return [dict(row) for row in results]
 
+    def _is_trace_query_result(self, results: List[Dict[str, Any]]) -> bool:
+        """Check if query results are from a trace query that should be enriched."""
+        if not results:
+            return False
+
+        # Check if the result has the expected fields from a trace query
+        first_result = results[0]
+        trace_fields = {"trace_id", "verification_ids", "agent_trace"}
+
+        # If all key trace fields are present, this is likely a trace query result
+        return all(field in first_result for field in trace_fields)
+
     def query_verification_details(
         self, where_clause: str = "", params: tuple = (), limit: Optional[int] = None
     ) -> List[Dict[str, Any]]:
@@ -365,7 +377,17 @@ class QueryCLI:
         elif query_type == "raw":
             if not raw_query:
                 raise ValueError("raw_query parameter required for query_type='raw'")
-            return self.execute_raw_query(raw_query)
+            results = self.execute_raw_query(raw_query)
+
+            # Enrich JSON results for raw queries that return trace data with verifications
+            if (
+                output_format == "json"
+                and results
+                and self._is_trace_query_result(results)
+            ):
+                self._enrich_json_results(results, exclude_fields or [])
+
+            return results
         elif query_type == "alias":
             if not alias_name:
                 raise ValueError("alias_name parameter required for query_type='alias'")
@@ -377,6 +399,16 @@ class QueryCLI:
             if not alias:
                 raise ValueError(f"Alias '{alias_name}' not found")
             query = alias.format_query(**(alias_params or {}))
-            return self.execute_raw_query(query)
+            results = self.execute_raw_query(query)
+
+            # Enrich JSON results for aliases that return trace data with verifications
+            if (
+                output_format == "json"
+                and results
+                and self._is_trace_query_result(results)
+            ):
+                self._enrich_json_results(results, exclude_fields or [])
+
+            return results
         else:
             raise ValueError(f"Unknown query type: {query_type}")

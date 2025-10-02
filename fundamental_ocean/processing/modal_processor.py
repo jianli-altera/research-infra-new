@@ -7,6 +7,7 @@ from pathlib import Path
 from typing import Dict, Any, Optional, List
 from datetime import datetime
 import uuid
+import json
 
 from fundamental_ocean.processing.manifest import Manifest
 from fundamental_ocean.ocean.core.config import OceanConfig
@@ -29,6 +30,10 @@ class ModalProcessor:
         self.profile = profile
         self.profile_config = config.get_profile(profile) if profile else None
         self.modal_app_path = Path(__file__).parent / "modal_app.py"
+
+        # Job tracking file - store in user's home directory
+        self.jobs_file = Path.home() / ".ocean" / "processing_jobs.json"
+        self.jobs_file.parent.mkdir(exist_ok=True)
 
     def submit(
         self,
@@ -97,13 +102,22 @@ class ModalProcessor:
             # Submit to Modal app
             result = self._submit_to_modal(run_id, job_params)
 
-            return {
+            job_info = {
                 "run_id": run_id,
                 "status": "submitted",
                 "modal_function_id": result.get("function_id"),
                 "submitted_at": datetime.now().isoformat(),
-                "output_uri": output_path,
+                "output_uri": output_uri,  # Physical path (gs://)
+                "output_path": output_path,  # Ocean path (ocean://)
+                "manifest_uri": manifest_uri,
+                "script": str(script),
+                "dataset_size": len(manifest),
             }
+
+            # Save job info for tracking
+            self._save_job(job_info)
+
+            return job_info
 
         except Exception as e:
             print(f"❌ Failed to submit job: {e}")
@@ -216,5 +230,97 @@ class ModalProcessor:
         print("  modal app list")
         print("\nTo see logs for ocean-data-processor:")
         print("  modal app logs ocean-data-processor")
-        print("\nNote: Run metadata should be stored in a database for production.")
-        return []
+
+        # Load jobs from tracking file
+        jobs = self._load_jobs()
+
+        # Sort by submitted_at descending
+        sorted_jobs = sorted(
+            jobs.values(), key=lambda x: x.get("submitted_at", ""), reverse=True
+        )[:limit]
+
+        return sorted_jobs
+
+    def _save_job(self, job_info: Dict[str, Any]) -> None:
+        """Save job information to tracking file."""
+        jobs = self._load_jobs()
+        jobs[job_info["run_id"]] = job_info
+
+        with open(self.jobs_file, "w") as f:
+            json.dump(jobs, f, indent=2)
+
+    def _load_jobs(self) -> Dict[str, Dict[str, Any]]:
+        """Load jobs from tracking file."""
+        if not self.jobs_file.exists():
+            return {}
+
+        try:
+            with open(self.jobs_file) as f:
+                return json.load(f)
+        except:
+            return {}
+
+    def get_job_status(self, run_id: str) -> Dict[str, Any]:
+        """Get status of a specific job using Modal's API."""
+        jobs = self._load_jobs()
+
+        if run_id not in jobs:
+            return {"error": f"Job {run_id} not found"}
+
+        job = jobs[run_id]
+        function_id = job.get("modal_function_id")
+
+        if not function_id:
+            return job
+
+        try:
+            # Get the function call object from Modal
+            from modal import FunctionCall
+
+            call = FunctionCall.from_id(function_id)
+
+            # Get the current status
+            # Note: Modal doesn't provide a direct status method, but we can try to get the result
+            # which will tell us if it's done or still running
+            try:
+                # Try to get result with a very short timeout
+                # If it's ready, this returns immediately
+                # If not ready, it raises TimeoutError
+                result = call.get(timeout=0.1)
+                job["status"] = "completed"
+                job["result"] = result
+            except TimeoutError:
+                job["status"] = "running"
+            except Exception as e:
+                job["status"] = "failed"
+                job["error"] = str(e)
+
+            # Update saved job info
+            self._save_job(job)
+
+            return job
+
+        except Exception as e:
+            return {
+                **job,
+                "status": "unknown",
+                "error": f"Failed to get status from Modal: {e}",
+            }
+
+    def get_output(self, run_id: str) -> Dict[str, Any]:
+        """Get information about job output location."""
+        jobs = self._load_jobs()
+
+        if run_id not in jobs:
+            return {"error": f"Job {run_id} not found"}
+
+        job = jobs[run_id]
+
+        return {
+            "run_id": run_id,
+            "status": job.get("status", "unknown"),
+            "output_uri": job.get("output_uri"),  # gs:// path
+            "output_path": job.get("output_path"),  # ocean:// path
+            "download_command": f"gsutil -m cp -r {job.get('output_uri')} ./",
+            "list_command": f"gsutil ls -la {job.get('output_uri')}",
+        }

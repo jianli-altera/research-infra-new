@@ -73,7 +73,7 @@ Example Usage:
     
     # Benchmark run ID search (now returns full agent_trace and verification scores):
     ocean db alias benchmark-run-id 1d609651_longcut_20251001_181620
-    ocean db alias benchmark-run-id 1d609651_longcut_20251001_181620 --format json
+    ocean db alias benchmark-run-id 1d609651_longcut_20251001_181620 --format json  # Now includes full verification details!
     ocean db alias benchmark-run-id benchmark_run_id=%longcut% operator=LIKE
     
     # Generic field search with any operator:
@@ -113,6 +113,7 @@ JSON Output Features:
   * Full agent trace content (complete conversation history, tools, model info)
   * Complete verification details with verifier agent traces
   * All metadata and timing information
+- Alias and raw queries that return trace data are automatically enriched with full verification details
 - Perfect for detailed analysis and processing with tools like jq
 
 Field Exclusion:
