@@ -76,7 +76,7 @@ This is the cleanest way to use official LangGraph functions.
 from agent.utils import get_workbook_summary
 from langchain_core.messages import BaseMessage, HumanMessage, SystemMessage, AIMessage
 
-user_query = \"{user_query}\"
+user_query = \'{user_query}\'
 file_uploads = {file_uploads}
 workbook_summary = get_workbook_summary(\"initial.xlsx\")
 human_message = HumanMessage(
