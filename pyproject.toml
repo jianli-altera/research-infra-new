@@ -55,8 +55,8 @@ dependencies = [
 "Documentation" = "https://github.com/altera-ai/fundamental-ocean#readme"
 
 [project.scripts]
-ocean = "fundamental_ocean.ocean.cli.main:main"
-fundamental-ocean = "fundamental_ocean.ocean.cli.main:main"
+ocean = "fundamental_ocean.cli.main:main"
+fundamental-ocean = "fundamental_ocean.cli.main:main"
 
 [tool.uv]
 dev-dependencies = [
