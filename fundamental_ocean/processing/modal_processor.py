@@ -3,18 +3,17 @@
 This module handles submitting and managing processing jobs on Modal.
 """
 
-from pathlib import Path
-from typing import Dict, Any, Optional, List
-from datetime import datetime
-import uuid
 import json
+import uuid
+from datetime import datetime
+from pathlib import Path
+from typing import Any, Dict, List, Optional
 
-from fundamental_ocean.processing.manifest import Manifest
+import modal  # Add this import
+
 from fundamental_ocean.core.config import OceanConfig
 from fundamental_ocean.core.uri_resolver import resolve_ocean_uri
-
-import fundamental_ocean.utils.modal_utils as modal_utils  # type: ignore
-import modal  # Add this import
+from fundamental_ocean.processing.manifest import Manifest
 
 
 class ModalProcessor:
@@ -144,9 +143,7 @@ class ModalProcessor:
             print("🔍 Looking up Modal function 'ocean-data-processor::process'...")
 
             # Get reference to the function
-            process_fn = modal.Function.from_name(
-                "ocean-data-processor", "process"
-            )
+            process_fn = modal.Function.from_name("ocean-data-processor", "process")
 
             print("✅ Found Modal function")
 
@@ -278,7 +275,7 @@ class ModalProcessor:
 
         try:
             # Get the function call object from Modal
-            from fundamental_ocean.utils.modal_utils import FunctionCall
+            from modal import FunctionCall
 
             call = FunctionCall.from_id(function_id)
 
