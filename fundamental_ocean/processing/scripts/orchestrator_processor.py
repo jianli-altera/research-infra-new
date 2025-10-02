@@ -77,13 +77,9 @@ def process(dataset: List[Dict[str, Any]], output_path: str) -> Dict[str, Any]:
             langgraph_trace["trace_id"] = trace_id
 
             # Use the same processing logic as process_graph_io_data_v2
-            trace_id_result, success, error_msg = process_single_trace_id(
-                trace_id,
-                langgraph_trace,
-                graph_file_path,
-                auto_generated_file_path,
-                str(output_dir),
-            )
+            # Pack arguments as a tuple to match the expected signature
+            args = (trace_id, langgraph_trace, graph_file_path, auto_generated_file_path, str(output_dir))
+            trace_id_result, success, error_msg = process_single_trace_id(args)
 
             if success:
                 successful += 1

@@ -38,7 +38,7 @@ base_image = (
 output_volume = modal.Volume.from_name("ocean-output", create_if_missing=True)
 
 # GCS credentials secret
-GCS_SECRET = modal.Secret.from_name("gcs")
+GCS_SECRET = modal.Secret.from_name("gcs-credentials")
 
 
 @app.function(
