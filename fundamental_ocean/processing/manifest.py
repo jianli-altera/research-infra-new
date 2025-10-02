@@ -56,7 +56,7 @@ class Manifest:
     seed: Optional[int] = None
     dataset: Optional[str] = None
     split: Optional[str] = None
-    metadata: Dict[str, Any] = None
+    metadata: Optional[Dict[str, Any]] = None
 
     def __post_init__(self):
         if self.metadata is None:
@@ -179,7 +179,7 @@ class Manifest:
             seed=self.seed,
             dataset=self.dataset,
             split=self.split,
-            metadata={**self.metadata, "parent_run_id": self.run_id},
+            metadata={**(self.metadata or {}), "parent_run_id": self.run_id},
         )
 
     def __len__(self) -> int:

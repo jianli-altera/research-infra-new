@@ -8,7 +8,7 @@ import json
 import os
 import time
 import traceback
-import modal
+import modal  # type: ignore
 from typing import Dict, Any, List, Optional
 from fundamental_ocean.ocean.core.unified_query import UnifiedQueryHandler
 import importlib.util
@@ -24,13 +24,21 @@ base_image = (
     .pip_install_from_pyproject("pyproject.toml")
     .pip_install("google-cloud-storage>=2.10.0")
     .add_local_python_source("fundamental_ocean")
+    .add_local_file(
+        local_path="fundamental_ocean/processing/scripts/orchestrator_processor/graph.py",
+        remote_path="/app/graph.py",
+    )
+    .add_local_file(
+        local_path="fundamental_ocean/processing/scripts/orchestrator_processor/auto_generated_script.py",
+        remote_path="/app/auto_generated_script.py",
+    )
 )
 
 # Volume for output data
 output_volume = modal.Volume.from_name("ocean-output", create_if_missing=True)
 
 # GCS credentials secret
-GCS_SECRET = modal.Secret.from_name("gcp-credentials")
+GCS_SECRET = modal.Secret.from_name("gcs")
 
 
 @app.function(
@@ -43,7 +51,6 @@ def process(
     manifest_uri: str,
     script_content: str,
     output_path: str,
-    packages: Optional[List[str]] = None,
     env_vars: Optional[Dict[str, str]] = None,
 ) -> Dict[str, Any]:
     """
@@ -53,12 +60,14 @@ def process(
         manifest_uri: URI to manifest file (gs:// or local)
         script_content: Python script defining process(dataset, output_path)
         output_path: Where outputs should be written (gs:// or local)
-        packages: Additional packages to install
         env_vars: Environment variables to set
 
     Returns:
         Processing results
     """
+    print(
+        f"🔑 Environment variables set: GCS_CREDENTIALS_JSON={'set' if 'GCS_CREDENTIALS_JSON' in os.environ else 'not set'}"
+    )
 
     start_time = time.time()
 
@@ -67,14 +76,6 @@ def process(
         if env_vars:
             for key, value in env_vars.items():
                 os.environ[key] = value
-
-        # Install additional packages if needed
-        if packages:
-            import subprocess
-
-            for package in packages:
-                print(f"📦 Installing {package}")
-                subprocess.check_call(["pip", "install", package])
 
         # Load manifest to get query parameters
         print(f"📋 Loading manifest from {manifest_uri}")
@@ -97,6 +98,8 @@ def process(
         # Execute user script
         print("🚀 Executing processing script")
         spec = importlib.util.spec_from_loader("user_script", loader=None)
+        if not spec:
+            raise ValueError("Failed to load user script")
         user_module = importlib.util.module_from_spec(spec)
 
         # Execute the script
@@ -201,7 +204,15 @@ def fetch_dataset_from_manifest(
     # The handler returns formatted output string, but we need the raw data
     # So we'll query directly
     results = handler.query_cli.query_generic(
-        query_type=query_type, output_format="json", **query_params
+        query_type=query_type,
+        output_format="json",
+        filter=query_params.get("filter"),
+        where=query_params.get("where"),
+        having=query_params.get("having"),
+        exclude_fields=query_params.get("exclude_fields"),
+        raw_query=query_params.get("raw_query"),
+        alias_name=query_params.get("alias_name"),
+        alias_params=query_params.get("alias_params"),
     )
 
     handler.disconnect()
@@ -230,11 +241,3 @@ def upload_directory_to_gcs(local_dir: Path, gcs_uri: str):
             blob = bucket.blob(blob_name)
             blob.upload_from_filename(str(file_path))
             print(f"  ✅ Uploaded {relative_path} -> gs://{bucket_name}/{blob_name}")
-
-
-# Local entry point for testing
-@app.local_entrypoint()
-def main():
-    """Test entry point."""
-    print("🧪 Ocean Data Processor V2 - Clean Interface")
-    print("Deploy with: modal deploy modal_app_v2.py")

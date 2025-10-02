@@ -38,6 +38,7 @@ class ModalProcessor:
         output_path: Optional[str] = None,
         packages: Optional[List[str]] = None,
         env_vars: Optional[Dict[str, str]] = None,
+        include_files: Optional[List[str]] = None,
     ) -> Dict[str, Any]:
         """Submit a processing job using the clean v2 interface.
 
@@ -84,7 +85,6 @@ class ModalProcessor:
             "manifest_uri": manifest_uri,
             "script_content": script_content,
             "output_path": output_uri,
-            "packages": packages or [],
             "env_vars": all_env_vars,
         }
 

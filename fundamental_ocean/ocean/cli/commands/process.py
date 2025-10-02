@@ -96,7 +96,6 @@ def handle_process_command(ocean: Ocean, args):
             manifest_path=args.manifest,
             script=args.script,
             output_path=args.out,
-            packages=args.packages,
             env_vars=env_vars,
         )
 

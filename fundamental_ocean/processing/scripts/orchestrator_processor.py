@@ -21,12 +21,13 @@ Usage:
 """
 
 import json
-import os
 from pathlib import Path
 from typing import List, Dict, Any
 
 # Import the processing logic from process_graph_io_data_v2
-from process_graph_io_data_v2 import process_single_trace_id
+from fundamental_ocean.processing.scripts.orchestrator_processor.process_graph_io_data_v2 import (
+    process_single_trace_id,
+)
 
 
 def process(dataset: List[Dict[str, Any]], output_path: str) -> Dict[str, Any]:
@@ -42,9 +43,10 @@ def process(dataset: List[Dict[str, Any]], output_path: str) -> Dict[str, Any]:
         Processing metadata
     """
     print(f"🎯 Processing {len(dataset)} LangGraph traces")
+    graph_file_path = "/app/graph.py"
+    auto_generated_file_path = "/app/auto_generated_script.py"
 
     # Get graph file path from environment or use a default
-    graph_file_path = os.environ.get("GRAPH_FILE_PATH", "/path/to/graph.py")
     print(f"📋 Using graph file: {graph_file_path}")
 
     # Prepare output directories
@@ -75,8 +77,13 @@ def process(dataset: List[Dict[str, Any]], output_path: str) -> Dict[str, Any]:
             langgraph_trace["trace_id"] = trace_id
 
             # Use the same processing logic as process_graph_io_data_v2
-            args = (trace_id, langgraph_trace, graph_file_path, str(output_dir))
-            trace_id_result, success, error_msg = process_single_trace_id(args)
+            trace_id_result, success, error_msg = process_single_trace_id(
+                trace_id,
+                langgraph_trace,
+                graph_file_path,
+                auto_generated_file_path,
+                str(output_dir),
+            )
 
             if success:
                 successful += 1

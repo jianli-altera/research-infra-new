@@ -54,10 +54,6 @@ def create_gcs_client() -> storage.Client:
                 creds_dict
             )
 
-            # Create storage client with explicit credentials
-            print(
-                "🔐 Using GCS credentials from GCS_CREDENTIALS_JSON environment variable"
-            )
             return storage.Client(credentials=credentials)
         except json.JSONDecodeError as e:
             print(f"⚠️ Failed to parse GCS_CREDENTIALS_JSON: {e}")

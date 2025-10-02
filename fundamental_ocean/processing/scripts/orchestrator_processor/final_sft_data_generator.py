@@ -158,7 +158,7 @@ def extract_user_data(trace_data: List[Dict]) -> Tuple[str, List, str]:
 
 
 def generate_notebook_and_conversation(
-    trace_file: str, graph_file: str
+    trace_file: str, graph_file: str, auto_generated_file: str
 ) -> Tuple[Dict, List[Dict]]:
     """Generate Jupyter notebook and conversation data"""
 
@@ -273,7 +273,7 @@ def generate_notebook_and_conversation(
 
     # CELL 2+: Split auto_generated_script.py by ######## separators
     with open(
-        "/home/tianhangzhu/gcs_view/home/tianhangzhu/tianhang_scripts/longcut/auto_generated_script.py",
+        auto_generated_file,
         "r",
     ) as f:
         original_lines = f.readlines()
@@ -640,6 +640,9 @@ if __name__ == "__main__":
         "/Users/tianhangzhu/tianhang/codev3/longcut/tracer/realtests/v3/graph_level_9195fb1a-f51e-465b-af29-d365d65daaa3_20250922_175939_trace.json",
     ]
     graph_file = "/Users/tianhangzhu/tianhang/codev3/longcut/agent/graph.py"
+    auto_generated_file = (
+        "/Users/tianhangzhu/tianhang/codev3/longcut/agent/auto_generated_script.py"
+    )
 
     for trace_file in trace_files:
         try:
@@ -650,7 +653,7 @@ if __name__ == "__main__":
             trace_id = trace_filename.split("_")[2]  # Extract UUID part
 
             notebook_data, conversation_data = generate_notebook_and_conversation(
-                trace_file, graph_file
+                trace_file, graph_file, auto_generated_file
             )
 
             # Generate unique output filenames

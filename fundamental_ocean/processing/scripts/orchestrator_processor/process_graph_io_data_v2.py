@@ -21,7 +21,9 @@ import threading
 import glob
 
 # Import the generator functions from final_sft_data_generator
-from final_sft_data_generator import generate_notebook_and_conversation
+from fundamental_ocean.processing.scripts.orchestrator_processor.final_sft_data_generator import (
+    generate_notebook_and_conversation,
+)
 
 # Thread-safe print lock
 print_lock = threading.Lock()
@@ -79,17 +81,26 @@ def convert_new_format_to_expected_format(trace_data: Dict) -> List[Dict]:
     return converted_trace
 
 
-def process_single_trace_id(args: Tuple[str, Dict, str, str]) -> Tuple[str, bool, str]:
+def process_single_trace_id(
+    trace_id: str,
+    trace_data: Dict,
+    graph_file: str,
+    auto_generated_file: str,
+    output_dir: str,
+) -> Tuple[str, bool, str]:
     """
     Process a single trace_id - designed to be called by multiprocessing workers
 
     Args:
-        args: Tuple of (trace_id, trace_data, graph_file, output_dir)
+        trace_id: str
+        trace_data: Dict
+        graph_file: str
+        auto_generated_file: str
+        output_dir: str
 
     Returns:
         Tuple of (trace_id, success, error_message)
     """
-    trace_id, trace_data, graph_file, output_dir = args
 
     try:
         # Convert format from new format to expected format
@@ -105,7 +116,7 @@ def process_single_trace_id(args: Tuple[str, Dict, str, str]) -> Tuple[str, bool
         try:
             # Generate notebook and conversation using the existing function
             notebook_data, conversation_data = generate_notebook_and_conversation(
-                temp_trace_file, graph_file
+                temp_trace_file, graph_file, auto_generated_file
             )
 
             # Generate output filenames
@@ -239,7 +250,11 @@ def load_trace_data_from_directory(directory_path: str) -> Dict[str, Dict]:
 
 
 def process_graph_io_data_v2(
-    data_path: str, graph_file: str, output_dir: str, max_workers: Optional[int] = None
+    data_path: str,
+    graph_file: str,
+    auto_generated_file: str,
+    output_dir: str,
+    max_workers: Optional[int] = None,
 ):
     """
     Process the new format graph_io data and generate notebook/conversation files for each trace_id
@@ -284,7 +299,7 @@ def process_graph_io_data_v2(
 
     # Prepare arguments for multiprocessing
     process_args = [
-        (trace_id, data, graph_file, output_dir)
+        (trace_id, data, graph_file, auto_generated_file, output_dir)
         for trace_id, data in trace_data.items()
     ]
 
@@ -295,7 +310,9 @@ def process_graph_io_data_v2(
     with ProcessPoolExecutor(max_workers=max_workers) as executor:
         # Submit all tasks
         future_to_trace_id = {
-            executor.submit(process_single_trace_id, args): args[0]
+            executor.submit(
+                process_single_trace_id, args[0], args[1], args[2], args[3], args[4]
+            ): args[0]
             for args in process_args
         }
 
@@ -357,6 +374,11 @@ def main():
         help="Path to the graph.py file for analysis",
     )
     parser.add_argument(
+        "--auto-generated-file",
+        default="/Users/melissadu/altera/longcut/agent/auto_generated_script.py",
+        help="Path to the auto_generated_script.py file for analysis",
+    )
+    parser.add_argument(
         "--output-dir",
         default="/home/tianhangzhu/gcs_view/home/tianhangzhu/tianhang_scripts/longcut/output_data_dir_new_format",
         help="Directory to save the generated files",
@@ -387,7 +409,11 @@ def main():
 
     # Process the data
     process_graph_io_data_v2(
-        args.data_path, args.graph_file, args.output_dir, args.max_workers
+        args.data_path,
+        args.graph_file,
+        args.auto_generated_file,
+        args.output_dir,
+        args.max_workers,
     )
 
     print("\n🎉 Processing complete!")

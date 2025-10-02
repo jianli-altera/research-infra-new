@@ -414,7 +414,7 @@ def insert_trace(conn, trace: BenchmarkExecution, agent_trace_uuid: str) -> str:
                 (trace_dict.get("benchmark_run_id"), trace_dict.get("task_id")),
             )
             existing = cur.fetchone()
-            return existing[0] if existing else ""
+            return existing[0] if existing else None
 
 
 def insert_verification_result(
