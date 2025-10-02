@@ -14,6 +14,7 @@ from fundamental_ocean.core.config import OceanConfig
 from fundamental_ocean.core.uri_resolver import resolve_ocean_uri
 
 import fundamental_ocean.utils.modal_utils as modal_utils  # type: ignore
+import modal  # Add this import
 
 
 class ModalProcessor:
@@ -143,7 +144,7 @@ class ModalProcessor:
             print("🔍 Looking up Modal function 'ocean-data-processor::process'...")
 
             # Get reference to the function
-            process_fn = modal_utils.Function.from_name(
+            process_fn = modal.Function.from_name(
                 "ocean-data-processor", "process"
             )
 
