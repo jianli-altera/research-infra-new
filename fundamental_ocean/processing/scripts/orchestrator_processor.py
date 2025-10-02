@@ -23,6 +23,7 @@ Usage:
 import json
 from pathlib import Path
 from typing import List, Dict, Any
+from datetime import datetime
 
 # Import the processing logic from process_graph_io_data_v2
 from fundamental_ocean.processing.scripts.orchestrator_processor.process_graph_io_data_v2 import (
@@ -104,6 +105,7 @@ def process(dataset: List[Dict[str, Any]], output_path: str) -> Dict[str, Any]:
         json.dump(
             {
                 "total_processed": len(dataset),
+                "timestamp": datetime.now().isoformat(),
                 "successful": successful,
                 "failed": failed,
                 "errors": errors[:10],  # First 10 errors
