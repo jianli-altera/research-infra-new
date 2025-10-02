@@ -390,11 +390,9 @@ serialized = cp.dumps(picklable_globals)
 encoded = base64.b64encode(serialized).decode('utf-8')
 print(f"{CHECKPOINT_START_MARKER}{{encoded}}{CHECKPOINT_END_MARKER}")
 """
-            result = await asyncio.get_event_loop().run_in_executor(
-                None,
-                self._execute_code_sync,
+            result = await self._execute_code_async(
                 get_globals_code,
-                CHECKPOINT_TIMEOUT,
+                timeout=CHECKPOINT_TIMEOUT,
             )
 
             if result["success"] and CHECKPOINT_START_MARKER in result["stdout"]:
