@@ -5,6 +5,7 @@ import sys
 from fundamental_ocean.ocean.core.ocean import Ocean
 from fundamental_ocean.ocean.db.examples import show_examples
 from fundamental_ocean.ocean.db.aliases import AliasManager
+from fundamental_ocean.ocean.cli.commands.unified_handler import handle_unified_query
 from fundamental_ocean.migration.retrieve_benchmark_run import (
     retrieve_traces_for_benchmark,
 )
@@ -221,92 +222,20 @@ def handle_db_command(ocean: Ocean, args):
         print("  ocean db alias --list")
         print("  ocean db import benchmark ca9af7a9_longcut_20251001_160411")
         return
+    
+    # Try to handle with unified handler first
+    if args.db_command in ["executions", "tasks", "verifications", "raw", "alias"]:
+        # Special handling for alias --list and --show
+        if args.db_command == "alias" and (getattr(args, 'list', False) or getattr(args, 'show', False)):
+            # Fall through to handle these special cases below
+            pass
+        else:
+            # Use unified handler for regular query commands
+            handle_unified_query(ocean, args, mode="display")
+            return
 
-    if args.db_command == "executions":
-        # Query executions
-        where_clause = ""
-        having_clause = ""
-
-        # Parse filter condition if provided
-        if args.filter:
-            where_clause, having_clause = ocean.db.parse_filter_condition(args.filter)
-
-        # Override with direct where clause if provided
-        if args.where:
-            where_clause = args.where
-
-        results = ocean.db.query_executions(
-            where_clause=where_clause,
-            having_clause=having_clause,
-            limit=args.limit,
-            output_format=args.format,
-            exclude_fields=args.exclude,
-        )
-
-        output = ocean.db.format_output(results, args.format)
-        print(output)
-
-        ocean.db.print_query_summary(
-            "executions",
-            results,
-            filter_condition=args.filter or args.where,
-            limit=args.limit,
-            exclude_fields=args.exclude,
-        )
-
-    elif args.db_command == "tasks":
-        # Query tasks - build where clause from filter or use direct where
-        where_clause = args.where or ""
-
-        if args.filter and not args.where:
-            # Convert filter to where clause
-            where_clause = args.filter
-
-        results = ocean.db.query_tasks(
-            where_clause=where_clause,
-            limit=args.limit,
-        )
-
-        # Exclude fields if specified
-        if args.exclude:
-            for row in results:
-                for field in args.exclude:
-                    row.pop(field, None)
-
-        output = ocean.db.format_output(results, args.format)
-        print(output)
-
-        ocean.db.print_query_summary(
-            "tasks",
-            results,
-            filter_condition=args.filter or where_clause,
-            limit=args.limit,
-            exclude_fields=args.exclude,
-        )
-
-    elif args.db_command == "verifications":
-        # Query verifications
-        where_clause = args.where or ""
-
-        # Convert filter to where clause if provided
-        if args.filter and not args.where:
-            where_clause = args.filter
-
-        results = ocean.db.query_verification_details(
-            where_clause=where_clause, limit=args.limit
-        )
-
-        output = ocean.db.format_output(results, args.format)
-        print(output)
-
-        ocean.db.print_query_summary(
-            "verifications",
-            results,
-            filter_condition=args.filter or args.where,
-            limit=args.limit,
-        )
-
-    elif args.db_command == "examples":
+    # Handle non-query commands
+    if args.db_command == "examples":
         # Show examples
         show_examples()
 
@@ -331,24 +260,6 @@ def handle_db_command(ocean: Ocean, args):
         for table, count in stats.items():
             print(f"  {table}: {count:,} records")
 
-    elif args.db_command == "raw":
-        # Execute raw SQL query
-        try:
-            results = ocean.db.execute_raw_query(args.query)
-            output = ocean.db.format_output(results, args.format)
-            print(output)
-
-            # Print summary using the standard method
-            ocean.db.print_query_summary(
-                "raw",
-                results,
-                filter_condition=f"SQL: {args.query[:100]}{'...' if len(args.query) > 100 else ''}",
-                limit=None,
-                exclude_fields=None,
-            )
-        except Exception as e:
-            print(f"❌ Error executing query: {e}", file=sys.stderr)
-            sys.exit(1)
 
     elif args.db_command == "alias":
         # Handle alias commands
@@ -411,39 +322,6 @@ def handle_db_command(ocean: Ocean, args):
                     print(f"     - {param.name} ({req}){default}: {param.description}")
             return
 
-        # Parse parameters
-        params = parse_alias_params(alias, args.params)
-        if params is None:
-            return
-
-        # Check required parameters
-        required_params = alias.get_required_params()
-        missing = [p for p in required_params if p not in params]
-        if missing:
-            print(f"❌ Missing required parameters: {', '.join(missing)}")
-            show_alias_usage(alias)
-            return
-
-        # Format and execute the query
-        try:
-            query = alias.format_query(**params)
-            results = ocean.db.execute_raw_query(query)
-
-            output = ocean.db.format_output(results, args.format)
-            print(output)
-
-            # Print summary
-            ocean.db.print_query_summary(
-                f"alias '{alias.name}'",
-                results,
-                filter_condition=f"Parameters: {params}",
-                limit=None,
-                exclude_fields=None,
-            )
-
-        except Exception as e:
-            print(f"❌ Error executing alias '{alias.name}': {e}", file=sys.stderr)
-            sys.exit(1)
 
     elif args.db_command == "import":
         # Handle import commands

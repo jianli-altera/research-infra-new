@@ -16,7 +16,7 @@ import sys
 import argparse
 import multiprocessing as mp
 from concurrent.futures import ProcessPoolExecutor, as_completed
-from typing import Dict, List, Tuple
+from typing import Dict, List, Tuple, Optional
 import threading
 import glob
 
@@ -138,7 +138,16 @@ def process_single_trace_id(args: Tuple[str, Dict, str, str]) -> Tuple[str, bool
         return (trace_id, False, str(e))
 
 
-def load_trace_data_from_json(json_path: str):
+def load_trace_data_from_json(json_path: str) -> Dict[str, Dict]:
+    """
+    Load trace data from a single JSON file containing multiple agent executions
+
+    Args:
+        json_path: Path to the JSON file
+
+    Returns:
+        Dictionary mapping trace_id to trace data (in same format as load_trace_data_from_directory)
+    """
     with open(json_path, "r", encoding="utf-8") as f:
         content = f.read()
 
@@ -152,11 +161,13 @@ def load_trace_data_from_json(json_path: str):
         agent_executions = json.loads(content)
         for agent_execution in agent_executions:
             # Extract trace_id from the data
-            trace_id = agent_execution.get("agent_trace").get("trace_id")
+            agent_trace = agent_execution.get("agent_trace", {})
+            trace_id = agent_trace.get("trace_id")
 
-            trace_data[trace_id] = agent_execution.get("agent_trace").get(
-                "langgraph_trace"
-            )
+            if trace_id and "langgraph_trace" in agent_trace:
+                # Store the langgraph_trace data in the same format as directory loading
+                # The langgraph_trace should contain the runs, turns, etc.
+                trace_data[trace_id] = agent_trace.get("langgraph_trace")
 
     except Exception as e:
         print(f"❌ Error loading {json_path}: {e}")
@@ -228,13 +239,13 @@ def load_trace_data_from_directory(directory_path: str) -> Dict[str, Dict]:
 
 
 def process_graph_io_data_v2(
-    data_directory: str, graph_file: str, output_dir: str, max_workers: int = None
+    data_path: str, graph_file: str, output_dir: str, max_workers: Optional[int] = None
 ):
     """
     Process the new format graph_io data and generate notebook/conversation files for each trace_id
 
     Args:
-        data_directory: Path to the directory containing individual JSON files
+        data_path: Path to either a directory containing individual JSON files or a single JSON file
         graph_file: Path to the graph.py file for analysis
         output_dir: Directory to save the generated files
         max_workers: Maximum number of worker processes (None for CPU count)
@@ -243,12 +254,21 @@ def process_graph_io_data_v2(
     # Create output directory if it doesn't exist
     os.makedirs(output_dir, exist_ok=True)
 
-    # Load the trace data from directory
-    print(f"📖 Loading trace data from directory: {data_directory}")
-    trace_data = load_trace_data_from_directory(data_directory)
+    # Check if data_path is a directory or file
+    if os.path.isdir(data_path):
+        # Load the trace data from directory
+        print(f"📖 Loading trace data from directory: {data_path}")
+        trace_data = load_trace_data_from_directory(data_path)
+    elif os.path.isfile(data_path):
+        # Load the trace data from JSON file
+        print(f"📖 Loading trace data from JSON file: {data_path}")
+        trace_data = load_trace_data_from_json(data_path)
+    else:
+        print(f"❌ Error: Path does not exist: {data_path}")
+        return
 
     if not trace_data:
-        print("❌ No valid trace data found in directory")
+        print("❌ No valid trace data found")
         return
 
     print(f"✅ Found {len(trace_data)} trace_ids to process")
@@ -327,9 +347,9 @@ def main():
         description="Process new format graph_io JSON files and generate notebooks/conversations for each trace_id"
     )
     parser.add_argument(
-        "--data-directory",
+        "--data-path",
         default="/home/tianhangzhu/gcs_view/home/tianhangzhu/tianhang_scripts/longcut/threads_longcut-benchmark_20250929_163815/threads_longcut-benchmark_20250929_163815",
-        help="Path to the directory containing individual JSON files with trace data",
+        help="Path to either a directory containing individual JSON files or a single JSON file with trace data",
     )
     parser.add_argument(
         "--graph-file",
@@ -351,14 +371,14 @@ def main():
     args = parser.parse_args()
 
     print("🚀 Starting new format graph_io data processing...")
-    print(f"📥 Data directory: {args.data_directory}")
+    print(f"📥 Data path: {args.data_path}")
     print(f"📋 Graph file: {args.graph_file}")
     print(f"📤 Output directory: {args.output_dir}")
     print(f"🔧 Max workers: {args.max_workers or 'auto (CPU count)'}")
 
-    # Verify input directory exists
-    if not os.path.exists(args.data_directory):
-        print(f"❌ Error: Data directory not found: {args.data_directory}")
+    # Verify input path exists
+    if not os.path.exists(args.data_path):
+        print(f"❌ Error: Data path not found: {args.data_path}")
         sys.exit(1)
 
     if not os.path.exists(args.graph_file):
@@ -367,7 +387,7 @@ def main():
 
     # Process the data
     process_graph_io_data_v2(
-        args.data_directory, args.graph_file, args.output_dir, args.max_workers
+        args.data_path, args.graph_file, args.output_dir, args.max_workers
     )
 
     print("\n🎉 Processing complete!")

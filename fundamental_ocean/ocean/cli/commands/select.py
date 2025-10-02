@@ -1,9 +1,9 @@
 """Select command handlers for Ocean CLI."""
 
 import sys
-from datetime import datetime
 
 from fundamental_ocean.ocean.core.ocean import Ocean
+from fundamental_ocean.ocean.cli.commands.unified_handler import handle_unified_query
 
 
 def add_select_commands(subparsers):
@@ -53,6 +53,60 @@ def add_select_commands(subparsers):
         "--raw-paths", action="store_true", help="Show raw path construction details"
     )
 
+    # ocean select verifications
+    ver_parser = select_subparsers.add_parser(
+        "verifications", help="Select verification results for processing"
+    )
+    ver_parser.add_argument("--filter", help="SQL filter condition", required=True)
+    ver_parser.add_argument("--sample", type=int, help="Number of records to sample")
+    ver_parser.add_argument("--seed", type=int, help="Random seed for sampling")
+    ver_parser.add_argument("--dataset", required=True, help="Dataset name")
+    ver_parser.add_argument(
+        "--split", choices=["train", "test", "val"], default="train", help="Data split"
+    )
+    ver_parser.add_argument("--out-run-id", help="Run ID for manifest")
+    ver_parser.add_argument(
+        "--out", help="Output manifest path (auto-generated if not specified)"
+    )
+    ver_parser.add_argument(
+        "--raw-paths", action="store_true", help="Show raw path construction details"
+    )
+
+    # ocean select raw
+    raw_parser = select_subparsers.add_parser(
+        "raw", help="Select data using raw SQL query"
+    )
+    raw_parser.add_argument("query", help="SQL query to execute")
+    raw_parser.add_argument("--sample", type=int, help="Number of records to sample")
+    raw_parser.add_argument("--seed", type=int, help="Random seed for sampling")
+    raw_parser.add_argument("--dataset", required=True, help="Dataset name")
+    raw_parser.add_argument(
+        "--split", choices=["train", "test", "val"], default="train", help="Data split"
+    )
+    raw_parser.add_argument("--out-run-id", help="Run ID for manifest")
+    raw_parser.add_argument(
+        "--out", help="Output manifest path (auto-generated if not specified)"
+    )
+
+    # ocean select alias
+    alias_parser = select_subparsers.add_parser(
+        "alias", help="Select data using predefined query alias"
+    )
+    alias_parser.add_argument("alias_name", help="Name of the alias to use")
+    alias_parser.add_argument(
+        "params", nargs="*", help="Parameters for the alias in key=value format"
+    )
+    alias_parser.add_argument("--sample", type=int, help="Number of records to sample")
+    alias_parser.add_argument("--seed", type=int, help="Random seed for sampling")
+    alias_parser.add_argument("--dataset", required=True, help="Dataset name")
+    alias_parser.add_argument(
+        "--split", choices=["train", "test", "val"], default="train", help="Data split"
+    )
+    alias_parser.add_argument("--out-run-id", help="Run ID for manifest")
+    alias_parser.add_argument(
+        "--out", help="Output manifest path (auto-generated if not specified)"
+    )
+
 
 def handle_select_command(ocean: Ocean, args):
     """Handle 'ocean select' commands."""
@@ -60,98 +114,5 @@ def handle_select_command(ocean: Ocean, args):
         print("❌ No select command specified", file=sys.stderr)
         sys.exit(1)
 
-    # Create manifest based on command
-    try:
-        if args.select_command == "executions":
-            manifest = ocean.select.select_executions(
-                filter=args.filter,
-                sample=args.sample,
-                dataset=args.dataset,
-                split=args.split,
-                out_run_id=args.out_run_id,
-            )
-        elif args.select_command == "tasks":
-            manifest = ocean.select.select_tasks(
-                filter=args.filter,
-                sample=args.sample,
-                dataset=args.dataset,
-                split=args.split,
-                out_run_id=args.out_run_id,
-            )
-        else:
-            print(f"❌ Unknown select command: {args.select_command}", file=sys.stderr)
-            sys.exit(1)
-    except Exception as e:
-        import traceback
-
-        print(f"❌ Error: {e}", file=sys.stderr)
-        print("\nFull traceback:", file=sys.stderr)
-        traceback.print_exc(file=sys.stderr)
-        sys.exit(1)
-
-    # Determine output path
-    if args.out:
-        output_path = args.out
-    else:
-        # Auto-generate path using Ocean filesystem
-        from fundamental_ocean.ocean.core.filesystem import OceanFilesystem
-
-        fs = OceanFilesystem(ocean.config, ocean.profile)
-
-        # Show raw path construction if requested
-        if args.raw_paths:
-            print("\n🔨 Path Construction Details:")
-            print("   Template: manifests")
-            print(
-                f"   Template pattern: {ocean.profile_config.templates.get('manifests', 'NOT FOUND')}"
-            )
-            print("   Variables:")
-            print(f"     - dataset: {args.dataset}")
-            print(f"     - split: {args.split}")
-            print(f"     - filename: {manifest.run_id}.jsonl")
-            print(f"     - date: {datetime.now().strftime('%Y-%m-%d')}")
-
-        # Construct manifest path
-        output_path = fs.construct_uri(
-            template="manifests",
-            dataset=args.dataset,
-            split=args.split,
-            filename=f"{manifest.run_id}.jsonl",
-        )
-        # Ensure it ends with the filename
-        if not output_path.endswith(".jsonl"):
-            output_path = f"{output_path}/{manifest.run_id}.jsonl"
-
-        if args.raw_paths:
-            print(f"   Constructed path: {output_path}")
-
-    # Save manifest
-    manifest.save(output_path)
-
-    # Print summary
-    stats = manifest.stats()
-    print(f"✅ Created manifest: {output_path}")
-    print(f"   Run ID: {manifest.run_id}")
-    print(f"   Entries: {stats['entry_count']}")
-    print(f"   Total size: {stats['total_mb']:.2f} MB")
-    print(f"   Unique tasks: {stats['unique_tasks']}")
-    if stats["sources"]:
-        print(f"   Sources: {', '.join(stats['sources'])}")
-
-    # Show physical path if using ocean:// URI
-    if str(output_path).startswith("ocean://"):
-        from fundamental_ocean.ocean.core.filesystem import OceanFilesystem
-
-        fs = OceanFilesystem(ocean.config, ocean.profile)
-        physical_path = fs.resolve_uri(output_path)
-        print(f"   Physical path: {physical_path}")
-
-    # Show raw entry paths if requested
-    if args.raw_paths and manifest.entries:
-        print("\n📍 Sample Entry Paths:")
-        for i, entry in enumerate(manifest.entries[:3]):
-            print(f"\n   Entry {i + 1}:")
-            print(f"     Ocean URI: {entry.uri}")
-            physical_entry_path = fs.resolve_uri(entry.uri)
-            print(f"     Physical path: {physical_entry_path}")
-            print(f"     Metadata: {entry.meta}")
+    # Use the unified handler
+    handle_unified_query(ocean, args, mode="manifest")

@@ -302,3 +302,81 @@ class QueryCLI:
                 stats[table] = result["count"]
 
         return stats
+
+    def query_generic(
+        self,
+        query_type: str,
+        filter: Optional[str] = None,
+        where: Optional[str] = None,
+        having: Optional[str] = None,
+        params: tuple = (),
+        limit: Optional[int] = None,
+        exclude_fields: Optional[List[str]] = None,
+        output_format: str = "json",
+        # For raw queries
+        raw_query: Optional[str] = None,
+        # For alias queries
+        alias_name: Optional[str] = None,
+        alias_params: Optional[Dict[str, Any]] = None,
+    ) -> List[Dict[str, Any]]:
+        """Generic query method that all commands can use.
+
+        This method provides a unified interface for all query types,
+        ensuring consistency between ocean db and ocean select commands.
+
+        Args:
+            query_type: Type of query ("executions", "tasks", "verifications", "raw", "alias")
+            filter: Combined filter condition (parsed into WHERE/HAVING)
+            where: Direct WHERE clause
+            having: Direct HAVING clause
+            params: Query parameters
+            limit: Result limit
+            exclude_fields: Fields to exclude from results
+            output_format: Output format (json, table, csv)
+            raw_query: Raw SQL query (for query_type="raw")
+            alias_name: Alias name (for query_type="alias")
+            alias_params: Alias parameters (for query_type="alias")
+
+        Returns:
+            List of result dictionaries
+        """
+        # Parse filter if provided and not already split
+        if filter and not (where or having):
+            where, having = self.parse_filter_condition(filter)
+
+        # Route to appropriate query method
+        if query_type == "executions":
+            return self.query_executions(
+                where_clause=where or "",
+                having_clause=having or "",
+                params=params,
+                limit=limit,
+                output_format=output_format,
+                exclude_fields=exclude_fields,
+            )
+        elif query_type == "tasks":
+            return self.query_tasks(
+                where_clause=where or "", params=params, limit=limit
+            )
+        elif query_type == "verifications":
+            return self.query_verification_details(
+                where_clause=where or "", params=params, limit=limit
+            )
+        elif query_type == "raw":
+            if not raw_query:
+                raise ValueError("raw_query parameter required for query_type='raw'")
+            return self.execute_raw_query(raw_query)
+        elif query_type == "alias":
+            if not alias_name:
+                raise ValueError("alias_name parameter required for query_type='alias'")
+            # Import here to avoid circular dependency
+            from fundamental_ocean.ocean.db.aliases import AliasManager
+
+            alias_manager = AliasManager()
+            alias = alias_manager.get_alias(alias_name)
+            if not alias:
+                raise ValueError(f"Alias '{alias_name}' not found")
+            query = alias.format_query(**(alias_params or {}))
+            return self.execute_raw_query(query)
+        else:
+            raise ValueError(f"Unknown query type: {query_type}")

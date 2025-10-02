@@ -4,7 +4,7 @@ from typing import Optional, Dict, Any
 from pathlib import Path
 
 from fundamental_ocean.ocean.core.config import OceanConfig
-from fundamental_ocean.processing.selector import Selector
+from fundamental_ocean.ocean.core.unified_query import UnifiedQueryHandler
 from fundamental_ocean.processing.manifest import Manifest
 from fundamental_ocean.ocean.db.query import QueryCLI
 
@@ -36,7 +36,7 @@ class Ocean:
 
         # Initialize components
         self._db = None
-        self._selector = None
+        self._query_handler = None
 
     @property
     def db(self) -> QueryCLI:
@@ -51,15 +51,20 @@ class Ocean:
         return self._db
 
     @property
-    def select(self) -> Selector:
-        """Get data selector for manifest creation."""
-        if self._selector is None:
+    def query(self) -> UnifiedQueryHandler:
+        """Get unified query handler for both db and select operations."""
+        if self._query_handler is None:
             if not self.profile_config.registry:
                 raise ValueError(
                     f"Profile '{self.profile}' has no registry configuration"
                 )
-            self._selector = Selector(self.profile_config.registry.dsn)
-        return self._selector
+            self._query_handler = UnifiedQueryHandler(self.profile_config.registry.dsn)
+        return self._query_handler
+
+    @property
+    def select(self) -> UnifiedQueryHandler:
+        """Alias for query handler (for backwards compatibility)."""
+        return self.query
 
     def process(self, manifest: Manifest, script: str, **kwargs) -> Dict[str, Any]:
         """Submit a processing job to Modal.
@@ -142,5 +147,5 @@ class Ocean:
         """Close all connections."""
         if self._db:
             self._db.disconnect()
-        if self._selector:
-            self._selector.disconnect()
+        if self._query_handler:
+            self._query_handler.disconnect()
