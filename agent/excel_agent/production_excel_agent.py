@@ -268,7 +268,7 @@ class ProductionExcelAgent:
 async def run_eval(task_description: str, instance_id: str):
     agent = ProductionExcelAgent(
         llm_base_url="https://fairies-training2--vllm-inference-inference-endpoint.modal.run",
-        sandbox_base_url="https://fairies--sheet-leader-env",
+        sandbox_base_url="https://fairies-training2--sheet-leader-env",
         enable_logging=True,
     )
     result = await agent.run_task(task_description, instance_id)
