@@ -142,15 +142,20 @@ class OceanConfig:
 
     @classmethod
     def _create_default(cls) -> "OceanConfig":
-        """Create default configuration using existing CloudSQL/GCS settings."""
-        # Import existing config
-        from fundamental_ocean.config import CLOUDSQL_CONNECTION_STRING, GCS_BUCKET
+        """Create default configuration with fixed values.
+
+        This creates a minimal default configuration that should be customized
+        by creating a ~/.ocean/config.toml file.
+        """
+        # Fixed default values - customize these in your config.toml
+        default_dsn = (
+            "postgresql://postgres:J|erJ;t{3o}IE,}V@34.187.155.101:5432/postgres"
+        )
+        default_bucket = "fundamental-ocean"
 
         # Create default profile with GCS backend
-        default_store = StoreConfig(scheme="gcs", bucket=GCS_BUCKET, root="/")
-
-        default_registry = RegistryConfig(dsn=CLOUDSQL_CONNECTION_STRING)
-
+        default_store = StoreConfig(scheme="gcs", bucket=default_bucket, root="/")
+        default_registry = RegistryConfig(dsn=default_dsn)
         default_profile = ProfileConfig(store=default_store, registry=default_registry)
 
         return cls(profiles={"prod": default_profile}, default_profile="prod")

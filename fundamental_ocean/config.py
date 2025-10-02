@@ -1,103 +1,103 @@
 #!/usr/bin/env python3
 """
 Configuration for CloudSQL and GCS connections.
+
+This module provides fixed default values that can be overridden
+in the Ocean TOML configuration file (~/.ocean/config.toml).
 """
 
-import os
-from typing import Optional
 from pathlib import Path
-from dotenv import load_dotenv
+from typing import Dict, Any
+import toml
 
-# Load .env file automatically
-try:
-    # Look for .env file in current directory, then parent directories
-    dotenv_path = Path.cwd() / ".env"
-    if not dotenv_path.exists():
-        # Try parent directories (useful when running from subdirectories)
-        for parent in Path.cwd().parents:
-            potential_dotenv = parent / ".env"
-            if potential_dotenv.exists():
-                dotenv_path = potential_dotenv
-                break
-
-    if dotenv_path.exists():
-        load_dotenv(dotenv_path)
-        import sys
-
-        print(f"📋 Loaded environment variables from {dotenv_path}", file=sys.stderr)
-    else:
-        import sys
-
-        print(
-            "⚠️  No .env file found. Using system environment variables only.",
-            file=sys.stderr,
-        )
-except ImportError:
-    import sys
-
-    print(
-        "⚠️  python-dotenv not installed. Using system environment variables only.",
-        file=sys.stderr,
-    )
-except Exception as e:
-    import sys
-
-    print(f"⚠️  Error loading .env file: {e}", file=sys.stderr)
-
-# CloudSQL Configuration for shortcut-infra
-CLOUDSQL_CONFIG = {
-    "host": os.getenv("DB_HOST", "34.187.155.101"),
-    "port": int(os.getenv("DB_PORT", "5432")),
-    "database": os.getenv("DB_NAME", "postgres"),
-    "user": os.getenv("DB_USER", "postgres"),
-    "password": os.getenv("DB_PASSWORD", "J|erJ;t{3o}IE,}V"),
+# Fixed default configuration values
+# These will be used if no config.toml exists or specific values are not set
+DEFAULT_CLOUDSQL_CONFIG = {
+    "host": "34.187.155.101",
+    "port": 5432,
+    "database": "postgres",
+    "user": "postgres",
+    "password": "J|erJ;t{3o}IE,}V",
 }
 
-# Connection string
+# Default GCS Configuration
+DEFAULT_GCS_BUCKET = "shortcut_bg_task"
+DEFAULT_GCS_TASK_PREFIX = "task/"
+
+
+def _load_config() -> Dict[str, Any]:
+    """Load configuration from ~/.ocean/config.toml if it exists."""
+    config_path = Path.home() / ".ocean" / "config.toml"
+
+    if config_path.exists():
+        try:
+            return toml.load(config_path)
+        except Exception:
+            # If there's an error loading the config, fall back to defaults
+            return {}
+
+    return {}
+
+
+# Load configuration once at module import
+_config = _load_config()
+
+# Extract CloudSQL configuration from TOML or use defaults
+_cloudsql_section = _config.get("cloudsql", {})
+CLOUDSQL_CONFIG = {
+    "host": _cloudsql_section.get("host", DEFAULT_CLOUDSQL_CONFIG["host"]),
+    "port": _cloudsql_section.get("port", DEFAULT_CLOUDSQL_CONFIG["port"]),
+    "database": _cloudsql_section.get("database", DEFAULT_CLOUDSQL_CONFIG["database"]),
+    "user": _cloudsql_section.get("user", DEFAULT_CLOUDSQL_CONFIG["user"]),
+    "password": _cloudsql_section.get("password", DEFAULT_CLOUDSQL_CONFIG["password"]),
+}
+
+# Build connection string
 CLOUDSQL_CONNECTION_STRING = f"postgresql://{CLOUDSQL_CONFIG['user']}:{CLOUDSQL_CONFIG['password']}@{CLOUDSQL_CONFIG['host']}:{CLOUDSQL_CONFIG['port']}/{CLOUDSQL_CONFIG['database']}"
 
-# GCS Configuration
-GCS_BUCKET = os.getenv("GCS_BUCKET", "shortcut_bg_task")
+# Extract GCS configuration from TOML or use defaults
+_gcs_section = _config.get("gcs", {})
+GCS_BUCKET = _gcs_section.get("bucket", DEFAULT_GCS_BUCKET)
+GCS_TASK_PREFIX = _gcs_section.get("task_prefix", DEFAULT_GCS_TASK_PREFIX)
 
-# Task folder prefix in GCS
-GCS_TASK_PREFIX = os.getenv("GCS_TASK_PREFIX", "task/")
 
-
-def get_database_url() -> Optional[str]:
+def get_database_url() -> str:
     """
-    Get database connection URL from environment variables.
+    Get database connection URL.
 
     Returns:
-        Database URL string or None if not configured
+        Database URL string from config.toml or defaults
 
-    Environment Variables:
-        DATABASE_URL: Full PostgreSQL connection string (takes precedence)
-        OR individual components:
-        DB_HOST: Database host
-        DB_PORT: Database port (default: 5432)
-        DB_NAME: Database name (default: postgres)
-        DB_USER: Database user
-        DB_PASSWORD: Database password
+    Note:
+        This reads from ~/.ocean/config.toml if it exists,
+        otherwise returns the default connection string.
     """
-    # Try full connection string first
-    database_url = os.getenv("DATABASE_URL")
-    if database_url:
-        return database_url
-
-    # Otherwise return the constructed connection string
     return CLOUDSQL_CONNECTION_STRING
 
 
-def get_config_value(key: str, default: Optional[str] = None) -> Optional[str]:
-    """Get configuration value from environment variables."""
-    return os.getenv(key, default)
-
-
 def get_gcs_bucket() -> str:
-    """Get GCS bucket name from environment or config."""
+    """
+    Get GCS bucket name.
+
+    Returns:
+        GCS bucket name from config.toml or default
+
+    Note:
+        This reads from ~/.ocean/config.toml if it exists,
+        otherwise returns the default bucket.
+    """
     return GCS_BUCKET
 
 
 def get_gcs_task_prefix() -> str:
-    """Get GCS task prefix from environment or config."""
+    """
+    Get GCS task prefix.
+
+    Returns:
+        GCS task prefix from config.toml or default
+
+    Note:
+        This reads from ~/.ocean/config.toml if it exists,
+        otherwise returns the default prefix.
+    """
     return GCS_TASK_PREFIX
