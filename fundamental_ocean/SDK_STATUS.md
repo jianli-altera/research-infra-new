@@ -15,7 +15,7 @@ The Ocean project currently has an **inverted architecture** where the CLI direc
 
 1. **Database Queries** (Partial)
    ```python
-   from fundamental_ocean.ocean.core.ocean import Ocean
+   from fundamental_ocean.core.ocean import Ocean
    
    ocean = Ocean()
    # Access QueryCLI instance
