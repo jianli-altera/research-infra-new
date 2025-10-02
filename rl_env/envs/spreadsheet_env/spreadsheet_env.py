@@ -7,8 +7,7 @@ import httpx
 
 from rl_env.envs.spreadsheet_env.models import ClientToolResult
 
-DEFAULT_BASE_URL = "https://shortcut-longdev--longcut-proxy-longcut-proxy-api.modal.run"
-
+DEFAULT_BASE_URL = "https://fairies-training2--longcut-proxy-longcut-proxy-api.modal.run"
 
 class SpreadsheetEnv:
     def __init__(
@@ -21,7 +20,7 @@ class SpreadsheetEnv:
     ):
         self.path = path
         self.base_url = (
-            base_url or os.environ.get("LONGCUT_PROXY_BASE_URL") or DEFAULT_BASE_URL
+            DEFAULT_BASE_URL
         ).rstrip("/")
         self.session_id = session_id or str(uuid.uuid4())
         self.task_id = (
