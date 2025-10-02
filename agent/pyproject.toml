@@ -15,6 +15,9 @@ dependencies = [
     # HTTP client for Modal API calls
     "httpx>=0.28.1",
 
+    # OpenAI API client
+    "openai>=1.0.0",
+
     # Data validation and models
     "pydantic>=2.11.0",
 

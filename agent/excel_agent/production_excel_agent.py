@@ -4,12 +4,11 @@ This is a standalone version that can run in production without
 any training infrastructure.
 """
 
-import asyncio
 import logging
 from typing import Any, Dict, List, Optional
 from uuid import uuid4
 from dataclasses import dataclass
-import httpx
+from openai import AsyncOpenAI
 
 # NO verl imports! Pure production dependencies
 from .modal_sandbox_client import ModalSandboxClient
@@ -50,9 +49,8 @@ class ProductionExcelAgent:
 
     Example:
         agent = ProductionExcelAgent(
-            llm_api_key="sk-...",
-            llm_model="gpt-4",
-            modal_base_url="https://..."
+            openai_base_url="https://your-endpoint.com/v1",
+            sandbox_base_url="https://..."
         )
 
         result = await agent.run_task(
@@ -66,7 +64,7 @@ class ProductionExcelAgent:
 
     def __init__(
         self,
-        llm_base_url: str = "",
+        openai_base_url: Optional[str] = None,
         sandbox_base_url: str = "",
         modal_timeout: int = 3000,
         max_assistant_turns: int = 25,
@@ -76,7 +74,8 @@ class ProductionExcelAgent:
         """Initialize production Excel agent.
 
         Args:
-            modal_base_url: Modal API base URL for sandbox execution
+            openai_base_url: Optional custom base URL for OpenAI-compatible API
+            sandbox_base_url: Modal API base URL for sandbox execution
             modal_timeout: Timeout for Modal API calls
             max_assistant_turns: Max turns before stopping
             enable_logging: Whether to log conversations
@@ -88,27 +87,39 @@ class ProductionExcelAgent:
         self.sandbox_client = ModalSandboxClient(
             base_url=sandbox_base_url, timeout=modal_timeout
         )
-        self.llm_base_url = llm_base_url
 
         self.code_extractor = PythonCodeExtractor()
 
-        # Initialize LLM client based on provider
-        self._init_llm_client()
-
-    def _init_llm_client(self):
-        pass
+        # Initialize OpenAI client
+        self.openai_client = AsyncOpenAI(
+            api_key="dummy-key",  # Not needed for custom endpoints
+            base_url=openai_base_url,
+        )
 
     async def _generate_response(
         self, messages: List[Dict[str, str]], temperature: float = 0.7
     ) -> str:
-        """Generate LLM response.
+        """Generate LLM response using OpenAI API.
 
-        This replaces the complex verl server_manager with direct API calls.
+        This replaces the complex verl server_manager with direct OpenAI API calls.
+
+        Args:
+            messages: List of conversation messages in OpenAI format
+            temperature: Sampling temperature for response generation
+
+        Returns:
+            Generated response text
         """
-
-        client = httpx.AsyncClient(timeout=3000)
-        response = await client.post(self.llm_base_url, json={"prompt": str(messages)})
-        return response.json()["generated_text"]
+        try:
+            response = await self.openai_client.chat.completions.create(
+                messages=messages,
+                temperature=temperature,
+                max_tokens=4000,  # Reasonable default for code generation
+            )
+            return response.choices[0].message.content
+        except Exception as e:
+            logger.error(f"Error generating response: {e}")
+            raise
 
     async def run_task(
         self,
@@ -267,7 +278,7 @@ class ProductionExcelAgent:
 
 async def run_eval(task_description: str, instance_id: str):
     agent = ProductionExcelAgent(
-        llm_base_url="https://fairies-training2--vllm-inference-inference-endpoint.modal.run",
+        openai_base_url="https://fairies-training2--vllm-inference-inference-endpoint.modal.run/v1",  # OpenAI-compatible endpoint
         sandbox_base_url="https://fairies-training2--sheet-leader-env",
         enable_logging=True,
     )
