@@ -23,6 +23,9 @@ dependencies = [
 
     # Modal cloud platform (inherited from workspace)
     "modal>=1.1.4",
+
+    # Environment variable management
+    "pydantic-settings>=2.0.0",
 ]
 
 [project.optional-dependencies]

@@ -7,6 +7,11 @@ import subprocess
 import logging
 import httpx
 import time
+from agent.generation.utils.settings import get_env_file, load_settings, get_required_setting
+import agent.generation as generation
+
+# Load environment variables from .env file using centralized utility
+load_settings()
 
 # Configure logging
 logging.basicConfig(
@@ -16,7 +21,10 @@ logging.basicConfig(
 logger = logging.getLogger(__name__)
 
 # Define the Modal app
-app = modal.App("vllm-inference")
+app = modal.App(get_required_setting("APPLICATION_NAME", "Name of the application"))
+
+# Get model name from environment variable after loading dotenv
+MODEL_NAME = get_required_setting("MODEL_NAME", "Name of the model to serve")
 
 # Create a custom image with vLLM and dependencies
 vllm_image = (
@@ -26,11 +34,16 @@ vllm_image = (
         "huggingface_hub[hf_transfer]==0.34.4",
         "flashinfer-python==0.2.8",
         "torch==2.7.1",
+        "pydantic-settings>=2.0.0",
     )
     .env({"HF_HUB_ENABLE_HF_TRANSFER": "1"})  # faster model transfers
     .env({"VLLM_USE_V1": "1"})  # Use V1 engine
     .env({"HF_HUB_OFFLINE": "1"})  # Disable HuggingFace downloads
     .env({"TRANSFORMERS_OFFLINE": "1"})  # Disable transformers downloads
+    .env({"ENV": os.environ.get("ENV", "dev")})
+    .add_local_file("agent/generation/utils/.env.dev", "/.env.dev")
+    .add_local_file("agent/generation/utils/.env.prod", "/.env.prod")
+    .add_local_python_source(generation.__name__)
 )
 
 # Configuration constants
@@ -40,12 +53,9 @@ VLLM_PORT = 8000
 FAST_BOOT = True  # Set to False for better performance with multiple replicas
 
 # Define GPU requirements
-gpu_config = "A100-40GB"  # Adjust based on model size
-# gpu_config = f"H100:{N_GPU}"  # Use H100 for better performance
+GPU_CONFIG = "A100-40GB"  # Adjust based on model size
+# GPU_CONFIG = f"H100:{N_GPU}"  # Use H100 for better performance
 
-CHECKPOINT_CONSOLIDATION_URL = "https://fairies-training2--checkpoint-consolidation-consolidate.modal.run"
-
-DEFAULT_MODEL_NAME = "Qwen2.5-Coder-14B-Instruct_bs512_len22000_ep8_leader_train_multiturn_mapper1_roshni_Roshnis-MBP_attlocal_net"
 
 def load_model_path(model_name: str) -> str:
     """Load model path, handling checkpoint consolidation if needed."""
@@ -118,7 +128,7 @@ def load_model_path(model_name: str) -> str:
 # Build a vLLM engine and serve it
 @app.function(
     image=vllm_image,
-    gpu=gpu_config,
+    gpu=GPU_CONFIG,
     scaledown_window=15 * MINUTES,  # how long should we stay up with no requests?
     timeout=10 * MINUTES,  # how long should we wait for container start?
     volumes={
@@ -131,9 +141,12 @@ def load_model_path(model_name: str) -> str:
 @modal.web_server(port=VLLM_PORT, startup_timeout=10 * MINUTES)
 def serve():
     import subprocess
+    from agent.generation.utils.settings import load_settings, get_required_setting
 
-    # Get model name from environment variable or use default
-    model_name = os.environ.get("MODEL_NAME", DEFAULT_MODEL_NAME)
+    load_settings(os.environ.get("ENV", "dev"))
+
+    # Get model name from environment variables
+    model_name = get_required_setting("MODEL_NAME", "Name of the model to serve")
 
     # Load the model path (handle checkpoint consolidation)
     model_path = load_model_path(model_name)
@@ -191,10 +204,7 @@ def serve():
 
 # Testing the server
 @app.local_entrypoint()
-async def test(test_timeout=10 * MINUTES, content=None, twice=True, model_name: str = DEFAULT_MODEL_NAME):
-    # Set the model name environment variable for the serve function
-    import os
-    os.environ["MODEL_NAME"] = model_name
+async def test(test_timeout=10 * MINUTES, content=None, twice=True):
 
     url = serve.get_web_url()
 
@@ -218,11 +228,11 @@ async def test(test_timeout=10 * MINUTES, content=None, twice=True, model_name: 
         print(f"Successful health check for server at {url}")
 
         print(f"Sending messages to {url}:", *messages, sep="\n\t")
-        await _send_request(session, model_name, messages)
+        await _send_request(session, MODEL_NAME, messages)
         if twice:
             messages[0]["content"] = "You are a coding assistant."
             print(f"Sending messages to {url}:", *messages, sep="\n\t")
-            await _send_request(session, model_name, messages)
+            await _send_request(session, MODEL_NAME, messages)
 
 
 async def _send_request(
