@@ -41,25 +41,15 @@ def handle_chat_command(ocean, args):
         # Determine which model to use based on model name
         use_anthropic = args.model.startswith("claude")
         
-        # Choose agent type based on modal flag
-        if hasattr(args, 'modal') and args.modal:
-            print("Initializing Modal-enabled agent with code execution capabilities...")
-            agent = ModalOceanAgent(
-                model_name=args.model, 
-                temperature=args.temperature,
-                use_anthropic=use_anthropic,
-                ocean_db=ocean.db,
-                benchmark_run_id=args.benchmark_run_id
-            )
-        else:
-            # Initialize the standard agent with ocean database instance and benchmark run ID
-            agent = OceanAgent(
-                model_name=args.model, 
-                temperature=args.temperature,
-                use_anthropic=use_anthropic,
-                ocean_db=ocean.db,
-                benchmark_run_id=args.benchmark_run_id
-            )
+        # Always use Modal-enabled agent with code execution capabilities
+        print("Initializing Modal-enabled agent with code execution capabilities...")
+        agent = ModalOceanAgent(
+            model_name=args.model, 
+            temperature=args.temperature,
+            use_anthropic=use_anthropic,
+            ocean_db=ocean.db,
+            benchmark_run_id=args.benchmark_run_id
+        )
         
         # Interactive mode only (no single message mode)
         print(f"🤖 Ocean Agent - Analyzing benchmark run: {args.benchmark_run_id}")
