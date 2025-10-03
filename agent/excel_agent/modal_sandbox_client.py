@@ -129,7 +129,7 @@ class ModalSandboxClient(BaseSandboxClient):
         Returns: Execution result dict
         """
 
-        endpoint_url = self._compose_endpoint("execute-code")
+        endpoint_url = self._compose_endpoint("execute-cell")
         request_data = {
             "instance_id": instance_id,
             "run_id": run_id,

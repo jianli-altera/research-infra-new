@@ -41,12 +41,15 @@ async def run_single_eval(
     """Run evaluation for a single task ID."""
     try:
         agent = ProductionExcelAgent(
-            openai_base_url="https://fairies-training2--vllm-inference-inference-endpoint.modal.run/v1",  # OpenAI-compatible endpoint
+            openai_base_url="https://fairies-training2--vllm-inference-serve.modal.run/v1",  # OpenAI-compatible endpoint
             sandbox_base_url="https://fairies-training2--sheet-leader-env",
             enable_logging=True,
+            max_assistant_turns=2,
         )
 
         result = await agent.run_task(task_description, task_id)
+
+        await asyncio.sleep(30)
 
         if result.success:
             response = verify_run(result.excel_file_path, task_id)

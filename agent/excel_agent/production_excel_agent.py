@@ -112,6 +112,7 @@ class ProductionExcelAgent:
         """
         try:
             response = await self.openai_client.chat.completions.create(
+                model="llm",
                 messages=messages,
                 temperature=temperature,
                 max_tokens=4000,  # Reasonable default for code generation
@@ -278,7 +279,7 @@ class ProductionExcelAgent:
 
 async def run_eval(task_description: str, instance_id: str):
     agent = ProductionExcelAgent(
-        openai_base_url="https://fairies-training2--vllm-inference-inference-endpoint.modal.run/v1",  # OpenAI-compatible endpoint
+        openai_base_url="https://fairies-training2--vllm-inference-serve.modal.run/v1",  # OpenAI-compatible endpoint
         sandbox_base_url="https://fairies-training2--sheet-leader-env",
         enable_logging=True,
     )

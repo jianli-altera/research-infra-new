@@ -6,6 +6,7 @@ cell by cell through a remote sandbox environment.
 
 import json
 import signal
+import asyncio
 import time
 from pathlib import Path
 from typing import Any, Dict, List
