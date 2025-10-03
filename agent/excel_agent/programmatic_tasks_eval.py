@@ -44,7 +44,7 @@ async def run_single_eval(
             openai_base_url="https://fairies-training2--vllm-inference-serve.modal.run/v1",  # OpenAI-compatible endpoint
             sandbox_base_url="https://fairies-training2--sheet-leader-env",
             enable_logging=True,
-            max_assistant_turns=2,
+            max_assistant_turns=50,
         )
 
         result = await agent.run_task(task_description, task_id)

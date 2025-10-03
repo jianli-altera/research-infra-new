@@ -1,6 +1,6 @@
 # Verification API configuration
 SHORTCUT_VERIFY_BASE_URL = (
-    "https://shortcut-staging--shortcut-runner-benchmark-api.modal.run"
+    "https://shortcut-longdev--shortcut-runner-benchmark-api.modal.run"
 )
 SHORTCUT_VERIFY_PATH = "/learning/verify"
 
