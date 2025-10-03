@@ -7,18 +7,11 @@ import subprocess
 import logging
 import httpx
 import time
-from dotenv import load_dotenv
+from agent.generation.utils.dotenv_loader import load_dotenv_config, get_required_env
+import agent.generation as generation
 
-# Switch here: "dev" or "prod"
-ENV = os.environ.get("ENV", "dev")
-
-# Load environment variables from .env file
-# Use ENV environment variable to determine which .env file to load
-script_dir = os.path.dirname(os.path.abspath(__file__))
-env_file = os.path.join(script_dir, "..", f".env.{ENV}")
-if not os.path.exists(env_file):
-    env_file = os.path.join(script_dir, "..", ".env.dev")  # Fallback to development
-load_dotenv(env_file)
+# Load environment variables from .env file using centralized utility
+load_dotenv_config()
 
 # Configure logging
 logging.basicConfig(
@@ -31,7 +24,7 @@ logger = logging.getLogger(__name__)
 app = modal.App("roshni-vllm-inference")
 
 # Get model name from environment variable after loading dotenv
-MODEL_NAME = os.getenv("MODEL_NAME")
+MODEL_NAME = get_required_env("MODEL_NAME", "Name of the model to serve")
 
 # Create a custom image with vLLM and dependencies
 vllm_image = (
@@ -47,8 +40,9 @@ vllm_image = (
     .env({"VLLM_USE_V1": "1"})  # Use V1 engine
     .env({"HF_HUB_OFFLINE": "1"})  # Disable HuggingFace downloads
     .env({"TRANSFORMERS_OFFLINE": "1"})  # Disable transformers downloads
-    .add_local_file("agent/.env.dev", "/.env.dev")
-    .add_local_file("agent/.env.prod", "/.env.prod")
+    .add_local_file("agent/generation/utils/.env.dev", "/.env.dev")
+    .add_local_file("agent/generation/utils/.env.prod", "/.env.prod")
+    .add_local_python_source(generation.__name__)
 )
 
 # Configuration constants
@@ -63,13 +57,6 @@ gpu_config = "A100-40GB"  # Adjust based on model size
 
 CHECKPOINT_CONSOLIDATION_URL = "https://fairies-training2--checkpoint-consolidation-consolidate.modal.run"
 
-
-# Pick dotenv file based on ENV
-def get_secret(env: str):
-    if env == "prod":
-        return modal.Secret.from_dotenv("/.env.prod")
-    else:
-        return modal.Secret.from_dotenv("/.env.dev")
 
 def load_model_path(model_name: str) -> str:
     """Load model path, handling checkpoint consolidation if needed."""
@@ -148,7 +135,7 @@ def load_model_path(model_name: str) -> str:
     volumes={
         "/checkpoints": modal.Volume.from_name("training-checkpoints")
     },
-    secrets=[modal.Secret.from_dict({"ENV": ENV})],
+    secrets=[modal.Secret.from_dict({"ENV": os.environ.get("ENV", "dev")})],
 )
 @modal.concurrent(  # how many requests can one replica handle? tune carefully!
     max_inputs=32
@@ -156,24 +143,12 @@ def load_model_path(model_name: str) -> str:
 @modal.web_server(port=VLLM_PORT, startup_timeout=10 * MINUTES)
 def serve():
     import subprocess
-    from dotenv import load_dotenv
+    from agent.generation.utils.dotenv_loader import load_dotenv_config, get_required_env
 
-    # Load dotenv file based on ENV environment variable
-    env = os.environ.get("ENV", "dev")
-
-    if env == "prod":
-        env_file = "/.env.prod"
-    else:
-        env_file = "/.env.dev"
-
-    # Load environment variables from dotenv file
-    load_dotenv(env_file)
+    load_dotenv_config()
 
     # Get model name from environment variables
-    model_name = os.environ.get("MODEL_NAME")
-
-    if model_name is None:
-        raise ValueError("MODEL_NAME environment variable is not set")
+    model_name = get_required_env("MODEL_NAME", "Name of the model to serve")
 
     # Load the model path (handle checkpoint consolidation)
     model_path = load_model_path(model_name)
