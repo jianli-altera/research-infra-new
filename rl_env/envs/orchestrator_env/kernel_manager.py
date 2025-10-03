@@ -354,8 +354,9 @@ print(f"Restored {{len(saved_locals)}} variables")
                 nbf.write(self.nb, f)
 
             # Save checkpoint (only if successful to avoid corrupting state)
-            if success:
-                await self._save_checkpoint()
+            # NOTE: saving checkpoint is too slow, so we disable it for now
+            # if success:
+            #     await self._save_checkpoint()
 
             # Get git changes
             # NOTE: should consider whether we need get it back
