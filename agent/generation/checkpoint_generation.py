@@ -21,7 +21,7 @@ logging.basicConfig(
 logger = logging.getLogger(__name__)
 
 # Define the Modal app
-app = modal.App("roshni-vllm-inference")
+app = modal.App(get_required_env("APPLICATION_NAME", "Name of the application"))
 
 # Get model name from environment variable after loading dotenv
 MODEL_NAME = get_required_env("MODEL_NAME", "Name of the model to serve")

@@ -3,6 +3,7 @@
 Simple dotenv loading utility for agent generation.
 """
 
+import getpass
 import os
 from pathlib import Path
 from typing import Optional
@@ -45,6 +46,7 @@ def get_required_env(var_name: str, description: Optional[str] = None) -> str:
     Raises:
         ValueError: If the environment variable is not set
     """
+    env = os.environ.get("ENV", "dev")
     value = os.getenv(var_name)
     if not value:
         error_msg = f"Missing required environment variable: {var_name}"
@@ -52,4 +54,6 @@ def get_required_env(var_name: str, description: Optional[str] = None) -> str:
             error_msg += f"\nDescription: {description}"
         error_msg += f"\nPlease create a .env file in the project root with:\n{var_name}=your_value_here"
         raise ValueError(error_msg)
+    if var_name == "APPLICATION_NAME" and env == "dev":
+        value += "-" + getpass.getuser()
     return value
