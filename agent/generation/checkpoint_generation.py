@@ -7,6 +7,18 @@ import subprocess
 import logging
 import httpx
 import time
+from dotenv import load_dotenv
+
+# Switch here: "dev" or "prod"
+ENV = os.environ.get("ENV", "dev")
+
+# Load environment variables from .env file
+# Use ENV environment variable to determine which .env file to load
+script_dir = os.path.dirname(os.path.abspath(__file__))
+env_file = os.path.join(script_dir, "..", f".env.{ENV}")
+if not os.path.exists(env_file):
+    env_file = os.path.join(script_dir, "..", ".env.dev")  # Fallback to development
+load_dotenv(env_file)
 
 # Configure logging
 logging.basicConfig(
@@ -16,7 +28,10 @@ logging.basicConfig(
 logger = logging.getLogger(__name__)
 
 # Define the Modal app
-app = modal.App("vllm-inference")
+app = modal.App("roshni-vllm-inference")
+
+# Get model name from environment variable after loading dotenv
+MODEL_NAME = os.getenv("MODEL_NAME")
 
 # Create a custom image with vLLM and dependencies
 vllm_image = (
@@ -26,11 +41,14 @@ vllm_image = (
         "huggingface_hub[hf_transfer]==0.34.4",
         "flashinfer-python==0.2.8",
         "torch==2.7.1",
+        "python-dotenv==1.0.1",
     )
     .env({"HF_HUB_ENABLE_HF_TRANSFER": "1"})  # faster model transfers
     .env({"VLLM_USE_V1": "1"})  # Use V1 engine
     .env({"HF_HUB_OFFLINE": "1"})  # Disable HuggingFace downloads
     .env({"TRANSFORMERS_OFFLINE": "1"})  # Disable transformers downloads
+    .add_local_file("agent/.env.dev", "/.env.dev")
+    .add_local_file("agent/.env.prod", "/.env.prod")
 )
 
 # Configuration constants
@@ -45,7 +63,13 @@ gpu_config = "A100-40GB"  # Adjust based on model size
 
 CHECKPOINT_CONSOLIDATION_URL = "https://fairies-training2--checkpoint-consolidation-consolidate.modal.run"
 
-DEFAULT_MODEL_NAME = "Qwen2.5-Coder-14B-Instruct_bs512_len22000_ep8_leader_train_multiturn_mapper1_roshni_Roshnis-MBP_attlocal_net"
+
+# Pick dotenv file based on ENV
+def get_secret(env: str):
+    if env == "prod":
+        return modal.Secret.from_dotenv("/.env.prod")
+    else:
+        return modal.Secret.from_dotenv("/.env.dev")
 
 def load_model_path(model_name: str) -> str:
     """Load model path, handling checkpoint consolidation if needed."""
@@ -124,6 +148,7 @@ def load_model_path(model_name: str) -> str:
     volumes={
         "/checkpoints": modal.Volume.from_name("training-checkpoints")
     },
+    secrets=[modal.Secret.from_dict({"ENV": ENV})],
 )
 @modal.concurrent(  # how many requests can one replica handle? tune carefully!
     max_inputs=32
@@ -131,9 +156,24 @@ def load_model_path(model_name: str) -> str:
 @modal.web_server(port=VLLM_PORT, startup_timeout=10 * MINUTES)
 def serve():
     import subprocess
+    from dotenv import load_dotenv
 
-    # Get model name from environment variable or use default
-    model_name = os.environ.get("MODEL_NAME", DEFAULT_MODEL_NAME)
+    # Load dotenv file based on ENV environment variable
+    env = os.environ.get("ENV", "dev")
+
+    if env == "prod":
+        env_file = "/.env.prod"
+    else:
+        env_file = "/.env.dev"
+
+    # Load environment variables from dotenv file
+    load_dotenv(env_file)
+
+    # Get model name from environment variables
+    model_name = os.environ.get("MODEL_NAME")
+
+    if model_name is None:
+        raise ValueError("MODEL_NAME environment variable is not set")
 
     # Load the model path (handle checkpoint consolidation)
     model_path = load_model_path(model_name)
@@ -191,10 +231,7 @@ def serve():
 
 # Testing the server
 @app.local_entrypoint()
-async def test(test_timeout=10 * MINUTES, content=None, twice=True, model_name: str = DEFAULT_MODEL_NAME):
-    # Set the model name environment variable for the serve function
-    import os
-    os.environ["MODEL_NAME"] = model_name
+async def test(test_timeout=10 * MINUTES, content=None, twice=True):
 
     url = serve.get_web_url()
 
@@ -218,11 +255,11 @@ async def test(test_timeout=10 * MINUTES, content=None, twice=True, model_name: 
         print(f"Successful health check for server at {url}")
 
         print(f"Sending messages to {url}:", *messages, sep="\n\t")
-        await _send_request(session, model_name, messages)
+        await _send_request(session, MODEL_NAME, messages)
         if twice:
             messages[0]["content"] = "You are a coding assistant."
             print(f"Sending messages to {url}:", *messages, sep="\n\t")
-            await _send_request(session, model_name, messages)
+            await _send_request(session, MODEL_NAME, messages)
 
 
 async def _send_request(
