@@ -535,13 +535,15 @@ async def register_session(request: RegisterSessionRequest):
     initial_file = os.path.basename(task_info["initial_file"])
 
     # Create session
+    current_time = datetime.utcnow().isoformat()
     session_dict[request.session_id] = {
         "session_id": request.session_id,
         "task_id": request.task_id,
         "experiment": experiment,
         "status": SessionStatus.PENDING.value,
         "messages": [],  # Message queue for SSE
-        "created_at": datetime.utcnow().isoformat(),
+        "created_at": current_time,
+        "last_message_received_at": current_time,
     }
 
     # Set up AWS resources
@@ -593,6 +595,11 @@ async def cleanup_sessions():
     """
     Clean up disconnected, stale, and pending sessions.
     This is a maintenance endpoint to clean up any zombie sessions.
+    
+    Cleanup criteria:
+    - Non-connected sessions (disconnected, ended)
+    - Pending sessions older than 1 hour
+    - Connected sessions with no messages received in 15 minutes
     """
     cleaned_sessions = []
     sessions_to_remove = []
@@ -605,7 +612,7 @@ async def cleanup_sessions():
         reason = ""
 
         # Clean up non-connected sessions that aren't pending
-        if status not in [SessionStatus.CONNECTED.value]:
+        if status not in [SessionStatus.CONNECTED.value, SessionStatus.PENDING.value]:
             should_remove = True
             reason = f"status={status}"
 
@@ -622,6 +629,21 @@ async def cleanup_sessions():
                 except Exception as e:
                     logger.error(
                         f"Error parsing created_at for session {session_id}: {e}"
+                    )
+        
+        # Clean up connected sessions with no recent messages (> 15 minutes)
+        elif status == SessionStatus.CONNECTED.value:
+            last_message_at = session.get("last_message_received_at")
+            if last_message_at:
+                try:
+                    last_message_time = datetime.fromisoformat(last_message_at)
+                    idle_seconds = (current_time - last_message_time).total_seconds()
+                    if idle_seconds > 900:  # 15 minutes
+                        should_remove = True
+                        reason = f"idle for {int(idle_seconds / 60)} minutes (no messages)"
+                except Exception as e:
+                    logger.error(
+                        f"Error parsing last_message_received_at for session {session_id}: {e}"
                     )
 
         if should_remove:
@@ -996,6 +1018,7 @@ async def send_message(request: SendMessageRequest):
 
     # Add message to session queue for SSE delivery
     session["messages"].append(message_with_id)
+    session["last_message_received_at"] = datetime.utcnow().isoformat()
     session_dict[request.session_id] = session
 
     logger.info(

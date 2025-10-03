@@ -384,6 +384,84 @@ class LongcutProxyClient:
                 print(f"   Response: {response.text}")
             return {"success": False, "error": response.text}
 
+    def get_vm_heartbeat(self, hostname: str, print_all: bool = True) -> dict:
+        """Get the most recent heartbeat from a VM."""
+        response = self.session.get(f"{self.base_url}/vm/{hostname}/heartbeat")
+        if response.status_code == 200:
+            if print_all:
+                data = response.json()
+                print(f"✅ VM heartbeat found for {hostname}:")
+                print(f"   Received at: {data.get('received_at')}")
+                print(f"   State: {data.get('heartbeat', {}).get('state')}")
+                print(f"   Instance: {data.get('heartbeat', {}).get('instance')}")
+            return {"success": True, "response": response.json()}
+        else:
+            if print_all:
+                print(f"❌ Failed to get VM heartbeat: {response.status_code}")
+                print(f"   Response: {response.text}")
+            return {"success": False, "error": response.text}
+
+    def get_vm_log(self, hostname: str, print_all: bool = True) -> dict:
+        """Get the most recent log from a VM."""
+        response = self.session.get(f"{self.base_url}/vm/{hostname}/log")
+        if response.status_code == 200:
+            if print_all:
+                data = response.json()
+                print(f"✅ VM log found for {hostname}:")
+                print(f"   Received at: {data.get('received_at')}")
+                print(f"   Category: {data.get('log', {}).get('category')}")
+                print(f"   Message: {data.get('log', {}).get('message')}")
+            return {"success": True, "response": response.json()}
+        else:
+            if print_all:
+                print(f"❌ Failed to get VM log: {response.status_code}")
+                print(f"   Response: {response.text}")
+            return {"success": False, "error": response.text}
+
+    def get_vm_err(self, hostname: str, print_all: bool = True) -> dict:
+        """Get the most recent error from a VM."""
+        response = self.session.get(f"{self.base_url}/vm/{hostname}/err")
+        if response.status_code == 200:
+            if print_all:
+                data = response.json()
+                print(f"✅ VM error found for {hostname}:")
+                print(f"   Received at: {data.get('received_at')}")
+                print(f"   Category: {data.get('error', {}).get('category')}")
+                print(f"   Message: {data.get('error', {}).get('message')}")
+            return {"success": True, "response": response.json()}
+        else:
+            if print_all:
+                print(f"❌ Failed to get VM error: {response.status_code}")
+                print(f"   Response: {response.text}")
+            return {"success": False, "error": response.text}
+
+    def get_vm_trace(self, hostname: str, print_all: bool = True) -> dict:
+        """Get the full trace (heartbeats, logs, errs) for a VM."""
+        response = self.session.get(f"{self.base_url}/vm/{hostname}/trace")
+        if response.status_code == 200:
+            if print_all:
+                data = response.json()
+                print(f"✅ VM trace found for {hostname}:")
+                print(f"   Total entries: {data.get('entry_count', 0)}")
+                print(f"   Last updated: {data.get('last_updated')}")
+                
+                # Show summary by type
+                entries = data.get('entries', [])
+                type_counts = {}
+                for entry in entries:
+                    entry_type = entry.get('type', 'unknown')
+                    type_counts[entry_type] = type_counts.get(entry_type, 0) + 1
+                
+                print(f"   Entry breakdown:")
+                for entry_type, count in sorted(type_counts.items()):
+                    print(f"     - {entry_type}: {count}")
+            return {"success": True, "response": response.json()}
+        else:
+            if print_all:
+                print(f"❌ Failed to get VM trace: {response.status_code}")
+                print(f"   Response: {response.text}")
+            return {"success": False, "error": response.text}
+
     def get_vm_running(self, also_list_idle: bool = False) -> dict:
         """
         Gets all VMs that are currently running jobs.
@@ -540,6 +618,12 @@ def main():
         print("  python -m test_client vm_of <session_id>")
         print("  python -m test_client vm_stats")
         print("  python -m test_client vm_running")
+        print("")
+        print("VM Trace Commands:")
+        print("  python -m test_client vm_heartbeat <hostname>")
+        print("  python -m test_client vm_log <hostname>")
+        print("  python -m test_client vm_err <hostname>")
+        print("  python -m test_client vm_trace <hostname>")
         sys.exit(1)
 
     client = LongcutProxyClient(BASE_URL)
@@ -657,10 +741,38 @@ def main():
             sys.exit(1)
         client.get_vm_running()
 
+    elif command == "vm_heartbeat":
+        if len(sys.argv) < 3:
+            print("❌ Error: hostname required for vm_heartbeat command")
+            sys.exit(1)
+        hostname = sys.argv[2]
+        client.get_vm_heartbeat(hostname)
+
+    elif command == "vm_log":
+        if len(sys.argv) < 3:
+            print("❌ Error: hostname required for vm_log command")
+            sys.exit(1)
+        hostname = sys.argv[2]
+        client.get_vm_log(hostname)
+
+    elif command == "vm_err":
+        if len(sys.argv) < 3:
+            print("❌ Error: hostname required for vm_err command")
+            sys.exit(1)
+        hostname = sys.argv[2]
+        client.get_vm_err(hostname)
+
+    elif command == "vm_trace":
+        if len(sys.argv) < 3:
+            print("❌ Error: hostname required for vm_trace command")
+            sys.exit(1)
+        hostname = sys.argv[2]
+        client.get_vm_trace(hostname)
+
     else:
         print(f"❌ Unknown command: {command}")
         print(
-            "   Available commands: start, stop, get, send, reset, list, delete, task, vm, vm_of, vm_stats, vm_running"
+            "   Available commands: start, stop, get, send, reset, list, delete, task, vm, vm_of, vm_stats, vm_running, vm_heartbeat, vm_log, vm_err, vm_trace"
         )
         sys.exit(1)
 

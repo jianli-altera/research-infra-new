@@ -18,6 +18,9 @@ logger = logging.getLogger(__name__)
 # VM heartbeat TTL (2 minutes in seconds)
 VM_HEARTBEAT_TTL = 120
 
+# VM trace TTL (24 hours in seconds)
+VM_TRACE_TTL = 24 * 60 * 60
+
 # Initialize EC2 client
 try:
     ec2_client = boto3.client(
@@ -52,30 +55,21 @@ class VMStatusResponse(BaseModel):
 
 
 # Initialize Modal Dicts for VM state management
-try:
-    # Dict to store VM status by hostname
-    vm_status_dict = Dict.from_name("longcut-vm-status", create_if_missing=True)
-    # Dict to map VM hostname to session_id
-    vm_to_session_dict = Dict.from_name("longcut-vm-to-session", create_if_missing=True)
-    # Dict to map session_id to VM hostname
-    session_to_vm_dict = Dict.from_name("longcut-session-to-vm", create_if_missing=True)
-    session_dict = Dict.from_name("longcut-sessions", create_if_missing=True)
-    checkpoint_dict = Dict.from_name("longcut-checkpoints", create_if_missing=True)
-    logger.info("VM Modal Dicts initialized successfully")
-    is_using_modal = True
-except Exception as e:
-    logger.error(f"Failed to initialize VM Modal Dicts: {e}")
-    # Fallback for local development
-    vm_status_dict = {}
-    vm_to_session_dict = {}
-    session_to_vm_dict = {}
-    session_dict = {}
-    checkpoint_dict = {}
-    is_using_modal = False
-    logger.warning(
-        "Using in-memory dicts as fallback for VM state - multi-container support disabled"
-    )
-
+vm_status_dict = Dict.from_name("longcut-vm-status", create_if_missing=True)
+# Dict to map VM hostname to session_id
+vm_to_session_dict = Dict.from_name("longcut-vm-to-session", create_if_missing=True)
+# Dict to map session_id to VM hostname
+session_to_vm_dict = Dict.from_name("longcut-session-to-vm", create_if_missing=True)
+session_dict = Dict.from_name("longcut-sessions", create_if_missing=True)
+checkpoint_dict = Dict.from_name("longcut-checkpoints", create_if_missing=True)
+# Dict to store VM traces (heartbeats, logs, errs combined)
+vm_trace_dict = Dict.from_name("longcut-vm-traces", create_if_missing=True)
+# Dicts to store most recent heartbeat/log/err per VM
+vm_latest_heartbeat_dict = Dict.from_name("longcut-vm-latest-heartbeat", create_if_missing=True)
+vm_latest_log_dict = Dict.from_name("longcut-vm-latest-log", create_if_missing=True)
+vm_latest_err_dict = Dict.from_name("longcut-vm-latest-err", create_if_missing=True)
+logger.info("VM Modal Dicts initialized successfully")
+is_using_modal = True
 
 def safe_dict_pop(dict_obj, key: str, default=None):
     """Safely remove key from dict, handling both Modal Dict and regular dict."""
@@ -222,6 +216,54 @@ def update_vm_session_mappings(hostname: str, session_id: str) -> None:
     session_to_vm_dict[session_id] = hostname
     logger.info(f"VM {hostname} mapped to session {session_id}")
 
+
+def add_to_vm_trace(hostname: str, entry_type: str, data: dict, received_timestamp: str) -> None:
+    """
+    Add an entry to the VM trace with automatic cleanup of old entries.
+    
+    Args:
+        hostname: The VM hostname
+        entry_type: Type of entry ('heartbeat', 'log', or 'err')
+        data: The entry data
+        received_timestamp: Timestamp when entry was received by proxy
+    """
+    # Get existing trace or create new one
+    trace_key = hostname
+    trace_data = vm_trace_dict.get(trace_key, {"hostname": hostname, "entries": []})
+    
+    # Create trace entry
+    entry = {
+        "type": entry_type,
+        "received_at": received_timestamp,
+        "data": data,
+    }
+    
+    # Add to trace
+    trace_data["entries"].append(entry)
+    
+    # Clean up old entries (older than TTL)
+    now = datetime.now()
+    cutoff_time = now.timestamp() - VM_TRACE_TTL
+    
+    # Filter entries to keep only those within TTL
+    filtered_entries = []
+    for e in trace_data["entries"]:
+        try:
+            entry_time = datetime.fromisoformat(e["received_at"]).timestamp()
+            if entry_time >= cutoff_time:
+                filtered_entries.append(e)
+        except (ValueError, TypeError):
+            # Keep entries with invalid timestamps for safety
+            filtered_entries.append(e)
+    
+    trace_data["entries"] = filtered_entries
+    trace_data["last_updated"] = received_timestamp
+    
+    # Store updated trace
+    vm_trace_dict[trace_key] = trace_data
+    
+    logger.debug(f"Added {entry_type} to trace for {hostname} (total entries: {len(filtered_entries)})")
+
 @vm_router.get("/vm/{hostname}")
 async def get_vm_status(
     hostname: str,
@@ -274,6 +316,9 @@ class VMLogRequest(BaseModel):
 async def post_vm_heartbeat(hostname: str, heartbeat: VMHeartbeatRequest):
     """Receive heartbeat from VM and update its status."""
     try:
+        # Get current time for received_at timestamp
+        received_at = datetime.now().isoformat()
+        
         logger.info(
             f"VM {hostname} heartbeat: state={heartbeat.state}, instance={heartbeat.instance}"
         )
@@ -326,6 +371,7 @@ async def post_vm_heartbeat(hostname: str, heartbeat: VMHeartbeatRequest):
         updated_status = {
             "hostname": hostname,
             "ec2_instance_id": current_status.get("ec2_instance_id", ""),
+            "old_status": old_status,
             "status": status,
             "be_id": be_id,
             "task_id": task_id,
@@ -339,6 +385,19 @@ async def post_vm_heartbeat(hostname: str, heartbeat: VMHeartbeatRequest):
         }
 
         vm_status_dict[hostname] = updated_status
+        
+        # Store in trace and as latest heartbeat
+        heartbeat_data = {
+            "timestamp": heartbeat.timestamp,
+            "state": heartbeat.state,
+            "metadata": heartbeat.metadata or {},
+            "instance": heartbeat.instance,
+        }
+        add_to_vm_trace(hostname, "heartbeat", heartbeat_data, received_at)
+        vm_latest_heartbeat_dict[hostname] = {
+            "data": heartbeat_data,
+            "received_at": received_at,
+        }
 
         return JSONResponse(
             status_code=200,
@@ -356,6 +415,9 @@ async def post_vm_heartbeat(hostname: str, heartbeat: VMHeartbeatRequest):
 async def post_vm_log(hostname: str, log_entry: VMLogRequest):
     """Receive log from VM and process job information."""
     try:
+        # Get current time for received_at timestamp
+        received_at = datetime.now().isoformat()
+        
         logger.info(
             f"VM {hostname} log [{log_entry.category}]: {log_entry.message}"
         )
@@ -437,6 +499,20 @@ async def post_vm_log(hostname: str, log_entry: VMLogRequest):
                     f"is_starting={is_starting}, is_result={is_result}"
                 )
 
+        # Store in trace and as latest log
+        log_data = {
+            "timestamp": log_entry.timestamp,
+            "category": log_entry.category,
+            "message": log_entry.message,
+            "metadata": log_entry.metadata or {},
+            "instance": log_entry.instance,
+        }
+        add_to_vm_trace(hostname, "log", log_data, received_at)
+        vm_latest_log_dict[hostname] = {
+            "data": log_data,
+            "received_at": received_at,
+        }
+
         return JSONResponse(
             status_code=200,
             content={"message": "Log received", "category": log_entry.category},
@@ -453,6 +529,9 @@ async def post_vm_log(hostname: str, log_entry: VMLogRequest):
 async def post_vm_err(hostname: str, error_entry: VMLogRequest):
     """Receive error from VM and log it."""
     try:
+        # Get current time for received_at timestamp
+        received_at = datetime.now().isoformat()
+        
         logger.error(
             f"VM {hostname} error [{error_entry.category}]: {error_entry.message}"
         )
@@ -468,6 +547,20 @@ async def post_vm_err(hostname: str, error_entry: VMLogRequest):
             }
             vm_status_dict[hostname] = current_status
 
+        # Store in trace and as latest error
+        err_data = {
+            "timestamp": error_entry.timestamp,
+            "category": error_entry.category,
+            "message": error_entry.message,
+            "metadata": error_entry.metadata or {},
+            "instance": error_entry.instance,
+        }
+        add_to_vm_trace(hostname, "err", err_data, received_at)
+        vm_latest_err_dict[hostname] = {
+            "data": err_data,
+            "received_at": received_at,
+        }
+
         return JSONResponse(
             status_code=200,
             content={"message": "Error received", "category": error_entry.category},
@@ -477,6 +570,135 @@ async def post_vm_err(hostname: str, error_entry: VMLogRequest):
         logger.error(f"Error processing error from {hostname}: {e}")
         raise HTTPException(
             status_code=500, detail=f"Failed to process error: {str(e)}"
+        )
+
+
+@vm_router.get("/vm/{hostname}/heartbeat")
+async def get_vm_heartbeat(hostname: str):
+    """Get the most recent heartbeat from a VM."""
+    try:
+        heartbeat_entry = vm_latest_heartbeat_dict.get(hostname)
+        
+        if not heartbeat_entry:
+            raise HTTPException(
+                status_code=404, detail=f"No heartbeat found for VM {hostname}"
+            )
+        
+        return JSONResponse(
+            status_code=200,
+            content={
+                "hostname": hostname,
+                "heartbeat": heartbeat_entry["data"],
+                "received_at": heartbeat_entry["received_at"],
+            },
+        )
+    
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error(f"Error retrieving heartbeat for {hostname}: {e}")
+        raise HTTPException(
+            status_code=500, detail=f"Failed to retrieve heartbeat: {str(e)}"
+        )
+
+
+@vm_router.get("/vm/{hostname}/log")
+async def get_vm_log(hostname: str):
+    """Get the most recent log from a VM."""
+    try:
+        log_entry = vm_latest_log_dict.get(hostname)
+        
+        if not log_entry:
+            raise HTTPException(
+                status_code=404, detail=f"No log found for VM {hostname}"
+            )
+        
+        return JSONResponse(
+            status_code=200,
+            content={
+                "hostname": hostname,
+                "log": log_entry["data"],
+                "received_at": log_entry["received_at"],
+            },
+        )
+    
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error(f"Error retrieving log for {hostname}: {e}")
+        raise HTTPException(
+            status_code=500, detail=f"Failed to retrieve log: {str(e)}"
+        )
+
+
+@vm_router.get("/vm/{hostname}/err")
+async def get_vm_err(hostname: str):
+    """Get the most recent error from a VM."""
+    try:
+        err_entry = vm_latest_err_dict.get(hostname)
+        
+        if not err_entry:
+            raise HTTPException(
+                status_code=404, detail=f"No error found for VM {hostname}"
+            )
+        
+        return JSONResponse(
+            status_code=200,
+            content={
+                "hostname": hostname,
+                "error": err_entry["data"],
+                "received_at": err_entry["received_at"],
+            },
+        )
+    
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error(f"Error retrieving error for {hostname}: {e}")
+        raise HTTPException(
+            status_code=500, detail=f"Failed to retrieve error: {str(e)}"
+        )
+
+
+@vm_router.get("/vm/{hostname}/trace")
+async def get_vm_trace(hostname: str):
+    """Get the full trace (heartbeats, logs, errs) for a VM."""
+    try:
+        trace_data = vm_trace_dict.get(hostname)
+        
+        if not trace_data:
+            raise HTTPException(
+                status_code=404, detail=f"No trace found for VM {hostname}"
+            )
+        
+        # Clean up old entries before returning
+        now = datetime.now()
+        cutoff_time = now.timestamp() - VM_TRACE_TTL
+        
+        filtered_entries = []
+        for entry in trace_data.get("entries", []):
+            try:
+                entry_time = datetime.fromisoformat(entry["received_at"]).timestamp()
+                if entry_time >= cutoff_time:
+                    filtered_entries.append(entry)
+            except (ValueError, TypeError):
+                # Keep entries with invalid timestamps
+                filtered_entries.append(entry)
+        
+        trace_data["entries"] = filtered_entries
+        trace_data["entry_count"] = len(filtered_entries)
+        
+        return JSONResponse(
+            status_code=200,
+            content=trace_data,
+        )
+    
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error(f"Error retrieving trace for {hostname}: {e}")
+        raise HTTPException(
+            status_code=500, detail=f"Failed to retrieve trace: {str(e)}"
         )
 
 
@@ -524,6 +746,10 @@ async def delete_all_vm_stats():
     session_to_vm_dict.clear()
     session_dict.clear()
     checkpoint_dict.clear()
+    vm_trace_dict.clear()
+    vm_latest_heartbeat_dict.clear()
+    vm_latest_log_dict.clear()
+    vm_latest_err_dict.clear()
     return JSONResponse(status_code=200, content={"message": "All VM stats deleted"})
 
 @vm_router.get("/vm/stats/all")
