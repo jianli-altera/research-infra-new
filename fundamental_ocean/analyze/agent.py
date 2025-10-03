@@ -28,14 +28,15 @@ from langgraph.graph import StateGraph, END
 from langgraph.checkpoint.memory import MemorySaver
 from langgraph.prebuilt import ToolNode
 from langgraph.graph.message import add_messages
+from langsmith import traceable
 
 # LangSmith tracing
 from langsmith import Client
 from langchain_core.tracers import LangChainTracer
 
 from fundamental_ocean.analyze.tools import DatabaseTools
-from fundamental_ocean.analyze.summary_generator import SummaryGenerator
 from fundamental_ocean.analyze.constants import SYSTEM_PROMPT, DEFAULT_MODELS, DEFAULT_TEMPERATURE
+from fundamental_ocean.analyze.summary_generator import SummaryGenerator
 
 
 class AgentState(TypedDict):
@@ -54,6 +55,7 @@ class PostgresDB:
             )
         self._dsn = dsn
 
+    @traceable(name="SQL Query", run_type="tool")
     def execute_raw_query(self, sql: str) -> List[Dict[str, Any]]:
         with psycopg2.connect(self._dsn) as conn:
             with conn.cursor(cursor_factory=psycopg2.extras.DictCursor) as cur:
@@ -112,7 +114,7 @@ class OceanAgent:
         self.primary_llm_failed = False
         self.fallback_llm = None
         
-        # Initialize tools and summary generator
+        # Initialize tools
         self.db_tools = DatabaseTools(self.ocean_db)
         # Create a separate summary generator to avoid state conflicts
         self.summary_generator = SummaryGenerator(self.ocean_db, self.current_datetime, self.llm, agent=self)
@@ -128,10 +130,9 @@ class OceanAgent:
         # Generate initial summary if benchmark_run_id is provided
         self.initial_summary = None
         if benchmark_run_id:
-            # Generate summary without affecting the agent's conversation state
-            self.initial_summary = self._generate_initial_summary(benchmark_run_id)
-            # self._mark_seen(benchmark_run_id)
-    
+            self.initial_summary = self.summary_generator.generate_initial_summary(benchmark_run_id)
+            #self._mark_seen(benchmark_run_id)
+
     def _initialize_llm_with_fallback(self, model_name: str, temperature: float, use_anthropic: bool):
         """Initialize LLM with fallback support when primary provider is down."""
         llm_kwargs = {
@@ -308,10 +309,6 @@ class OceanAgent:
             return final_message.content
         else:
             return str(final_message)
-
-    def _generate_initial_summary(self, benchmark_run_id: str) -> str:
-        """Generate initial summary for a benchmark run."""
-        return self.summary_generator.generate_initial_summary(benchmark_run_id)
 
     def _mark_seen(self, benchmark_run_id: str):
         """Mark a benchmark run as seen."""

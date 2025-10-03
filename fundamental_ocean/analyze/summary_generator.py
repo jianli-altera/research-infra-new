@@ -5,6 +5,7 @@ import os
 import json
 from datetime import datetime
 from typing import Dict, Any, List, Optional
+from langsmith import traceable
 from fundamental_ocean.analyze.constants import SQL_TEMPLATES
 
 
@@ -23,6 +24,7 @@ class SummaryGenerator:
             return self.agent._ensure_llm_working()
         return self.llm
     
+    @traceable(name="OceanAgent.generate_summary", run_type="chain")
     def generate_initial_summary(self, benchmark_run_id: str) -> str:
         """Run a set of NL→SQL queries to produce a first-pass summary."""
         queries = [
@@ -39,8 +41,8 @@ class SummaryGenerator:
         results: Dict[str, Any] = {}
         for key, sql_query in queries:
             try:
-                # Execute raw SQL query using ocean database
-                raw_result = self.ocean_db.execute_raw_query(sql_query)
+                # Execute each query with its own trace
+                raw_result = self._execute_query_with_trace(key, sql_query)
                 results[key] = {
                     "success": True,
                     "data": raw_result
@@ -49,6 +51,15 @@ class SummaryGenerator:
                 results[key] = {"success": False, "error": str(e), "data": []}
 
         return self._format_initial_summary(benchmark_run_id, results)
+
+    def _execute_query_with_trace(self, query_name: str, sql_query: str) -> List[Dict[str, Any]]:
+        """Execute a SQL query with tracing. The query_name will appear in the trace."""
+        # Use traceable as a function wrapper to set dynamic name
+        @traceable(name=f"Query: {query_name}", run_type="tool")
+        def _execute():
+            return self.ocean_db.execute_raw_query(sql_query)
+
+        return _execute()
 
     def _format_initial_summary(self, benchmark_run_id: str, res: Dict[str, Any]) -> str:
         """Format the initial summary with comprehensive analysis."""
@@ -397,6 +408,7 @@ class SummaryGenerator:
         
         return prompts
 
+    @traceable(name="Analyze Prompt Patterns", run_type="chain")
     def _analyze_prompt_patterns(self, prompts: List[str]) -> Dict[str, Any]:
         """Analyze patterns in user prompts using LLM."""
         if not prompts:
@@ -466,6 +478,7 @@ Return only valid JSON."""
             # Fallback to simple analysis on error
             print(f"Warning: LLM analysis failed, using fallback: {e}")
 
+    @traceable(name="Analyze Prompt Effectiveness", run_type="chain")
     def _analyze_prompt_effectiveness(self, prompt: str, score: float) -> str:
         """Analyze why a prompt was effective or ineffective using LLM."""
         if not isinstance(prompt, str):
@@ -503,6 +516,7 @@ Keep the response concise and actionable."""
             # Fallback to simple analysis on error
             print(f"Warning: LLM analysis failed, using fallback: {e}")
 
+    @traceable(name="Generate Recommendations", run_type="chain")
     def _generate_recommendations(self, res: Dict[str, Any]) -> List[str]:
         """Generate actionable recommendations based on analysis."""
         recommendations = []
