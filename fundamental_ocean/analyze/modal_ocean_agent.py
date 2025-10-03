@@ -17,7 +17,7 @@ from pathlib import Path
 from langchain_core.messages import BaseMessage, HumanMessage, AIMessage, SystemMessage
 from langgraph.graph import StateGraph, END, START
 from langgraph.checkpoint.memory import MemorySaver
-from langgraph.prebuilt import ToolNode
+from langgraph.prebuilt import ToolNode, Agent
 from langgraph.graph.message import add_messages
 
 # Import existing agents
@@ -91,8 +91,7 @@ class ModalOceanAgent:
             "research_phase",
             self._should_continue_to_report,
             {
-                "report": "report_phase",
-                "end": "finalize"
+                "report": "report_phase"
             }
         )
         

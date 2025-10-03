@@ -16,7 +16,7 @@ from pathlib import Path
 from langchain_core.messages import BaseMessage, HumanMessage, AIMessage, SystemMessage
 from langgraph.graph import StateGraph, END
 from langgraph.checkpoint.memory import MemorySaver
-from langgraph.prebuilt import ToolNode
+from langgraph.prebuilt import ToolNode, Agent
 from langgraph.graph.message import add_messages
 
 logger = logging.getLogger(__name__)
@@ -40,64 +40,49 @@ class ResearchAgentState(TypedDict):
     findings: List[str]
 
 
-class InitialPlanAgent:
-    """Agent responsible for creating the initial research plan."""
-    
-    def __init__(self, model_name: str = "claude-sonnet-4-5-20250929"):
-        self.model_name = model_name
-        self.name = "InitialPlanAgent"
-    
-    def process(self, state: ResearchAgentState) -> ResearchAgentState:
-        """Create initial research plan based on the instruction."""
-        # TODO: Implement initial plan generation
-        # This should analyze the research instruction and create a structured plan
-        pass
+# Define agents using LangGraph Agent class
+def create_initial_plan_agent(model_name: str = "claude-sonnet-4-5-20250929") -> Agent:
+    """Create the initial plan agent."""
+    return Agent(
+        model=model_name,
+        config={
+            "system": "You are a world expert at analyzing a situation to derive facts, and plan accordingly towards solving a task. Create detailed research plans based on instructions.",
+            "tools": ["list_files", "read_file", "web_search"]
+        }
+    )
 
 
-class ActorAgent:
-    """Main research agent that coordinates research activities."""
-    
-    def __init__(self, model_name: str = "claude-sonnet-4-5-20250929"):
-        self.model_name = model_name
-        self.name = "Actor"
-        # TODO: Add tools for research activities
-        self.tools = []
-    
-    def process(self, state: ResearchAgentState) -> ResearchAgentState:
-        """Main research processing logic."""
-        # TODO: Implement main research coordination
-        # This should handle tool selection, coding, file analysis, etc.
-        pass
+def create_actor_agent(model_name: str = "claude-sonnet-4-5-20250929") -> Agent:
+    """Create the main research actor agent."""
+    return Agent(
+        model=model_name,
+        config={
+            "system": "You are the main research coordinator. You execute research plans, coordinate activities, and manage the research process. You can hand off to coding agents when needed.",
+            "tools": ["list_files", "read_file", "write_file", "web_search", "code_execution", "reasoning"]
+        }
+    )
 
 
-class CodingAgent:
-    """Specialized agent for coding activities."""
-    
-    def __init__(self, model_name: str = "claude-sonnet-4-5-20250929"):
-        self.model_name = model_name
-        self.name = "Coding Agent"
-        # TODO: Add coding tools
-        self.tools = []
-    
-    def process(self, state: ResearchAgentState) -> ResearchAgentState:
-        """Handle coding tasks."""
-        # TODO: Implement coding logic
-        pass
+def create_coding_agent(model_name: str = "claude-sonnet-4-5-20250929") -> Agent:
+    """Create the coding agent."""
+    return Agent(
+        model=model_name,
+        config={
+            "system": "You are a specialized coding agent that can write, execute, and debug code. You handle all programming tasks and code analysis.",
+            "tools": ["code_execution", "write_file", "read_file", "debug_code", "run_tests"]
+        }
+    )
 
 
-class UpdatePlanAgent:
-    """Agent responsible for updating the research plan based on findings."""
-    
-    def __init__(self, model_name: str = "claude-sonnet-4-5-20250929"):
-        self.model_name = model_name
-        self.name = "UpdatePlanAgent"
-        # TODO: Add file analysis tools
-        self.tools = []
-    
-    def process(self, state: ResearchAgentState) -> ResearchAgentState:
-        """Update research plan based on current findings."""
-        # TODO: Implement plan update logic
-        pass
+def create_update_plan_agent(model_name: str = "claude-sonnet-4-5-20250929") -> Agent:
+    """Create the plan update agent."""
+    return Agent(
+        model=model_name,
+        config={
+            "system": "You update research plans based on findings and progress. You review current findings and modify the research plan accordingly.",
+            "tools": ["list_files", "read_file", "write_file"]
+        }
+    )
 
 
 class ResearchAgentLoop:
@@ -105,24 +90,28 @@ class ResearchAgentLoop:
     
     def __init__(self, model_name: str = "claude-sonnet-4-5-20250929"):
         self.model_name = model_name
-        self.initial_plan_agent = InitialPlanAgent(model_name)
-        self.actor_agent = ActorAgent(model_name)
-        self.coding_agent = CodingAgent(model_name)
-        self.update_plan_agent = UpdatePlanAgent(model_name)
+        self.initial_plan_agent = create_initial_plan_agent(model_name)
+        self.actor_agent = create_actor_agent(model_name)
+        self.coding_agent = create_coding_agent(model_name)
+        self.update_plan_agent = create_update_plan_agent(model_name)
         self.graph = self._build_graph()
     
     def _build_graph(self) -> StateGraph:
         """Build the LangGraph workflow for the research loop."""
         workflow = StateGraph(ResearchAgentState)
         
-        # Add agent nodes
-        workflow.add_node("initial_plan", self.initial_plan_agent.process)
-        workflow.add_node("actor", self.actor_agent.process)
-        workflow.add_node("coding", self.coding_agent.process)
-        workflow.add_node("update_plan", self.update_plan_agent.process)
+        # Add agent nodes using LangGraph Agent class
+        workflow.add_node("initial_plan", self.initial_plan_agent)
+        workflow.add_node("actor", self.actor_agent)
+        workflow.add_node("coding", self.coding_agent)
+        workflow.add_node("update_plan", self.update_plan_agent)
         
-        # TODO: Define the workflow edges and conditional logic
-        # This should implement the handoff logic between agents
+        # Define the workflow edges
+        workflow.set_entry_point("initial_plan")
+        workflow.add_edge("initial_plan", "actor")
+        workflow.add_edge("actor", "coding")
+        workflow.add_edge("coding", "update_plan")
+        workflow.add_edge("update_plan", END)
         
         # Compile the workflow
         return workflow.compile(checkpointer=MemorySaver())
@@ -130,6 +119,7 @@ class ResearchAgentLoop:
     def research(self, instruction: str, context: Optional[ResearchContext] = None) -> str:
         """Execute the research agent loop."""
         # TODO: Implement the main research execution logic
+        # This should create initial state and invoke the graph
         pass
 
 

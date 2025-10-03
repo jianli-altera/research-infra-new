@@ -15,7 +15,7 @@ from pathlib import Path
 from langchain_core.messages import BaseMessage, HumanMessage, AIMessage, SystemMessage
 from langgraph.graph import StateGraph, END
 from langgraph.checkpoint.memory import MemorySaver
-from langgraph.prebuilt import ToolNode
+from langgraph.prebuilt import ToolNode, Agent
 from langgraph.graph.message import add_messages
 
 logger = logging.getLogger(__name__)
@@ -40,69 +40,38 @@ class ReportAgentState(TypedDict):
     current_section: Optional[str]
 
 
-class ReportPlannerAgent:
-    """Agent responsible for creating the report structure and outline."""
-    
-    def __init__(self, model_name: str = "claude-sonnet-4-5-20250929"):
-        self.model_name = model_name
-        self.name = "Report Planner"
-        # TODO: Add file analysis tools
-        self.tools = []
-    
-    def process(self, state: ReportAgentState) -> ReportAgentState:
-        """Create a structured report outline based on research files."""
-        # TODO: Implement report planning logic
-        # This should:
-        # 1. Review the user's original query
-        # 2. Examine available research files
-        # 3. Propose a structured report outline with sections
-        # 4. Map each section to relevant source files
-        pass
+# Define agents using LangGraph Agent class
+def create_report_planner_agent(model_name: str = "claude-sonnet-4-5-20250929") -> Agent:
+    """Create the report planner agent."""
+    return Agent(
+        model=model_name,
+        config={
+            "system": "You are a research report planner. Create logical report outlines that comprehensively address user queries based on research files. Focus on files containing research content and propose structured outlines with clear sections.",
+            "tools": ["list_files", "read_file"]
+        }
+    )
 
 
-class ReportSectionWriterAgent:
-    """Agent responsible for writing individual report sections."""
-    
-    def __init__(self, model_name: str = "claude-sonnet-4-5-20250929"):
-        self.model_name = model_name
-        self.name = "Report Section Writer"
-        # TODO: Add file analysis tools
-        self.tools = []
-    
-    def process(self, state: ReportAgentState) -> ReportAgentState:
-        """Write high-quality content for a specific report section."""
-        # TODO: Implement section writing logic
-        # This should:
-        # 1. Focus on writing content for a specific section
-        # 2. Gather information from relevant files
-        # 3. Synthesize information from multiple sources
-        # 4. Write detailed, coherent text with proper formatting
-        # 5. Include citations and references
-        pass
+def create_report_section_writer_agent(model_name: str = "claude-sonnet-4-5-20250929") -> Agent:
+    """Create the report section writer agent."""
+    return Agent(
+        model=model_name,
+        config={
+            "system": "You are a specialized section writer for research reports. Write high-quality content for specific report sections, synthesize information from multiple files, and include proper citations and references.",
+            "tools": ["list_files", "read_file", "write_file"]
+        }
+    )
 
 
-class ReportFinalizerAgent:
-    """Agent responsible for editing, polishing, and finalizing the report output."""
-    
-    def __init__(self, model_name: str = "claude-sonnet-4-5-20250929"):
-        self.model_name = model_name
-        self.name = "Report Finalizer"
-        # TODO: Add file analysis tools
-        self.tools = []
-    
-    def process(self, state: ReportAgentState) -> ReportAgentState:
-        """Edit, polish, and finalize the complete report."""
-        # TODO: Implement report finalization logic
-        # This should:
-        # 1. Review the complete report with all sections
-        # 2. Ensure consistent style, tone, and formatting
-        # 3. Eliminate redundancies and repetition
-        # 4. Improve transitions between sections
-        # 5. Fix grammatical and spelling errors
-        # 6. Remove process-related content
-        # 7. Format output according to output_mode specifications
-        # 8. Generate concise output if requested
-        pass
+def create_report_finalizer_agent(model_name: str = "claude-sonnet-4-5-20250929") -> Agent:
+    """Create the report finalizer agent."""
+    return Agent(
+        model=model_name,
+        config={
+            "system": "You are a professional report editor. Edit, polish, and finalize reports by ensuring consistent style, eliminating redundancies, improving transitions, and formatting according to specifications.",
+            "tools": ["list_files", "read_file", "write_file"]
+        }
+    )
 
 
 class ReportGenerationAgentLoop:
@@ -110,23 +79,25 @@ class ReportGenerationAgentLoop:
     
     def __init__(self, model_name: str = "claude-sonnet-4-5-20250929"):
         self.model_name = model_name
-        self.report_planner = ReportPlannerAgent(model_name)
-        self.section_writer = ReportSectionWriterAgent(model_name)
-        self.report_finalizer = ReportFinalizerAgent(model_name)
+        self.report_planner = create_report_planner_agent(model_name)
+        self.section_writer = create_report_section_writer_agent(model_name)
+        self.report_finalizer = create_report_finalizer_agent(model_name)
         self.graph = self._build_graph()
     
     def _build_graph(self) -> StateGraph:
         """Build the LangGraph workflow for the report generation loop."""
         workflow = StateGraph(ReportAgentState)
         
-        # Add agent nodes
-        workflow.add_node("planner", self.report_planner.process)
-        workflow.add_node("section_writer", self.section_writer.process)
-        workflow.add_node("finalizer", self.report_finalizer.process)
+        # Add agent nodes using LangGraph Agent class
+        workflow.add_node("planner", self.report_planner)
+        workflow.add_node("section_writer", self.section_writer)
+        workflow.add_node("finalizer", self.report_finalizer)
         
-        # TODO: Define the workflow edges and conditional logic
-        # This should implement the sequential flow:
-        # planner -> section_writer (for each section) -> finalizer
+        # Define the sequential workflow
+        workflow.set_entry_point("planner")
+        workflow.add_edge("planner", "section_writer")
+        workflow.add_edge("section_writer", "finalizer")
+        workflow.add_edge("finalizer", END)
         
         # Compile the workflow
         return workflow.compile(checkpointer=MemorySaver())
@@ -135,6 +106,7 @@ class ReportGenerationAgentLoop:
                        output_mode: Dict[str, str], context: Optional[ReportContext] = None) -> str:
         """Execute the report generation agent loop."""
         # TODO: Implement the main report generation logic
+        # This should create initial state and invoke the graph
         pass
 
 
