@@ -7,11 +7,11 @@ import subprocess
 import logging
 import httpx
 import time
-from agent.generation.utils.dotenv_loader import load_dotenv_config, get_required_env
+from agent.generation.utils.settings import get_env_file, load_settings, get_required_setting
 import agent.generation as generation
 
 # Load environment variables from .env file using centralized utility
-load_dotenv_config()
+load_settings()
 
 # Configure logging
 logging.basicConfig(
@@ -21,10 +21,10 @@ logging.basicConfig(
 logger = logging.getLogger(__name__)
 
 # Define the Modal app
-app = modal.App(get_required_env("APPLICATION_NAME", "Name of the application"))
+app = modal.App(get_required_setting("APPLICATION_NAME", "Name of the application"))
 
 # Get model name from environment variable after loading dotenv
-MODEL_NAME = get_required_env("MODEL_NAME", "Name of the model to serve")
+MODEL_NAME = get_required_setting("MODEL_NAME", "Name of the model to serve")
 
 # Create a custom image with vLLM and dependencies
 vllm_image = (
@@ -34,12 +34,13 @@ vllm_image = (
         "huggingface_hub[hf_transfer]==0.34.4",
         "flashinfer-python==0.2.8",
         "torch==2.7.1",
-        "python-dotenv==1.0.1",
+        "pydantic-settings>=2.0.0",
     )
     .env({"HF_HUB_ENABLE_HF_TRANSFER": "1"})  # faster model transfers
     .env({"VLLM_USE_V1": "1"})  # Use V1 engine
     .env({"HF_HUB_OFFLINE": "1"})  # Disable HuggingFace downloads
     .env({"TRANSFORMERS_OFFLINE": "1"})  # Disable transformers downloads
+    .env({"ENV": os.environ.get("ENV", "dev")})
     .add_local_file("agent/generation/utils/.env.dev", "/.env.dev")
     .add_local_file("agent/generation/utils/.env.prod", "/.env.prod")
     .add_local_python_source(generation.__name__)
@@ -133,7 +134,6 @@ def load_model_path(model_name: str) -> str:
     volumes={
         "/checkpoints": modal.Volume.from_name("training-checkpoints")
     },
-    secrets=[modal.Secret.from_dict({"ENV": os.environ.get("ENV", "dev")})],
 )
 @modal.concurrent(  # how many requests can one replica handle? tune carefully!
     max_inputs=32
@@ -141,12 +141,12 @@ def load_model_path(model_name: str) -> str:
 @modal.web_server(port=VLLM_PORT, startup_timeout=10 * MINUTES)
 def serve():
     import subprocess
-    from agent.generation.utils.dotenv_loader import load_dotenv_config, get_required_env
+    from agent.generation.utils.settings import load_settings, get_required_setting
 
-    load_dotenv_config()
+    load_settings(os.environ.get("ENV", "dev"))
 
     # Get model name from environment variables
-    model_name = get_required_env("MODEL_NAME", "Name of the model to serve")
+    model_name = get_required_setting("MODEL_NAME", "Name of the model to serve")
 
     # Load the model path (handle checkpoint consolidation)
     model_path = load_model_path(model_name)

@@ -121,14 +121,15 @@ These can be overridden via the API or CLI arguments.
 - **Volume Mount**: `/checkpoints` → `training-checkpoints` volume
 - **Secrets**: Uses environment-specific secrets
 
-## Dotenv Loading
+## Configuration Management
 
-The service uses a centralized dotenv loader (`agent/generation/utils/dotenv_loader.py`) that:
+The service uses Pydantic settings (`agent/generation/utils/settings.py`) for type-safe configuration:
 
 1. **Local Development**: Looks for `.env` files in `agent/generation/utils/`
 2. **Modal Deployment**: Falls back to `.env` files mounted at container root (`/`)
+3. **Environment-Specific**: Automatically loads `.env.dev`, `.env.prod`, etc.
 
-This ensures consistent environment variable loading across different deployment contexts.
+This ensures consistent, type-validated configuration across different deployment contexts.
 
 ## Customization
 
@@ -155,4 +156,4 @@ The service uses:
 - Transformers
 - FastAPI
 - Modal SDK
-- python-dotenv
+- pydantic-settings
