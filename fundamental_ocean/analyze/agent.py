@@ -29,6 +29,10 @@ from langgraph.checkpoint.memory import MemorySaver
 from langgraph.prebuilt import ToolNode
 from langgraph.graph.message import add_messages
 
+# LangSmith tracing
+from langsmith import Client
+from langchain_core.tracers import LangChainTracer
+
 from fundamental_ocean.analyze.tools import DatabaseTools
 from fundamental_ocean.analyze.summary_generator import SummaryGenerator
 from fundamental_ocean.analyze.constants import SYSTEM_PROMPT, DEFAULT_MODELS, DEFAULT_TEMPERATURE
@@ -67,6 +71,7 @@ class OceanAgent:
         use_anthropic: bool = True,
         ocean_db: Optional[PostgresDB] = None,
         benchmark_run_id: Optional[str] = None,
+        enable_tracing: bool = True,
     ):
         """
         Args:
@@ -75,12 +80,25 @@ class OceanAgent:
             use_anthropic: Whether to use Anthropic (True) or OpenAI (False)
             ocean_db: Ocean database instance
             benchmark_run_id: Optional benchmark run ID to generate initial summary for
+            enable_tracing: Whether to enable LangSmith tracing
         """
         self.model_name = model_name
         self.temperature = temperature
         self.use_anthropic = use_anthropic
         self.benchmark_run_id = benchmark_run_id
         self.current_datetime = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+        self.enable_tracing = enable_tracing
+        
+        # Setup LangSmith tracing
+        self.tracer = None
+        if enable_tracing:
+            try:
+                # Initialize LangSmith client
+                self.langsmith_client = Client()
+                self.tracer = LangChainTracer()
+            except Exception as e:
+                print(f"LangSmith tracing disabled: {e}")
+                self.tracer = None
         
         # Initialize database connection
         if ocean_db:
@@ -89,36 +107,116 @@ class OceanAgent:
             dsn = os.getenv("DATABASE_URL")
             self.ocean_db = PostgresDB(dsn)
         
-        # Initialize LLM first
-        if use_anthropic:
-            self.llm = ChatAnthropic(
-                model=model_name,
-                temperature=temperature,
-            )
-        else:
-            self.llm = ChatOpenAI(
-                model=model_name,
-                temperature=temperature,
-            )
+        # Initialize LLM with fallback support
+        self.llm = self._initialize_llm_with_fallback(model_name, temperature, use_anthropic)
+        self.primary_llm_failed = False
+        self.fallback_llm = None
         
         # Initialize tools and summary generator
         self.db_tools = DatabaseTools(self.ocean_db)
         # Create a separate summary generator to avoid state conflicts
-        self.summary_generator = SummaryGenerator(self.ocean_db, self.current_datetime, self.llm)
+        self.summary_generator = SummaryGenerator(self.ocean_db, self.current_datetime, self.llm, agent=self)
         
         # Create SQL tool
         self.run_sql_tool = self.db_tools.make_run_sql_tool()
         self.model = self.llm.bind_tools([self.run_sql_tool])
         
-        # Build the graph
-        self.graph = self._build_graph()
+        # Build the graph (unless child class wants to handle it)
+        if not getattr(self, '_skip_graph_build', False):
+            self.graph = self._build_graph()
         
         # Generate initial summary if benchmark_run_id is provided
         self.initial_summary = None
         if benchmark_run_id:
             # Generate summary without affecting the agent's conversation state
             self.initial_summary = self._generate_initial_summary(benchmark_run_id)
-            self._mark_seen(benchmark_run_id)
+            # self._mark_seen(benchmark_run_id)
+    
+    def _initialize_llm_with_fallback(self, model_name: str, temperature: float, use_anthropic: bool):
+        """Initialize LLM with fallback support when primary provider is down."""
+        llm_kwargs = {
+            "model": model_name,
+            "temperature": temperature,
+        }
+        
+        if self.tracer:
+            llm_kwargs["callbacks"] = [self.tracer]
+        
+        # Try primary LLM first
+        try:
+            if use_anthropic:
+                print("Attempting to initialize Anthropic LLM...")
+                llm = ChatAnthropic(**llm_kwargs)
+                # Test the LLM with a simple call
+                test_response = llm.invoke([HumanMessage(content="Hello")])
+                print("Anthropic LLM initialized successfully")
+                return llm
+            else:
+                print("Attempting to initialize OpenAI LLM...")
+                llm = ChatOpenAI(**llm_kwargs)
+                # Test the LLM with a simple call
+                test_response = llm.invoke([HumanMessage(content="Hello")])
+                print("OpenAI LLM initialized successfully")
+                return llm
+                
+        except Exception as e:
+            print(f"Primary LLM failed: {e}")
+            print("Attempting fallback LLM...")
+            
+            # Fallback to GPT (OpenAI) regardless of primary choice
+            try:
+                print("Attempting fallback to GPT...")
+                fallback_model = "gpt-4o"  # Use GPT-4o as fallback
+                fallback_kwargs = {
+                    "model": fallback_model,
+                    "temperature": temperature,
+                }
+                if self.tracer:
+                    fallback_kwargs["callbacks"] = [self.tracer]
+                
+                llm = ChatOpenAI(**fallback_kwargs)
+                test_response = llm.invoke([HumanMessage(content="Hello")])
+                print(f"Fallback to GPT successful (model: {fallback_model})")
+                return llm
+                    
+            except Exception as fallback_error:
+                print(f"Both primary and GPT fallback LLMs failed!")
+                print(f"Primary error: {e}")
+                print(f"GPT fallback error: {fallback_error}")
+                raise RuntimeError(f"Unable to initialize any LLM. Primary: {e}, GPT Fallback: {fallback_error}")
+    
+    def _ensure_llm_working(self):
+        """Ensure LLM is working, switch to fallback if needed."""
+        if self.primary_llm_failed and self.fallback_llm is not None:
+            return self.fallback_llm
+        
+        try:
+            # Test the current LLM
+            test_response = self.llm.invoke([HumanMessage(content="test")])
+            return self.llm
+        except Exception as e:
+            print(f"Primary LLM failed during runtime: {e}")
+            print("Switching to GPT fallback...")
+            
+            if self.fallback_llm is None:
+                # Initialize fallback LLM
+                try:
+                    fallback_kwargs = {
+                        "model": "gpt-4o",
+                        "temperature": self.temperature,
+                    }
+                    if self.tracer:
+                        fallback_kwargs["callbacks"] = [self.tracer]
+                    
+                    self.fallback_llm = ChatOpenAI(**fallback_kwargs)
+                    test_response = self.fallback_llm.invoke([HumanMessage(content="test")])
+                    print("GPT fallback initialized successfully")
+                except Exception as fallback_error:
+                    print(f"GPT fallback also failed: {fallback_error}")
+                    raise RuntimeError(f"Both primary and fallback LLMs failed. Primary: {e}, GPT: {fallback_error}")
+            
+            self.primary_llm_failed = True
+            return self.fallback_llm
 
     def _build_graph(self) -> StateGraph:
         """Build the LangGraph workflow."""
@@ -137,6 +235,7 @@ class OceanAgent:
         )
         workflow.add_edge("tools", "agent")
 
+        # Compile the workflow
         return workflow.compile(checkpointer=MemorySaver())
 
     def _call_model(self, state: AgentState) -> AgentState:
@@ -147,6 +246,13 @@ class OceanAgent:
         # Add system context if present
         if system_ctx:
                 messages = [SystemMessage(content=system_ctx)] + messages
+
+        # Ensure we have a working LLM (with fallback if needed)
+        working_llm = self._ensure_llm_working()
+        
+        # Update the model with the working LLM
+        if working_llm != self.llm:
+            self.model = working_llm.bind_tools([self.run_sql_tool])
 
         response = self.model.invoke(messages)
         return {"messages": [response]}
@@ -183,7 +289,18 @@ class OceanAgent:
         import time
         thread_id = f"benchmark_{benchmark_run_id}_{int(time.time())}"
         config = {"configurable": {"thread_id": thread_id}}
-        result = self.graph.invoke(initial_state, config=config)
+        
+        # Add tracing metadata for LangSmith
+        if self.tracer:
+            config["metadata"] = {
+                "run_name": f"ocean-agent-{benchmark_run_id}",
+                "tags": ["ocean-agent", "benchmark-analysis", benchmark_run_id],
+                "inputs": {"message": message, "benchmark_run_id": benchmark_run_id}
+            }
+            # Use the tracer for the entire graph execution
+            result = self.graph.invoke(initial_state, config=config, callbacks=[self.tracer])
+        else:
+            result = self.graph.invoke(initial_state, config=config)
         
         # Extract the final response
         final_message = result["messages"][-1]
@@ -198,7 +315,7 @@ class OceanAgent:
 
     def _mark_seen(self, benchmark_run_id: str):
         """Mark a benchmark run as seen."""
-        files_dir = Path("files")
+        files_dir = Path("files/fundamental_ocean")
         files_dir.mkdir(exist_ok=True)
         
         seen_path = files_dir / f"{benchmark_run_id}.json"

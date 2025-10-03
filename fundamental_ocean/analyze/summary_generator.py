@@ -11,10 +11,17 @@ from fundamental_ocean.analyze.constants import SQL_TEMPLATES
 class SummaryGenerator:
     """Handles generation of comprehensive benchmark summaries."""
     
-    def __init__(self, ocean_db, current_datetime: str = None, llm=None):
+    def __init__(self, ocean_db, current_datetime: str = None, llm=None, agent=None):
         self.ocean_db = ocean_db
         self.current_datetime = current_datetime or datetime.now().strftime("%Y-%m-%d %H:%M:%S")
         self.llm = llm
+        self.agent = agent  # Reference to agent for fallback LLM access
+    
+    def _get_working_llm(self):
+        """Get working LLM with fallback support."""
+        if self.agent and hasattr(self.agent, '_ensure_llm_working'):
+            return self.agent._ensure_llm_working()
+        return self.llm
     
     def generate_initial_summary(self, benchmark_run_id: str) -> str:
         """Run a set of NL→SQL queries to produce a first-pass summary."""
@@ -202,20 +209,28 @@ class SummaryGenerator:
                 prompt_analysis = self._analyze_prompt_patterns(all_prompts)
                 
                 parts += ["## 5.5. DETAILED PROMPT ANALYSIS", ""]
-                parts += [
-                    f"- **Total Unique Prompts**: {prompt_analysis['total_prompts']}",
-                    f"- **Average Prompt Length**: {prompt_analysis['avg_length']:.1f} characters",
-                    ""
-                ]
+                if prompt_analysis:
+                    parts += [
+                        f"- **Total Unique Prompts**: {prompt_analysis.get('total_prompts', 0)}",
+                        f"- **Average Prompt Length**: {prompt_analysis.get('avg_length', 0):.1f} characters",
+                        ""
+                    ]
+                else:
+                    parts += [
+                        "- **Total Unique Prompts**: 0",
+                        "- **Average Prompt Length**: 0.0 characters",
+                        ""
+                    ]
                 
                 # Prompt types breakdown
-                prompt_types = prompt_analysis['prompt_types']
-                parts += ["### Prompt Type Distribution:", ""]
-                for ptype, count in prompt_types.items():
-                    if count > 0:
-                        percentage = (count / prompt_analysis['total_prompts']) * 100 if prompt_analysis['total_prompts'] > 0 else 0
-                        parts.append(f"- **{ptype.title()}**: {count} ({percentage:.1f}%)")
-                parts.append("")
+                if prompt_analysis and 'prompt_types' in prompt_analysis:
+                    prompt_types = prompt_analysis['prompt_types']
+                    parts += ["### Prompt Type Distribution:", ""]
+                    for ptype, count in prompt_types.items():
+                        if count > 0:
+                            percentage = (count / prompt_analysis['total_prompts']) * 100 if prompt_analysis['total_prompts'] > 0 else 0
+                            parts.append(f"- **{ptype.title()}**: {count} ({percentage:.1f}%)")
+                    parts.append("")
                 
                 # Sample prompts by performance
                 successful_prompts = []
@@ -431,7 +446,8 @@ Return only valid JSON."""
                 HumanMessage(content=analysis_prompt)
             ]
             
-            response = self.llm.invoke(messages)
+            working_llm = self._get_working_llm()
+            response = working_llm.invoke(messages)
             content = response.content if hasattr(response, 'content') else str(response)
             
             # Parse JSON response
@@ -477,7 +493,8 @@ Keep the response concise and actionable."""
                 HumanMessage(content=effectiveness_prompt)
             ]
             
-            response = self.llm.invoke(messages)
+            working_llm = self._get_working_llm()
+            response = working_llm.invoke(messages)
             content = response.content if hasattr(response, 'content') else str(response)
             
             return content.strip()
@@ -520,3 +537,45 @@ Keep the response concise and actionable."""
         ])
         
         return recommendations
+    
+    def generate_enhanced_summary_with_code(self, benchmark_run_id: str) -> str:
+        """Generate summary using static SQL commands (no code execution)."""
+        # Simply return the basic summary since we're not using code execution
+        return self.generate_initial_summary(benchmark_run_id)
+    
+    def _get_verification_data_for_analysis(self, benchmark_run_id: str) -> List[Dict]:
+        """Get verification data for code analysis."""
+        try:
+            query = f"""
+            SELECT 
+                vr.score,
+                vr.task_id,
+                vr.verification_id,
+                vr.started_at as created_at
+            FROM verification_results vr
+            WHERE vr.benchmark_run_id = '{benchmark_run_id}'
+            ORDER BY vr.started_at
+            """
+            return self.ocean_db.execute_raw_query(query)
+        except Exception as e:
+            print(f"Error fetching verification data: {e}")
+            return []
+    
+    def _get_task_data_for_analysis(self, benchmark_run_id: str) -> List[Dict]:
+        """Get task data for code analysis."""
+        try:
+            # Since tasks table doesn't have benchmark_run_id, we'll get tasks from verification_results
+            query = f"""
+            SELECT DISTINCT
+                vr.task_id,
+                vr.task_id as task_name,
+                'completed' as status,
+                vr.started_at as created_at
+            FROM verification_results vr
+            WHERE vr.benchmark_run_id = '{benchmark_run_id}'
+            ORDER BY vr.started_at
+            """
+            return self.ocean_db.execute_raw_query(query)
+        except Exception as e:
+            print(f"Error fetching task data: {e}")
+            return []

@@ -60,7 +60,13 @@ dependencies = [
     "langchain-openai>=0.2.0",
     "langchain-anthropic>=0.2.0",
     "langchain-community>=0.3.0",
+<<<<<<< HEAD
 >>>>>>> d4d0e16 (Observability Prototype)
+=======
+    "cloudpickle",
+    "fastapi",
+    "uvicorn",
+>>>>>>> d245d47 (Agent running on Modal)
 ]
 
 [project.urls]
