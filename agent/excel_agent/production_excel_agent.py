@@ -4,6 +4,7 @@ This is a standalone version that can run in production without
 any training infrastructure.
 """
 
+import asyncio
 import logging
 from typing import Any, Dict, List, Optional
 from uuid import uuid4
@@ -13,7 +14,7 @@ from openai import AsyncOpenAI
 # NO verl imports! Pure production dependencies
 from .modal_sandbox_client import ModalSandboxClient
 from .python_code_extractor import PythonCodeExtractor
-from tools.orchestrator_replay.notebook import verify_run
+from tools.orchestrator_replay.notebook import verify_run_async
 
 logger = logging.getLogger(__name__)
 
@@ -97,7 +98,7 @@ class ProductionExcelAgent:
         )
 
     async def _generate_response(
-        self, messages: List[Dict[str, str]], temperature: float = 0.7
+        self, messages: List[Dict[str, str]], temperature: float = 0
     ) -> str:
         """Generate LLM response using OpenAI API.
 
@@ -127,7 +128,7 @@ class ProductionExcelAgent:
         task_description: str,
         instance_id: str,
         initial_data: Optional[Dict[str, Any]] = None,
-        temperature: float = 0.7,
+        temperature: float = 0,
     ) -> ExcelTaskResult:
         """Run an Excel automation task.
 
@@ -274,8 +275,9 @@ async def run_eval(task_description: str, instance_id: str):
         enable_logging=True,
     )
     result = await agent.run_task(task_description, instance_id)
+    await asyncio.sleep(30)
     if result.success:
-        response = verify_run(result.excel_file_path, instance_id)
+        response = await verify_run_async(result.excel_file_path, instance_id)
     else:
         raise Exception(f"Task failed: {result.error}")
     print(f"verify_run response: {response}")
