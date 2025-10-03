@@ -1,7 +1,7 @@
 """Migration command handlers for Ocean CLI."""
 
 import sys
-import modal  # type: ignore
+import fundamental_ocean.utils.modal_utils as modal_utils  # type: ignore
 
 from fundamental_ocean.core.ocean import Ocean
 
@@ -155,7 +155,7 @@ def _run_langsmith_migration(args):
 
     try:
         # Get reference to the deployed Modal function
-        langsmith_fn = modal.Function.from_name(
+        langsmith_fn = modal_utils.Function.from_name(
             "fundamental-ocean-cron", "langsmith_to_cloudsql"
         )
 
@@ -183,7 +183,7 @@ def _run_longcut_migration(args):
 
     try:
         # Get reference to the deployed Modal function
-        longcut_fn = modal.Function.from_name(
+        longcut_fn = modal_utils.Function.from_name(
             "fundamental-ocean-cron", "longcut_gcs_to_cloudsql"
         )
 
@@ -215,7 +215,7 @@ def _run_shortcut_migration(args):
 
     try:
         # Get reference to the deployed Modal function
-        shortcut_fn = modal.Function.from_name(
+        shortcut_fn = modal_utils.Function.from_name(
             "fundamental-ocean-cron", "shortcut_gcs_to_cloudsql"
         )
 
@@ -245,7 +245,7 @@ def _run_verification_migration(args):
 
     try:
         # Get reference to the deployed Modal function
-        verification_fn = modal.Function.from_name(
+        verification_fn = modal_utils.Function.from_name(
             "fundamental-ocean-cron", "programmatic_verification_to_cloudsql"
         )
 
