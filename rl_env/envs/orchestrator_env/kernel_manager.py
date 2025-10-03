@@ -7,9 +7,9 @@ Uses real Jupyter kernels for proper isolation and feature support.
 
 import asyncio
 import base64
+import contextlib
 import logging
 import os
-import subprocess
 import time
 from pathlib import Path
 from typing import Any, Dict, List, Optional
@@ -79,23 +79,30 @@ class FirstCellRequest(BaseModel):
     first_cell_code: Optional[str] = None
 
 
-# ===== Helper Functions =====
-
-
-def get_git_changes() -> Optional[List[str]]:
-    """Get list of changed files in git repository."""
+async def get_git_changes() -> Optional[List[str]]:
+    """Get list of changed files in git repository (non-blocking)."""
+    work_dir = SANDBOX_WORKSPACE
     try:
-        work_dir = SANDBOX_WORKSPACE
-        result = subprocess.run(
-            ["git", "-C", str(work_dir), "diff", "--name-only"],
-            capture_output=True,
-            text=True,
-            timeout=GIT_TIMEOUT,
+        proc = await asyncio.create_subprocess_exec(
+            "git",
+            "-C",
+            str(work_dir),
+            "diff",
+            "--name-only",
+            stdout=asyncio.subprocess.PIPE,
+            stderr=asyncio.subprocess.PIPE,
         )
-        if result.returncode == 0:
-            return [f for f in result.stdout.strip().split("\n") if f]
+        try:
+            stdout, _ = await asyncio.wait_for(proc.communicate(), timeout=GIT_TIMEOUT)
+        except asyncio.TimeoutError:
+            with contextlib.suppress(Exception):
+                proc.kill()
+                await proc.communicate()
+            return None
+        if proc.returncode == 0:
+            return [f for f in stdout.decode().strip().split("\n") if f]
     except Exception:
-        pass
+        return None
     return None
 
 
@@ -351,7 +358,8 @@ print(f"Restored {{len(saved_locals)}} variables")
                 await self._save_checkpoint()
 
             # Get git changes
-            git_changes = get_git_changes()
+            # NOTE: should consider whether we need get it back
+            # git_changes = await get_git_changes()
 
             return {
                 "success": success,
@@ -360,7 +368,7 @@ print(f"Restored {{len(saved_locals)}} variables")
                 "error": error_msg,
                 "cell_index": len(self.nb.cells) - 1,
                 "execution_count": cell.execution_count,
-                "git_changes": git_changes,
+                "git_changes": None,
                 "terminated": self.terminated,
             }
 

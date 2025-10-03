@@ -5,6 +5,9 @@ from typing import Optional
 
 import httpx
 import typer
+from rich.console import Console
+from rich.panel import Panel
+from rich.table import Table
 from typing_extensions import Annotated
 
 from tools.orchestrator_replay.constants import GCS_BUCKET
@@ -13,6 +16,9 @@ from tools.orchestrator_replay.session import (
     get_sandbox_status,
     init_sandbox,
 )
+
+# Initialize Rich console
+console = Console()
 
 # Create session subcommand app
 session_app = typer.Typer(
@@ -47,31 +53,46 @@ def session_start(
 
     session_id = run_id
 
-    typer.echo("🚀 Starting session...")
-    typer.echo(f"   Task ID:    {task_id}")
-    typer.echo(f"   Run ID:     {run_id}")
-    typer.echo(f"   Session ID: {session_id}")
+    console.print(
+        Panel(
+            f"[bold blue]Starting Session[/bold blue]\n\n"
+            f"[cyan]Task ID:[/cyan] {task_id}\n"
+            f"[cyan]Run ID:[/cyan] {run_id}\n"
+            f"[cyan]Session ID:[/cyan] {session_id}",
+            title="Session Initialization",
+            border_style="blue",
+        )
+    )
 
     try:
         with httpx.Client(timeout=timeout) as client:
             result = init_sandbox(client, run_id, task_id)
 
             if not result["success"]:
-                typer.echo(f"❌ Failed to start session: {result['error']}", err=True)
+                console.print(f"[red]Failed to start session: {result['error']}[/red]")
                 raise typer.Exit(code=1)
 
-            typer.echo("\n✅ Session started successfully!")
-            typer.echo("\nSession details:")
-            typer.echo(f"  Task ID:    {task_id}")
-            typer.echo(f"  Run ID:     {run_id}")
-            typer.echo(f"  Session ID: {session_id}")
-            typer.echo("\nTo stop this session, run:")
-            typer.echo(f"  orch-replay session stop {task_id} {run_id}")
-            typer.echo("\nTo check session status, run:")
-            typer.echo(f"  orch-replay session status {task_id} {run_id}")
+            console.print("\n[green]Session started successfully![/green]")
+
+            # Create a table for session details
+            table = Table(title="Session Details", show_header=False, box=None)
+            table.add_column("Key", style="cyan")
+            table.add_column("Value", style="white")
+            table.add_row("Task ID", task_id)
+            table.add_row("Run ID", run_id)
+            table.add_row("Session ID", session_id)
+            console.print(table)
+
+            console.print("\n[bold]Available commands:[/bold]")
+            console.print(
+                f"  [dim]Stop session:[/dim] orch-replay session stop {task_id} {run_id}"
+            )
+            console.print(
+                f"  [dim]Check status:[/dim] orch-replay session status {task_id} {run_id}"
+            )
 
     except Exception as e:
-        typer.echo(f"❌ Error starting session: {e}", err=True)
+        console.print(f"[red]Error starting session: {e}[/red]")
         raise typer.Exit(code=1)
 
 
@@ -91,10 +112,16 @@ def session_stop(
     """
     session_id = run_id
 
-    typer.echo("🛑 Stopping session...")
-    typer.echo(f"   Task ID:    {task_id}")
-    typer.echo(f"   Run ID:     {run_id}")
-    typer.echo(f"   Session ID: {session_id}")
+    console.print(
+        Panel(
+            f"[bold red]Stopping Session[/bold red]\n\n"
+            f"[cyan]Task ID:[/cyan] {task_id}\n"
+            f"[cyan]Run ID:[/cyan] {run_id}\n"
+            f"[cyan]Session ID:[/cyan] {session_id}",
+            title="Session Cleanup",
+            border_style="red",
+        )
+    )
 
     try:
         with httpx.Client(timeout=timeout) as client:
@@ -103,10 +130,12 @@ def session_stop(
             if output_file:
                 # NOTE: this is a hack due to things on the
                 output_file = output_file.replace("/data/", f"gcs://{GCS_BUCKET}")
-                typer.echo(f"\n📁 Output file would store at: {output_file}")
+                console.print(f"\n[green]Output file stored at:[/green] {output_file}")
+            else:
+                console.print("\n[green]Session stopped successfully[/green]")
 
     except Exception as e:
-        typer.echo(f"❌ Error stopping session: {e}", err=True)
+        console.print(f"[red]Error stopping session: {e}[/red]")
         raise typer.Exit(code=1)
 
 
@@ -127,10 +156,16 @@ def session_reset(
     """
     session_id = run_id
 
-    typer.echo("🔄 Resetting session...")
-    typer.echo(f"   Task ID:    {task_id}")
-    typer.echo(f"   Run ID:     {run_id}")
-    typer.echo(f"   Session ID: {session_id}")
+    console.print(
+        Panel(
+            f"[bold yellow]Resetting Session[/bold yellow]\n\n"
+            f"[cyan]Task ID:[/cyan] {task_id}\n"
+            f"[cyan]Run ID:[/cyan] {run_id}\n"
+            f"[cyan]Session ID:[/cyan] {session_id}",
+            title="Session Reset",
+            border_style="yellow",
+        )
+    )
 
     # TODO: Implement session reset
     # This requires adding a reset endpoint to the Modal service that:
@@ -149,8 +184,8 @@ def session_reset(
     #     )
     #     # Handle response...
 
-    typer.echo("\n⚠️  Session reset not yet implemented", err=True)
-    typer.echo("This feature requires adding a reset endpoint to the Modal service.")
+    console.print("\n[yellow]Session reset not yet implemented[/yellow]")
+    console.print("This feature requires adding a reset endpoint to the Modal service.")
     raise typer.Exit(code=1)
 
 
@@ -170,33 +205,46 @@ def session_status(
     """
     session_id = run_id
 
-    typer.echo("🔍 Checking session status...")
-    typer.echo(f"   Task ID:    {task_id}")
-    typer.echo(f"   Run ID:     {run_id}")
-    typer.echo(f"   Session ID: {session_id}")
-    typer.echo()
+    console.print(
+        Panel(
+            f"[bold blue]Checking Session Status[/bold blue]\n\n"
+            f"[cyan]Task ID:[/cyan] {task_id}\n"
+            f"[cyan]Run ID:[/cyan] {run_id}\n"
+            f"[cyan]Session ID:[/cyan] {session_id}",
+            title="Status Check",
+            border_style="blue",
+        )
+    )
+    console.print()
 
     try:
         with httpx.Client(timeout=timeout) as client:
             status = get_sandbox_status(client, run_id, task_id)
 
             if "error" in status:
-                typer.echo(f"❌ Error: {status['error']}", err=True)
+                console.print(f"[red]Error: {status['error']}[/red]")
                 raise typer.Exit(code=1)
 
             if not status.get("exists", False):
-                typer.echo("❌ Session does not exist")
-                typer.echo("\nTo start a new session, run:")
-                typer.echo(f"  orch-replay session start {task_id} --run-id {run_id}")
+                console.print("[red]Session does not exist[/red]")
+                console.print("\n[bold]To start a new session, run:[/bold]")
+                console.print(
+                    f"  [dim]orch-replay session start {task_id} --run-id {run_id}[/dim]"
+                )
                 raise typer.Exit(code=1)
 
-            typer.echo("✅ Session exists")
-            typer.echo("\nStatus:")
-            typer.echo(f"  Exists:         {status.get('exists', False)}")
-            typer.echo(f"  Is Setup:       {status.get('is_setup', False)}")
-            typer.echo(f"  Cells Executed: {status.get('cells_executed', 0)}")
-            typer.echo(f"  Notebook ID:    {status.get('notebook_id', 'unknown')}")
+            console.print("[green]Session exists[/green]")
+
+            # Create a table for status details
+            table = Table(title="Session Status", show_header=False, box=None)
+            table.add_column("Property", style="cyan")
+            table.add_column("Value", style="white")
+            table.add_row("Exists", str(status.get("exists", False)))
+            table.add_row("Is Setup", str(status.get("is_setup", False)))
+            table.add_row("Cells Executed", str(status.get("cells_executed", 0)))
+            table.add_row("Notebook ID", str(status.get("notebook_id", "unknown")))
+            console.print(table)
 
     except Exception as e:
-        typer.echo(f"❌ Error checking session status: {e}", err=True)
+        console.print(f"[red]Error checking session status: {e}[/red]")
         raise typer.Exit(code=1)

@@ -4,6 +4,7 @@ Incremental LeaderAgent execution using Modal sandboxes
 Uses kernel_manager.py for true persistent Python interpreter state.
 """
 
+import asyncio
 from datetime import datetime
 from typing import Any, Dict
 
@@ -37,8 +38,6 @@ from rl_env.envs.orchestrator_env.models import (
     SandboxStatusResponse,
     SandboxTerminateRequest,
 )
-
-# Configuration moved to rl_env.envs.orchestrator_env.config
 
 # ============================================================================
 # Modal Setup
@@ -83,6 +82,10 @@ def parse_first_cell(stdout: str) -> tuple[str, str]:
     return first_cell_code, first_cell_output
 
 
+async def parse_first_cell_async(stdout: str) -> tuple[str, str]:
+    return await asyncio.to_thread(parse_first_cell, stdout)
+
+
 # NOTE: part of the 600-sec timeout is the sandbox setup timeout, which needs to create a connection to the spreadsheet environment
 @app.function(
     image=image,
@@ -104,7 +107,7 @@ async def init_sandbox(request: SandboxInitRequest) -> Dict[str, Any]:
         request.task_id = request.instance_id
 
     # Check if already exists in registry
-    existing_sandbox = sandbox_registry.get(sandbox_key)
+    existing_sandbox = await sandbox_registry.get.aio(sandbox_key)
     if existing_sandbox:
         return {
             "status": "exists",
@@ -154,12 +157,12 @@ async def init_sandbox(request: SandboxInitRequest) -> Dict[str, Any]:
         print("[INIT] Setting up sandbox environment")
         setup_success = await wait_for_kernel_manager_health(sandbox)
         if not setup_success:
-            sandbox.terminate()
+            await sandbox.terminate.aio()
             return create_error_response("Failed to setup sandbox environment")
 
         # Get RPC URL from tunnel
         print("[INIT] Getting RPC URL from tunnel")
-        rpc_url = sandbox.tunnels()[KERNEL_MANAGER_PORT].url
+        rpc_url = (await sandbox.tunnels.aio())[KERNEL_MANAGER_PORT].url
         print(f"[INIT] RPC URL: {rpc_url}")
 
         # Create notebook via kernel manager
@@ -207,7 +210,7 @@ async def init_sandbox(request: SandboxInitRequest) -> Dict[str, Any]:
 
         data = response.json()
         stdout = data.get("stdout", "")
-        first_cell_code, first_cell_output = parse_first_cell(stdout)
+        first_cell_code, first_cell_output = await parse_first_cell_async(stdout)
         # print(f"[INIT] first cell code: {first_cell_code}")
         # print(f"[INIT] first cell output: {first_cell_output}")
 
@@ -222,7 +225,7 @@ async def init_sandbox(request: SandboxInitRequest) -> Dict[str, Any]:
             "model_endpoint": request.model_endpoint,
             "task_id": request.task_id,
         }
-        sandbox_registry[sandbox_key] = sandbox_info
+        await sandbox_registry.put.aio(sandbox_key, sandbox_info)
 
         return create_success_response(
             f"Sandbox {sandbox_key} created successfully",
@@ -244,7 +247,7 @@ async def execute_cell(request: CellExecutionRequest) -> CellExecutionResponse:
     sandbox_key = get_sandbox_key(request.instance_id, request.run_id)
 
     # Retrieve sandbox info from registry
-    sandbox_info = sandbox_registry.get(sandbox_key)
+    sandbox_info = await sandbox_registry.get.aio(sandbox_key)
     if not sandbox_info:
         return CellExecutionResponse(
             success=False,
@@ -297,7 +300,7 @@ async def sandbox_status(
     sandbox_key = get_sandbox_key(instance_id, run_id)
 
     # Check in registry
-    sandbox_info = sandbox_registry.get(sandbox_key)
+    sandbox_info = await sandbox_registry.get.aio(sandbox_key)
     if not sandbox_info:
         return SandboxStatusResponse(
             exists=False,
@@ -354,14 +357,14 @@ async def get_solution_patch(request: SandboxTerminateRequest) -> Dict[str, Any]
     sandbox_key = get_sandbox_key(request.instance_id, request.run_id)
 
     # Get sandbox info from registry
-    sandbox_info = sandbox_registry.get(sandbox_key)
+    sandbox_info = await sandbox_registry.get.aio(sandbox_key)
     if not sandbox_info:
         return create_error_response(f"Sandbox {sandbox_key} not found")
 
     try:
         # Retrieve sandbox - handle case where sandbox might have been terminated
         try:
-            sandbox = modal.Sandbox.from_id(sandbox_info["sandbox_id"])
+            sandbox = await modal.Sandbox.from_id.aio(sandbox_info["sandbox_id"])
         except Exception as sandbox_lookup_error:
             # Sandbox not found - likely terminated or timed out
             error_msg = str(sandbox_lookup_error)
@@ -371,12 +374,14 @@ async def get_solution_patch(request: SandboxTerminateRequest) -> Dict[str, Any]
 
             # Clean up the registry entry since sandbox is gone
             try:
-                del sandbox_registry[sandbox_key]
+                await sandbox_registry.pop.aio(sandbox_key)
                 print(
                     f"[CLEANUP] Removed stale sandbox entry {sandbox_key} from registry"
                 )
-            except:
-                pass
+            except Exception as e:
+                print(
+                    f"[CLEANUP] Error removing stale sandbox entry {sandbox_key} from registry: {e}"
+                )
 
             return create_error_response(
                 f"Sandbox {sandbox_key} no longer exists (likely terminated or timed out): {error_msg}"
@@ -385,8 +390,8 @@ async def get_solution_patch(request: SandboxTerminateRequest) -> Dict[str, Any]
         # Verify sandbox is still alive before proceeding
         try:
             # Quick health check - try to execute a simple command
-            health_proc = sandbox.exec("echo", "health_check")
-            health_proc.wait(timeout=5)  # 5 second timeout for health check
+            health_proc = await sandbox.exec.aio("echo", "health_check")
+            await health_proc.wait(timeout=5)  # 5 second timeout for health check
             if health_proc.returncode != 0:
                 raise Exception("Sandbox health check failed")
         except Exception as health_error:
@@ -396,12 +401,14 @@ async def get_solution_patch(request: SandboxTerminateRequest) -> Dict[str, Any]
 
             # Clean up registry entry
             try:
-                del sandbox_registry[sandbox_key]
+                await sandbox_registry.pop.aio(sandbox_key)
                 print(
                     f"[CLEANUP] Removed unhealthy sandbox entry {sandbox_key} from registry"
                 )
-            except:
-                pass
+            except Exception as e:
+                print(
+                    f"[CLEANUP] Error removing unhealthy sandbox entry {sandbox_key} from registry: {e}"
+                )
 
             return create_error_response(
                 f"Sandbox {sandbox_key} is not responsive: {health_error}"
@@ -410,28 +417,30 @@ async def get_solution_patch(request: SandboxTerminateRequest) -> Dict[str, Any]
         # Stage all changes and get the diff
         # Note: We use 'git add -A' to stage all changes (new, modified, deleted files)
         # Then 'git diff --staged' to get the diff of staged changes
-        proc = sandbox.exec("bash", "-c", f"cd {DEFAULT_WORK_DIR} && git add -A")
-        proc.wait()
+        proc = await sandbox.exec.aio(
+            "bash", "-c", f"cd {DEFAULT_WORK_DIR} && git add -A"
+        )
+        await proc.wait()
 
         if proc.returncode != 0:
-            stderr = proc.stderr.read() if proc.stderr else ""
+            stderr = await proc.stderr.read.aio() if proc.stderr else ""
             return create_error_response(f"Failed to stage changes: {stderr}")
 
         # Get the staged diff
         # --no-color: Don't use ANSI color codes
         # --no-ext-diff: Don't use external diff tools
-        proc = sandbox.exec(
+        proc = await sandbox.exec.aio(
             "bash",
             "-c",
             f"cd {DEFAULT_WORK_DIR} && git diff --staged --no-color --no-ext-diff",
         )
-        proc.wait()
+        await proc.wait()
 
         if proc.returncode != 0:
-            stderr = proc.stderr.read() if proc.stderr else ""
+            stderr = await proc.stderr.read.aio() if proc.stderr else ""
             return create_error_response(f"Failed to get diff: {stderr}")
 
-        patch = proc.stdout.read() if proc.stdout else ""
+        patch = await proc.stdout.read.aio() if proc.stdout else ""
 
         # Get notebook execution count for metadata
         cells_executed = 0
@@ -470,19 +479,19 @@ async def get_solution_patch(request: SandboxTerminateRequest) -> Dict[str, Any]
 async def cleanup_stale_sandboxes() -> Dict[str, Any]:
     """Clean up stale sandbox registry entries where sandboxes no longer exist"""
     cleanup_count = 0
-    total_entries = sandbox_registry.len()
+    total_entries = await sandbox_registry.len.aio()
     stale_keys = []
 
     print(f"[CLEANUP] Starting cleanup of {total_entries} registry entries")
 
-    for sandbox_key, sandbox_info in sandbox_registry.items():
+    async for sandbox_key, sandbox_info in sandbox_registry.items.aio():
         try:
             # Try to retrieve the sandbox
-            sandbox = modal.Sandbox.from_id(sandbox_info["sandbox_id"])
+            sandbox = await modal.Sandbox.from_id.aio(sandbox_info["sandbox_id"])
 
             # Quick health check
-            health_proc = sandbox.exec("echo", "health")
-            health_proc.wait()
+            health_proc = await sandbox.exec.aio("echo", "health")
+            await health_proc.wait()
             if health_proc.returncode != 0:
                 stale_keys.append(sandbox_key)
                 print(f"[CLEANUP] Found unhealthy sandbox: {sandbox_key}")
@@ -495,16 +504,18 @@ async def cleanup_stale_sandboxes() -> Dict[str, Any]:
     # Remove stale entries
     for key in stale_keys:
         try:
-            del sandbox_registry[key]
+            await sandbox_registry.pop.aio(key)
             cleanup_count += 1
-        except:
-            pass
+        except Exception as e:
+            print(
+                f"[CLEANUP] Error removing stale sandbox entry {key} from registry: {e}"
+            )
 
     return create_success_response(
         f"Cleanup completed: removed {cleanup_count} stale entries out of {total_entries} total",
         cleanup_count=cleanup_count,
         total_entries=total_entries,
-        remaining_entries=sandbox_registry.len(),
+        remaining_entries=await sandbox_registry.len.aio(),
     )
 
 
@@ -519,7 +530,7 @@ async def terminate_sandbox(request: SandboxTerminateRequest) -> Dict[str, Any]:
     sandbox_key = get_sandbox_key(request.instance_id, request.run_id)
 
     # Get sandbox info from registry
-    sandbox_info = sandbox_registry.get(sandbox_key)
+    sandbox_info = await sandbox_registry.get.aio(sandbox_key)
     if not sandbox_info:
         return create_error_response(f"Sandbox {sandbox_key} not found")
 
@@ -538,7 +549,7 @@ async def terminate_sandbox(request: SandboxTerminateRequest) -> Dict[str, Any]:
     try:
         # Retrieve sandbox - handle case where sandbox might already be terminated
         try:
-            sandbox = modal.Sandbox.from_id(sandbox_info["sandbox_id"])
+            sandbox = await modal.Sandbox.from_id.aio(sandbox_info["sandbox_id"])
         except Exception as sandbox_lookup_error:
             # Sandbox not found - likely already terminated or timed out
             error_msg = str(sandbox_lookup_error)
@@ -548,12 +559,14 @@ async def terminate_sandbox(request: SandboxTerminateRequest) -> Dict[str, Any]:
 
             # Clean up the registry entry since sandbox is gone anyway
             try:
-                del sandbox_registry[sandbox_key]
+                await sandbox_registry.pop.aio(sandbox_key)
                 print(
                     f"[TERMINATE] Removed stale sandbox entry {sandbox_key} from registry"
                 )
-            except:
-                pass
+            except Exception as e:
+                print(
+                    f"[TERMINATE] Error removing stale sandbox entry {sandbox_key} from registry: {e}"
+                )
 
             # This is actually success - the sandbox is gone which is what we wanted
             return create_success_response(
@@ -567,7 +580,7 @@ async def terminate_sandbox(request: SandboxTerminateRequest) -> Dict[str, Any]:
 
         # Terminate sandbox
         try:
-            sandbox.terminate()
+            await sandbox.terminate.aio()
         except Exception as terminate_error:
             print(
                 f"[TERMINATE] Error terminating sandbox {sandbox_info['sandbox_id']}: {terminate_error}"
@@ -576,9 +589,11 @@ async def terminate_sandbox(request: SandboxTerminateRequest) -> Dict[str, Any]:
 
         # Remove from registry
         try:
-            del sandbox_registry[sandbox_key]
-        except:
-            pass
+            await sandbox_registry.pop.aio(sandbox_key)
+        except Exception as e:
+            print(
+                f"[TERMINATE] Error removing sandbox entry {sandbox_key} from registry: {e}"
+            )
 
         return create_success_response(
             f"Sandbox {sandbox_key} terminated successfully",

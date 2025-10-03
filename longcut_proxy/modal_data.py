@@ -12,7 +12,6 @@ IGNORE_FILES = [
     "*.pyo",
 ]
 
-
 def build_proxy_image() -> modal.Image:
     return (
         modal.Image.debian_slim(python_version="3.12")
@@ -23,7 +22,6 @@ def build_proxy_image() -> modal.Image:
         )
         .add_local_python_source(longcut_proxy.__name__)
     )
-
 
 longcut_proxy_image = build_proxy_image()
 

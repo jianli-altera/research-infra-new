@@ -18,16 +18,17 @@ from langgraph.prebuilt import ToolNode
 
 from agent.prompts.api_reference import API_REFERENCE
 from agent.state import AgentState
+from rl_env.agent_tool_patch.execute_code import execute_code_tool
 from rl_env.envs.spreadsheet_env import SpreadsheetEnv
 
-# from rl_env.agent_tool_patch.execute_code import execute_code_tool
-from rl_env.tools.execute_code import execute_code_tool
+# from rl_env.tools.execute_code import execute_code_tool
 
 RUN_ID = os.environ.get("RUN_ID") or str(uuid.uuid4())
 TASK_ID = os.environ.get("TASK_ID") or "Task_3"
 print(f"RUN_ID: {RUN_ID}, TASK_ID: {TASK_ID}")
 # TODO: we probably should move this out of the first cell
 spreadsheet_env = SpreadsheetEnv(task_id=TASK_ID, session_id=RUN_ID)
+print(f"spreadsheet_env: {spreadsheet_env.base_url}")
 # NOTE: ok, this becomes weird
 success = await spreadsheet_env.setup(timeout_seconds=120)
 if not success:

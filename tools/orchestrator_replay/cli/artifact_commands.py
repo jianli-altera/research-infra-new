@@ -3,9 +3,14 @@
 from pathlib import Path
 
 import typer
+from rich.console import Console
+from rich.panel import Panel
 from typing_extensions import Annotated
 
 from tools.orchestrator_replay.artifact import download_notebook, download_run_files
+
+# Initialize Rich console
+console = Console()
 
 # Create artifact subcommand app
 artifact_app = typer.Typer(
@@ -31,19 +36,33 @@ def artifact_download(
         orch-replay artifact download my_task_id my_run_id
         orch-replay artifact download my_task_id my_run_id --output-dir ./my_downloads
     """
-    typer.echo("📥 Downloading artifacts...")
-    typer.echo(f"   Task ID: {task_id}")
-    typer.echo(f"   Run ID:  {run_id}")
-    typer.echo(f"   Output:  {output_dir}")
-    typer.echo()
+    console.print(
+        Panel(
+            f"[bold blue]Downloading Artifacts[/bold blue]\n\n"
+            f"[cyan]Task ID:[/cyan] {task_id}\n"
+            f"[cyan]Run ID:[/cyan] {run_id}\n"
+            f"[cyan]Output Directory:[/cyan] {output_dir}",
+            title="Download Configuration",
+            border_style="blue",
+        )
+    )
+    console.print()
 
     try:
         local_path = download_notebook(task_id, run_id, str(output_dir))
-        typer.echo(f"\n✅ Successfully downloaded notebooks to: {local_path}")
+        console.print(
+            f"\n[green]Successfully downloaded notebooks to:[/green] {local_path}"
+        )
 
         local_path = download_run_files(run_id, task_id, str(output_dir))
-        typer.echo(f"\n🎉 Successfully downloaded run files to: {local_path}")
+        console.print(
+            f"\n[green]Successfully downloaded run files to:[/green] {local_path}"
+        )
+
+        console.print(
+            "\n[bold green]All artifacts downloaded successfully![/bold green]"
+        )
 
     except Exception as e:
-        typer.echo(f"\n❌ Error downloading artifacts: {e}", err=True)
+        console.print(f"\n[red]Error downloading artifacts: {e}[/red]")
         raise typer.Exit(code=1)
