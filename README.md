@@ -36,3 +36,12 @@ Run a SFT job for 05b model with 4 H100
 ```bash
 modal run --detach --env training sft/orchestrator_sft_training.py --initial-model-path "Qwen/Qwen2.5-Coder-0.5B-Instruct" --gpu-spec "H100:4" --nproc-per-node 4
 ```
+
+
+### 3) Evaluation
+
+Deploy a checkpoint that matches the Orchestrator model. Run the following command to run the programatic eval
+
+```bash
+uv run -m agent.excel_agent.programmatic_tasks_eval
+```
