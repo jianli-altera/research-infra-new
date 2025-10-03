@@ -4,12 +4,10 @@ This module provides functions for parsing and replaying Jupyter notebooks
 cell by cell through a remote sandbox environment.
 """
 
-import json
 import signal
 import asyncio
 import time
 from pathlib import Path
-from typing import Any, Dict, List
 
 import httpx
 
@@ -17,53 +15,16 @@ from tools.orchestrator_replay.constants import (
     SHORTCUT_VERIFY_BASE_URL,
     SHORTCUT_VERIFY_PATH,
 )
+from tools.orchestrator_replay.generators import (
+    ExecutionContext,
+    ExecutionGenerator,
+    NotebookReplayGenerator,
+)
 from tools.orchestrator_replay.session import (
     cleanup_sandbox,
     execute_cell,
     init_sandbox,
 )
-
-
-def parse_notebook(notebook_path: Path) -> List[Dict[str, Any]]:
-    """Parse a Jupyter notebook and extract cells.
-
-    Args:
-        notebook_path: Path to the .ipynb file
-
-    Returns:
-        List of cell dictionaries with content and metadata
-    """
-    try:
-        with open(notebook_path, encoding="utf-8") as f:
-            notebook_data = json.load(f)
-    except Exception as e:
-        print(f"❌ Failed to read notebook {notebook_path}: {e}")
-        return []
-
-    cells = notebook_data.get("cells", [])
-    parsed_cells = []
-
-    for i, cell in enumerate(cells):
-        cell_type = cell.get("cell_type", "code")
-        source = cell.get("source", [])
-
-        # Join source lines into a single string with proper line breaks
-        if isinstance(source, list):
-            content = "\n".join(source)
-        else:
-            content = source
-
-        parsed_cells.append(
-            {
-                "index": i,
-                "cell_type": cell_type,
-                "content": content,
-                "metadata": cell.get("metadata", {}),
-                "execution_count": cell.get("execution_count"),
-            }
-        )
-
-    return parsed_cells
 
 
 def verify_run(output_file: str, task_id: str, wait_result_seconds: int = 100):
@@ -158,27 +119,23 @@ async def verify_run_async(output_file: str, task_id: str, wait_result_seconds: 
     print(f"verify_run response: {response}")
     return response
 
-def replay_notebook(
+def replay_with_generator(
     task_id: str,
     run_id: str,
-    notebook_path: Path,
-    start_cell: int = 0,
-    end_cell: int | None = None,
-    skip_markdown: bool = True,
+    generator: ExecutionGenerator,
     timeout: int = 300,
     init_session: bool = True,
     cleanup_session: bool = True,
-    stop_on_end: bool = False,
 ) -> str | None:
-    """Replay a Jupyter notebook cell by cell.
+    """Execute code using a pluggable generator.
+
+    This is the core execution function that works with any ExecutionGenerator.
+    Users can inject their own generators to customize execution behavior.
 
     Args:
         task_id: Task ID
         run_id: Run ID for the sandbox
-        notebook_path: Path to the .ipynb file
-        start_cell: Starting cell index (0-based)
-        end_cell: Ending cell index (inclusive, None for all cells)
-        skip_markdown: Whether to skip markdown cells
+        generator: The execution generator to use
         timeout: HTTP timeout in seconds
         init_session: Whether to initialize a new session (default: True)
         cleanup_session: Whether to cleanup session after completion (default: True)
@@ -187,38 +144,18 @@ def replay_notebook(
         run_id if successful, None otherwise
 
     Session Management:
-        - init_session=True, cleanup_session=True: One-off replay (default)
+        - init_session=True, cleanup_session=True: One-off execution (default)
         - init_session=False, cleanup_session=False: Use existing session
         - init_session=True, cleanup_session=False: Start session, keep it running
         - init_session=False, cleanup_session=True: Use existing, cleanup after
     """
-    print(f"=== Replaying Notebook: {notebook_path} ===")
+    print(f"=== Executing with {generator.__class__.__name__} ===")
     print(f"Run ID: {run_id}\n")
 
-    # Parse notebook
-    print("📖 Parsing notebook...")
-    cells = parse_notebook(notebook_path)
-    if not cells:
-        print("❌ No cells found in notebook")
-        return None
-
-    print(f"Found {len(cells)} cells")
-
-    # Determine cell range
-    if end_cell is None:
-        end_cell = len(cells) - 1
-    else:
-        end_cell = min(end_cell, len(cells) - 1)
-    start_cell = max(start_cell, 0)
-    end_cell = max(start_cell, end_cell)
-
-    print(f"Will execute cells {start_cell} to {end_cell}")
-
-    if skip_markdown:
-        print("Skipping markdown cells\n")
+    # Create execution context
+    context = ExecutionContext(task_id=task_id, run_id=run_id)
 
     success = True
-    executed_count = 0
     terminated_early = False
     client_ref = {"client": None, "run_id": run_id, "task_id": task_id}
 
@@ -254,61 +191,80 @@ def replay_notebook(
             else:
                 print("📎 Using existing session (skipping initialization)\n")
 
-            # Execute cells
-            for i in range(start_cell, end_cell + 1):
-                cell = cells[i]
-                cell_type = cell["cell_type"]
-                content = cell["content"].strip()
+            # Call generator's on_start hook
+            try:
+                generator.on_start(context)
+            except Exception as e:
+                print(f"❌ Generator initialization failed: {e}")
+                return None
 
-                if not content:
-                    print(f"📝 Cell {i}: Empty cell, skipping")
-                    continue
+            # Create the generator and start execution
+            step_generator = generator.generate_steps(context)
+            current_step = None
 
-                if skip_markdown and cell_type == "markdown":
-                    print(f"📝 Cell {i}: Markdown cell, skipping")
-                    continue
+            try:
+                # Get first step
+                current_step = next(step_generator)
 
-                print(f"⚡ Cell {i} ({cell_type}): Executing...")
+                while current_step is not None:
+                    print(f"⚡ Step {current_step.step_id}: Executing...")
 
-                # Show first few lines of cell content for context
-                content_preview = content[:100].replace("\n", "\\n")
-                if len(content) > 100:
-                    content_preview += "..."
-                print(f"   Content: {content_preview}")
+                    # Show content preview
+                    content_preview = current_step.content[:100].replace("\n", "\\n")
+                    if len(current_step.content) > 100:
+                        content_preview += "..."
+                    print(f"   Content: {content_preview}")
 
-                # Execute cell
-                result = execute_cell(client, run_id, task_id, content)
+                    # Execute step
+                    result = execute_cell(client, run_id, task_id, current_step.content)
 
-                if not result["success"]:
-                    print(f"❌ Cell {i} failed: {result['error']}")
-                    success = False
-                    continue
+                    if not result["success"]:
+                        print(
+                            f"❌ Step {current_step.step_id} failed: {result['error']}"
+                        )
+                        success = False
+                        # Still send result to generator so it can adapt
 
-                # Display results
-                cell_result = result["result"]
-                if cell_result.get("stdout"):
-                    print("📤 Output:")
-                    for line in cell_result["stdout"].split("\n"):
-                        if line.strip():
-                            print(f"   {line}")
+                    # Display results
+                    if result.get("result"):
+                        cell_result = result["result"]
+                        if cell_result.get("stdout"):
+                            print("📤 Output:")
+                            for line in cell_result["stdout"].split("\n"):
+                                if line.strip():
+                                    print(f"   {line}")
 
-                    if stop_on_end and "should_continue: end" in cell_result["stdout"].lower():
-                        print("🔚 Detected should_continue: end; stopping early by request")
+                        if cell_result.get("stderr"):
+                            print(f"⚠️  Stderr: {cell_result['stderr']}")
+
+                        if cell_result.get("error"):
+                            print(f"❌ Error: {cell_result['error']}")
+                            success = False
+                    else:
+                        print(f"❌ No result: {result}")
+                        success = False
+
+                    # Check if generator wants to stop early
+                    if generator.should_stop_early(context, result):
+                        print("⏹️  Early termination requested by generator")
                         terminated_early = True
                         break
 
-                if cell_result.get("stderr"):
-                    print(f"⚠️  Stderr: {cell_result['stderr']}")
+                    # Send result back to generator and get next step
+                    try:
+                        current_step = step_generator.send(result)
+                    except StopIteration:
+                        # Generator is done
+                        current_step = None
 
-                if cell_result.get("error"):
-                    print(f"❌ Error: {cell_result['error']}")
-                    success = False
+                    print()  # Add spacing between steps
 
-                executed_count += 1
-                print()  # Add spacing between cells
+            except StopIteration:
+                # Generator completed normally
+                pass
 
             if terminated_early:
-                print("⏹️  Early termination requested; skipping remaining cells")
+                print("⏹️  Execution terminated early")
 
         except KeyboardInterrupt:
             print("\n🛑 Keyboard interrupt received. Cleanup already performed.")
@@ -317,6 +273,12 @@ def replay_notebook(
             print(f"\n❌ Unexpected error: {e}")
             success = False
         finally:
+            # Call generator's on_finish hook
+            try:
+                generator.on_finish(context, success)
+            except Exception as e:
+                print(f"⚠️  Generator cleanup failed: {e}")
+
             # Cleanup sandbox if requested
             if cleanup_session:
                 cleanup_sandbox(client, run_id, task_id)
@@ -327,9 +289,65 @@ def replay_notebook(
             signal.signal(signal.SIGINT, original_sigint_handler)
             client_ref["client"] = None
 
-    print(
-        "\n✅ Notebook replay complete!" if success else "\n❌ Notebook replay failed!"
-    )
-    print(f"Executed {executed_count} cells")
+    print("\n✅ Execution complete!" if success else "\n❌ Execution failed!")
+    print(f"Executed {context.executed_steps} steps")
 
     return run_id if success else None
+
+
+def replay_notebook(
+    task_id: str,
+    run_id: str,
+    notebook_path: Path,
+    start_cell: int = 0,
+    end_cell: int | None = None,
+    skip_markdown: bool = True,
+    timeout: int = 300,
+    init_session: bool = True,
+    cleanup_session: bool = True,
+    stop_on_end: bool = False,
+) -> str | None:
+    """Replay a Jupyter notebook cell by cell.
+
+    This function is now a convenience wrapper around replay_with_generator
+    that uses the NotebookReplayGenerator.
+
+    Args:
+        task_id: Task ID
+        run_id: Run ID for the sandbox
+        notebook_path: Path to the .ipynb file
+        start_cell: Starting cell index (0-based)
+        end_cell: Ending cell index (inclusive, None for all cells)
+        skip_markdown: Whether to skip markdown cells
+        timeout: HTTP timeout in seconds
+        init_session: Whether to initialize a new session (default: True)
+        cleanup_session: Whether to cleanup session after completion (default: True)
+        stop_on_end: Whether to stop when encountering 'should_continue: end'
+
+    Returns:
+        run_id if successful, None otherwise
+
+    Session Management:
+        - init_session=True, cleanup_session=True: One-off replay (default)
+        - init_session=False, cleanup_session=False: Use existing session
+        - init_session=True, cleanup_session=False: Start session, keep it running
+        - init_session=False, cleanup_session=True: Use existing, cleanup after
+    """
+    # Create a notebook replay generator with the specified parameters
+    generator = NotebookReplayGenerator(
+        notebook_path=notebook_path,
+        start_cell=start_cell,
+        end_cell=end_cell,
+        skip_markdown=skip_markdown,
+        stop_on_end=stop_on_end,
+    )
+
+    # Use the generic execution function
+    return replay_with_generator(
+        task_id=task_id,
+        run_id=run_id,
+        generator=generator,
+        timeout=timeout,
+        init_session=init_session,
+        cleanup_session=cleanup_session,
+    )

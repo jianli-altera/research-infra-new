@@ -21,6 +21,7 @@ Install using uv (from the workspace root):
 uv venv && source .venv/bin/activate && uv sync
 uv pip install -e tools/
 ```
+
 cd {your-training-infra repo}
 export PYTHONPATH=$(pwd):$PYTHONPATH
 
@@ -308,18 +309,26 @@ else:
     print("Replay failed")
 ```
 
-### Parsing Notebooks
+### Using the Generator API
 
 ```python
 from pathlib import Path
-from orchestrator_replay import parse_notebook
+from tools.orchestrator_replay.generators import NotebookReplayGenerator
+from tools.orchestrator_replay.notebook import replay_with_generator
 
-# Parse notebook and get cells
-cells = parse_notebook(Path("./notebook.ipynb"))
+# Create a notebook generator
+generator = NotebookReplayGenerator(
+    notebook_path=Path("./notebook.ipynb"),
+    start_cell=0,
+    skip_markdown=True
+)
 
-for cell in cells:
-    print(f"Cell {cell['index']}: {cell['cell_type']}")
-    print(f"Content: {cell['content'][:100]}...")
+# Execute notebook using the generator
+result = replay_with_generator(
+    task_id="my_task",
+    run_id="my_run",
+    generator=generator
+)
 ```
 
 ### Downloading Artifacts
@@ -474,44 +483,44 @@ with httpx.Client(timeout=300) as client:
     cleanup_sandbox(client, run_id, task_id)
 ```
 
-**Custom Cell Execution:**
+**Custom Generator Execution:**
 
 ```python
 from pathlib import Path
-import httpx
-from orchestrator_replay import (
-    init_sandbox,
-    cleanup_sandbox,
-    execute_cell,
-    parse_notebook,
-)
+from tools.orchestrator_replay.generators import ExecutionGenerator, ExecutionStep, ExecutionContext
+from tools.orchestrator_replay.notebook import replay_with_generator
+from typing import Generator, Dict, Any
 
-# Custom workflow: parse notebook and execute cells with custom logic
+# Custom generator that skips cells containing "skip"
+class SkipFilterGenerator(ExecutionGenerator):
+    def __init__(self, notebook_path: Path):
+        self.notebook_path = notebook_path
+        self._cells = None
+
+    def on_start(self, context: ExecutionContext) -> None:
+        # Parse notebook (using the internal method)
+        from tools.orchestrator_replay.generators.notebook import NotebookReplayGenerator
+        generator = NotebookReplayGenerator(self.notebook_path)
+        self._cells = generator._parse_notebook()
+
+    def generate_steps(self, context: ExecutionContext) -> Generator[ExecutionStep, Dict[str, Any], None]:
+        for cell in self._cells:
+            if cell["cell_type"] == "code" and "skip" not in cell["content"]:
+                step = ExecutionStep(
+                    content=cell["content"],
+                    step_id=f"cell_{cell['index']}",
+                    metadata={"cell_type": cell["cell_type"], "cell_index": cell["index"]}
+                )
+                result = yield step
+                context.last_result = result
+                context.executed_steps += 1
+
+# Use custom generator
 task_id = "my_task"
 run_id = "my_run_123"
-notebook_path = Path("./notebook.ipynb")
+generator = SkipFilterGenerator(Path("./notebook.ipynb"))
 
-cells = parse_notebook(notebook_path)
-
-with httpx.Client(timeout=300) as client:
-    # Initialize sandbox
-    init_result = init_sandbox(client, run_id, task_id)
-    print(f"Session: {init_result['session_id']}")
-
-    if init_result["success"]:
-        # Execute only code cells that don't contain "skip"
-        for cell in cells:
-            if cell["cell_type"] == "code" and "skip" not in cell["content"]:
-                result = execute_cell(
-                    client,
-                    run_id,
-                    task_id,
-                    cell["content"]
-                )
-                print(f"Cell {cell['index']}: {result['success']}")
-
-        # Cleanup
-        cleanup_sandbox(client, run_id, task_id)
+result = replay_with_generator(task_id, run_id, generator)
 ```
 
 ## Configuration
