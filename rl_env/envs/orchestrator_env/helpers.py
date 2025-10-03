@@ -72,7 +72,7 @@ def create_success_response(message: str, **kwargs) -> Dict[str, Any]:
 async def wait_for_kernel_manager_health(sandbox: modal.Sandbox) -> bool:
     for _ in range(HEALTH_CHECK_MAX_ATTEMPTS):
         try:
-            rpc_url = sandbox.tunnels()[KERNEL_MANAGER_PORT].url
+            rpc_url = (await sandbox.tunnels.aio())[KERNEL_MANAGER_PORT].url
             async with httpx.AsyncClient(timeout=2) as client:
                 response = await client.get(f"{rpc_url}/health")
                 if response.status_code == 200:
