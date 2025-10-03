@@ -147,14 +147,8 @@ class ProductionExcelAgent:
         run_id = str(uuid4().hex)[:12]
         notebook_id = "production"
 
-        # Initialize conversation
-        conversation_messages = [
-            {
-                "role": "system",
-                "content": "You are an Excel automation assistant. Generate Python code to complete tasks.",
-            },
-            {"role": "user", "content": task_description},
-        ]
+        # Initialize conversation should be empty
+        conversation_messages = []
         # Initialize counters before try block so they're available in except handler
         assistant_turns = 0
         user_turns = 0
@@ -176,8 +170,9 @@ class ProductionExcelAgent:
 
             # Add first cell results to conversation if available
             if first_cell_code:
+                # NOTE This is provided by the enviromnet, so it should be user message.
                 conversation_messages.append(
-                    {"role": "assistant", "content": first_cell_code}
+                    {"role": "user", "content": first_cell_code}
                 )
             if first_cell_output:
                 conversation_messages.append(
@@ -202,13 +197,8 @@ class ProductionExcelAgent:
                 print(f"Code blocks: {code_blocks}")
 
                 if not code_blocks:
-                    # No code - ask for clarification
-                    conversation_messages.append(
-                        {
-                            "role": "user",
-                            "content": "Please provide executable Python code.",
-                        }
-                    )
+                    # No code - ask for clarification, but no need to add to conversation
+                    print("No code - Should just query the model again.")
                     user_turns += 1
                     continue
 
