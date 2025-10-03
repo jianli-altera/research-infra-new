@@ -591,7 +591,7 @@ async def get_sessions():
 @proxy_router.post("/cleanup_sessions")
 async def cleanup_sessions():
     """
-    Clean up disconnected or stale sessions.
+    Clean up disconnected, stale, and pending sessions.
     This is a maintenance endpoint to clean up any zombie sessions.
     """
     cleaned_sessions = []
@@ -605,7 +605,7 @@ async def cleanup_sessions():
         reason = ""
 
         # Clean up non-connected sessions that aren't pending
-        if status not in [SessionStatus.CONNECTED.value, SessionStatus.PENDING.value]:
+        if status not in [SessionStatus.CONNECTED.value]:
             should_remove = True
             reason = f"status={status}"
 
