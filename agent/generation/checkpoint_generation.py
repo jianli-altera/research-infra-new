@@ -52,10 +52,8 @@ VLLM_PORT = 8000
 FAST_BOOT = True  # Set to False for better performance with multiple replicas
 
 # Define GPU requirements
-gpu_config = "A100-40GB"  # Adjust based on model size
-# gpu_config = f"H100:{N_GPU}"  # Use H100 for better performance
-
-CHECKPOINT_CONSOLIDATION_URL = "https://fairies-training2--checkpoint-consolidation-consolidate.modal.run"
+GPU_CONFIG = "A100-40GB"  # Adjust based on model size
+# GPU_CONFIG = f"H100:{N_GPU}"  # Use H100 for better performance
 
 
 def load_model_path(model_name: str) -> str:
@@ -129,7 +127,7 @@ def load_model_path(model_name: str) -> str:
 # Build a vLLM engine and serve it
 @app.function(
     image=vllm_image,
-    gpu=gpu_config,
+    gpu=GPU_CONFIG,
     scaledown_window=15 * MINUTES,  # how long should we stay up with no requests?
     timeout=10 * MINUTES,  # how long should we wait for container start?
     volumes={
