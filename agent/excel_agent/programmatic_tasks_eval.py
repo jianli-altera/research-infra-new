@@ -4,7 +4,7 @@ import asyncio
 import logging
 from typing import Dict, Any, List, Tuple
 from .production_excel_agent import ProductionExcelAgent
-from tools.orchestrator_replay.notebook import verify_run
+from tools.orchestrator_replay.notebook import verify_run_async
 
 TASK_IDS = [
     "Working_Capital_SN",
@@ -49,10 +49,11 @@ async def run_single_eval(
 
         result = await agent.run_task(task_description, task_id)
 
+        # We need to wait for the output file to save...
         await asyncio.sleep(30)
 
         if result.success:
-            response = verify_run(result.excel_file_path, task_id)
+            response = await verify_run_async(result.excel_file_path, task_id)
             return task_id, {"success": True, "response": response, "error": None}
         else:
             return task_id, {"success": False, "response": None, "error": result.error}

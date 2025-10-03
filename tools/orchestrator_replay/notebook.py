@@ -112,6 +112,51 @@ def verify_run(output_file: str, task_id: str, wait_result_seconds: int = 100):
     print(f"verify_run response: {response}")
     return response
 
+async def verify_run_async(output_file: str, task_id: str, wait_result_seconds: int = 100):
+    """Verify a run by sending the output file to the verification API (async version).
+
+    Args:
+        output_file: GCS path to the output file
+        task_id: Task ID
+        wait_result_seconds: Maximum time to wait for verification results
+    """
+    start_time = time.time()
+    timeout_duration = wait_result_seconds
+    base_wait_seconds = 5
+    attempt = 0
+
+    while time.time() - start_time < timeout_duration:
+        attempt += 1
+        async with httpx.AsyncClient(timeout=200) as client:
+            response = await client.post(
+                SHORTCUT_VERIFY_BASE_URL + SHORTCUT_VERIFY_PATH,
+                json={
+                    "output_file": output_file,
+                    "task_id": task_id,
+                },
+            )
+        if response.status_code != 200:
+            print(f"❌ Failed to verify run: {response.text}")
+            break
+        if response.json().get("success"):
+            break
+        # maybe the files are not ready yet, so we need to wait and try again
+        elapsed_time = time.time() - start_time
+        remaining_time = timeout_duration - elapsed_time
+        print(
+            f"❌ Failed to verify run: {response.text}, attempt {attempt} (elapsed: {elapsed_time:.1f}s, remaining: {remaining_time:.1f}s)"
+        )
+
+        if remaining_time <= 0:
+            break
+
+        wait_seconds = min(remaining_time, base_wait_seconds)
+        print(f"Waiting for {wait_seconds:.1f} seconds before next attempt")
+        await asyncio.sleep(wait_seconds)
+
+    response = response.json()
+    print(f"verify_run response: {response}")
+    return response
 
 def replay_notebook(
     task_id: str,
