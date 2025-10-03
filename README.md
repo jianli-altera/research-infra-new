@@ -1,6 +1,7 @@
 # Fundamental Ocean
 
 <<<<<<< HEAD
+<<<<<<< HEAD
 A powerful SDK and CLI for querying databases, creating data manifests, and processing AI agent execution traces.
 
 ## Features
@@ -12,6 +13,9 @@ A powerful SDK and CLI for querying databases, creating data manifests, and proc
 📊 **Export Formats** - JSON, CSV, or formatted tables
 =======
 A powerful command-line interface for querying PostgreSQL databases with advanced filtering capabilities, smart SQL generation, and rich JSON export features. Now includes the Ocean Agent - an AI-powered benchmark analysis tool with LangGraph integration and Modal sandbox support.
+=======
+A powerful command-line interface for querying PostgreSQL databases with advanced filtering capabilities, smart SQL generation, and rich JSON export features.
+>>>>>>> cd215c3 (Updated README.md)
 
 ## Features
 
@@ -29,14 +33,6 @@ A powerful command-line interface for querying PostgreSQL databases with advance
 - Table format (human-readable, default)
 - JSON format (with full nested data and selective field exclusion)
 - CSV format (spreadsheet-compatible)
-
-🤖 **Ocean Agent - AI-Powered Analysis**
-- LangGraph-based conversational AI for benchmark analysis
-- Real-time database querying with natural language
-- Comprehensive benchmark summaries with statistical analysis
-- Modal sandbox integration for secure code execution
-- GPT fallback support for reliability
-- Interactive chat interface for deep analysis
 
 🎛️ **Flexible Configuration**
 - Environment variable configuration
@@ -175,6 +171,7 @@ ocean process list --limit 10
 ## Core Capabilities
 
 <<<<<<< HEAD
+<<<<<<< HEAD
 ### Querying
 - **Executions**: Agent execution traces with verification scores
 - **Tasks**: Benchmark task definitions
@@ -188,38 +185,13 @@ ocean process list --limit 10
 - Automatic URI generation
 =======
 ### Core CLI Commands
+=======
+>>>>>>> cd215c3 (Updated README.md)
 - **`executions`**: Query execution traces with aggregated verification scores
 - **`verifications`**: Query individual verification results
 - **`tasks`**: Query task definitions with performance statistics
 - **`schema`**: Show database table schemas
 - **`examples`**: Show detailed usage examples
-
-### Ocean Agent Commands
-- **`analyze summary <benchmark_id>`**: Generate comprehensive benchmark analysis
-- **`analyze chat <benchmark_id>`**: Start interactive chat for deep analysis
-- **`analyze summary <benchmark_id> --modal`**: Generate analysis with Modal sandbox
-- **`analyze chat <benchmark_id> --modal`**: Interactive chat with Modal sandbox
-
-### Ocean Agent Examples
-```bash
-# Generate comprehensive benchmark summary
-ocean analyze summary 8c59d4a7_longcut_20251001_203653
-
-# Start interactive analysis chat
-ocean analyze chat 8c59d4a7_longcut_20251001_203653
-
-# Use Modal sandbox for enhanced analysis
-ocean analyze summary 8c59d4a7_longcut_20251001_203653 --modal
-
-# Interactive chat with Modal sandbox
-ocean analyze chat 8c59d4a7_longcut_20251001_203653 --modal
-```
-
-### Verified Benchmark IDs
-The Ocean Agent has been tested with these benchmark IDs:
-- **High-Volume**: `3f612998_longcut_20251001_062401` (827 tasks)
-- **Medium-Volume**: `8c59d4a7_longcut_20251001_203653` (56 tasks)
-- **Standard**: `46b6cbae_longcut_20250930_050106` (25 tasks)
 
 ## Field Reference
 >>>>>>> d245d47 (Agent running on Modal)
@@ -256,6 +228,7 @@ executions = ocean.executions.query(
 ocean db executions --agent shortcut --filter "at.model ILIKE '%sonnet%' AND t.duration_ms < 30000"
 ```
 
+<<<<<<< HEAD
 ### Processing Pipeline
 ```python
 # 1. Query data
@@ -280,3 +253,7 @@ while True:
         break
     time.sleep(10)
 ```
+=======
+### CSV Format
+Comma-separated values suitable for spreadsheet applications and data analysis tools.
+>>>>>>> cd215c3 (Updated README.md)
