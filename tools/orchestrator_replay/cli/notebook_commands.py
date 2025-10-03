@@ -5,9 +5,14 @@ from pathlib import Path
 from typing import Optional
 
 import typer
+from rich.console import Console
+from rich.panel import Panel
 from typing_extensions import Annotated
 
 from tools.orchestrator_replay.notebook import replay_notebook, verify_run
+
+# Initialize Rich console
+console = Console()
 
 # Create run subcommand app
 run_app = typer.Typer(
@@ -69,7 +74,7 @@ def run_notebook(
         orch-replay run verify my_task_id my_run_id
     """
     if not notebook.exists():
-        typer.echo(f"❌ Notebook not found: {notebook}", err=True)
+        console.print(f"[red]Error: Notebook not found: {notebook}[/red]")
         raise typer.Exit(code=1)
 
     # Determine session lifecycle flags
@@ -88,11 +93,19 @@ def run_notebook(
         run_id = f"replay_{task_id}_{int(time.time())}"
 
     session_id = run_id
-    typer.echo(f"📓 Replaying notebook: {notebook}")
-    typer.echo(f"   Session ID: {session_id}")
-    typer.echo(f"   Init session: {init_session}")
-    typer.echo(f"   Cleanup after: {cleanup_session}")
-    typer.echo()
+
+    console.print(
+        Panel(
+            f"[bold blue]Notebook Replay Configuration[/bold blue]\n\n"
+            f"[cyan]Notebook:[/cyan] {notebook}\n"
+            f"[cyan]Session ID:[/cyan] {session_id}\n"
+            f"[cyan]Init session:[/cyan] {init_session}\n"
+            f"[cyan]Cleanup after:[/cyan] {cleanup_session}",
+            title="Replay Setup",
+            border_style="blue",
+        )
+    )
+    console.print()
 
     try:
         result = replay_notebook(
@@ -109,22 +122,26 @@ def run_notebook(
         )
 
         if result:
-            typer.echo("\n🎉 Successfully replayed notebook!")
-            typer.echo(f"Run ID: {result}")
+            console.print("\n[green]Successfully replayed notebook![/green]")
+            console.print(f"[cyan]Run ID:[/cyan] {result}")
             if not cleanup_session:
-                typer.echo(f"\n⚠️  Session {session_id} is still active")
-                typer.echo("To stop it, run:")
-                typer.echo(f"  orch-replay session stop {task_id} {run_id}")
+                console.print(
+                    f"\n[yellow]Warning: Session {session_id} is still active[/yellow]"
+                )
+                console.print("To stop it, run:")
+                console.print(
+                    f"  [dim]orch-replay session stop {task_id} {run_id}[/dim]"
+                )
             return result
         else:
-            typer.echo("\n❌ Notebook replay failed", err=True)
+            console.print("\n[red]Notebook replay failed[/red]")
             raise typer.Exit(code=1)
 
     except KeyboardInterrupt:
-        typer.echo("\n🛑 Interrupted by user. Cleanup handled.", err=True)
+        console.print("\n[yellow]Interrupted by user. Cleanup handled.[/yellow]")
         raise typer.Exit(code=130)
     except Exception as e:
-        typer.echo(f"\n❌ Unexpected error: {e}", err=True)
+        console.print(f"\n[red]Unexpected error: {e}[/red]")
         raise typer.Exit(code=1)
 
 
@@ -157,17 +174,23 @@ def run_verify(
     session_id = run_id
     output_file = f"{GCS_RESULT_PREFIX}/{task_id}/{run_id}/output.xlsx"
 
-    typer.echo("🔍 Verifying run...")
-    typer.echo(f"   Task ID:    {task_id}")
-    typer.echo(f"   Run ID:     {run_id}")
-    typer.echo(f"   Session ID: {session_id}")
-    typer.echo(f"   Output:     {output_file}")
-    typer.echo()
+    console.print(
+        Panel(
+            f"[bold blue]Verification Configuration[/bold blue]\n\n"
+            f"[cyan]Task ID:[/cyan] {task_id}\n"
+            f"[cyan]Run ID:[/cyan] {run_id}\n"
+            f"[cyan]Session ID:[/cyan] {session_id}\n"
+            f"[cyan]Output:[/cyan] {output_file}",
+            title="Verification Setup",
+            border_style="blue",
+        )
+    )
+    console.print()
 
     try:
         verify_run(output_file, task_id, wait_result_seconds=wait_seconds)
-        typer.echo("\n✅ Verification complete!")
+        console.print("\n[green]Verification complete![/green]")
 
     except Exception as e:
-        typer.echo(f"\n❌ Verification failed: {e}", err=True)
+        console.print(f"\n[red]Verification failed: {e}[/red]")
         raise typer.Exit(code=1)
