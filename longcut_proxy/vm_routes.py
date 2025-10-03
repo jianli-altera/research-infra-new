@@ -32,20 +32,22 @@ except Exception as e:
 class VMPostStatusRequest(BaseModel):
     ec2_instance_id: str
     status: Literal["stopped", "idle", "running"]
-    job_type: Literal["none", "run", "session"] = "none"
-    benchmark_or_experiment_id: str = ""
+    be_id: str = ""
     task_id: str = ""
-    run_or_session_id: str = ""
+    job_id: str = ""
+    is_session: bool = False
+    is_temp: bool = False
 
 
 class VMStatusResponse(BaseModel):
     hostname: str
     ec2_instance_id: str
     status: Literal["stopped", "idle", "running"]
-    job_type: Literal["none", "run", "session"]
-    benchmark_or_experiment_id: str
+    be_id: str
     task_id: str
-    run_or_session_id: str
+    job_id: str
+    is_session: bool
+    is_temp: bool
     last_updated: str
 
 
@@ -119,8 +121,8 @@ def check_and_update_stale_vm(hostname: str, status_data: dict) -> dict:
             )
             
             # Clear session mappings if this VM had a session
-            if status_data.get("job_type") == "session" and status_data.get("run_or_session_id"):
-                session_id = status_data.get("run_or_session_id")
+            if status_data.get("is_session") and status_data.get("job_id"):
+                session_id = status_data.get("job_id")
                 old_session = vm_to_session_dict.get(hostname)
                 if old_session == session_id:
                     clear_vm_session_mappings(hostname)
@@ -130,10 +132,11 @@ def check_and_update_stale_vm(hostname: str, status_data: dict) -> dict:
             status_data.update({
                 "status": "stopped",
                 "state": "dead",
-                "job_type": "none",
-                "benchmark_or_experiment_id": "",
+                "be_id": "",
                 "task_id": "",
-                "run_or_session_id": "",
+                "job_id": "",
+                "is_session": False,
+                "is_temp": False,
             })
             
             # Persist the dead status
@@ -289,48 +292,46 @@ async def post_vm_heartbeat(hostname: str, heartbeat: VMHeartbeatRequest):
         # Get current VM status or create new one
         current_status = vm_status_dict.get(hostname, {})
         old_status = current_status.get("status", "idle")
-        old_job_type = current_status.get("job_type", "none")
+        was_running_job = current_status.get("job_id", "") != ""
 
-        # Extract job info from metadata if present
-        job_type = current_status.get("job_type", "none")
-        job_id = current_status.get("run_or_session_id", "")
+        # Extract job info from current status
+        job_id = current_status.get("job_id", "")
         task_id = current_status.get("task_id", "")
-        benchmark_id = current_status.get("benchmark_or_experiment_id", "")
+        be_id = current_status.get("be_id", "")
+        is_session = current_status.get("is_session", False)
+        is_temp = current_status.get("is_temp", False)
 
         # Determine if we're actively running jobs based on metadata
         running_count = (heartbeat.metadata or {}).get("running_count", 0)
         
-        # If we have running_count in metadata, we're processing jobs
-        if running_count > 0:
-            if job_type == "none":
-                job_type = "run"  # Default to run if not set
-        else:
-            # No running jobs - if state is idle and we had a job, clean up
-            if heartbeat.state == "idle" and old_job_type != "none":
-                # Clean up session mappings if this was a session job
-                if old_job_type == "session" and job_id:
-                    old_session = vm_to_session_dict.get(hostname)
-                    if old_session == job_id:
-                        clear_vm_session_mappings(hostname)
-                        logger.info(
-                            f"Cleaned up session mappings for {job_id} on idle VM {hostname}"
-                        )
-                
-                # Clear job info when transitioning to idle with no jobs
-                job_type = "none"
-                job_id = ""
-                task_id = ""
-                benchmark_id = ""
+        # If no running jobs and state is idle, clean up job info
+        if running_count == 0 and heartbeat.state == "idle" and was_running_job:
+            # Clean up session mappings if this was a session job
+            if is_session and job_id:
+                old_session = vm_to_session_dict.get(hostname)
+                if old_session == job_id:
+                    clear_vm_session_mappings(hostname)
+                    logger.info(
+                        f"Cleaned up session mappings for {job_id} on idle VM {hostname}"
+                    )
+            
+            # Clear job info when transitioning to idle with no jobs
+            job_id = ""
+            task_id = ""
+            be_id = ""
+            is_session = False
+            is_temp = False
 
         # Update VM status
         updated_status = {
             "hostname": hostname,
             "ec2_instance_id": current_status.get("ec2_instance_id", ""),
             "status": status,
-            "job_type": job_type,
-            "benchmark_or_experiment_id": benchmark_id,
+            "be_id": be_id,
             "task_id": task_id,
-            "run_or_session_id": job_id,
+            "job_id": job_id,
+            "is_session": is_session,
+            "is_temp": is_temp,
             "last_updated": heartbeat.timestamp,
             "instance": heartbeat.instance,
             "state": heartbeat.state,
@@ -377,6 +378,9 @@ async def post_vm_log(hostname: str, log_entry: VMLogRequest):
                 is_starting = "started" in log_entry.message.lower()
                 is_result = "result" in log_entry.message.lower()
 
+                # Extract is_temp from job_info
+                is_temp = job_info.get("is_temp", False)
+
                 # Handle job lifecycle for reverse indices
                 if is_result:
                     # Job is finishing - clean up indices
@@ -394,10 +398,11 @@ async def post_vm_log(hostname: str, log_entry: VMLogRequest):
                         "hostname": hostname,
                         "ec2_instance_id": current_status.get("ec2_instance_id", ""),
                         "status": "idle",
-                        "job_type": "none",
-                        "benchmark_or_experiment_id": "",
+                        "be_id": "",
                         "task_id": "",
-                        "run_or_session_id": "",
+                        "job_id": "",
+                        "is_session": False,
+                        "is_temp": False,
                         "last_updated": log_entry.timestamp,
                         "instance": log_entry.instance,
                     }
@@ -407,10 +412,11 @@ async def post_vm_log(hostname: str, log_entry: VMLogRequest):
                         "hostname": hostname,
                         "ec2_instance_id": current_status.get("ec2_instance_id", ""),
                         "status": "running",
-                        "job_type": "session" if is_session else "run",
-                        "benchmark_or_experiment_id": be_id,
+                        "be_id": be_id,
                         "task_id": task_id,
-                        "run_or_session_id": job_id,
+                        "job_id": job_id,
+                        "is_session": is_session,
+                        "is_temp": is_temp,
                         "last_updated": log_entry.timestamp,
                         "instance": log_entry.instance,
                     }
@@ -426,7 +432,8 @@ async def post_vm_log(hostname: str, log_entry: VMLogRequest):
 
                 logger.info(
                     f"Updated VM {hostname} status from job log: "
-                    f"job_id={job_id}, task_id={task_id}, is_session={is_session}, "
+                    f"job_id={job_id}, task_id={task_id}, be_id={be_id}, "
+                    f"is_session={is_session}, is_temp={is_temp}, "
                     f"is_starting={is_starting}, is_result={is_result}"
                 )
 
@@ -529,7 +536,8 @@ async def get_all_vm_stats():
 
         # Initialize counters
         status_counts = {"stopped": 0, "idle": 0, "running": 0}
-        job_type_counts = {"none": 0, "run": 0, "session": 0}
+        session_counts = {"session": 0, "benchmark": 0, "idle": 0}
+        temp_counts = {"temp": 0, "permanent": 0}
         vm_details = []
 
         # Helper function to process VM data
@@ -543,13 +551,27 @@ async def get_all_vm_stats():
 
             # Increment counters safely
             status = vm_data.get("status", "unknown")
-            job_type = vm_data.get("job_type", "none")
+            is_session = vm_data.get("is_session", False)
+            is_temp = vm_data.get("is_temp", False)
+            has_job = vm_data.get("job_id", "") != ""
 
             if status in status_counts:
                 status_counts[status] += 1
 
-            if job_type in job_type_counts:
-                job_type_counts[job_type] += 1
+            # Count job types
+            if not has_job:
+                session_counts["idle"] += 1
+            elif is_session:
+                session_counts["session"] += 1
+            else:
+                session_counts["benchmark"] += 1
+
+            # Count temp vs permanent
+            if has_job:
+                if is_temp:
+                    temp_counts["temp"] += 1
+                else:
+                    temp_counts["permanent"] += 1
 
             # Build VM detail record
             vm_details.append(
@@ -557,9 +579,11 @@ async def get_all_vm_stats():
                     "hostname": hostname,
                     "instance_id": vm_data.get("ec2_instance_id"),
                     "status": status,
-                    "job_type": job_type,
-                    "job_id": vm_data.get("run_or_session_id"),
+                    "job_id": vm_data.get("job_id"),
                     "task_id": vm_data.get("task_id"),
+                    "be_id": vm_data.get("be_id"),
+                    "is_session": is_session,
+                    "is_temp": is_temp,
                     "last_activity": vm_data.get("last_updated"),
                 }
             )
@@ -585,7 +609,8 @@ async def get_all_vm_stats():
                 "total_vms": total_vms,
                 "active_sessions": active_sessions,
                 "status_breakdown": status_counts,
-                "job_type_breakdown": job_type_counts,
+                "job_type_breakdown": session_counts,
+                "temp_breakdown": temp_counts,
                 "vms": vm_details,
                 "is_using_modal": is_using_modal,
             },
