@@ -121,7 +121,22 @@ class OceanAgent:
         
         # Create SQL tool
         self.run_sql_tool = self.db_tools.make_run_sql_tool()
-        self.model = self.llm.bind_tools([self.run_sql_tool])
+
+        # Create summary generation tool
+        @tool
+        def generate_summary_tool(benchmark_run_id: str) -> str:
+            """Generate a comprehensive benchmark summary with detailed analysis.
+
+            Args:
+                benchmark_run_id: The benchmark run ID to analyze
+
+            Returns:
+                A comprehensive markdown-formatted summary
+            """
+            return self.summary_generator.generate_initial_summary(benchmark_run_id)
+
+        self.generate_summary_tool = generate_summary_tool
+        self.model = self.llm.bind_tools([self.run_sql_tool, self.generate_summary_tool])
         
         # Build the graph (unless child class wants to handle it)
         if not getattr(self, '_skip_graph_build', False):
@@ -130,7 +145,9 @@ class OceanAgent:
         # Generate initial summary if benchmark_run_id is provided
         self.initial_summary = None
         if benchmark_run_id:
-            self.initial_summary = self.summary_generator.generate_initial_summary(benchmark_run_id)
+            # Defer summary generation until after graph is built
+            # This will be called by chat_command.py if needed
+            pass
             #self._mark_seen(benchmark_run_id)
 
     def _initialize_llm_with_fallback(self, model_name: str, temperature: float, use_anthropic: bool):
@@ -221,7 +238,7 @@ class OceanAgent:
 
     def _build_graph(self) -> StateGraph:
         """Build the LangGraph workflow."""
-        tools = [self.run_sql_tool]
+        tools = [self.run_sql_tool, self.generate_summary_tool]
         tool_node = ToolNode(tools)
 
         workflow = StateGraph(AgentState)
@@ -304,6 +321,49 @@ class OceanAgent:
             result = self.graph.invoke(initial_state, config=config)
         
         # Extract the final response
+        final_message = result["messages"][-1]
+        if hasattr(final_message, "content"):
+            return final_message.content
+        else:
+            return str(final_message)
+
+    def generate_summary(self, benchmark_run_id: str) -> str:
+        """Generate comprehensive benchmark analysis summary using LangGraph.
+
+        Uses the same LangGraph flow as chat() for consistency.
+        """
+        # Create initial state with messages asking for summary
+        initial_state = {
+            "messages": [HumanMessage(content=f"Generate a comprehensive analysis summary for benchmark run {benchmark_run_id} using the generate_summary_tool.")],
+            "system_context": "You are a benchmark analysis assistant. Use the generate_summary_tool to create comprehensive summaries."
+        }
+
+        # Run the graph with a fresh thread ID to avoid state conflicts
+        import time
+        thread_id = f"summary_{benchmark_run_id}_{int(time.time())}"
+        config = {"configurable": {"thread_id": thread_id}}
+
+        # Add tracing metadata for LangSmith (same as chat)
+        if self.tracer:
+            config["metadata"] = {
+                "run_name": f"ocean-summary-{benchmark_run_id}",
+                "tags": ["ocean-agent", "benchmark-summary", benchmark_run_id],
+                "inputs": {"benchmark_run_id": benchmark_run_id}
+            }
+            # Use the tracer for the entire graph execution
+            result = self.graph.invoke(initial_state, config=config, callbacks=[self.tracer])
+        else:
+            result = self.graph.invoke(initial_state, config=config)
+
+        # Extract the summary from tool messages (same pattern as chat)
+        from langchain_core.messages import ToolMessage
+
+        for message in reversed(result["messages"]):
+            # Check if this is a tool message with our summary
+            if isinstance(message, ToolMessage):
+                return message.content
+
+        # Fallback to last message
         final_message = result["messages"][-1]
         if hasattr(final_message, "content"):
             return final_message.content
