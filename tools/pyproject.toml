@@ -23,4 +23,4 @@ dependencies = [
 dev = ["pytest>=8.0.0", "black>=24.0.0", "isort>=5.13.0"]
 
 [project.scripts]
-orch-replay = "orchestrator_replay.cli:main"
+orch-replay = "orchestrator_replay.cli.commands:main"

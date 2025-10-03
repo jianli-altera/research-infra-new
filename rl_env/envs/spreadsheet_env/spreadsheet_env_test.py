@@ -7,6 +7,7 @@ async def test_spreadsheet_env():
     spreadsheet_env = SpreadsheetEnv(task_id="Task_3")
     success = await spreadsheet_env.setup(timeout_seconds=120)
     assert success
+
     code = """async function execute() {
         console.log("Hello, world!");
         return "Hello, world!";
