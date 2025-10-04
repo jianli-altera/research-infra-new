@@ -28,7 +28,7 @@ class ExecutionQueries:
         task_id: Optional[str] = None,
         agent_name: Optional[str] = None,
         model: Optional[str] = None,
-        environment: Optional[str] = None,
+        code_execution_environment: Optional[str] = None,
         min_score: Optional[float] = None,
         max_score: Optional[float] = None,
         min_duration_ms: Optional[int] = None,
@@ -43,19 +43,19 @@ class ExecutionQueries:
         """Query executions with common filters.
 
         Args:
-            benchmark_run_id: Filter by benchmark run ID
-            task_id: Filter by task ID
-            agent_name: Filter by agent name (e.g., "shortcut", "longcut")
-            model: Filter by model name
-            environment: Filter by execution environment (e.g., "excel", "browser")
+            benchmark_run_id: Filter by benchmark run ID (from traces table)
+            task_id: Filter by task ID (from traces table)
+            agent_name: Filter by agent name from agent_traces (e.g., "shortcut", "longcut", "verifier")
+            model: Filter by model name from agent_traces
+            code_execution_environment: Filter by execution environment (e.g., "excel", "spreadjs")
             min_score: Minimum average verification score
             max_score: Maximum average verification score
             min_duration_ms: Minimum execution duration in milliseconds
             max_duration_ms: Maximum execution duration in milliseconds
             started_after: Filter executions started after this datetime
             started_before: Filter executions started before this datetime
-            source: Filter by source (e.g., "langsmith", "user")
-            trace_type: Filter by trace type
+            source: Filter by source (e.g., "user", "benchmark")
+            trace_type: Filter by trace type ("user" or "benchmark")
             filter: Raw SQL WHERE/HAVING clause (escape hatch)
             limit: Maximum number of results
 
@@ -87,8 +87,10 @@ class ExecutionQueries:
             where_clauses.append(f"at.agent_name = '{agent_name}'")
         if model:
             where_clauses.append(f"at.model = '{model}'")
-        if environment:
-            where_clauses.append(f"t.code_execution_environment = '{environment}'")
+        if code_execution_environment:
+            where_clauses.append(
+                f"t.code_execution_environment = '{code_execution_environment}'"
+            )
         if min_duration_ms:
             where_clauses.append(f"t.duration_ms >= {min_duration_ms}")
         if max_duration_ms:
@@ -232,9 +234,9 @@ class ExecutionQueries:
             where_clauses.append(f"t.task_id = '{kwargs['task_id']}'")
         if kwargs.get("agent_name"):
             where_clauses.append(f"at.agent_name = '{kwargs['agent_name']}'")
-        if kwargs.get("environment"):
+        if kwargs.get("code_execution_environment"):
             where_clauses.append(
-                f"t.code_execution_environment = '{kwargs['environment']}'"
+                f"t.code_execution_environment = '{kwargs['code_execution_environment']}'"
             )
 
         if kwargs.get("min_score") is not None:

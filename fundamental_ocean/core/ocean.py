@@ -8,7 +8,7 @@ from fundamental_ocean.db.database import Database
 from fundamental_ocean.db.executions import ExecutionQueries
 from fundamental_ocean.db.tasks import TaskQueries
 from fundamental_ocean.db.verifications import VerificationQueries
-from fundamental_ocean.processing.manifest import Manifest
+from fundamental_ocean.processing.process import ProcessInterface
 
 
 class Ocean:
@@ -37,6 +37,7 @@ class Ocean:
         self._executions = None
         self._tasks = None
         self._verifications = None
+        self._process = None
 
     @property
     def db(self) -> Database:
@@ -104,19 +105,22 @@ class Ocean:
             self._verifications = VerificationQueries(self.db)
         return self._verifications
 
-    def process(self, manifest: Manifest, script: str, **kwargs) -> Dict[str, Any]:
-        """Submit a processing job to Modal.
-
-        Args:
-            manifest: Manifest of data to process
-            script: Path to processing script
-            **kwargs: Additional processing parameters
+    @property
+    def process(self) -> ProcessInterface:
+        """Get processing interface.
 
         Returns:
-            Job submission details
+            ProcessInterface instance for job submission
+
+        Example:
+            job = ocean.process.submit(
+                manifest=manifest,
+                script="my_processor.py"
+            )
         """
-        # TODO: Implement Modal job submission
-        raise NotImplementedError("Processing not yet implemented")
+        if self._process is None:
+            self._process = ProcessInterface(self.config, self.profile)
+        return self._process
 
     def validate(self, src: str, schema: str, rules: Optional[str] = None) -> bool:
         """Validate data against schema and quality rules.
