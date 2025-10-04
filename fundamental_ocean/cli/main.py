@@ -15,6 +15,7 @@ app = typer.Typer(
     name="ocean",
     help="Ocean SDK - Query and manage ML benchmark data",
     add_completion=False,
+    no_args_is_help=True,
 )
 
 # Register command groups
