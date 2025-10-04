@@ -6,6 +6,11 @@ from typing_extensions import Annotated
 
 from fundamental_ocean.core.ocean import Ocean
 from fundamental_ocean.cli.format import format_output
+from fundamental_ocean.cli.summary import (
+    print_execution_summary,
+    print_task_summary,
+    print_verification_summary,
+)
 from fundamental_ocean.cli.types import ProfileOption, ConfigOption
 
 app = typer.Typer(help="Query database (display results)", no_args_is_help=True)
@@ -41,6 +46,18 @@ def executions(
         output = format_output(results, format)
         typer.echo(output)
 
+    print_execution_summary(
+        results,
+        {
+            "benchmark_run_id": benchmark_run_id,
+            "task_id": task_id,
+            "agent_name": agent_name,
+            "code_execution_environment": code_execution_environment,
+            "min_score": min_score,
+            "filter": filter,
+        },
+    )
+
 
 @app.command("tasks")
 def tasks(
@@ -65,6 +82,16 @@ def tasks(
 
         output = format_output(results, format)
         typer.echo(output)
+
+    print_task_summary(
+        results,
+        {
+            "task_id": task_id,
+            "source": source,
+            "split": split,
+            "filter": filter,
+        },
+    )
 
 
 @app.command("verifications")
@@ -94,6 +121,17 @@ def verifications(
 
         output = format_output(results, format)
         typer.echo(output)
+
+    print_verification_summary(
+        results,
+        {
+            "trace_id": trace_id,
+            "task_id": task_id,
+            "benchmark_run_id": benchmark_run_id,
+            "min_score": min_score,
+            "filter": filter,
+        },
+    )
 
 
 @app.command("raw")
