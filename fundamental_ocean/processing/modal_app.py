@@ -9,9 +9,9 @@ import os
 import time
 import traceback
 from typing import Dict, Any, List, Optional
-from fundamental_ocean.core.unified_query import UnifiedQueryHandler
 import importlib.util
 from pathlib import Path
+from fundamental_ocean.core.ocean import Ocean
 from fundamental_ocean.migration.utils.gcs_utils import create_gcs_client
 from fundamental_ocean.utils.modal_utils import base_image, GCS_SECRET
 import modal  # type: ignore
@@ -170,43 +170,50 @@ def fetch_dataset_from_manifest(
 ) -> List[Dict[str, Any]]:
     """
     Fetch the full dataset by re-running the query that created the manifest.
-    This ensures we get the exact same format as 'ocean db --format json'.
+    Uses the new Ocean SDK v2.0 interface.
     """
     # Get database connection from environment
     dsn = os.environ.get("DATABASE_DSN")
     if not dsn:
         raise ValueError("DATABASE_DSN environment variable required")
 
-    # Initialize query handler
-    handler = UnifiedQueryHandler(dsn)
-
     # Extract query parameters from manifest metadata
     query_params = manifest_metadata.get("metadata", {}).get("query_params", {})
     query_type = manifest_metadata.get("metadata", {}).get("selector", "executions")
 
-    # Execute the same query that created the manifest
-    results = handler.execute(
-        mode="display",  # We want the full data, not a manifest
-        query_type=query_type,
-        output_format="json",  # Always JSON format for dataset
-        **query_params,
-    )
-
-    # The handler returns formatted output string, but we need the raw data
-    # So we'll query directly
-    results = handler.query_cli.query_generic(
-        query_type=query_type,
-        output_format="json",
-        filter=query_params.get("filter"),
-        where=query_params.get("where"),
-        having=query_params.get("having"),
-        exclude_fields=query_params.get("exclude_fields"),
-        raw_query=query_params.get("raw_query"),
-        alias_name=query_params.get("alias_name"),
-        alias_params=query_params.get("alias_params"),
-    )
-
-    handler.disconnect()
+    # Use Ocean SDK to fetch data
+    with Ocean() as ocean:
+        if query_type == "executions":
+            results = ocean.executions.query(
+                benchmark_run_id=query_params.get("benchmark_run_id"),
+                task_id=query_params.get("task_id"),
+                agent_name=query_params.get("agent_name"),
+                environment=query_params.get("environment"),
+                min_score=query_params.get("min_score"),
+                filter=query_params.get("filter"),
+                limit=query_params.get("limit"),
+            )
+        elif query_type == "tasks":
+            results = ocean.tasks.query(
+                task_id=query_params.get("task_id"),
+                source=query_params.get("source"),
+                split=query_params.get("split"),
+                filter=query_params.get("filter"),
+                limit=query_params.get("limit"),
+            )
+        elif query_type == "verifications":
+            results = ocean.verifications.query(
+                trace_id=query_params.get("trace_id"),
+                task_id=query_params.get("task_id"),
+                benchmark_run_id=query_params.get("benchmark_run_id"),
+                min_score=query_params.get("min_score"),
+                filter=query_params.get("filter"),
+                limit=query_params.get("limit"),
+            )
+        elif query_type == "raw" and query_params.get("raw_query"):
+            results = ocean.db.execute(query_params["raw_query"])
+        else:
+            raise ValueError(f"Unknown query type: {query_type}")
 
     return results
 

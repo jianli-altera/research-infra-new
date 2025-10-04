@@ -4,21 +4,19 @@ from typing import Optional, Dict, Any
 from pathlib import Path
 
 from fundamental_ocean.core.config import OceanConfig
-from fundamental_ocean.core.unified_query import UnifiedQueryHandler
-from fundamental_ocean.processing.manifest import Manifest
-from fundamental_ocean.db.query import QueryCLI
+from fundamental_ocean.db.database import Database
+from fundamental_ocean.db.executions import ExecutionQueries
+from fundamental_ocean.db.tasks import TaskQueries
+from fundamental_ocean.db.verifications import VerificationQueries
+from fundamental_ocean.processing.process import ProcessInterface
 
 
 class Ocean:
     """Main Ocean class for data lake operations.
 
-    This class provides a unified interface for:
-    - Database queries (using existing QueryCLI)
-    - Data selection and manifest creation
-    - Processing job submission
-    - Validation
-    - Publishing
-    - Access spec generation
+    This class provides a two-layer query interface:
+    - Layer 1: ocean.db - Raw SQL queries
+    - Layer 2: ocean.executions/tasks/verifications - Domain queries
     """
 
     def __init__(
@@ -34,51 +32,95 @@ class Ocean:
         self.profile = profile or self.config.default_profile
         self.profile_config = self.config.get_profile(self.profile)
 
-        # Initialize components
-        self._db = None
-        self._query_handler = None
+        # Initialize components (lazy loading)
+        self._database = None
+        self._executions = None
+        self._tasks = None
+        self._verifications = None
+        self._process = None
 
     @property
-    def db(self) -> QueryCLI:
-        """Get database query interface (existing CLI functionality)."""
-        if self._db is None:
-            if not self.profile_config.registry:
-                raise ValueError(
-                    f"Profile '{self.profile}' has no registry configuration"
-                )
-            self._db = QueryCLI(self.profile_config.registry.dsn)
-            self._db.connect()
-        return self._db
-
-    @property
-    def query(self) -> UnifiedQueryHandler:
-        """Get unified query handler for both db and select operations."""
-        if self._query_handler is None:
-            if not self.profile_config.registry:
-                raise ValueError(
-                    f"Profile '{self.profile}' has no registry configuration"
-                )
-            self._query_handler = UnifiedQueryHandler(self.profile_config.registry.dsn)
-        return self._query_handler
-
-    @property
-    def select(self) -> UnifiedQueryHandler:
-        """Alias for query handler (for backwards compatibility)."""
-        return self.query
-
-    def process(self, manifest: Manifest, script: str, **kwargs) -> Dict[str, Any]:
-        """Submit a processing job to Modal.
-
-        Args:
-            manifest: Manifest of data to process
-            script: Path to processing script
-            **kwargs: Additional processing parameters
+    def db(self) -> Database:
+        """Get database interface for raw SQL queries (Layer 1).
 
         Returns:
-            Job submission details
+            Database instance for executing raw SQL
+
+        Example:
+            results = ocean.db.execute("SELECT * FROM traces WHERE ...")
         """
-        # TODO: Implement Modal job submission
-        raise NotImplementedError("Processing not yet implemented")
+        if self._database is None:
+            if not self.profile_config.registry:
+                raise ValueError(
+                    f"Profile '{self.profile}' has no registry configuration"
+                )
+            self._database = Database(self.profile_config.registry.dsn)
+            self._database.connect()
+        return self._database
+
+    @property
+    def executions(self) -> ExecutionQueries:
+        """Get execution query interface (Layer 2).
+
+        Returns:
+            ExecutionQueries instance for querying executions
+
+        Example:
+            executions = ocean.executions.query(
+                benchmark_run_id="abc123",
+                min_score=8.0
+            )
+        """
+        if self._executions is None:
+            self._executions = ExecutionQueries(self.db)
+        return self._executions
+
+    @property
+    def tasks(self) -> TaskQueries:
+        """Get task query interface (Layer 2).
+
+        Returns:
+            TaskQueries instance for querying tasks
+
+        Example:
+            tasks = ocean.tasks.query(split="train", limit=100)
+        """
+        if self._tasks is None:
+            self._tasks = TaskQueries(self.db)
+        return self._tasks
+
+    @property
+    def verifications(self) -> VerificationQueries:
+        """Get verification query interface (Layer 2).
+
+        Returns:
+            VerificationQueries instance for querying verifications
+
+        Example:
+            verifications = ocean.verifications.query(
+                trace_id="trace_12345"
+            )
+        """
+        if self._verifications is None:
+            self._verifications = VerificationQueries(self.db)
+        return self._verifications
+
+    @property
+    def process(self) -> ProcessInterface:
+        """Get processing interface.
+
+        Returns:
+            ProcessInterface instance for job submission
+
+        Example:
+            job = ocean.process.submit(
+                manifest=manifest,
+                script="my_processor.py"
+            )
+        """
+        if self._process is None:
+            self._process = ProcessInterface(self.config, self.profile)
+        return self._process
 
     def validate(self, src: str, schema: str, rules: Optional[str] = None) -> bool:
         """Validate data against schema and quality rules.
@@ -145,7 +187,13 @@ class Ocean:
 
     def close(self):
         """Close all connections."""
-        if self._db:
-            self._db.disconnect()
-        if self._query_handler:
-            self._query_handler.disconnect()
+        if self._database:
+            self._database.disconnect()
+
+    def __enter__(self):
+        """Context manager entry."""
+        return self
+
+    def __exit__(self, exc_type, exc_val, exc_tb):
+        """Context manager exit."""
+        self.close()

@@ -1,0 +1,123 @@
+"""Task queries (Layer 2) - Domain-specific query interface."""
+
+from typing import List, Dict, Any, Optional
+
+from fundamental_ocean.db.database import Database
+
+
+class TaskQueries:
+    """Query interface for benchmark tasks.
+
+    This is Layer 2 of the Ocean SDK - provides domain-specific queries
+    with common filters as parameters.
+    """
+
+    def __init__(self, db: Database):
+        """Initialize with database connection.
+
+        Args:
+            db: Database instance
+        """
+        self.db = db
+
+    def query(
+        self,
+        *,
+        task_id: Optional[str] = None,
+        source: Optional[str] = None,
+        split: Optional[str] = None,
+        filter: Optional[str] = None,
+        limit: Optional[int] = None,
+    ) -> List[Dict[str, Any]]:
+        """Query benchmark tasks.
+
+        Args:
+            task_id: Filter by specific task ID
+            source: Filter by source (e.g., "longcut", "shortcut")
+            split: Filter by data split ("train", "test", "val")
+            filter: Raw SQL WHERE clause (escape hatch)
+            limit: Maximum number of results
+
+        Returns:
+            List of task dictionaries
+
+        Example:
+            tasks = ocean.tasks.query(
+                split="train",
+                limit=100
+            )
+
+            # Search by content using filter
+            tasks = ocean.tasks.query(
+                filter="user_query ILIKE '%spreadsheet%'"
+            )
+        """
+        where_clauses = []
+
+        if task_id:
+            where_clauses.append(f"task_id = '{task_id}'")
+        if source:
+            where_clauses.append(f"source = '{source}'")
+        if split:
+            where_clauses.append(f"split = '{split}'")
+        if filter:
+            where_clauses.append(filter)
+
+        # Build query
+        query = """
+        SELECT *
+        FROM benchmark_test_cases
+        """
+
+        if where_clauses:
+            query += " WHERE " + " AND ".join(where_clauses)
+
+        query += " ORDER BY created_at DESC"
+
+        if limit:
+            query += f" LIMIT {limit}"
+
+        return self.db.execute(query)
+
+    def get(self, task_id: str) -> Optional[Dict[str, Any]]:
+        """Get a single task by ID.
+
+        Args:
+            task_id: The task ID to retrieve
+
+        Returns:
+            Task dictionary or None if not found
+
+        Example:
+            task = ocean.tasks.get("Task_35")
+        """
+        results = self.query(task_id=task_id, limit=1)
+        return results[0] if results else None
+
+    def count(self, **kwargs) -> int:
+        """Count tasks matching filters.
+
+        Args:
+            **kwargs: Same parameters as query()
+
+        Returns:
+            Integer count
+        """
+        where_clauses = []
+
+        if kwargs.get("task_id"):
+            where_clauses.append(f"task_id = '{kwargs['task_id']}'")
+        if kwargs.get("source"):
+            where_clauses.append(f"source = '{kwargs['source']}'")
+        if kwargs.get("split"):
+            where_clauses.append(f"split = '{kwargs['split']}'")
+        if kwargs.get("filter"):
+            where_clauses.append(kwargs["filter"])
+
+        query = "SELECT COUNT(*) as count FROM benchmark_test_cases"
+
+        if where_clauses:
+            query += " WHERE " + " AND ".join(where_clauses)
+
+        result = self.db.execute(query)
+        return result[0]["count"] if result else 0

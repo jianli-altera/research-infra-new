@@ -1,0 +1,278 @@
+"""Execution queries (Layer 2) - Domain-specific query interface."""
+
+from typing import List, Dict, Any, Optional
+from datetime import datetime
+
+from fundamental_ocean.db.database import Database
+
+
+class ExecutionQueries:
+    """Query interface for execution traces.
+
+    This is Layer 2 of the Ocean SDK - provides domain-specific queries
+    with common filters as parameters.
+    """
+
+    def __init__(self, db: Database):
+        """Initialize with database connection.
+
+        Args:
+            db: Database instance
+        """
+        self.db = db
+
+    def query(
+        self,
+        *,
+        benchmark_run_id: Optional[str] = None,
+        task_id: Optional[str] = None,
+        agent_name: Optional[str] = None,
+        model: Optional[str] = None,
+        code_execution_environment: Optional[str] = None,
+        min_score: Optional[float] = None,
+        max_score: Optional[float] = None,
+        min_duration_ms: Optional[int] = None,
+        max_duration_ms: Optional[int] = None,
+        started_after: Optional[datetime] = None,
+        started_before: Optional[datetime] = None,
+        source: Optional[str] = None,
+        trace_type: Optional[str] = None,
+        filter: Optional[str] = None,
+        limit: Optional[int] = None,
+    ) -> List[Dict[str, Any]]:
+        """Query executions with common filters.
+
+        Args:
+            benchmark_run_id: Filter by benchmark run ID (from traces table)
+            task_id: Filter by task ID (from traces table)
+            agent_name: Filter by agent name from agent_traces (e.g., "shortcut", "longcut", "verifier")
+            model: Filter by model name from agent_traces
+            code_execution_environment: Filter by execution environment (e.g., "excel", "spreadjs")
+            min_score: Minimum average verification score
+            max_score: Maximum average verification score
+            min_duration_ms: Minimum execution duration in milliseconds
+            max_duration_ms: Maximum execution duration in milliseconds
+            started_after: Filter executions started after this datetime
+            started_before: Filter executions started before this datetime
+            source: Filter by source (e.g., "user", "benchmark")
+            trace_type: Filter by trace type ("user" or "benchmark")
+            filter: Raw SQL WHERE/HAVING clause (escape hatch)
+            limit: Maximum number of results
+
+        Returns:
+            List of execution dictionaries with fields:
+                - trace_id, task_id, benchmark_run_id
+                - agent_trace (full nested dict)
+                - verifications (list of full verification dicts)
+                - avg_verification_score, verification_count
+                - duration_ms, started_at, ended_at
+                - code_execution_environment, source
+
+        Example:
+            executions = ocean.executions.query(
+                benchmark_run_id="abc123",
+                min_score=8.0,
+                environment="excel",
+                limit=10
+            )
+        """
+        # Build WHERE clauses for non-aggregate conditions
+        where_clauses = []
+
+        if benchmark_run_id:
+            where_clauses.append(f"t.benchmark_run_id = '{benchmark_run_id}'")
+        if task_id:
+            where_clauses.append(f"t.task_id = '{task_id}'")
+        if agent_name:
+            where_clauses.append(f"at.agent_name = '{agent_name}'")
+        if model:
+            where_clauses.append(f"at.model = '{model}'")
+        if code_execution_environment:
+            where_clauses.append(
+                f"t.code_execution_environment = '{code_execution_environment}'"
+            )
+        if min_duration_ms:
+            where_clauses.append(f"t.duration_ms >= {min_duration_ms}")
+        if max_duration_ms:
+            where_clauses.append(f"t.duration_ms <= {max_duration_ms}")
+        if started_after:
+            where_clauses.append(f"t.started_at >= '{started_after.isoformat()}'")
+        if started_before:
+            where_clauses.append(f"t.started_at <= '{started_before.isoformat()}'")
+        if source:
+            where_clauses.append(f"t.source = '{source}'")
+        if trace_type:
+            where_clauses.append(f"t.trace_type = '{trace_type}'")
+
+        # Build HAVING clauses for aggregate conditions
+        having_clauses = []
+
+        if min_score is not None:
+            having_clauses.append(f"AVG(vr.score) >= {min_score}")
+        if max_score is not None:
+            having_clauses.append(f"AVG(vr.score) <= {max_score}")
+
+        # Add custom filter (can contain WHERE or HAVING conditions)
+        if filter:
+            # Simple heuristic: if it contains aggregates, add to HAVING, else WHERE
+            if any(
+                agg in filter.upper()
+                for agg in ["AVG(", "COUNT(", "SUM(", "MIN(", "MAX("]
+            ):
+                having_clauses.append(filter)
+            else:
+                where_clauses.append(filter)
+
+        # Build the query
+        query = self._build_query(where_clauses, having_clauses, limit)
+
+        # Execute and return
+        return self.db.execute(query)
+
+    def _build_query(
+        self, where_clauses: List[str], having_clauses: List[str], limit: Optional[int]
+    ) -> str:
+        """Build the SQL query for executions.
+
+        This query returns full data including agent traces and verifications.
+        """
+        query = """
+        SELECT 
+            t.id as trace_id,
+            t.trace_type,
+            t.task_id,
+            t.benchmark_run_id,
+            t.agent_trace_id,
+            t.code_execution_environment,
+            t.started_at,
+            t.ended_at,
+            t.duration_ms,
+            t.source,
+            t.verification_ids,
+            -- Full agent trace content
+            jsonb_build_object(
+                'id', at.id,
+                'agent_name', at.agent_name,
+                'trace_id', at.trace_id,
+                'message_history', at.message_history,
+                'tools', at.tools,
+                'model', at.model,
+                'langgraph_trace', at.langgraph_trace,
+                'created_at', at.created_at
+            ) as agent_trace,
+            -- Aggregate verification scores
+            ROUND(AVG(vr.score)::numeric, 2) as avg_verification_score,
+            COUNT(vr.verification_id) as verification_count,
+            ROUND(MIN(vr.score)::numeric, 2) as min_verification_score,
+            ROUND(MAX(vr.score)::numeric, 2) as max_verification_score
+        FROM traces t
+        LEFT JOIN agent_traces at ON t.agent_trace_id = at.id
+        LEFT JOIN verification_results vr ON t.id = vr.trace_id
+        """
+
+        if where_clauses:
+            query += " WHERE " + " AND ".join(where_clauses)
+
+        query += """
+        GROUP BY t.id, t.trace_type, t.task_id, t.benchmark_run_id, t.agent_trace_id,
+                 t.code_execution_environment, t.started_at, t.ended_at, t.duration_ms,
+                 t.source, t.verification_ids, at.id, at.agent_name, at.trace_id, 
+                 at.message_history, at.tools, at.model, at.langgraph_trace, at.created_at
+        """
+
+        if having_clauses:
+            query += " HAVING " + " AND ".join(having_clauses)
+
+        query += " ORDER BY avg_verification_score DESC NULLS LAST, t.started_at DESC"
+
+        if limit:
+            query += f" LIMIT {limit}"
+
+        return query
+
+    def get(self, trace_id: str) -> Optional[Dict[str, Any]]:
+        """Get a single execution by trace ID.
+
+        Args:
+            trace_id: The trace ID to retrieve
+
+        Returns:
+            Execution dictionary or None if not found
+
+        Example:
+            execution = ocean.executions.get("trace_12345")
+            if execution:
+                print(f"Score: {execution['avg_verification_score']}")
+        """
+        results = self.query(filter=f"t.id = '{trace_id}'", limit=1)
+        return results[0] if results else None
+
+    def count(self, **kwargs) -> int:
+        """Count executions matching filters.
+
+        Args:
+            **kwargs: Same parameters as query()
+
+        Returns:
+            Integer count
+
+        Example:
+            total = ocean.executions.count(
+                benchmark_run_id="abc123",
+                min_score=8.0
+            )
+        """
+        # Build WHERE and HAVING clauses same as query()
+        # But use COUNT query instead
+        where_clauses = []
+        having_clauses = []
+
+        # Extract filter parameters (same logic as query())
+        if kwargs.get("benchmark_run_id"):
+            where_clauses.append(f"t.benchmark_run_id = '{kwargs['benchmark_run_id']}'")
+        if kwargs.get("task_id"):
+            where_clauses.append(f"t.task_id = '{kwargs['task_id']}'")
+        if kwargs.get("agent_name"):
+            where_clauses.append(f"at.agent_name = '{kwargs['agent_name']}'")
+        if kwargs.get("code_execution_environment"):
+            where_clauses.append(
+                f"t.code_execution_environment = '{kwargs['code_execution_environment']}'"
+            )
+
+        if kwargs.get("min_score") is not None:
+            having_clauses.append(f"AVG(vr.score) >= {kwargs['min_score']}")
+        if kwargs.get("max_score") is not None:
+            having_clauses.append(f"AVG(vr.score) <= {kwargs['max_score']}")
+
+        if kwargs.get("filter"):
+            filter_str = kwargs["filter"]
+            if any(
+                agg in filter_str.upper()
+                for agg in ["AVG(", "COUNT(", "SUM(", "MIN(", "MAX("]
+            ):
+                having_clauses.append(filter_str)
+            else:
+                where_clauses.append(filter_str)
+
+        # Build COUNT query
+        query = """
+        SELECT COUNT(*) as count
+        FROM (
+            SELECT t.id
+            FROM traces t
+            LEFT JOIN agent_traces at ON t.agent_trace_id = at.id
+            LEFT JOIN verification_results vr ON t.id = vr.trace_id
+        """
+
+        if where_clauses:
+            query += " WHERE " + " AND ".join(where_clauses)
+
+        query += " GROUP BY t.id"
+
+        if having_clauses:
+            query += " HAVING " + " AND ".join(having_clauses)
+
+        query += ") as subquery"
+
+        result = self.db.execute(query)
+        return result[0]["count"] if result else 0
