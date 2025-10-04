@@ -5,7 +5,7 @@ import typer
 from typing_extensions import Annotated
 
 from fundamental_ocean.cli.types import ProfileOption, ConfigOption
-import fundamental_ocean.utils.modal_utils as modal_utils
+import modal  # type: ignore
 
 app = typer.Typer(help="Run data migration jobs on Modal", no_args_is_help=True)
 
@@ -38,8 +38,8 @@ def langsmith(
     typer.echo(f"   Dry run: {dry_run}")
 
     try:
-        migrate_fn = modal_utils.get_modal_function(
-            "fundamental-ocean-cron", "migrate_langsmith"
+        migrate_fn = modal.Function.from_name(
+            "fundamental-ocean-cron", "langsmith_to_cloudsql"
         )
         call = migrate_fn.spawn(hours=hours, project=project, dry_run=dry_run)
         _print_job_launched("LangSmith migration", call)
@@ -71,8 +71,8 @@ def longcut(
     typer.echo(f"   Dry run: {dry_run}")
 
     try:
-        migrate_fn = modal_utils.get_modal_function(
-            "fundamental-ocean-cron", "migrate_longcut"
+        migrate_fn = modal.Function.from_name(
+            "fundamental-ocean-cron", "longcut_gcs_to_cloudsql"
         )
         call = migrate_fn.spawn(
             hours=hours,
@@ -109,8 +109,8 @@ def shortcut(
     typer.echo(f"   Dry run: {dry_run}")
 
     try:
-        migrate_fn = modal_utils.get_modal_function(
-            "fundamental-ocean-cron", "migrate_shortcut"
+        migrate_fn = modal.Function.from_name(
+            "fundamental-ocean-cron", "shortcut_gcs_to_cloudsql"
         )
         call = migrate_fn.spawn(
             hours=hours,
@@ -143,8 +143,8 @@ def programmatic(
     typer.echo(f"   Dry run: {dry_run}")
 
     try:
-        migrate_fn = modal_utils.get_modal_function(
-            "fundamental-ocean-cron", "migrate_programmatic_verifications"
+        migrate_fn = modal.Function.from_name(
+            "fundamental-ocean-cron", "programmatic_verification_to_cloudsql"
         )
         call = migrate_fn.spawn(
             hours=hours,
