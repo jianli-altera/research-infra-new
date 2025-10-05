@@ -194,13 +194,13 @@ class ExecutionQueries:
         """Get a single execution by trace ID.
 
         Args:
-            trace_id: The trace ID to retrieve
+            trace_id: The trace ID (UUID) to retrieve
 
         Returns:
             Execution dictionary or None if not found
 
         Example:
-            execution = ocean.executions.get("trace_12345")
+            execution = ocean.executions.get("abc-123-uuid")
             if execution:
                 print(f"Score: {execution['avg_verification_score']}")
         """

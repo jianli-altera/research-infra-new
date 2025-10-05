@@ -1,7 +1,7 @@
 """Ocean CLI - Main entry point."""
 
 import sys
-import typer
+import typer  # type: ignore
 
 from fundamental_ocean.cli import (
     commands_db,

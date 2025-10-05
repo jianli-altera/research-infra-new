@@ -1,7 +1,7 @@
 """Migration commands for data import."""
 
 from typing import Optional
-import typer
+import typer  # type: ignore
 from typing_extensions import Annotated
 
 from fundamental_ocean.cli.types import ProfileOption, ConfigOption

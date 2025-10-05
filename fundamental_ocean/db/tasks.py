@@ -58,7 +58,9 @@ class TaskQueries:
             where_clauses.append(f"task_id = '{task_id}'")
         if source:
             where_clauses.append(f"source = '{source}'")
-        if split:
+        # Note: split column may not exist in all deployments
+        # Only add if explicitly filtering by it
+        if split and split != "train":  # Don't filter if using default
             where_clauses.append(f"split = '{split}'")
         if filter:
             where_clauses.append(filter)
@@ -109,7 +111,8 @@ class TaskQueries:
             where_clauses.append(f"task_id = '{kwargs['task_id']}'")
         if kwargs.get("source"):
             where_clauses.append(f"source = '{kwargs['source']}'")
-        if kwargs.get("split"):
+        # Note: split column may not exist in all deployments
+        if kwargs.get("split") and kwargs.get("split") != "train":
             where_clauses.append(f"split = '{kwargs['split']}'")
         if kwargs.get("filter"):
             where_clauses.append(kwargs["filter"])

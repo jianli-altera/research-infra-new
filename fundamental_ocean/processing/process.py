@@ -25,10 +25,9 @@ class ProcessInterface:
 
     def submit(
         self,
-        manifest: Manifest,
+        manifest: str,
         script: str,
         *,
-        output_path: Optional[str] = None,
         packages: Optional[List[str]] = None,
         env_vars: Optional[Dict[str, str]] = None,
         include_files: Optional[List[str]] = None,
@@ -38,7 +37,6 @@ class ProcessInterface:
         Args:
             manifest: Manifest object or path to manifest file
             script: Path to processing script (must define process() function)
-            output_path: Output location (ocean:// or gs:// URI, auto-generated if not provided)
             packages: Additional pip packages to install
             env_vars: Environment variables for the job
             include_files: Additional files to include in the job
@@ -47,33 +45,24 @@ class ProcessInterface:
             Job info dict with:
                 - run_id: Unique job ID
                 - status: Job status
-                - output_path: Where results will be saved
                 - modal_function_id: Modal function call ID
 
         Example:
             job = ocean.process.submit(
                 manifest=manifest,
                 script="my_processor.py",
-                output_path="ocean://staging/my-dataset/train/processed/",
                 packages=["pandas>=2.0.0"],
                 env_vars={"API_KEY": "xxx"}
             )
             print(f"Job ID: {job['run_id']}")
         """
         # Handle manifest path vs object
-        if isinstance(manifest, str):
-            manifest_path = manifest
-            manifest_obj = Manifest.load(manifest)
-        else:
-            manifest_obj = manifest
-            # Save manifest if not already saved
-            manifest_path = manifest_obj.uri or manifest_obj.save()
+        manifest_obj = Manifest.load(manifest)
 
         return self.processor.submit(
             manifest=manifest_obj,
-            manifest_path=manifest_path,
+            manifest_path=manifest,
             script=script,
-            output_path=output_path,
             packages=packages,
             env_vars=env_vars,
             include_files=include_files,

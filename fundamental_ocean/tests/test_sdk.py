@@ -1,5 +1,9 @@
 #!/usr/bin/env python3
-"""Quick test script for the new Ocean SDK."""
+"""
+Quick test script for the new Ocean SDK.
+
+uv run python fundamental_ocean/tests/test_sdk.py
+"""
 
 from fundamental_ocean import Ocean
 

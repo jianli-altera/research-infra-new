@@ -2,11 +2,11 @@
 
 import json
 from typing import Optional
-import typer
+import typer  # type: ignore
 from typing_extensions import Annotated
-from rich.console import Console
-from rich.table import Table
-from rich import box
+from rich.console import Console  # type: ignore
+from rich.table import Table  # type: ignore
+from rich import box  # type: ignore
 
 from fundamental_ocean.core.ocean import Ocean
 from fundamental_ocean.core.dataset_manager import DatasetManager

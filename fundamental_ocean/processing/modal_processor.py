@@ -9,7 +9,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
-import modal  # Add this import
+import modal  # type: ignore
 
 from fundamental_ocean.core.config import OceanConfig
 from fundamental_ocean.core.uri_resolver import resolve_ocean_uri
@@ -40,7 +40,6 @@ class ModalProcessor:
         manifest: Manifest,
         manifest_path: str,
         script: str,
-        output_path: Optional[str] = None,
         packages: Optional[List[str]] = None,
         env_vars: Optional[Dict[str, str]] = None,
         include_files: Optional[List[str]] = None,
@@ -54,12 +53,10 @@ class ModalProcessor:
             f"proc_{datetime.now().strftime('%Y%m%d_%H%M%S')}_{uuid.uuid4().hex[:8]}"
         )
 
-        # Determine output path
-        if not output_path:
-            dataset = manifest.dataset or "default"
-            split = manifest.split or "train"
-            output_path = f"ocean://staging/{dataset}/{split}/processed/{run_id}/"
-            print(f"ℹ️  No output path specified, using default: {output_path}")
+        dataset = manifest.dataset or "default"
+        split = manifest.split or "train"
+        output_path = f"ocean://staging/{dataset}/{split}/processed/{run_id}/"
+        print(f"ℹ️  No output path specified, using default: {output_path}")
 
         # Read script content
         script_path = Path(script)
@@ -275,9 +272,7 @@ class ModalProcessor:
 
         try:
             # Get the function call object from Modal
-            from modal import FunctionCall
-
-            call = FunctionCall.from_id(function_id)
+            call = modal.FunctionCall.from_id(function_id)
 
             # Get the current status
             # Note: Modal doesn't provide a direct status method, but we can try to get the result

@@ -2,7 +2,7 @@
 
 from pathlib import Path
 from typing import Optional
-import typer
+import typer  # type: ignore
 from typing_extensions import Annotated
 
 # Global options used across all commands

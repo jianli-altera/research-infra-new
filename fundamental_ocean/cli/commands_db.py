@@ -1,7 +1,7 @@
 """Database query commands."""
 
 from typing import Optional
-import typer
+import typer  # type: ignore
 from typing_extensions import Annotated
 
 from fundamental_ocean.core.ocean import Ocean

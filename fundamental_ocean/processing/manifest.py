@@ -57,6 +57,7 @@ class Manifest:
     dataset: Optional[str] = None
     split: Optional[str] = None
     metadata: Optional[Dict[str, Any]] = None
+    uri: Optional[str] = None  # Where this manifest is saved
 
     def __post_init__(self):
         if self.metadata is None:
@@ -73,7 +74,7 @@ class Manifest:
 
         return cls(run_id=run_id, created_at=datetime.now(), entries=entries, **kwargs)
 
-    def save(self, path: Union[str, Path]) -> None:
+    def save(self, path: Union[str, Path]) -> str:
         """Save manifest to JSON Lines file.
 
         The file format is:
@@ -82,7 +83,12 @@ class Manifest:
 
         Args:
             path: Local file path or ocean:// URI
+
+        Returns:
+            The path where the manifest was saved
         """
+        # Store the URI
+        self.uri = str(path)
         # Build manifest content
         lines = []
 
@@ -118,6 +124,8 @@ class Manifest:
             path.parent.mkdir(parents=True, exist_ok=True)
             with open(path, "w") as f:
                 f.write(content)
+
+        return self.uri
 
     @classmethod
     def load(cls, path: Union[str, Path]) -> "Manifest":
@@ -164,6 +172,7 @@ class Manifest:
             dataset=metadata.get("dataset"),
             split=metadata.get("split"),
             metadata=metadata.get("metadata", {}),
+            uri=str(path),  # Store the path it was loaded from
         )
 
     def filter_entries(self, predicate) -> "Manifest":

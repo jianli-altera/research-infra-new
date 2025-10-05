@@ -2,9 +2,9 @@
 
 import json
 from typing import List, Dict, Any
-from rich.console import Console
-from rich.table import Table
-from rich import box
+from rich.console import Console  # type: ignore
+from rich.table import Table  # type: ignore
+from rich import box  # type: ignore
 
 
 def format_output(data: List[Dict[str, Any]], output_format: str = "json") -> str:

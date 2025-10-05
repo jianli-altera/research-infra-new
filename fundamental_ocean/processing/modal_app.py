@@ -68,12 +68,14 @@ def process(
             for key, value in env_vars.items():
                 os.environ[key] = value
 
-        # Load manifest to get query parameters
+        # Load manifest with entries
         print(f"📋 Loading manifest from {manifest_uri}")
         manifest_data = load_manifest(manifest_uri)
 
-        # Fetch the full dataset using the same query that created the manifest
-        print(f"🔍 Fetching dataset ({manifest_data['entry_count']} entries)")
+        # Fetch the full dataset by retrieving each entry
+        print(
+            f"🔍 Fetching dataset ({manifest_data['metadata']['entry_count']} entries)"
+        )
         dataset = fetch_dataset_from_manifest(manifest_data)
         print(f"✅ Loaded {len(dataset)} records")
 
@@ -142,7 +144,11 @@ def process(
 
 
 def load_manifest(uri: str) -> Dict[str, Any]:
-    """Load manifest from file or GCS."""
+    """Load manifest from file or GCS.
+
+    Returns:
+        Dictionary with 'metadata' and 'entries' keys
+    """
     if uri.startswith("gs://"):
         client = create_gcs_client()
 
@@ -158,63 +164,125 @@ def load_manifest(uri: str) -> Dict[str, Any]:
         with open(uri) as f:
             content = f.read()
 
-    # Parse manifest (first line is metadata)
+    # Parse manifest
     lines = content.strip().split("\n")
     metadata = json.loads(lines[0])
 
-    return metadata
+    # Parse entries (remaining lines)
+    entries = []
+    for line in lines[1:]:
+        if line.strip():
+            entries.append(json.loads(line))
+
+    return {
+        "metadata": metadata,
+        "entries": entries,
+    }
 
 
 def fetch_dataset_from_manifest(
-    manifest_metadata: Dict[str, Any],
+    manifest_data: Dict[str, Any],
 ) -> List[Dict[str, Any]]:
     """
-    Fetch the full dataset by re-running the query that created the manifest.
-    Uses the new Ocean SDK v2.0 interface.
+    Fetch the full dataset by retrieving each entry by ID from the manifest.
+    This ensures reproducibility - we get the exact same data that was selected.
+
+    Args:
+        manifest_data: Dictionary with 'metadata' and 'entries' keys
     """
     # Get database connection from environment
     dsn = os.environ.get("DATABASE_DSN")
     if not dsn:
         raise ValueError("DATABASE_DSN environment variable required")
 
-    # Extract query parameters from manifest metadata
-    query_params = manifest_metadata.get("metadata", {}).get("query_params", {})
-    query_type = manifest_metadata.get("metadata", {}).get("selector", "executions")
+    metadata = manifest_data["metadata"]
+    entries = manifest_data["entries"]
+    query_type = metadata.get("metadata", {}).get("selector", "executions")
 
-    # Use Ocean SDK to fetch data
+    print(f"Fetching {len(entries)} entries from database...")
+
     with Ocean() as ocean:
+        # Extract IDs from entries
         if query_type == "executions":
-            results = ocean.executions.query(
-                benchmark_run_id=query_params.get("benchmark_run_id"),
-                task_id=query_params.get("task_id"),
-                agent_name=query_params.get("agent_name"),
-                environment=query_params.get("environment"),
-                min_score=query_params.get("min_score"),
-                filter=query_params.get("filter"),
-                limit=query_params.get("limit"),
-            )
+            # Use agent_trace_id (TEXT from agent_traces.trace_id)
+            ids = [entry["meta"].get("agent_trace_id") for entry in entries]
         elif query_type == "tasks":
-            results = ocean.tasks.query(
-                task_id=query_params.get("task_id"),
-                source=query_params.get("source"),
-                split=query_params.get("split"),
-                filter=query_params.get("filter"),
-                limit=query_params.get("limit"),
-            )
+            ids = [entry["meta"].get("task_id") for entry in entries]
         elif query_type == "verifications":
-            results = ocean.verifications.query(
-                trace_id=query_params.get("trace_id"),
-                task_id=query_params.get("task_id"),
-                benchmark_run_id=query_params.get("benchmark_run_id"),
-                min_score=query_params.get("min_score"),
-                filter=query_params.get("filter"),
-                limit=query_params.get("limit"),
-            )
-        elif query_type == "raw" and query_params.get("raw_query"):
-            results = ocean.db.execute(query_params["raw_query"])
+            ids = [entry["meta"].get("verification_id") for entry in entries]
+        else:
+            ids = []
+
+        ids = [id for id in ids if id]  # Remove None values
+
+        if not ids:
+            return []
+
+        # Batch fetch using raw SQL with IN clause
+        if query_type == "executions":
+            # Query by agent_traces.trace_id (TEXT), not traces.id (UUID)
+            ids_str = ",".join(f"'{id}'" for id in ids)
+            query = f"""
+            SELECT 
+                t.id as trace_id,
+                t.trace_type,
+                t.task_id,
+                t.benchmark_run_id,
+                t.agent_trace_id,
+                t.code_execution_environment,
+                t.started_at,
+                t.ended_at,
+                t.duration_ms,
+                t.source,
+                t.verification_ids,
+                jsonb_build_object(
+                    'id', at.id,
+                    'agent_name', at.agent_name,
+                    'trace_id', at.trace_id,
+                    'message_history', at.message_history,
+                    'tools', at.tools,
+                    'model', at.model,
+                    'langgraph_trace', at.langgraph_trace,
+                    'created_at', at.created_at
+                ) as agent_trace,
+                ROUND(AVG(vr.score)::numeric, 2) as avg_verification_score,
+                COUNT(vr.verification_id) as verification_count
+            FROM traces t
+            LEFT JOIN agent_traces at ON t.agent_trace_id = at.id
+            LEFT JOIN verification_results vr ON t.id = vr.trace_id
+            WHERE at.trace_id IN ({ids_str})
+            GROUP BY t.id, t.trace_type, t.task_id, t.benchmark_run_id, t.agent_trace_id,
+                     t.code_execution_environment, t.started_at, t.ended_at, t.duration_ms,
+                     t.source, t.verification_ids, at.id, at.agent_name, at.trace_id,
+                     at.message_history, at.tools, at.model, at.langgraph_trace, at.created_at
+            """
+            results = ocean.db.execute(query)
+
+        elif query_type == "tasks":
+            ids_str = ",".join(f"'{id}'" for id in ids)
+            query = f"SELECT * FROM benchmark_test_cases WHERE task_id IN ({ids_str})"
+            results = ocean.db.execute(query)
+
+        elif query_type == "verifications":
+            ids_str = ",".join(f"'{id}'" for id in ids)
+            query = f"""
+            SELECT 
+                vr.verification_id,
+                vr.trace_id,
+                vr.task_id,
+                vr.benchmark_run_id,
+                vr.type as verification_type,
+                vr.score,
+                vr.reason
+            FROM verification_results vr
+            WHERE vr.verification_id IN ({ids_str})
+            """
+            results = ocean.db.execute(query)
+
         else:
             raise ValueError(f"Unknown query type: {query_type}")
 
+    print(f"✅ Fetched {len(results)} records")
     return results
 
 
