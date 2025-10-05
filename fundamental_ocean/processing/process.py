@@ -2,9 +2,9 @@
 
 from typing import Dict, Any, List, Optional
 
-from fundamental_ocean.processing.manifest import Manifest
 from fundamental_ocean.processing.modal_processor import ModalProcessor
 from fundamental_ocean.core.config import OceanConfig
+from fundamental_ocean.processing.manifest import Manifest
 
 
 class ProcessInterface:
@@ -35,7 +35,7 @@ class ProcessInterface:
         """Submit a processing job to Modal.
 
         Args:
-            manifest: Manifest object or path to manifest file
+            manifest: Manifest path to manifest file
             script: Path to processing script (must define process() function)
             packages: Additional pip packages to install
             env_vars: Environment variables for the job
@@ -58,7 +58,6 @@ class ProcessInterface:
         """
         # Handle manifest path vs object
         manifest_obj = Manifest.load(manifest)
-
         return self.processor.submit(
             manifest=manifest_obj,
             manifest_path=manifest,

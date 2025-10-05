@@ -9,6 +9,7 @@ from fundamental_ocean.db.executions import ExecutionQueries
 from fundamental_ocean.db.tasks import TaskQueries
 from fundamental_ocean.db.verifications import VerificationQueries
 from fundamental_ocean.processing.process import ProcessInterface
+from fundamental_ocean.processing.manifests import ManifestInterface
 
 
 class Ocean:
@@ -38,6 +39,7 @@ class Ocean:
         self._tasks = None
         self._verifications = None
         self._process = None
+        self._manifests = None
 
     @property
     def db(self) -> Database:
@@ -104,6 +106,26 @@ class Ocean:
         if self._verifications is None:
             self._verifications = VerificationQueries(self.db)
         return self._verifications
+
+    @property
+    def manifests(self) -> ManifestInterface:
+        """Get manifest creation interface.
+
+        Returns:
+            ManifestInterface instance for creating manifests
+
+        Example:
+            manifest_uri = ocean.manifests.from_executions(
+                dataset="my-data",
+                benchmark_run_id="abc123",
+                min_score=8.0
+            )
+        """
+        if self._manifests is None:
+            self._manifests = ManifestInterface(
+                self.executions, self.tasks, self.verifications, self.db
+            )
+        return self._manifests
 
     @property
     def process(self) -> ProcessInterface:

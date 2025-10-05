@@ -1,19 +1,11 @@
 """Select commands for creating manifests."""
 
-import random
 from typing import Optional
 import typer  # type: ignore
 from typing_extensions import Annotated
 
 from fundamental_ocean.core.ocean import Ocean
-from fundamental_ocean.processing.manifest import Manifest
 from fundamental_ocean.cli.types import ProfileOption, ConfigOption
-from fundamental_ocean.cli.manifest_utils import (
-    create_entries_from_executions,
-    create_entries_from_tasks,
-    create_entries_from_verifications,
-    create_entries_from_raw,
-)
 
 app = typer.Typer(
     help="Select data and create manifests for processing", no_args_is_help=True
@@ -41,81 +33,39 @@ def executions(
 ):
     """Select executions and create a manifest."""
     with Ocean(profile=profile, config_path=config) as ocean:
-        results = ocean.executions.query(
-            benchmark_run_id=benchmark_run_id,
-            task_id=task_id,
-            agent_name=agent_name,
-            code_execution_environment=code_execution_environment,
-            min_score=min_score,
-            filter=filter,
-            limit=limit,
-        )
+        try:
+            # Use SDK to create manifest
+            manifest_uri = ocean.manifests.from_executions(
+                dataset=dataset,
+                benchmark_run_id=benchmark_run_id,
+                task_id=task_id,
+                agent_name=agent_name,
+                code_execution_environment=code_execution_environment,
+                min_score=min_score,
+                filter=filter,
+                limit=limit,
+                split=split,
+                sample=sample,
+                seed=seed,
+                run_id=out_run_id,
+            )
 
-        if not results:
-            typer.echo("No results found matching criteria", err=True)
+            # Print URI to stdout (for piping/scripting)
+            typer.echo(manifest_uri)
+
+            # Print summary to stderr
+            run_id = manifest_uri.split("/")[-1].replace(".jsonl", "")
+            typer.echo("\n📦 Manifest Created!", err=True)
+            typer.echo(f"   Dataset: {dataset} ({split})", err=True)
+            typer.echo(f"   Run ID: {run_id}", err=True)
+            typer.echo(
+                f"\n💡 Next: ocean process submit --manifest {manifest_uri} --script <script.py>",
+                err=True,
+            )
+
+        except ValueError as e:
+            typer.echo(f"❌ {e}", err=True)
             raise typer.Exit(1)
-
-        if sample and len(results) > sample:
-            if seed is not None:
-                random.seed(seed)
-            results = random.sample(results, sample)
-
-        # Convert results to manifest entries
-        entries = create_entries_from_executions(results)
-
-        query_parts = []
-        if benchmark_run_id:
-            query_parts.append(f"benchmark_run_id={benchmark_run_id}")
-        if min_score:
-            query_parts.append(f"min_score={min_score}")
-        if filter:
-            query_parts.append(f"filter={filter}")
-        query_desc = " AND ".join(query_parts) if query_parts else "all executions"
-
-        manifest = Manifest.create(
-            entries=entries,
-            run_id=out_run_id,
-            query=query_desc,
-            sample_size=sample,
-            seed=seed,
-            dataset=dataset,
-            split=split,
-            metadata={
-                "selector": "executions",
-                "total_results": len(results),
-                "query_params": {
-                    "benchmark_run_id": benchmark_run_id,
-                    "task_id": task_id,
-                    "agent_name": agent_name,
-                    "code_execution_environment": code_execution_environment,
-                    "min_score": min_score,
-                    "filter": filter,
-                    "limit": limit,
-                },
-            },
-        )
-
-        # Save manifest to default location
-        manifest_path = (
-            f"ocean://staging/{dataset}/{split}/manifests/{manifest.run_id}.jsonl"
-        )
-        manifest.save(manifest_path)
-
-        typer.echo("\n📦 Manifest Created Successfully!")
-        typer.echo(f"   URI: {manifest_path}")
-        typer.echo(f"   Dataset: {dataset}")
-        typer.echo(f"   Split: {split}")
-        typer.echo(f"   Entries: {len(results):,}")
-        typer.echo(f"   Run ID: {manifest.run_id}")
-        if sample:
-            typer.echo(f"   Sampled: {sample} from original query")
-        typer.echo("\n💡 Next steps:")
-        typer.echo(
-            f"   View details: ocean list manifest-details {manifest.run_id} --dataset {dataset}"
-        )
-        typer.echo(
-            f"   Process data: ocean process submit --manifest {manifest_path} --script <your_script.py>"
-        )
 
 
 @app.command("tasks")
@@ -129,6 +79,10 @@ def tasks(
     sample: Annotated[Optional[int], typer.Option("--sample")] = None,
     seed: Annotated[Optional[int], typer.Option("--seed")] = None,
     out_run_id: Annotated[Optional[str], typer.Option("--out-run-id")] = None,
+    out: Annotated[
+        Optional[str],
+        typer.Option("--out", help="Output path (default: auto-generated)"),
+    ] = None,
     profile: ProfileOption = None,
     config: ConfigOption = None,
 ):
@@ -215,6 +169,10 @@ def raw(
     sample: Annotated[Optional[int], typer.Option("--sample")] = None,
     seed: Annotated[Optional[int], typer.Option("--seed")] = None,
     out_run_id: Annotated[Optional[str], typer.Option("--out-run-id")] = None,
+    out: Annotated[
+        Optional[str],
+        typer.Option("--out", help="Output path (default: auto-generated)"),
+    ] = None,
     profile: ProfileOption = None,
     config: ConfigOption = None,
 ):
@@ -294,6 +252,10 @@ def verifications(
     sample: Annotated[Optional[int], typer.Option("--sample")] = None,
     seed: Annotated[Optional[int], typer.Option("--seed")] = None,
     out_run_id: Annotated[Optional[str], typer.Option("--out-run-id")] = None,
+    out: Annotated[
+        Optional[str],
+        typer.Option("--out", help="Output path (default: auto-generated)"),
+    ] = None,
     profile: ProfileOption = None,
     config: ConfigOption = None,
 ):

@@ -9,7 +9,6 @@ from rich import box  # type: ignore
 from fundamental_ocean.migration.local.gcs import download_folder_from_gcs
 from pathlib import Path
 from fundamental_ocean.core.ocean import Ocean
-from fundamental_ocean.processing.manifest import Manifest
 from fundamental_ocean.cli.types import ProfileOption, ConfigOption
 from fundamental_ocean.migration.utils.gcs_utils import create_gcs_client
 
@@ -29,10 +28,8 @@ def submit(
 ):
     """Submit a processing job to Modal."""
     with Ocean(profile=profile, config_path=config) as ocean:
-        manifest_obj = Manifest.load(manifest)
-
         job = ocean.process.submit(
-            manifest=manifest_obj,
+            manifest=manifest,
             script=script,
             packages=packages or [],
         )
