@@ -78,3 +78,4 @@ class BenchmarkExecution(BaseExecution):
         None  # ["verification_0", "verification_1", "verification_2"]
     )
     source: str = Field(default="benchmark")
+    verifications: list[VerificationResult] | None = None  # Full verification results

@@ -3,6 +3,7 @@
 from typing import List, Dict, Any, Optional
 
 from fundamental_ocean.db.database import Database
+from fundamental_ocean.models import VerificationResult
 
 
 class VerificationQueries:
@@ -32,7 +33,7 @@ class VerificationQueries:
         verification_type: Optional[str] = None,
         filter: Optional[str] = None,
         limit: Optional[int] = None,
-    ) -> List[Dict[str, Any]]:
+    ) -> List[VerificationResult]:
         """Query verification results.
 
         Args:
@@ -109,9 +110,10 @@ class VerificationQueries:
         if limit:
             query += f" LIMIT {limit}"
 
-        return self.db.execute(query)
+        results = self.db.execute(query)
+        return self._convert_to_models(results)
 
-    def get(self, verification_id: str) -> Optional[Dict[str, Any]]:
+    def get(self, verification_id: str) -> Optional[VerificationResult]:
         """Get a single verification by ID.
 
         Args:
@@ -122,6 +124,31 @@ class VerificationQueries:
         """
         results = self.query(verification_id=verification_id, limit=1)
         return results[0] if results else None
+
+    def _convert_to_models(
+        self, results: List[Dict[str, Any]]
+    ) -> List[VerificationResult]:
+        """Convert raw database results to VerificationResult model instances.
+
+        Args:
+            results: List of raw database results
+
+        Returns:
+            List of VerificationResult model instances
+        """
+        # Simple field name mapping for database columns that don't match model fields
+        for result in results:
+            if "verification_type" in result:
+                result["type"] = result.pop("verification_type")
+            if "verification_started_at" in result:
+                result["started_at"] = result.pop("verification_started_at")
+            if "verification_ended_at" in result:
+                result["ended_at"] = result.pop("verification_ended_at")
+            if "verification_duration_ms" in result:
+                result["duration_ms"] = result.pop("verification_duration_ms")
+
+        # Pydantic handles the rest, including validation and type conversion
+        return [VerificationResult.model_validate(result) for result in results]
 
     def count(self, **kwargs) -> int:
         """Count verifications matching filters.

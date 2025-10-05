@@ -1,8 +1,9 @@
 """Task queries (Layer 2) - Domain-specific query interface."""
 
-from typing import List, Dict, Any, Optional
+from typing import List, Optional
 
 from fundamental_ocean.db.database import Database
+from fundamental_ocean.models import Task
 
 
 class TaskQueries:
@@ -28,7 +29,7 @@ class TaskQueries:
         split: Optional[str] = None,
         filter: Optional[str] = None,
         limit: Optional[int] = None,
-    ) -> List[Dict[str, Any]]:
+    ) -> List[Task]:
         """Query benchmark tasks.
 
         Args:
@@ -79,9 +80,11 @@ class TaskQueries:
         if limit:
             query += f" LIMIT {limit}"
 
-        return self.db.execute(query)
+        results = self.db.execute(query)
+        # Pydantic can handle the conversion directly since field names match
+        return [Task.model_validate(result) for result in results]
 
-    def get(self, task_id: str) -> Optional[Dict[str, Any]]:
+    def get(self, task_id: str) -> Optional[Task]:
         """Get a single task by ID.
 
         Args:

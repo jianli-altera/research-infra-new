@@ -1,9 +1,15 @@
 """Execution queries (Layer 2) - Domain-specific query interface."""
 
-from typing import List, Dict, Any, Optional
+from typing import List, Dict, Any, Optional, Union
 from datetime import datetime
 
 from fundamental_ocean.db.database import Database
+from fundamental_ocean.models import (
+    BenchmarkExecution,
+    UserExecution,
+    AgentTrace,
+    VerificationResult,
+)
 
 
 class ExecutionQueries:
@@ -39,7 +45,7 @@ class ExecutionQueries:
         trace_type: Optional[str] = None,
         filter: Optional[str] = None,
         limit: Optional[int] = None,
-    ) -> List[Dict[str, Any]]:
+    ) -> List[Union[BenchmarkExecution, UserExecution]]:
         """Query executions with common filters.
 
         Args:
@@ -175,7 +181,8 @@ class ExecutionQueries:
             else:
                 result["verifications"] = []
 
-        return results
+        # Convert results to model instances
+        return self._convert_to_models(results)
 
     def _build_query(
         self, where_clauses: List[str], having_clauses: List[str], limit: Optional[int]
@@ -239,7 +246,7 @@ class ExecutionQueries:
 
         return query
 
-    def get(self, trace_id: str) -> Optional[Dict[str, Any]]:
+    def get(self, trace_id: str) -> Optional[Union[BenchmarkExecution, UserExecution]]:
         """Get a single execution by trace ID.
 
         Args:
@@ -325,3 +332,64 @@ class ExecutionQueries:
 
         result = self.db.execute(query)
         return result[0]["count"] if result else 0
+
+    def _convert_to_models(
+        self, results: List[Dict[str, Any]]
+    ) -> List[Union[BenchmarkExecution, UserExecution]]:
+        """Convert raw database results to model instances.
+
+        Args:
+            results: List of raw database results
+
+        Returns:
+            List of BenchmarkExecution or UserExecution model instances
+        """
+        model_instances = []
+
+        for result in results:
+            # Convert agent_trace if present
+            agent_trace = None
+            if result.get("agent_trace"):
+                agent_trace = AgentTrace.model_validate(result["agent_trace"])
+
+            # Convert verifications if present
+            verifications = []
+            if result.get("verifications"):
+                for v in result["verifications"]:
+                    # Handle nested verifier agent trace
+                    if v.get("verifier_agent_trace"):
+                        v["verifier_trace"] = AgentTrace.model_validate(
+                            v.pop("verifier_agent_trace")
+                        )
+                    verifications.append(VerificationResult.model_validate(v))
+
+            # Prepare base execution data
+            execution_data = {
+                "agent_trace": agent_trace,
+                "output_files": result.get("output_files"),
+                "code_execution_environment": result.get("code_execution_environment"),
+                "started_at": result.get("started_at"),
+                "ended_at": result.get("ended_at"),
+                "duration_ms": result.get("duration_ms"),
+                "metadata": result.get("metadata"),
+                "execution_context": result.get("execution_context"),
+            }
+
+            # Create appropriate model based on source
+            if result.get("source") == "benchmark":
+                model = BenchmarkExecution(
+                    **execution_data,
+                    benchmark_run_id=result.get("benchmark_run_id", ""),
+                    task_id=result.get("task_id", ""),
+                    verification_ids=result.get("verification_ids"),
+                    verifications=verifications,  # Add verifications as an attribute
+                )
+            else:  # source == "user"
+                model = UserExecution(
+                    **execution_data,
+                    initial_files=result.get("initial_files", []),
+                )
+
+            model_instances.append(model)
+
+        return model_instances

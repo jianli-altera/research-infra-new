@@ -1,6 +1,6 @@
 # Ocean SDK API Specification - Query Interface
 
-**Focus**: Two levels of abstraction for querying the Ocean database
+**Focus**: Two levels of abstraction for querying the Ocean database with type-safe Pydantic models
 
 ---
 
@@ -8,13 +8,37 @@
 
 ```
 Ocean
-├── db                    # Layer 1: Raw SQL
-├── executions           # Layer 2: Domain queries
-├── tasks                # Layer 2: Domain queries
-└── verifications        # Layer 2: Domain queries
+├── db                    # Layer 1: Raw SQL (returns List[Dict])
+├── executions           # Layer 2: Domain queries (returns Pydantic models)
+├── tasks                # Layer 2: Domain queries (returns Pydantic models)
+└── verifications        # Layer 2: Domain queries (returns Pydantic models)
 ```
 
 **Note:** A Layer 3 (workflow aliases) could be added in the future for complex, repeated queries with custom business logic.
+
+---
+
+## Models
+
+The SDK uses Pydantic models for type safety and validation. Import from `fundamental_ocean.models`:
+
+```python
+from fundamental_ocean.models import (
+    AgentTrace,
+    VerificationResult,
+    Task,
+    BenchmarkExecution,
+    UserExecution,
+)
+```
+
+### Core Models
+
+- **AgentTrace**: Agent execution details (agent_name, message_history, tools, model)
+- **VerificationResult**: Verification scores and metadata 
+- **Task**: Benchmark task definitions
+- **BenchmarkExecution**: Execution from benchmark tasks (includes verifications)
+- **UserExecution**: User-created executions
 
 ---
 
@@ -26,7 +50,7 @@ Ocean
 def ocean.db.execute(query: str, params: Optional[Tuple] = None) -> List[Dict[str, Any]]
 ```
 
-Execute raw SQL and return results as list of dicts.
+Execute raw SQL and return results as list of dicts (no model conversion).
 
 **Example:**
 ```python
@@ -72,27 +96,35 @@ def query(
     max_score: Optional[float] = None,
     filter: Optional[str] = None,  # SQL escape hatch
     limit: Optional[int] = None,
-) -> List[Dict[str, Any]]
+) -> List[Union[BenchmarkExecution, UserExecution]]
 ```
 
 Query executions with common filters.
 
-**Returns:** List of dicts with fields:
-- `trace_id`, `task_id`, `benchmark_run_id`
-- `agent_trace` (full nested dict)
-- `verifications` (list of full verification dicts with verifier traces)
-- `avg_verification_score`, `verification_count`
-- `duration_ms`, `started_at`, `ended_at`
-- `code_execution_environment`, `source`
+**Returns:** List of `BenchmarkExecution` or `UserExecution` models with:
+- All fields from the base `BaseExecution` class
+- `agent_trace` (AgentTrace model)
+- For `BenchmarkExecution`: `verifications` (list of VerificationResult models)
+- Type-safe attribute access: `execution.task_id`, `execution.agent_trace.model`
+- Pydantic features: validation, serialization with `.model_dump()`, `.model_dump_json()`
 
 **Example:**
 ```python
-# Simple query
+# Simple query - returns typed models
 executions = ocean.executions.query(
     benchmark_run_id="abc123",
     min_score=8.0,
     limit=10
 )
+
+# Access model attributes with type safety
+for execution in executions:
+    print(f"Task: {execution.task_id}")
+    print(f"Agent: {execution.agent_trace.agent_name}")
+    if isinstance(execution, BenchmarkExecution):
+        print(f"Verifications: {len(execution.verifications)}")
+        for v in execution.verifications:
+            print(f"  Score: {v.score}")
 
 # Multiple filters
 executions = ocean.executions.query(
@@ -100,7 +132,7 @@ executions = ocean.executions.query(
     min_score=9.0
 )
 
-# Retrieve all spreadsheetbench 
+# Retrieve all spreadsheetbench agent executions
 executions = ocean.executions.query(
     filter="t.task_id LIKE '%spreadsheet_bench%'"
 )
@@ -125,13 +157,18 @@ executions = ocean.executions.query(
 ---
 
 ```python
-def get(trace_id: str) -> Optional[Dict[str, Any]]
+def get(trace_id: str) -> Optional[Union[BenchmarkExecution, UserExecution]]
 ```
       
 Get single execution by ID.
 
 ```python
 execution = ocean.executions.get("trace_12345")
+if execution:
+    print(f"Task: {execution.task_id}")
+    # Convert to dict/JSON if needed
+    data = execution.model_dump()
+    json_str = execution.model_dump_json()
 ```
 
 ---
@@ -158,24 +195,31 @@ def query(
     split: Optional[str] = None,
     filter: Optional[str] = None,
     limit: Optional[int] = None,
-) -> List[Dict[str, Any]]
+) -> List[Task]
 ```
 
-Query benchmark tasks.
+Query benchmark tasks. Returns `Task` models.
 
 **Example:**
 ```python
-# Get tasks by split
+# Get tasks by split - returns Task models
 tasks = ocean.tasks.query(
     split="train",
     limit=100
 )
 
+for task in tasks:
+    print(f"Task {task.task_id}: {task.description}")
+    print(f"Tags: {task.tags}")
+    
 # Search by content using filter
 tasks = ocean.tasks.query(
     filter="user_query ILIKE '%spreadsheet%'",
     limit=100
 )
+
+# Get single task
+task = ocean.tasks.get("Task_35")
 ```
 
 ---
@@ -191,16 +235,24 @@ def query(
     min_score: Optional[float] = None,
     filter: Optional[str] = None,
     limit: Optional[int] = None,
-) -> List[Dict[str, Any]]
+) -> List[VerificationResult]
 ```
 
-Query verification results.
+Query verification results. Returns `VerificationResult` models.
 
 **Example:**
 ```python
+# Get verifications for a trace
 verifications = ocean.verifications.query(
     trace_id="trace_12345"
 )
+
+for v in verifications:
+    print(f"Score: {v.score}, Type: {v.type}")
+    print(f"Reason: {v.reason}")
+    
+# Get single verification
+verification = ocean.verifications.get("verification_0")
 ```
 
 ---
@@ -209,10 +261,11 @@ verifications = ocean.verifications.query(
 
 ```python
 from fundamental_ocean import Ocean
+from fundamental_ocean.models import BenchmarkExecution
 
 ocean = Ocean()
 
-# Layer 2: Most common - domain queries
+# Layer 2: Most common - domain queries with typed models
 executions = ocean.executions.query(
     benchmark_run_id="abc123",
     min_score=8.0,
@@ -222,9 +275,19 @@ executions = ocean.executions.query(
 
 print(f"Found {len(executions)} executions")
 for exec in executions:
-    print(f"Task {exec['task_id']}: score {exec['avg_verification_score']}")
+    # Type-safe attribute access
+    print(f"Task {exec.task_id}")
+    print(f"Agent: {exec.agent_trace.agent_name} ({exec.agent_trace.model})")
+    
+    if isinstance(exec, BenchmarkExecution):
+        avg_score = sum(v.score for v in exec.verifications if v.score) / len(exec.verifications)
+        print(f"Average score: {avg_score:.2f}")
+        
+        # Convert to dict/JSON when needed
+        exec_dict = exec.model_dump(exclude_none=True)
+        exec_json = exec.model_dump_json()
 
-# Layer 1: Raw SQL when you need full control
+# Layer 1: Raw SQL when you need full control (returns dicts)
 custom_results = ocean.db.execute("""
     SELECT 
         t.task_id,
@@ -236,6 +299,10 @@ custom_results = ocean.db.execute("""
     GROUP BY t.task_id
     ORDER BY avg_score DESC
 """, params=("abc123",))
+
+# Raw SQL results are still dictionaries
+for row in custom_results:
+    print(f"{row['task_id']}: {row['avg_score']}")
 ```
 
 ---
@@ -243,9 +310,26 @@ custom_results = ocean.db.execute("""
 ## Design Principles
 
 1. **Layer 2 is the default** - Use domain queries for 90% of cases
-2. **Layer 1 for power users** - Drop to raw SQL when needed
-3. **Always return List[Dict]** - SDK returns data, not formatted strings
+2. **Layer 1 for power users** - Drop to raw SQL when needed (returns dicts)
+3. **Type safety with Pydantic** - Layer 2 returns validated models with IDE support
 4. **SQL escape hatch** - Every domain query has `filter` parameter for custom SQL
 5. **Common filters only** - Only add parameters for the most frequent, repeated filters
+6. **Easy serialization** - Models provide `.model_dump()` and `.model_dump_json()`
+
+## Model Conversion Reference
+
+```python
+# From model to dict/JSON
+model_dict = execution.model_dump()                    # Full dict
+model_dict = execution.model_dump(exclude_none=True)  # Exclude None values
+json_string = execution.model_dump_json()              # JSON string
+
+# From dict to model (if needed)
+from fundamental_ocean.models import BenchmarkExecution
+execution = BenchmarkExecution.model_validate(data_dict)
+
+# From JSON string to model
+execution = BenchmarkExecution.model_validate_json(json_string)
+```
 
 ---
