@@ -1,165 +1,210 @@
 # Fundamental Ocean
 
-A powerful command-line interface for querying PostgreSQL databases with advanced filtering capabilities, smart SQL generation, and rich JSON export features.
+A powerful SDK and CLI for querying databases, creating data manifests, and processing AI agent execution traces.
 
 ## Features
 
-🚀 **Smart Query Building**
-- Automatic WHERE/HAVING clause detection
-- Support for aggregate functions with proper SQL generation
-- Nested field exclusion with dot notation
-
-🔍 **Advanced Filtering**
-- Filter executions, verifications, and tasks
-- Support for complex conditions with AND, OR, parentheses
-- Aggregate function support (AVG, COUNT, MIN, MAX)
-
-📊 **Multiple Output Formats**
-- Table format (human-readable, default)
-- JSON format (with full nested data and selective field exclusion)
-- CSV format (spreadsheet-compatible)
+🔍 **Data Querying** - Query executions, tasks, and verifications with type-safe SDK or flexible CLI
+📦 **Manifest Creation** - Select and package data for processing workflows  
+⚡ **Data Processing** - Run distributed processing jobs on Modal
+🏷️ **Type Safety** - Pydantic models for SDK with full IDE support
+📊 **Export Formats** - JSON, CSV, or formatted tables
 
 ## Installation
 
-### From Source
-
 ```bash
+# From Google Cloud Artifact Registry (requires access)
+uv pip install --extra-index-url https://oauth2accesstoken:$(gcloud auth print-access-token)@us-central1-python.pkg.dev/fundamental-labs/fundamental-pypi fundamental-ocean
+
+# From github (requires access)
+uv pip install fundamental-ocean @ git+https://github.com/lyfegame/fundamental-ocean.git
+
+# From source
 git clone https://github.com/altera-ai/fundamental-ocean.git
 cd fundamental-ocean
-uv venv
-source ./.venv/bin/activate
 uv pip install -e .
-```
-
-## Configuration
-
-Set up your database connection using environment variables (these are already in the repo's `.env`):
-
-### Option 1: Full Connection String
-```bash
-export DATABASE_URL="postgresql://user:password@host:port/database"
 ```
 
 ## Quick Start
 
-```bash
-# Show available commands
-ocean --help
+### 1. Data Querying
 
-# Show example queries
-ocean examples
+**SDK:**
+```python
+from fundamental_ocean import Ocean
 
-# Query executions by benchmark run id
-ocean db executions --benchmark-run-id 3f612998_longcut_20251001_062401
+ocean = Ocean()
 
-# Query executions with filtering
-ocean db executions --filter "avg_verification_score > 8" --limit 10
+# Query executions with type-safe models
+executions = ocean.executions.query(
+    benchmark_run_id="abc123", 
+    min_score=8.0,
+    limit=10
+)
 
-# Export to JSON with field exclusion
-ocean db executions --format json --limit 5 > results.json
-
-# Get database schema information
-ocean schema traces
+for exec in executions:
+    print(f"{exec.task_id}: {exec.agent_trace.model}")
+    if hasattr(exec, 'verifications'):
+        avg_score = sum(v.score for v in exec.verifications) / len(exec.verifications)
+        print(f"Average score: {avg_score:.2f}")
 ```
 
-## Usage Examples
-
-### Basic Queries
-
+**CLI:**
 ```bash
-# Find high-performing executions
-ocean db executions --filter "avg_verification_score > 9" --limit 10
+# Query executions
+ocean db executions --benchmark-run-id abc123 --min-score 8.0 --limit 10
 
-# Find executions for a specific task
-ocean db executions --filter "t.task_id = 'Task_35'" --limit 5
+# Export to JSON
+ocean db executions --filter "avg_verification_score > 8" --format json > results.json
 
-# Find executions by agent and environment
-ocean db executions --filter "at.agent_name = 'shortcut' AND t.code_execution_environment = 'spreadjs'"
+# Query tasks
+ocean tasks --split train --limit 100
 ```
 
-### Advanced Filtering
+### 2. Creating Manifests (Data Selection)
 
-```bash
-# Complex conditions with aggregate functions
-ocean db executions --where "t.code_execution_environment = 'spreadjs'" --having "AVG(vr.score) > 8"
+**SDK:**
+```python
+# Create manifest from executions
+manifest_uri = ocean.manifests.from_executions(
+    dataset="high-score-excel",
+    benchmark_run_id="abc123",
+    min_score=8.0,
+    split="train",
+    sample=100,  # Random sample
+    seed=42
+)
+print(f"Created: {manifest_uri}")
 
-# Recent high-performing executions
-ocean db executions --filter "t.started_at > NOW() - INTERVAL '7 days' AND avg_verification_score > 8"
+# Create from tasks
+manifest_uri = ocean.manifests.from_tasks(
+    dataset="spreadsheet-tasks",
+    split="test",
+    filter="user_query LIKE '%pivot%'"
+)
 ```
 
-### Data Export and Analysis
-
+**CLI:**
 ```bash
-# Export full data to JSON
-ocean db executions --filter "avg_verification_score > 7" --format json > full_data.json
+# Select executions and create manifest
+ocean select executions \
+  --dataset high-score-excel \
+  --benchmark-run-id abc123 \
+  --min-score 8.0 \
+  --split train \
+  --sample 100
 
-# Export without large nested objects (lighter files)
-ocean db executions --format json > light_data.json
-
-# Export to CSV for spreadsheet analysis
-ocean verifications --filter "vr.score > 8" --format csv > high_scores.csv
+# Select tasks
+ocean select tasks \
+  --dataset spreadsheet-tasks \
+  --split test \
+  --filter "user_query LIKE '%pivot%'"
 ```
 
-### Field Exclusion (JSON only)
+### 3. Data Processing
 
-Control exactly what data is included in JSON exports:
+**SDK:**
+```python
+# Submit processing job
+job = ocean.process.submit(
+    manifest="ocean://staging/my-dataset/train/manifests/2024-01-01T00-00-00Z.jsonl",
+    script="processors/my_processor.py",
+    packages=["pandas", "numpy"],
+    env_vars={"API_KEY": "secret"}
+)
 
-```bash
-# Exclude entire sections
-ocean db executions --format json
+print(f"Job ID: {job['run_id']}")
+print(f"Status: {job['status']}")
 
-# Exclude specific nested fields
-ocean db executions --format json
+# Check job status
+status = ocean.process.status(job['run_id'])
+print(f"Progress: {status['processed']}/{status['total']} entries")
 
-# Fine-grained exclusions
-ocean db executions --format json
+# List recent jobs
+jobs = ocean.process.list(limit=10)
 ```
 
-## Database Schema
-
-The CLI expects a PostgreSQL database with tables for executions, verifications, agent traces, and tasks. Use the schema command to explore your database structure:
-
+**CLI:**
 ```bash
-ocean schema traces
-ocean schema verification_results
-ocean schema agent_traces
-ocean schema tasks
+# Submit processing job
+ocean process submit \
+  --manifest ocean://staging/my-dataset/train/manifests/2024-01-01T00-00-00Z.jsonl \
+  --script processors/my_processor.py
+
+# Check status
+ocean process status proc_20240101_120000_abc123
+
+# List jobs
+ocean process list --limit 10
 ```
 
-## Available Commands
+## Core Capabilities
 
-- **`executions`**: Query execution traces with aggregated verification scores
-- **`verifications`**: Query individual verification results
-- **`tasks`**: Query task definitions with performance statistics
-- **`schema`**: Show database table schemas
-- **`examples`**: Show detailed usage examples
+### Querying
+- **Executions**: Agent execution traces with verification scores
+- **Tasks**: Benchmark task definitions
+- **Verifications**: Individual verification results
+- **Raw SQL**: Direct database access for complex queries
 
-## Field Reference
+### Manifest Creation
+- Select data from query results
+- Package into versioned manifests
+- Support for sampling and splitting
+- Automatic URI generation
 
-### Execution Queries
-**Non-aggregate fields** (use in `--filter` or `--where`):
-- `t.task_id`, `t.benchmark_run_id`, `t.duration_ms`
-- `t.code_execution_environment`, `t.source`
-- `at.agent_name`, `at.model`
+### Processing
+- Distributed processing on Modal
+- Custom processor scripts
+- Progress tracking
+- Result retrieval
 
-**Aggregate fields** (use in `--filter` or `--having`):
-- `AVG(vr.score)`, `COUNT(vr.verification_id)`
-- `MIN(vr.score)`, `MAX(vr.score)`
-- Or use aliases: `avg_verification_score`, `verification_count`
+## Models (SDK)
 
-### Verification Queries
-- `vr.verification_id`, `vr.score`, `vr.type`
-- `vr.task_id`, `vr.benchmark_run_id`
-- `t.code_execution_environment`
-- `at.agent_name`, `at.model`
+```python
+from fundamental_ocean.models import (
+    BenchmarkExecution,  # Execution with verifications
+    UserExecution,       # User-created execution
+    Task,                # Benchmark task
+    VerificationResult,  # Verification score
+    AgentTrace          # Agent conversation
+)
+```
 
-## Output Formats
+## Advanced Examples
 
-### Table Format (Default)
-Human-readable tabular output perfect for terminal viewing.
+### Complex Filtering
+```python
+# SDK with filter escape hatch
+executions = ocean.executions.query(
+    agent_name="shortcut",
+    filter="at.model ILIKE '%sonnet%' AND t.duration_ms < 30000"
+)
 
-### JSON Format
-Rich structured data with full nested objects. Supports field exclusion for customized exports.
+# CLI equivalent
+ocean db executions --agent shortcut --filter "at.model ILIKE '%sonnet%' AND t.duration_ms < 30000"
+```
 
-### CSV Format
-Comma-separated values suitable for spreadsheet applications and data analysis tools.
+### Processing Pipeline
+```python
+# 1. Query data
+executions = ocean.executions.query(min_score=9.0)
+
+# 2. Create manifest
+manifest_uri = ocean.manifests.from_executions(
+    dataset="high-quality",
+    min_score=9.0
+)
+
+# 3. Process data
+job = ocean.process.submit(
+    manifest=manifest_uri,
+    script="enhance_traces.py"
+)
+
+# 4. Monitor progress
+while True:
+    status = ocean.process.status(job['run_id'])
+    if status['status'] == 'completed':
+        break
+    time.sleep(10)
+```

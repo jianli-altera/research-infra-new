@@ -21,8 +21,8 @@ requirements = [
 
 setup(
     name="fundamental-ocean",
-    version="1.0.0",
-    description="A powerful CLI for querying PostgreSQL databases with advanced filtering and JSON export capabilities",
+    version="2.0.0",
+    description="A powerful SDK and CLI for querying databases, creating data manifests, and processing AI agent execution traces",
     long_description=long_description,
     long_description_content_type="text/markdown",
     author="Altera",
