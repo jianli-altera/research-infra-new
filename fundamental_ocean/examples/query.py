@@ -43,6 +43,11 @@ def test_sdk():
             #     print(f"  {key}: {execution[key]}")
             print("\n")
 
+        executions = ocean.executions.query(
+            filter="t.task_id LIKE '%spreadsheet_bench%'"
+        )
+        print(f"Retrieved {len(executions)} executions")
+
 
 if __name__ == "__main__":
     try:

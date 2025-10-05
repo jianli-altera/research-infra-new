@@ -97,8 +97,12 @@ executions = ocean.executions.query(
 # Multiple filters
 executions = ocean.executions.query(
     agent_name="shortcut",
-    code_execution_environment="excel",
     min_score=9.0
+)
+
+# Retrieve all spreadsheetbench 
+executions = ocean.executions.query(
+    filter="t.task_id LIKE '%spreadsheet_bench%'"
 )
 
 # With SQL escape hatch for complex conditions
