@@ -16,7 +16,7 @@ app = typer.Typer(
 def executions(
     dataset: Annotated[str, typer.Option("--dataset", help="Dataset name")],
     benchmark_run_id: Annotated[
-        Optional[str], typer.Option("--benchmark-run", "-r")
+        Optional[str], typer.Option("--benchmark-run-id", "-r")
     ] = None,
     task_id: Annotated[Optional[str], typer.Option("--task")] = None,
     agent_name: Annotated[Optional[str], typer.Option("--agent")] = None,
@@ -243,7 +243,7 @@ def verifications(
     trace_id: Annotated[Optional[str], typer.Option("--trace")] = None,
     task_id: Annotated[Optional[str], typer.Option("--task")] = None,
     benchmark_run_id: Annotated[
-        Optional[str], typer.Option("--benchmark-run", "-r")
+        Optional[str], typer.Option("--benchmark-run-id", "-r")
     ] = None,
     min_score: Annotated[Optional[float], typer.Option("--min-score")] = None,
     filter: Annotated[Optional[str], typer.Option("--filter", "-f")] = None,

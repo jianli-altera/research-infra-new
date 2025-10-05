@@ -10,14 +10,14 @@ def show_examples():
 Example Usage:
 
 1. Find executions with high average verification scores:
-   ocean executions --filter "avg_verification_score > 9" --limit 10
-   OR: ocean executions --filter "AVG(vr.score) > 9" --limit 10
+   ocean db executions --filter "avg_verification_score > 9" --limit 10
+   OR: ocean db executions --filter "AVG(vr.score) > 9" --limit 10
 
 2. Find executions for a specific task:
-   ocean executions --filter "t.task_id = 'Task_35'" --limit 5
+   ocean db executions --filter "t.task_id = 'Task_35'" --limit 5
 
 3. Find executions by agent and environment:
-   ocean executions --filter "at.agent_name = 'shortcut' AND t.code_execution_environment = 'excel'"
+   ocean db executions --filter "at.agent_name = 'shortcut' AND t.code_execution_environment = 'excel'"
 
 4. Find verification results with scores above 9:
    ocean verifications --filter "vr.score > 9" --limit 20
@@ -29,28 +29,28 @@ Example Usage:
    ocean tasks --filter "user_query LIKE '%spreadsheet%'" --limit 10
 
 7. Find executions with long duration:
-   ocean executions --filter "t.duration_ms > 30000" --limit 10
+   ocean db executions --filter "t.duration_ms > 30000" --limit 10
 
 8. Find recent executions:
-   ocean executions --filter "t.started_at > NOW() - INTERVAL '7 days'" --limit 20
+   ocean db executions --filter "t.started_at > NOW() - INTERVAL '7 days'" --limit 20
 
 9. Find executions with multiple conditions (aggregate + non-aggregate):
-   ocean executions --where "t.code_execution_environment = 'excel'" --having "AVG(vr.score) > 8"
+   ocean db executions --where "t.code_execution_environment = 'excel'" --having "AVG(vr.score) > 8"
 
 10. Export results to JSON (with full agent trace and verification details):
-   ocean executions --filter "AVG(vr.score) > 9" --format json > results.json
+   ocean db executions --filter "AVG(vr.score) > 9" --format json > results.json
 
 11. Export to JSON without verification traces (lighter output):
-    ocean executions --filter "avg_verification_score > 7" --format json --exclude verifications > results_light.json
+    ocean db executions --filter "avg_verification_score > 7" --format json --exclude verifications > results_light.json
 
 12. Export to JSON excluding only verifier agent traces (keep verification scores but remove conversation history):
-    ocean executions --filter "t.task_id = 'Task_35'" --format json --exclude verifications.verifier_agent_trace > results_medium.json
+    ocean db executions --filter "t.task_id = 'Task_35'" --format json --exclude verifications.verifier_agent_trace > results_medium.json
 
 13. Export to JSON excluding agent message history but keeping other agent info:
-    ocean executions --filter "t.task_id = 'Task_35'" --format json --exclude agent_trace.message_history > results_no_messages.json
+    ocean db executions --filter "t.task_id = 'Task_35'" --format json --exclude agent_trace.message_history > results_no_messages.json
 
 14. Export to JSON with only basic data (exclude both agent traces and verifications):
-    ocean executions --filter "t.task_id = 'Task_35'" --format json --exclude verifications agent_trace > results_basic.json
+    ocean db executions --filter "t.task_id = 'Task_35'" --format json --exclude verifications agent_trace > results_basic.json
 
 15. Get CSV output:
     ocean verifications --filter "vr.score > 8" --format csv > verifications.csv

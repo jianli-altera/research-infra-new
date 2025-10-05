@@ -59,16 +59,16 @@ def test_cli():
         try:
             data = json.loads(stdout)
             if isinstance(data, list):
-                print(f"✓ ocean executions --format json works: {len(data)} results")
+                print(f"✓ ocean db executions --format json works: {len(data)} results")
                 tests_passed += 1
             else:
-                print("❌ ocean executions returned non-list JSON")
+                print("❌ ocean db executions returned non-list JSON")
                 tests_failed += 1
         except json.JSONDecodeError:
-            print("❌ ocean executions returned invalid JSON")
+            print("❌ ocean db executions returned invalid JSON")
             tests_failed += 1
     else:
-        print(f"❌ ocean executions failed (code={code})")
+        print(f"❌ ocean db executions failed (code={code})")
         tests_failed += 1
 
     # Query tasks
@@ -173,19 +173,19 @@ def test_cli():
     # Table format
     code, stdout, stderr = run_command("ocean db executions --limit 1 --format table")
     if code == 0 and len(stdout) > 0:
-        print("✓ ocean executions --format table works")
+        print("✓ ocean db executions --format table works")
         tests_passed += 1
     else:
-        print("❌ ocean executions --format table failed")
+        print("❌ ocean db executions --format table failed")
         tests_failed += 1
 
     # CSV format
     code, stdout, stderr = run_command("ocean db executions --limit 1 --format csv")
     if code == 0 and len(stdout) > 0:
-        print("✓ ocean executions --format csv works")
+        print("✓ ocean db executions --format csv works")
         tests_passed += 1
     else:
-        print("❌ ocean executions --format csv failed")
+        print("❌ ocean db executions --format csv failed")
         tests_failed += 1
 
     # Test 6: Filters
@@ -194,10 +194,10 @@ def test_cli():
     # Short flag
     code, stdout, stderr = run_command("ocean db executions --limit 1 --format json")
     if code == 0:
-        print("✓ ocean executions with flags works")
+        print("✓ ocean db executions with flags works")
         tests_passed += 1
     else:
-        print("❌ ocean executions with flags failed")
+        print("❌ ocean db executions with flags failed")
         tests_failed += 1
 
     # Filter parameter
@@ -205,10 +205,10 @@ def test_cli():
         'ocean db executions --filter "1=1" --limit 1 --format json'
     )
     if code == 0:
-        print("✓ ocean executions --filter works")
+        print("✓ ocean db executions --filter works")
         tests_passed += 1
     else:
-        print("❌ ocean executions --filter failed")
+        print("❌ ocean db executions --filter failed")
         tests_failed += 1
 
     # Test 7: Error handling

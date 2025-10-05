@@ -19,7 +19,7 @@ app = typer.Typer(help="Query database (display results)", no_args_is_help=True)
 @app.command("executions")
 def executions(
     benchmark_run_id: Annotated[
-        Optional[str], typer.Option("--benchmark-run", "-r")
+        Optional[str], typer.Option("--benchmark-run-id", "-r")
     ] = None,
     task_id: Annotated[Optional[str], typer.Option("--task")] = None,
     agent_name: Annotated[Optional[str], typer.Option("--agent")] = None,
@@ -99,7 +99,7 @@ def verifications(
     trace_id: Annotated[Optional[str], typer.Option("--trace")] = None,
     task_id: Annotated[Optional[str], typer.Option("--task")] = None,
     benchmark_run_id: Annotated[
-        Optional[str], typer.Option("--benchmark-run", "-r")
+        Optional[str], typer.Option("--benchmark-run-id", "-r")
     ] = None,
     min_score: Annotated[Optional[float], typer.Option("--min-score")] = None,
     filter: Annotated[Optional[str], typer.Option("--filter", "-f")] = None,
@@ -152,7 +152,7 @@ def raw(
 @app.command("count")
 def count(
     benchmark_run_id: Annotated[
-        Optional[str], typer.Option("--benchmark-run", "-r")
+        Optional[str], typer.Option("--benchmark-run-id", "-r")
     ] = None,
     agent_name: Annotated[Optional[str], typer.Option("--agent")] = None,
     min_score: Annotated[Optional[float], typer.Option("--min-score")] = None,

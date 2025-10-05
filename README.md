@@ -19,11 +19,6 @@ A powerful command-line interface for querying PostgreSQL databases with advance
 - JSON format (with full nested data and selective field exclusion)
 - CSV format (spreadsheet-compatible)
 
-🎛️ **Flexible Configuration**
-- Environment variable configuration
-- No hardcoded credentials
-- Easy deployment and sharing
-
 ## Installation
 
 ### From Source
@@ -45,15 +40,6 @@ Set up your database connection using environment variables (these are already i
 export DATABASE_URL="postgresql://user:password@host:port/database"
 ```
 
-### Option 2: Individual Components
-```bash
-export DB_HOST="your-host"
-export DB_PORT="5432"
-export DB_NAME="your-database"
-export DB_USER="your-username"
-export DB_PASSWORD="your-password"
-```
-
 ## Quick Start
 
 ```bash
@@ -63,11 +49,14 @@ ocean --help
 # Show example queries
 ocean examples
 
+# Query executions by benchmark run id
+ocean db executions --benchmark-run-id 3f612998_longcut_20251001_062401
+
 # Query executions with filtering
-ocean executions --filter "avg_verification_score > 8" --limit 10
+ocean db executions --filter "avg_verification_score > 8" --limit 10
 
 # Export to JSON with field exclusion
-ocean executions --format json --exclude verifications.agent_trace --limit 5 > results.json
+ocean db executions --format json --exclude verifications.agent_trace --limit 5 > results.json
 
 # Get database schema information
 ocean schema traces
@@ -79,33 +68,33 @@ ocean schema traces
 
 ```bash
 # Find high-performing executions
-ocean executions --filter "avg_verification_score > 9" --limit 10
+ocean db executions --filter "avg_verification_score > 9" --limit 10
 
 # Find executions for a specific task
-ocean executions --filter "t.task_id = 'Task_35'" --limit 5
+ocean db executions --filter "t.task_id = 'Task_35'" --limit 5
 
 # Find executions by agent and environment
-ocean executions --filter "at.agent_name = 'shortcut' AND t.code_execution_environment = 'spreadjs'"
+ocean db executions --filter "at.agent_name = 'shortcut' AND t.code_execution_environment = 'spreadjs'"
 ```
 
 ### Advanced Filtering
 
 ```bash
 # Complex conditions with aggregate functions
-ocean executions --where "t.code_execution_environment = 'spreadjs'" --having "AVG(vr.score) > 8"
+ocean db executions --where "t.code_execution_environment = 'spreadjs'" --having "AVG(vr.score) > 8"
 
 # Recent high-performing executions
-ocean executions --filter "t.started_at > NOW() - INTERVAL '7 days' AND avg_verification_score > 8"
+ocean db executions --filter "t.started_at > NOW() - INTERVAL '7 days' AND avg_verification_score > 8"
 ```
 
 ### Data Export and Analysis
 
 ```bash
 # Export full data to JSON
-ocean executions --filter "avg_verification_score > 7" --format json > full_data.json
+ocean db executions --filter "avg_verification_score > 7" --format json > full_data.json
 
 # Export without large nested objects (lighter files)
-ocean executions --format json --exclude verifications.verifier_agent_trace agent_trace.message_history > light_data.json
+ocean db executions --format json --exclude verifications.verifier_agent_trace agent_trace.message_history > light_data.json
 
 # Export to CSV for spreadsheet analysis
 ocean verifications --filter "vr.score > 8" --format csv > high_scores.csv
@@ -117,13 +106,13 @@ Control exactly what data is included in JSON exports:
 
 ```bash
 # Exclude entire sections
-ocean executions --format json --exclude verifications agent_trace
+ocean db executions --format json --exclude verifications agent_trace
 
 # Exclude specific nested fields
-ocean executions --format json --exclude verifications.verifier_agent_trace
+ocean db executions --format json --exclude verifications.verifier_agent_trace
 
 # Fine-grained exclusions
-ocean executions --format json --exclude agent_trace.message_history verifications.metadata
+ocean db executions --format json --exclude agent_trace.message_history verifications.metadata
 ```
 
 ## Database Schema

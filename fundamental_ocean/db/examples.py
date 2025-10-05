@@ -11,7 +11,7 @@ Example Usage:
 
 1. Find executions with high average verification scores:
    ocean db executions --filter "avg_verification_score > 9" --limit 10
-   OR: ocean executions --filter "AVG(vr.score) > 9" --limit 10
+   OR: ocean db executions --filter "AVG(vr.score) > 9" --limit 10
 
 2. Find executions for a specific task:
    ocean db executions --filter "t.task_id = 'Task_35'" --limit 5
