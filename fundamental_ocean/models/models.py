@@ -1,7 +1,8 @@
 from typing import Any
+from pydantic import BaseModel, Field
 
 
-class AgentTrace:
+class AgentTrace(BaseModel):
     agent_name: str  # verifier, shortcut, longcut
     trace_id: str
     message_history: list[dict[str, Any]]
@@ -10,7 +11,7 @@ class AgentTrace:
     model: str
 
 
-class VerificationResult:
+class VerificationResult(BaseModel):
     verification_id: str  # e.g., "verification_0"
     trace_id: str  # Reference to the parent trace
     task_id: str  # e.g., "Task_35"
@@ -26,7 +27,7 @@ class VerificationResult:
     metadata: dict[str, Any] | None = None
 
 
-class Task:
+class Task(BaseModel):
     task_id: str | None = None
     description: str | None = None
     tags: list[str] | None = None
@@ -44,7 +45,7 @@ class Task:
     split: str | None = None  # train, test
 
 
-class BaseExecution:
+class BaseExecution(BaseModel):
     """Base class for all execution types"""
 
     agent_trace: AgentTrace | None = None
@@ -65,7 +66,7 @@ class UserExecution(BaseExecution):
     """Execution created by users directly"""
 
     initial_files: list[str]  # User-provided initial files
-    source: str = "user"
+    source: str = Field(default="user")
 
 
 class BenchmarkExecution(BaseExecution):
@@ -76,4 +77,4 @@ class BenchmarkExecution(BaseExecution):
     verification_ids: list[str] | None = (
         None  # ["verification_0", "verification_1", "verification_2"]
     )
-    source: str = "benchmark"
+    source: str = Field(default="benchmark")
