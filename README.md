@@ -56,7 +56,7 @@ ocean db executions --benchmark-run-id 3f612998_longcut_20251001_062401
 ocean db executions --filter "avg_verification_score > 8" --limit 10
 
 # Export to JSON with field exclusion
-ocean db executions --format json --exclude verifications.agent_trace --limit 5 > results.json
+ocean db executions --format json --limit 5 > results.json
 
 # Get database schema information
 ocean schema traces
@@ -94,7 +94,7 @@ ocean db executions --filter "t.started_at > NOW() - INTERVAL '7 days' AND avg_v
 ocean db executions --filter "avg_verification_score > 7" --format json > full_data.json
 
 # Export without large nested objects (lighter files)
-ocean db executions --format json --exclude verifications.verifier_agent_trace agent_trace.message_history > light_data.json
+ocean db executions --format json > light_data.json
 
 # Export to CSV for spreadsheet analysis
 ocean verifications --filter "vr.score > 8" --format csv > high_scores.csv
@@ -106,13 +106,13 @@ Control exactly what data is included in JSON exports:
 
 ```bash
 # Exclude entire sections
-ocean db executions --format json --exclude verifications agent_trace
+ocean db executions --format json
 
 # Exclude specific nested fields
-ocean db executions --format json --exclude verifications.verifier_agent_trace
+ocean db executions --format json
 
 # Fine-grained exclusions
-ocean db executions --format json --exclude agent_trace.message_history verifications.metadata
+ocean db executions --format json
 ```
 
 ## Database Schema

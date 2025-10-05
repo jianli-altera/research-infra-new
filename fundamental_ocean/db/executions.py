@@ -63,8 +63,8 @@ class ExecutionQueries:
             List of execution dictionaries with fields:
                 - trace_id, task_id, benchmark_run_id
                 - agent_trace (full nested dict)
-                - verifications (list of full verification dicts)
-                - avg_verification_score, verification_count
+                - verifications (list of full verification dicts with verifier agent traces)
+                - avg_verification_score, verification_count, min/max_verification_score
                 - duration_ms, started_at, ended_at
                 - code_execution_environment, source
 
@@ -126,15 +126,64 @@ class ExecutionQueries:
         # Build the query
         query = self._build_query(where_clauses, having_clauses, limit)
 
-        # Execute and return
-        return self.db.execute(query)
+        # Execute main query
+        results = self.db.execute(query)
+
+        # Fetch full verification details for each execution
+        for result in results:
+            if result.get("verification_ids"):
+                # Query for full verification details
+                verifications_query = """
+                SELECT 
+                    vr.verification_id,
+                    vr.trace_id,
+                    vr.task_id,
+                    vr.benchmark_run_id,
+                    vr.type as verification_type,
+                    vr.score,
+                    vr.reason,
+                    vr.output_files,
+                    vr.started_at as verification_started_at,
+                    vr.ended_at as verification_ended_at,
+                    vr.duration_ms as verification_duration_ms,
+                    vr.metadata as verification_metadata,
+                    -- Include verifier agent trace if exists
+                    CASE 
+                        WHEN vr.verifier_trace_id IS NOT NULL THEN
+                            jsonb_build_object(
+                                'id', vat.id,
+                                'agent_name', vat.agent_name,
+                                'trace_id', vat.trace_id,
+                                'message_history', vat.message_history,
+                                'tools', vat.tools,
+                                'model', vat.model,
+                                'langgraph_trace', vat.langgraph_trace,
+                                'created_at', vat.created_at
+                            )
+                        ELSE NULL
+                    END as verifier_agent_trace
+                FROM verification_results vr
+                LEFT JOIN agent_traces vat ON vr.verifier_trace_id = vat.id
+                WHERE vr.trace_id = %s
+                ORDER BY vr.verification_id
+                """
+
+                verifications = self.db.execute(
+                    verifications_query, (result["trace_id"],)
+                )
+                result["verifications"] = verifications
+            else:
+                result["verifications"] = []
+
+        return results
 
     def _build_query(
         self, where_clauses: List[str], having_clauses: List[str], limit: Optional[int]
     ) -> str:
         """Build the SQL query for executions.
 
-        This query returns full data including agent traces and verifications.
+        This query returns full data including agent traces and aggregated verification stats.
+        Full verification details are fetched separately.
         """
         query = """
         SELECT 

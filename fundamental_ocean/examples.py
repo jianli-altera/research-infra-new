@@ -41,16 +41,16 @@ Example Usage:
    ocean db executions --filter "AVG(vr.score) > 9" --format json > results.json
 
 11. Export to JSON without verification traces (lighter output):
-    ocean db executions --filter "avg_verification_score > 7" --format json --exclude verifications > results_light.json
+    ocean db executions --filter "avg_verification_score > 7" --format json > results_light.json
 
 12. Export to JSON excluding only verifier agent traces (keep verification scores but remove conversation history):
-    ocean db executions --filter "t.task_id = 'Task_35'" --format json --exclude verifications.verifier_agent_trace > results_medium.json
+    ocean db executions --filter "t.task_id = 'Task_35'" --format json > results_medium.json
 
 13. Export to JSON excluding agent message history but keeping other agent info:
-    ocean db executions --filter "t.task_id = 'Task_35'" --format json --exclude agent_trace.message_history > results_no_messages.json
+    ocean db executions --filter "t.task_id = 'Task_35'" --format json > results_no_messages.json
 
 14. Export to JSON with only basic data (exclude both agent traces and verifications):
-    ocean db executions --filter "t.task_id = 'Task_35'" --format json --exclude verifications agent_trace > results_basic.json
+    ocean db executions --filter "t.task_id = 'Task_35'" --format json > results_basic.json
 
 15. Get CSV output:
     ocean verifications --filter "vr.score > 8" --format csv > verifications.csv
@@ -115,14 +115,5 @@ JSON Output Features:
   * All metadata and timing information
 - Alias and raw queries that return trace data are automatically enriched with full verification details
 - Perfect for detailed analysis and processing with tools like jq
-
-Field Exclusion:
-- Use --exclude to remove specific fields from JSON output
-- Supports nested field exclusion with dot notation (e.g., 'verifications.verifier_agent_trace')
-- Top-level exclusions: 'verifications', 'agent_trace', 'verification_ids'
-- Nested exclusions: 'verifications.verifier_agent_trace', 'agent_trace.message_history'
-- Multiple fields: --exclude verifications agent_trace
-- Mixed exclusions: --exclude agent_trace.message_history verifications.verifier_agent_trace
-- Useful for fine-grained control over output size and content
     """
     print(examples)

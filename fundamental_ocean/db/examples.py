@@ -39,18 +39,21 @@ Example Usage:
 
 10. Export results to JSON (with full agent trace and verification details):
    ocean db executions --filter "AVG(vr.score) > 9" --format json > results.json
+   # Note: executions now include a 'verifications' field with full verification details
 
-11. Export to JSON without verification traces (lighter output):
-    ocean db executions --filter "avg_verification_score > 7" --format json --exclude verifications > results_light.json
+11. Query executions and access full verification data:
+    # Using SDK:
+    executions = ocean.executions.query(benchmark_run_id="abc123")
+    for exec in executions:
+        print(f"Execution {exec['trace_id']} has {len(exec['verifications'])} verifications")
+        for ver in exec['verifications']:
+            print(f"  - Score: {ver['score']}, Type: {ver['verification_type']}")
 
-12. Export to JSON excluding only verifier agent traces (keep verification scores but remove conversation history):
-    ocean db executions --filter "t.task_id = 'Task_35'" --format json --exclude verifications.verifier_agent_trace > results_medium.json
-
-13. Export to JSON excluding agent message history but keeping other agent info:
-    ocean db executions --filter "t.task_id = 'Task_35'" --format json --exclude agent_trace.message_history > results_no_messages.json
-
-14. Export to JSON with only basic data (exclude both agent traces and verifications):
-    ocean db executions --filter "t.task_id = 'Task_35'" --format json --exclude verifications agent_trace > results_basic.json
+12. Full verification details include verifier agent traces when available:
+    # Each verification in exec['verifications'] contains:
+    # - verification_id, score, type, reason
+    # - verification timestamps and duration
+    # - verifier_agent_trace (if a verifier agent was used)
 
 15. Get CSV output:
     ocean db verifications --filter "vr.score > 8" --format csv > verifications.csv
@@ -88,17 +91,9 @@ Advanced Usage:
 JSON Output Features:
 - When using --format json, the CLI provides enriched data including:
   * Full agent trace content (complete conversation history, tools, model info)
-  * Complete verification details with verifier agent traces
+  * Complete verification details with verifier agent traces (NEW: full verifications in 'verifications' field)
   * All metadata and timing information
+- executions.query() now returns full verification details for each execution
 - Perfect for detailed analysis and processing with tools like jq
-
-Field Exclusion:
-- Use --exclude to remove specific fields from JSON output
-- Supports nested field exclusion with dot notation (e.g., 'verifications.verifier_agent_trace')
-- Top-level exclusions: 'verifications', 'agent_trace', 'verification_ids'
-- Nested exclusions: 'verifications.verifier_agent_trace', 'agent_trace.message_history'
-- Multiple fields: --exclude verifications agent_trace
-- Mixed exclusions: --exclude agent_trace.message_history verifications.verifier_agent_trace
-- Useful for fine-grained control over output size and content
     """
     print(examples)

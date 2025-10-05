@@ -37,7 +37,8 @@ def test_sdk():
             benchmark_run_id="3f612998_longcut_20251001_062401", limit=2
         )
         for execution in executions:
-            print(execution.keys())
+            print(execution["agent_trace"])
+            print(execution["verifications"])
             # for key in execution.keys():
             #     print(f"  {key}: {execution[key]}")
             print("\n")
