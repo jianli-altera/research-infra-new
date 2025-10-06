@@ -189,7 +189,7 @@ Always use the available tools to execute code and reason through problems."""
             # print("🔍 DEBUG: Saving all SQL results to file...")
             
             # Create comprehensive content with all results
-            content = f"""# Database Analysis Results
+            content = f"""
 
 **Benchmark Run ID:** `{benchmark_run_id}`
 **Analysis Timestamp:** {__import__('datetime').datetime.now().isoformat()}
@@ -199,11 +199,6 @@ Always use the available tools to execute code and reason through problems."""
             
             for i, result in enumerate(all_results, 1):
                 content += f"""## {i}. {result['template_name'].replace('_', ' ').title()}
-
-**Query:**
-```sql
-{result['query']}
-```
 
 **Results:**
 ```

@@ -122,7 +122,8 @@ class ModalOceanAgent:
             report_result = self.report_loop.process(
                 instruction=state["instruction"],
                 research_files=[],
-                output_mode=output_mode
+                output_mode=output_mode,
+                benchmark_run_id=state["benchmark_run_id"]
             )
             
             # Update state with report content
