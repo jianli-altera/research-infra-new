@@ -11,6 +11,7 @@ import os
 import subprocess
 import tempfile
 import random
+import json
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
@@ -18,6 +19,35 @@ from typing import Any, Dict, List, Optional, Tuple
 from langchain_core.tools import StructuredTool
 
 logger = logging.getLogger(__name__)
+
+
+def get_modal_volume_path(benchmark_run_id: str) -> str:
+    """Get the Modal volume path for a benchmark run, organized by benchmark/run."""
+    return f"/data/benchmarks/{benchmark_run_id}"
+
+
+def ensure_modal_volume_directory(benchmark_run_id: str) -> str:
+    """Ensure the Modal volume directory exists for a benchmark run."""
+    volume_path = get_modal_volume_path(benchmark_run_id)
+    os.makedirs(volume_path, exist_ok=True)
+    return volume_path
+
+
+def create_benchmark_summary_impl(benchmark_run_id: str, summary_data: dict) -> str:
+    """Create a summary file in the Modal volume for a benchmark run."""
+    try:
+        volume_path = ensure_modal_volume_directory(benchmark_run_id)
+        summary_file = Path(volume_path) / "summary.json"
+        
+        with open(summary_file, 'w', encoding='utf-8') as f:
+            json.dump(summary_data, f, indent=2)
+            
+        logger.info(f"Created benchmark summary in Modal volume: {summary_file}")
+        return f"Successfully created summary file: {summary_file}"
+        
+    except Exception as e:
+        logger.error(f"Error creating benchmark summary: {str(e)}")
+        return f"Error creating summary: {str(e)}"
 
 
 @dataclass
@@ -59,8 +89,30 @@ def write_file_impl(content: str, filename: str, directory: str = ".") -> str:
 
 
 def list_files_impl(directory: str = ".") -> str:
-    """List all files in the specified directory."""
+    """List all files in the specified directory, with special handling for Modal volume paths."""
     try:
+        # Check if we're running on Modal (volume path exists)
+        if os.path.exists("/data"):
+            # Running on Modal - use Modal volume path
+            if not directory.startswith("/data"):
+                # Extract benchmark_run_id from directory path or use as-is
+                if "/" in directory:
+                    # Extract benchmark_run_id from path like "fundamental_ocean/analyze/files/benchmark_id"
+                    benchmark_run_id = directory.split("/")[-1]
+                else:
+                    benchmark_run_id = directory
+                
+                volume_path = get_modal_volume_path(benchmark_run_id)
+                directory = volume_path
+                logger.info(f"Using Modal volume path: {directory}")
+            else:
+                logger.info(f"Using provided Modal path: {directory}")
+        else:
+            # Running locally - use local filesystem
+            if not directory.startswith("/") and not directory.startswith("."):
+                directory = f"fundamental_ocean/analyze/files/{directory}"
+                logger.info(f"Using local filesystem path: {directory}")
+        
         files = []
         for root, dirs, filenames in os.walk(directory):
             level = root.replace(directory, '').count(os.sep)
@@ -80,38 +132,78 @@ def list_files_impl(directory: str = ".") -> str:
 
 
 def read_file_impl(filename: str, directory: str = ".") -> str:
-    """Read content from a file."""
+    """Read content from a file, with special handling for Modal volume paths."""
     try:
+        # Check if we're running on Modal (volume path exists)
+        if os.path.exists("/data"):
+            # Running on Modal - use Modal volume path
+            if not directory.startswith("/data"):
+                # Extract benchmark_run_id from directory path or use as-is
+                if "/" in directory:
+                    # Extract benchmark_run_id from path like "fundamental_ocean/analyze/files/benchmark_id"
+                    benchmark_run_id = directory.split("/")[-1]
+                else:
+                    benchmark_run_id = directory
+                
+                volume_path = get_modal_volume_path(benchmark_run_id)
+                directory = volume_path
+                logger.info(f"Reading from Modal volume path: {directory}")
+            else:
+                logger.info(f"Reading from provided Modal path: {directory}")
+        else:
+            # Running locally - use local filesystem
+            if not directory.startswith("/") and not directory.startswith("."):
+                directory = f"fundamental_ocean/analyze/files/{directory}"
+                logger.info(f"Reading from local filesystem path: {directory}")
+        
         file_path = Path(directory) / filename
         
         if not file_path.exists():
-            return f"File not found: {file_path}"
+            # Try to list available files for debugging
+            try:
+                available_files = []
+                for root, dirs, files in os.walk(directory):
+                    for file in files:
+                        available_files.append(os.path.join(root, file))
+                if available_files:
+                    return f"File not found: {file_path}\nAvailable files in {directory}:\n" + "\n".join(available_files)
+                else:
+                    return f"File not found: {file_path}\nNo files found in {directory}"
+            except:
+                return f"File not found: {file_path}"
             
         with open(file_path, 'r', encoding='utf-8') as f:
             content = f.read()
             
+        logger.info(f"Successfully read file: {file_path} ({len(content)} characters)")
         return f"File Contents:\n```\n{content}\n```"
         
     except Exception as e:
+        logger.error(f"Error reading file {filename} from {directory}: {str(e)}")
         return f"Error reading file {filename}: {str(e)}"
 
 
 def save_to_file_impl(content: str, filename: str, benchmark_run_id: str) -> str:
-    """Save content to a file in the research filesystem under fundamental_ocean/analyze/files/<benchmark_run_id>."""
+    """Save content to a file in the Modal volume under /data/benchmarks/<benchmark_run_id>/."""
     try:
-        # Create the directory structure: fundamental_ocean/analyze/files/<benchmark_run_id>/
-        directory = f"fundamental_ocean/analyze/files/{benchmark_run_id}"
-        Path(directory).mkdir(parents=True, exist_ok=True)
-        
-        file_path = Path(directory) / filename
+        # Use Modal volume path: /data/benchmarks/<benchmark_run_id>/
+        volume_path = ensure_modal_volume_directory(benchmark_run_id)
+        file_path = Path(volume_path) / filename
         
         with open(file_path, 'w', encoding='utf-8') as f:
             f.write(content)
             
-        return f"Successfully saved to {file_path}"
+        logger.info(f"Saved file to Modal volume: {file_path} ({len(content)} characters)")
+        return f"Successfully saved to Modal volume: {file_path}"
         
     except Exception as e:
-        return f"Error saving file {filename}: {str(e)}"
+        logger.error(f"Error saving file {filename} to Modal volume: {str(e)}")
+        # Try to provide more helpful error information
+        try:
+            volume_path = get_modal_volume_path(benchmark_run_id)
+            return f"Error saving file {filename}: {str(e)}\nVolume path: {volume_path}\nVolume exists: {os.path.exists(volume_path)}"
+        except:
+            return f"Error saving file {filename}: {str(e)}"
 
 
 def reason_tool_impl(problem: str, system_prompt: Optional[str] = None) -> str:
@@ -325,6 +417,13 @@ query_files_tool = StructuredTool.from_function(
 
 # ===== TOOL REGISTRY =====
 
+# Create the benchmark summary tool
+create_benchmark_summary_tool = StructuredTool.from_function(
+    name="create_benchmark_summary",
+    description="Create a summary JSON file in the Modal volume for a benchmark run",
+    func=create_benchmark_summary_impl
+)
+
 TOOLS = {
     "write_file": write_file_tool,
     "list_files": list_files_tool,
@@ -333,6 +432,7 @@ TOOLS = {
     "reason_tool": reason_tool,
     "run_code": run_code_tool,
     "query_files": query_files_tool,
+    "create_benchmark_summary": create_benchmark_summary_tool,
 }
 
 def get_tool(tool_name: str):

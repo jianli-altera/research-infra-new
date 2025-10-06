@@ -5,11 +5,42 @@ import typer  # type: ignore
 from typing_extensions import Annotated
 from rich.console import Console  # type: ignore
 from rich.panel import Panel  # type: ignore
-from fundamental_ocean.analyze.modal_ocean_agent import ModalOceanAgent
+from fundamental_ocean.analyze.modal_ocean_agent import ModalOceanAgentClient
 from fundamental_ocean.cli.types import ProfileOption, ConfigOption
 
 app = typer.Typer(help="Run Ocean Agent analysis workflow", no_args_is_help=True)
 console = Console()
+
+
+@app.command()
+def deploy(
+    profile: ProfileOption = None,
+    config: ConfigOption = None,
+):
+    """Deploy the Ocean Agent to Modal for persistent deployment."""
+    try:
+        console.print(Panel("Deploying Ocean Agent to Modal...", title="Modal Deployment", border_style="blue"))
+        
+        # Run modal deploy command
+        import subprocess
+        result = subprocess.run([
+            "modal", "deploy", "fundamental_ocean/analyze/modal_ocean_agent.py"
+        ], capture_output=True, text=True)
+        
+        if result.returncode == 0:
+            console.print("[bold green]✅ Deployment successful![/bold green]")
+            console.print("App: ocean-kraken")
+            console.print("Function: run_analysis")
+            console.print("Volume: kraken-data")
+            console.print("\nYou can now run analysis commands without deployment overhead.")
+        else:
+            console.print(f"[bold red]❌ Deployment failed:[/bold red]")
+            console.print(result.stderr)
+            raise typer.Exit(1)
+            
+    except Exception as e:
+        console.print(f"[bold red]Error deploying to Modal: {e}[/bold red]")
+        raise typer.Exit(1)
 
 
 @app.command()
@@ -45,17 +76,16 @@ def run(
             console.print("Using default model: claude-3-5-sonnet-20241022")
             model_name = "claude-3-5-sonnet-20241022"
         
-        # Initialize the Ocean Agent
-        console.print(f"Initializing Ocean Agent with model: {model_name}")
-        agent = ModalOceanAgent(model_name=model_name)
+        # Initialize the Modal Ocean Agent Client
+        console.print(f"Initializing Modal Ocean Agent with model: {model_name}")
+        console.print("Connecting to ocean-kraken environment...")
+        agent = ModalOceanAgentClient(model_name=model_name)
+
         
         # Run the complete analysis workflow
         console.print("\n[bold blue]Starting analysis workflow...[/bold blue]")
-        console.print("1. Running research phase...")
-        console.print("2. Running report phase...")
-        console.print("3. Finalizing output...")
         
-        # Execute the analysis
+        # Execute the analysis using the deployed function
         result = agent.process(
             instruction=instruction,
             benchmark_run_id=benchmark_run_id

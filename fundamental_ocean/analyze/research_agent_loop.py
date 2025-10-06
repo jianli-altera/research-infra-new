@@ -120,7 +120,6 @@ Format your plan clearly and provide actionable steps."""
     def _get_actor_agent_prompt(self) -> str:
         """Get the system prompt for the actor agent."""
         prompt = dynamic_actor_agent_system_prompt("", "")
-        # print(f"🔍 DEBUG: Actor agent prompt length: {len(prompt)} characters")
         return prompt
 
     def _get_coding_agent_prompt(self) -> str:
@@ -143,13 +142,11 @@ When you receive a coding task:
 5. Provide insights and recommendations
 
 Always use the available tools to execute code and reason through problems."""
-        # print(f"🔍 DEBUG: Coding agent prompt length: {len(prompt)} characters")
         return prompt
 
     def _get_update_plan_prompt(self) -> str:
         """Get the system prompt for the update plan agent."""
         prompt = dynamic_update_plan_system_prompt("", "", list(TOOLS.keys()))
-        # print(f"🔍 DEBUG: Update plan agent prompt length: {len(prompt)} characters")
         return prompt
     
     def _run_sql_templates(self, state: ResearchAgentState) -> None:
@@ -158,18 +155,18 @@ Always use the available tools to execute code and reason through problems."""
             from fundamental_ocean.analyze.constants import SQL_TEMPLATES
             
             instruction = state["context"]["instruction"]
-            # Use the actual benchmark_run_id from the context, not a generated one
             benchmark_run_id = state["context"].get("benchmark_run_id", "unknown_benchmark")
             all_results = []
             
-            # print(f"🔍 DEBUG: Running {len(SQL_TEMPLATES)} SQL templates...")
             
             for template_name, template_query in SQL_TEMPLATES.items():
-                # print(f"🔍 DEBUG: Running SQL template: {template_name}")
                 
                 # Format the template with the benchmark_run_id
                 formatted_query = template_query.format(benchmark_run_id=benchmark_run_id)
-                sql_command = self.ocean.db.execute(formatted_query)
+                print(f"🔍 DEBUG: Formatted query: {formatted_query}")
+                logger.info(f"🔍 DEBUG: Formatted query: {formatted_query}")
+                # sql_command = self.ocean.db.execute(formatted_query)
+                sql_command = f'ocean db raw "{formatted_query}"'
                 
                 # Execute the SQL query
                 sql_result = TOOLS["run_code"].invoke({
@@ -185,11 +182,6 @@ Always use the available tools to execute code and reason through problems."""
                 }
                 all_results.append(template_result)
                 
-                # print(f"🔍 DEBUG: Completed SQL template: {template_name}")
-            
-            # Save all SQL results to a single file
-            # print("🔍 DEBUG: Saving all SQL results to file...")
-            
             # Create comprehensive content with all results
             content = f"""
 

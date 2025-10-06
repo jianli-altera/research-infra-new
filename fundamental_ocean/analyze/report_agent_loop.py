@@ -135,7 +135,6 @@ Output a complete, professional report ready for delivery."""
     
     def _planner_agent(self, state: ReportAgentState) -> ReportAgentState:
         """Planner agent - creates the report structure and plan using tools."""
-        # print(f"🔍 DEBUG: Planner agent running...")
         
         instruction = state["context"]["instruction"]
         benchmark_run_id = state["context"].get("benchmark_run_id", "unknown_benchmark")
@@ -149,7 +148,6 @@ Output a complete, professional report ready for delivery."""
             files_list = TOOLS["list_files"].invoke({"directory": f"fundamental_ocean/analyze/files/{benchmark_run_id}"})
             files_info = f"\n\nAvailable research files:\n{files_list}"
         except Exception as e:
-            # print(f"🔍 DEBUG: Error listing files: {e}")
             files_info = f"\n\nError listing files: {str(e)}"
         
         messages = [
@@ -161,12 +159,10 @@ Output a complete, professional report ready for delivery."""
         state["report_plan"] = response.content
         state["messages"].append(response)
         
-        # print(f"🔍 DEBUG: Planner agent completed: {len(response.content)} characters")
         return state
     
     def _writer_agent(self, state: ReportAgentState) -> ReportAgentState:
         """Writer agent - writes the report content using tools to read files."""
-        # print(f"🔍 DEBUG: Writer agent running...")
         
         instruction = state["context"]["instruction"]
         report_plan = state["report_plan"] or ""
@@ -192,7 +188,6 @@ Output a complete, professional report ready for delivery."""
                 research_content += f"--- Error reading database_analysis_results.md: {str(e)} ---\n"
                 
         except Exception as e:
-            # print(f"🔍 DEBUG: Error in file operations: {e}")
             research_content = f"\n\n--- Error in file operations: {str(e)} ---\n"
         
         messages = [
@@ -210,12 +205,10 @@ Original instruction: {instruction}""")
         state["report_content"] = response.content
         state["messages"].append(response)
         
-        # print(f"🔍 DEBUG: Writer agent completed: {len(response.content)} characters")
         return state
     
     def _finalizer_agent(self, state: ReportAgentState) -> ReportAgentState:
         """Finalizer agent - polishes and finalizes the report using tools."""
-        # print(f"🔍 DEBUG: Finalizer agent running...")
         
         instruction = state["context"]["instruction"]
         report_content = state["report_content"] or ""
@@ -233,9 +226,7 @@ Original instruction: {instruction}""")
                 "benchmark_run_id": benchmark_run_id
             })
             state["messages"].append(AIMessage(content=f"Report saved: {save_result}"))
-            # print(f"🔍 DEBUG: Report saved: {save_result}")
         except Exception as e:
-            # print(f"🔍 DEBUG: Error saving report: {e}")
             state["messages"].append(AIMessage(content=f"Error saving report: {str(e)}"))
         
         messages = [
@@ -252,7 +243,6 @@ Output requirements: {output_mode}""")
         state["report_content"] = response.content
         state["messages"].append(response)
         
-        # print(f"🔍 DEBUG: Finalizer agent completed: {len(response.content)} characters")
         return state
     
     def process(self, instruction: str, research_files: List[str], 
@@ -270,7 +260,7 @@ Output requirements: {output_mode}""")
             The generated report content
         """
         try:
-            # Create initial state with context like research agent loop
+            # Create initial state with context
             initial_state = {
                 "messages": [HumanMessage(content=instruction)],
                 "context": {
@@ -286,7 +276,7 @@ Output requirements: {output_mode}""")
                 "current_section": None
             }
             
-            # Create config with thread_id for the checkpointer
+            # Create config with thread_id
             config = {"configurable": {"thread_id": "report_session"}}
             
             # Execute the report generation workflow
