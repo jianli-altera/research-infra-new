@@ -163,7 +163,6 @@ Always use the available tools to execute code and reason through problems."""
                 
                 # Format the template with the benchmark_run_id
                 formatted_query = template_query.format(benchmark_run_id=benchmark_run_id)
-                print(f"🔍 DEBUG: Formatted query: {formatted_query}")
                 logger.info(f"🔍 DEBUG: Formatted query: {formatted_query}")
                 # sql_command = self.ocean.db.execute(formatted_query)
                 sql_command = f'ocean db raw "{formatted_query}"'
@@ -210,20 +209,16 @@ Always use the available tools to execute code and reason through problems."""
             })
             
             state["findings"].append(f"Database analysis completed with {len(SQL_TEMPLATES)} templates: {save_result}")
-            # print(f"🔍 DEBUG: All SQL templates completed and saved")
             
         except Exception as e:
-            # print(f"🔍 DEBUG: Error running SQL templates: {e}")
             state["findings"].append(f"Error running SQL templates: {str(e)}")
     
     def _initial_plan_agent(self, state: ResearchAgentState) -> ResearchAgentState:
         """Initial plan agent - runs SQL templates and creates a research plan."""
-        # print(f"🔍 DEBUG: Initial plan agent running...")
         
         instruction = state["context"]["instruction"]
         
         # First, run SQL templates deterministically
-        # print(f"🔍 DEBUG: Running SQL templates in initial planning phase...")
         self._run_sql_templates(state)
         
         # Then create the research plan
@@ -238,12 +233,10 @@ Always use the available tools to execute code and reason through problems."""
         state["research_plan"] = response.content
         state["messages"].append(response)
         
-        # print(f"🔍 DEBUG: Initial plan created: {len(response.content)} characters")
         return state
     
     def _actor_agent(self, state: ResearchAgentState) -> ResearchAgentState:
         """Actor agent - gathers information using tools."""
-        # print(f"🔍 DEBUG: Actor agent running...")
         
         instruction = state["context"]["instruction"]
         prompt = dynamic_actor_agent_system_prompt(instruction, "")
@@ -252,21 +245,17 @@ Always use the available tools to execute code and reason through problems."""
         try:
             # The actor agent can now focus on other information gathering tasks
             # since SQL templates are already run in the initial planning phase
-            # print("🔍 DEBUG: Actor agent continuing with information gathering...")
             
             # Add any additional tool usage here as needed
             state["findings"].append("Actor agent completed information gathering phase")
             
         except Exception as e:
-            # print(f"🔍 DEBUG: Error in actor agent tool usage: {e}")
             state["findings"].append(f"Error in tool usage: {str(e)}")
         
-        # print(f"🔍 DEBUG: Actor agent completed with {len(state['findings'])} findings")
         return state
     
     def _coding_agent(self, state: ResearchAgentState) -> ResearchAgentState:
         """Coding agent - executes code and analyzes results."""
-        # print(f"🔍 DEBUG: Coding agent running...")
         
         prompt = self._get_coding_agent_prompt()
         
@@ -279,12 +268,10 @@ Always use the available tools to execute code and reason through problems."""
         state["findings"].append(f"Code analysis: {response.content}")
         state["messages"].append(response)
         
-        # print(f"🔍 DEBUG: Coding agent completed: {len(response.content)} characters")
         return state
     
     def _update_plan_agent(self, state: ResearchAgentState) -> ResearchAgentState:
         """Update plan agent - updates the research plan based on findings."""
-        # print(f"🔍 DEBUG: Update plan agent running...")
         
         instruction = state["context"]["instruction"]
         old_plan = state["research_plan"] or ""
@@ -301,7 +288,6 @@ Always use the available tools to execute code and reason through problems."""
         state["research_plan"] = response.content
         state["messages"].append(response)
         
-        # print(f"🔍 DEBUG: Update plan agent completed: {len(response.content)} characters")
         return state
 
     def _should_handoff_to_coding(self, state: ResearchAgentState) -> str:

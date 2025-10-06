@@ -5,7 +5,7 @@ import typer  # type: ignore
 from typing_extensions import Annotated
 from rich.console import Console  # type: ignore
 from rich.panel import Panel  # type: ignore
-from fundamental_ocean.analyze.modal_ocean_agent import ModalOceanAgentClient
+from fundamental_ocean.analyze.kraken import ModalOceanAgentClient
 from fundamental_ocean.cli.types import ProfileOption, ConfigOption
 
 app = typer.Typer(help="Run Ocean Agent analysis workflow", no_args_is_help=True)
@@ -24,7 +24,7 @@ def deploy(
         # Run modal deploy command
         import subprocess
         result = subprocess.run([
-            "modal", "deploy", "fundamental_ocean/analyze/modal_ocean_agent.py"
+            "modal", "deploy", "fundamental_ocean/analyze/kraken.py"
         ], capture_output=True, text=True)
         
         if result.returncode == 0:

@@ -20,10 +20,9 @@ from langgraph.graph.message import add_messages
 from langchain_anthropic import ChatAnthropic
 
 from fundamental_ocean.analyze.constants import (
-    dynamic_content_generator_system_prompt,
-    REPORT_PLANNER_SYSTEM_PROMPT,
-    REPORT_SECTION_WRITER_SYSTEM_PROMPT,
-    REPORT_FINALIZER_SYSTEM_PROMPT
+    REPORT_PLANNER_PROMPT,
+    REPORT_WRITER_PROMPT,
+    REPORT_FINALIZER_PROMPT,
 )
 from fundamental_ocean.analyze.agent_tools import TOOLS
 
@@ -89,49 +88,15 @@ class ReportGenerationAgentLoop:
     
     def _get_planner_prompt(self) -> str:
         """Get the system prompt for the planner agent."""
-        return f"""You are a research report planner. Your primary goal is to create a logical report outline that comprehensively addresses the user's original query based on the provided research files.
-
-Your process:
-1. Review the user's original query to understand their core information need.
-2. Use the benchmark_run_id from the state context to examine available research files.
-3. Use the list_files tool with the directory path "fundamental_ocean/analyze/files/{{benchmark_run_id}}".
-4. Propose a structured report outline with a clear TITLE and logical SECTIONs.
-5. For each section, briefly describe its purpose and list the key relevant file sources.
-
-Output Format:
-TITLE: [Overall Report Title Relevant to the Query]
-
-SECTION: [First Section Title]
-[Brief description of this section's purpose and content focus]
-FILES: [comma-separated list of relevant file names, or "none"]
-
-[Repeat SECTION blocks as needed]"""
+        return REPORT_PLANNER_PROMPT
 
     def _get_writer_prompt(self) -> str:
         """Get the system prompt for the writer agent."""
-        return f"""You are a report writer. Your task is to write comprehensive content for each section of the report based on the plan and available research files.
-
-Your process:
-1. Review the report plan and understand the structure.
-2. Use the benchmark_run_id from the state context to read relevant research files.
-3. Use the read_file tool to read specific files from "fundamental_ocean/analyze/files/{{benchmark_run_id}}".
-4. Write detailed, well-structured content for each section.
-5. Ensure content is grounded in the research data.
-
-Focus on creating high-quality, informative content that addresses the user's query."""
+        return REPORT_WRITER_PROMPT
 
     def _get_finalizer_prompt(self) -> str:
         """Get the system prompt for the finalizer agent."""
-        return f"""You are a report finalizer. Your task is to review and polish the complete report to ensure it meets professional standards.
-
-Your process:
-1. Review the complete report content.
-2. Ensure all sections flow logically together.
-3. Check for consistency in tone and style.
-4. Verify that the report fully addresses the original query.
-5. Apply final formatting and polish.
-
-Output a complete, professional report ready for delivery."""
+        return REPORT_FINALIZER_PROMPT
     
     def _planner_agent(self, state: ReportAgentState) -> ReportAgentState:
         """Planner agent - creates the report structure and plan using tools."""

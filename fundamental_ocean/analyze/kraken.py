@@ -102,9 +102,9 @@ def run_analysis(
             return """Error: Anthropic API key not found on Modal secrets."""
         
         # Setup LangSmith tracing for Modal environment
-        os.environ["LANGCHAIN_TRACING_V2"] = "true"
-        os.environ["LANGCHAIN_PROJECT"] = "agent-observability"
-        os.environ["LANGCHAIN_ENDPOINT"] = "https://api.smith.langchain.com"
+        os.environ["LANGCHAIN_TRACING_V2"] = os.getenv("LANGCHAIN_TRACING_V2")
+        os.environ["LANGCHAIN_PROJECT"] = os.getenv("LANGCHAIN_PROJECT")
+        os.environ["LANGCHAIN_ENDPOINT"] = os.getenv("LANGCHAIN_ENDPOINT")
         
         # Check if LangSmith API key is available
         langsmith_api_key = os.getenv("LANGCHAIN_API_KEY")

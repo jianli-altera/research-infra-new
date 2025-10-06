@@ -1,24 +1,25 @@
 # Ocean Agent - AI-Powered Analysis
 
-The Ocean Agent is an advanced AI-powered tool for comprehensive benchmark analysis, built with LangGraph and featuring Modal sandbox integration for secure code execution.
+The Ocean Agent is an advanced AI-powered tool for comprehensive benchmark analysis, built with LangGraph and featuring Modal cloud deployment for scalable, secure analysis operations.
 
 ## Features
 
-🤖 **AI-Powered Analysis**
-- LangGraph-based conversational AI for benchmark analysis
-- Real-time database querying with natural language
+🤖 **Multi-Agent Analysis Framework**
+- LangGraph-based multi-agent system with research and report phases
+- Real-time database querying with Ocean SDK integration
 - Comprehensive benchmark summaries with statistical analysis
-- GPT fallback support for reliability
+- Claude 3.5 Sonnet for advanced reasoning and analysis
 
-🔒 **Modal Sandbox Integration**
-- Secure code execution in isolated Modal containers
-- Enhanced security for all analysis operations
-- Scalable cloud-based processing
+☁️ **Modal Cloud Deployment**
+- Persistent cloud deployment for fast, reliable analysis
+- Scalable processing with Modal's infrastructure
+- Persistent storage with Modal volumes for file management
+- LangSmith tracing for observability and debugging
 
-💬 **Interactive Chat Interface**
-- Deep analysis through conversational interface
-- Natural language database queries
-- Real-time insights and recommendations
+📊 **Comprehensive Analysis Workflow**
+- Research phase: Database analysis and data collection
+- Report phase: Professional report generation and formatting
+- File management: Automatic saving and organization of analysis artifacts
 
 ## Installation
 
@@ -26,55 +27,42 @@ The Ocean Agent is included with Fundamental Ocean. No additional installation r
 
 ## Usage
 
-### Generate Benchmark Summary
+Runs on a persistent deployment with:
+- App name: `ocean-kraken`
+- Function: `run_analysis`
+- Volume: `kraken-data` (for persistent file storage)
+
+### Run Analysis
 
 ```bash
-# Standard analysis
-ocean analyze summary <benchmark_id>
+# Run complete analysis workflow (research + report)
+ocean analyze run <benchmark_id>
 
-# With Modal sandbox (enhanced security)
-ocean analyze summary <benchmark_id> --modal
-```
+# With custom instruction
+ocean analyze run <benchmark_id> --instruction "Analyze the performance patterns and identify optimization opportunities"
 
-### Interactive Chat Analysis
-
-```bash
-# Standard chat
-ocean analyze chat <benchmark_id>
-
-# With Modal sandbox
-ocean analyze chat <benchmark_id> --modal
-```
-
-### Model Selection
-
-```bash
-# Use specific model
-ocean analyze summary <benchmark_id> --model claude-sonnet-4-5-20250929
-ocean analyze chat <benchmark_id> --model gpt-4o
+# With specific model
+ocean analyze run <benchmark_id> --model claude-3-5-sonnet-20241022
 ```
 
 ## Examples
 
-### Comprehensive Benchmark Analysis
+### Complete Analysis Workflow
 
 ```bash
-# Generate detailed summary
-ocean analyze summary 8c59d4a7_longcut_20251001_203653
+# 1. Run comprehensive analysis
+ocean analyze run 8c59d4a7_longcut_20251001_203653
 
-# Use Modal sandbox for enhanced analysis
-ocean analyze summary 8c59d4a7_longcut_20251001_203653 --modal
+# 2. Run with custom analysis focus
+ocean analyze run 8c59d4a7_longcut_20251001_203653 --instruction "Focus on error patterns and success factors"
 ```
 
-### Interactive Analysis
+### Analysis Output
 
-```bash
-# Start interactive chat
-ocean analyze chat 8c59d4a7_longcut_20251001_203653
-
-# Chat with Modal sandbox
-ocean analyze chat 8c59d4a7_longcut_20251001_203653 --modal
-```
+The Ocean Agent generates:
+- **Database Analysis Results**: SQL template execution and data insights
+- **Final Report**: Professional analysis report with executive summary
+- **File Organization**: All artifacts saved to Modal volume `/data/benchmarks/<benchmark_id>/`
 
 ## Verified Benchmark IDs
 
@@ -86,51 +74,71 @@ The Ocean Agent has been tested with these benchmark IDs:
 
 ## Analysis Features
 
-### Comprehensive Summaries
-- **Benchmark Overview**: Task counts, success rates, performance metrics
-- **Verification Statistics**: Score distributions, success/failure analysis
-- **Task Breakdown**: Detailed success and failure categorization
-- **Prompt Analysis**: LLM-powered analysis of prompt patterns and effectiveness
-- **Success Cases**: Detailed analysis of why tasks succeeded
-- **Failure Cases**: Root cause analysis of task failures
-- **Recommendations**: Actionable insights for improvement
+### Research Phase
+- **Database Analysis**: Automated SQL template execution for comprehensive data collection
+- **Ocean SDK Integration**: Direct database queries using Ocean's structured API
+- **Data Collection**: Systematic gathering of benchmark metrics and statistics
+- **File Management**: Automatic saving of analysis artifacts to Modal volume
 
-### Interactive Chat Capabilities
-- **Natural Language Queries**: Ask questions about benchmark data
-- **Real-time Analysis**: Get instant insights and statistics
-- **Deep Dives**: Explore specific tasks, patterns, or trends
-- **Custom Queries**: Run custom SQL queries through natural language
+### Report Phase
+- **Professional Report Generation**: Structured analysis reports with executive summaries
+- **Multi-Agent Workflow**: Specialized agents for planning, writing, and finalizing reports
+- **Content Organization**: Clear sections for findings, analysis, and recommendations
+- **File Integration**: Seamless reading and processing of research artifacts
+
+### File Management
+- **Persistent Storage**: All files saved to Modal volume for cross-session persistence
+- **Organized Structure**: Files organized by benchmark ID in `/data/benchmarks/<benchmark_id>/`
+- **Automatic Cleanup**: Proper file organization and management
 
 ## Technical Architecture
 
 ### Core Components
-- **OceanAgent**: Main agent class with LangGraph integration
-- **ModalOceanAgent**: Enhanced version with Modal sandbox support
-- **SummaryGenerator**: Handles comprehensive benchmark analysis
-- **DatabaseTools**: Natural language to SQL conversion
-- **Constants**: System prompts and SQL templates
+- **ModalOceanAgent**: Main orchestrator with research and report phases
+- **ResearchAgentLoop**: Multi-agent system for database analysis and data collection
+- **ReportAgentLoop**: Multi-agent system for professional report generation
+- **AgentTools**: File management, database queries, and code execution tools
+- **Constants**: SQL templates and system prompts
 
-### Modal Integration
-- **Secure Execution**: All code runs in isolated Modal containers
-- **Scalable Processing**: Cloud-based analysis for large datasets
-- **Enhanced Security**: Sandboxed environment prevents data exposure
+### Modal Cloud Deployment
+- **Persistent Deployment**: Ocean Agent runs on Modal's cloud infrastructure
+- **Volume Storage**: Persistent file storage with `kraken-data` volume
+- **Function Deployment**: `run_analysis` function deployed as `ocean-kraken` app
+- **LangSmith Integration**: Comprehensive tracing and observability
 
-### LLM Support
-- **Primary**: Anthropic Claude (claude-sonnet-4-5-20250929)
-- **Fallback**: OpenAI GPT-4o for reliability
-- **Model Selection**: Choose your preferred model via CLI
+### Multi-Agent Workflow
+- **Research Phase**: Database analysis, data collection, and file generation
+- **Report Phase**: Planning, writing, and finalizing professional reports
+- **State Management**: LangGraph state management across agent transitions
+- **Tool Integration**: Seamless tool usage across all agents
 
 ## Configuration
 
-The Ocean Agent uses the same database configuration as Fundamental Ocean. No additional setup required.
+### Prerequisites
+
+1. **Modal Setup**: Ensure Modal is installed and authenticated
+   ```bash
+   pip install modal
+   modal token new
+   ```
+
+2. **Database Access**: Verify your database connection
+   ```bash
+   ocean db raw "SELECT COUNT(*) FROM benchmark_runs"
+   ```
+
+3. **Secrets**: Ensure Modal secrets are configured:
+   - `anthropic`: Contains `ANTHROPIC_API_KEY`
+   - `langsmith-secret`: Contains `LANGCHAIN_API_KEY`
 
 ## Troubleshooting
 
 ### Common Issues
 
-1. **LLM Initialization Failed**: The agent will automatically fall back to GPT-4o
-2. **Modal Connection Issues**: Ensure Modal is properly configured and authenticated
-3. **Database Access**: Verify your database connection is working with `ocean db raw "SELECT 1"`
+1. **Function Not Deployed**: Run `ocean analyze deploy` first
+2. **Volume Not Found**: The system will create the `kraken-data` volume automatically
+3. **File Reading Issues**: Check Modal volume permissions and file paths
+4. **LangSmith Traces Missing**: Verify `langsmith-secret` is configured in Modal
 
 ### Getting Help
 
@@ -141,36 +149,49 @@ ocean --help
 # Show analyze command help
 ocean analyze --help
 
-# Test database connection
-ocean db raw "SELECT COUNT(*) FROM benchmark_runs"
+# Deploy the Ocean Agent
+ocean analyze deploy
+
+# Test analysis
+ocean analyze run <benchmark_id>
 ```
 
 ## Advanced Usage
 
-### Custom Analysis
-
-The Ocean Agent supports custom analysis through the interactive chat interface:
+### Custom Analysis Instructions
 
 ```bash
-# Start chat and ask specific questions
-ocean analyze chat <benchmark_id>
-> What's the success rate for tasks with "model" in the name?
-> Show me the top 10 highest scoring tasks
-> Analyze the prompt patterns for failed tasks
+# Focus on specific aspects
+ocean analyze run <benchmark_id> --instruction "Analyze error patterns and success factors"
+
+# Performance analysis
+ocean analyze run <benchmark_id> --instruction "Focus on performance metrics and optimization opportunities"
+
+# Detailed investigation
+ocean analyze run <benchmark_id> --instruction "Provide detailed analysis of task failures and recommendations"
 ```
 
-### Modal Sandbox Benefits
+### File Management
 
-When using `--modal` flag:
-- Enhanced security for code execution
-- Scalable cloud processing
-- Isolated environment for analysis
-- Better performance for large datasets
+All analysis artifacts are automatically saved to the Modal volume:
+- Location: `/data/benchmarks/<benchmark_id>/`
+- Files: `database_analysis_results.md`, `final_report.md`
+- Persistence: Files persist across analysis runs
 
 ## Development
 
 The Ocean Agent is built with:
-- **LangGraph**: For conversational AI workflows
-- **Modal**: For secure cloud execution
-- **LangChain**: For LLM integration and tool calling
-- **PostgreSQL**: For data storage and querying
+- **LangGraph**: Multi-agent workflow orchestration
+- **Modal**: Cloud deployment and persistent storage
+- **LangChain**: LLM integration and tool calling
+- **Ocean SDK**: Database queries and data access
+- **LangSmith**: Observability and tracing
+- **PostgreSQL**: Data storage and querying
+
+### Key Files
+
+- `modal_ocean_agent.py`: Main Modal deployment and orchestration
+- `research_agent_loop.py`: Research phase multi-agent system
+- `report_agent_loop.py`: Report phase multi-agent system
+- `agent_tools.py`: File management and database tools
+- `commands_analyze.py`: CLI command interface
