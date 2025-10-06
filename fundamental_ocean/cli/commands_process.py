@@ -158,14 +158,13 @@ def retrieve(
         ocean process retrieve proc_20251003_123456 --output ./my-results/  # Download to specific dir
     """
     with Ocean(profile=profile, config_path=config) as ocean:
-        # job_output = ocean.process.output(run_id)
+        job_output = ocean.process.output(run_id)
 
-        # if "error" in job_output:
-        #     typer.echo(f"❌ {job_output['error']}", err=True)
-        #     raise typer.Exit(1)
+        if "error" in job_output:
+            typer.echo(f"❌ {job_output['error']}", err=True)
+            raise typer.Exit(1)
 
-        # gcs_uri = job_output["output_uri"]
-        gcs_uri = "gs://fundamental-ocean/staging/spreadsheet-benchmark/train/processed/proc_20251006_164149_e0e3c676/"
+        gcs_uri = job_output["output_uri"]
 
         if list_only:
             # List files in the output directory
