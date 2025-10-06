@@ -8,11 +8,7 @@ version = "2.0.0"
 authors = [
   {name = "Altera", email = "hello@altera.ai"},
 ]
-<<<<<<< HEAD
 description = "A powerful SDK and CLI for querying databases, creating data manifests, and processing AI agent execution traces"
-=======
-description = "A powerful CLI for querying PostgreSQL databases with advanced filtering, JSON export capabilities, and AI-powered Ocean Agent for benchmark analysis"
->>>>>>> d4d0e16 (Observability Prototype)
 readme = "README.md"
 license = {text = "MIT"}
 requires-python = ">=3.8.1"
@@ -50,27 +46,14 @@ dependencies = [
     "pandas>=2.0.3",
     "jsonlines>=4.0.0",
     "rich>=14.1.0",
-<<<<<<< HEAD
     "typer>=0.9.0",
     "pydantic>=2.10.6",
-=======
     "s3fs>=2023.1.0",
     "langgraph>=0.2.0",
     "langchain>=0.3.0",
     "langchain-openai>=0.2.0",
     "langchain-anthropic>=0.2.0",
     "langchain-community>=0.3.0",
-<<<<<<< HEAD
->>>>>>> d4d0e16 (Observability Prototype)
-=======
-    "cloudpickle",
-    "fastapi",
-    "uvicorn",
-<<<<<<< HEAD
->>>>>>> d245d47 (Agent running on Modal)
-=======
-    "langsmith>=0.1.0"
->>>>>>> 8d2c0e6 (Basic report)
 ]
 
 [project.urls]

@@ -25,6 +25,7 @@ from fundamental_ocean.analyze.constants import (
     dynamic_update_plan_system_prompt
 )
 from fundamental_ocean.analyze.agent_tools import TOOLS
+from fundamental_ocean.core.ocean import Ocean
 
 logger = logging.getLogger(__name__)
 
@@ -59,9 +60,10 @@ class ResearchAgentLoop:
             temperature=0,
             max_tokens=4000
         )
-        
+        self.ocean = Ocean()         
         # Create the research workflow graph
         self.graph = self._build_graph()
+
     
     def _build_graph(self) -> StateGraph:
         """Build the research agent workflow graph using proper multi-agent pattern."""
@@ -167,7 +169,7 @@ Always use the available tools to execute code and reason through problems."""
                 
                 # Format the template with the benchmark_run_id
                 formatted_query = template_query.format(benchmark_run_id=benchmark_run_id)
-                sql_command = f'ocean db raw "{formatted_query}"'
+                sql_command = self.ocean.db.execute(formatted_query)
                 
                 # Execute the SQL query
                 sql_result = TOOLS["run_code"].invoke({
