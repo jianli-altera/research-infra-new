@@ -1,7 +1,5 @@
 # Fundamental Ocean
 
-<<<<<<< HEAD
-<<<<<<< HEAD
 A powerful SDK and CLI for querying databases, creating data manifests, and processing AI agent execution traces.
 
 ## Features
@@ -11,34 +9,6 @@ A powerful SDK and CLI for querying databases, creating data manifests, and proc
 ⚡ **Data Processing** - Run distributed processing jobs on Modal
 🏷️ **Type Safety** - Pydantic models for SDK with full IDE support
 📊 **Export Formats** - JSON, CSV, or formatted tables
-=======
-A powerful command-line interface for querying PostgreSQL databases with advanced filtering capabilities, smart SQL generation, and rich JSON export features. Now includes the Ocean Agent - an AI-powered benchmark analysis tool with LangGraph integration and Modal sandbox support.
-=======
-A powerful command-line interface for querying PostgreSQL databases with advanced filtering capabilities, smart SQL generation, and rich JSON export features.
->>>>>>> cd215c3 (Updated README.md)
-
-## Features
-
-🚀 **Smart Query Building**
-- Automatic WHERE/HAVING clause detection
-- Support for aggregate functions with proper SQL generation
-- Nested field exclusion with dot notation
-
-🔍 **Advanced Filtering**
-- Filter executions, verifications, and tasks
-- Support for complex conditions with AND, OR, parentheses
-- Aggregate function support (AVG, COUNT, MIN, MAX)
-
-📊 **Multiple Output Formats**
-- Table format (human-readable, default)
-- JSON format (with full nested data and selective field exclusion)
-- CSV format (spreadsheet-compatible)
-
-🎛️ **Flexible Configuration**
-- Environment variable configuration
-- No hardcoded credentials
-- Easy deployment and sharing
->>>>>>> d245d47 (Agent running on Modal)
 
 ## Installation
 
@@ -170,8 +140,6 @@ ocean process list --limit 10
 
 ## Core Capabilities
 
-<<<<<<< HEAD
-<<<<<<< HEAD
 ### Querying
 - **Executions**: Agent execution traces with verification scores
 - **Tasks**: Benchmark task definitions
@@ -183,18 +151,6 @@ ocean process list --limit 10
 - Package into versioned manifests
 - Support for sampling and splitting
 - Automatic URI generation
-=======
-### Core CLI Commands
-=======
->>>>>>> cd215c3 (Updated README.md)
-- **`executions`**: Query execution traces with aggregated verification scores
-- **`verifications`**: Query individual verification results
-- **`tasks`**: Query task definitions with performance statistics
-- **`schema`**: Show database table schemas
-- **`examples`**: Show detailed usage examples
-
-## Field Reference
->>>>>>> d245d47 (Agent running on Modal)
 
 ### Processing
 - Distributed processing on Modal
@@ -228,7 +184,6 @@ executions = ocean.executions.query(
 ocean db executions --agent shortcut --filter "at.model ILIKE '%sonnet%' AND t.duration_ms < 30000"
 ```
 
-<<<<<<< HEAD
 ### Processing Pipeline
 ```python
 # 1. Query data
@@ -253,7 +208,3 @@ while True:
         break
     time.sleep(10)
 ```
-=======
-### CSV Format
-Comma-separated values suitable for spreadsheet applications and data analysis tools.
->>>>>>> cd215c3 (Updated README.md)
