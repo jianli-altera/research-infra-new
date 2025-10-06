@@ -10,16 +10,24 @@ from google.cloud.exceptions import NotFound  # type: ignore
 from fundamental_ocean.migration.utils.gcs_utils import create_gcs_client
 
 
-def download_folder_from_gcs(bucket_name, folder_prefix, local_destination):
+def download_folder_from_gcs(gcs_uri, local_destination):
     """
     Download all files from a GCS bucket folder to a local directory.
 
     Args:
-        bucket_name (str): Name of the GCS bucket
-        folder_prefix (str): Folder path/prefix in the bucket (e.g., 'folder/subfolder/')
+        gcs_uri (str): GCS URI (e.g., 'gs://bucket/folder/subfolder/')
         local_destination (str): Local directory to save files
     """
     try:
+        # Parse GCS URI
+        if not gcs_uri.startswith("gs://"):
+            raise ValueError(f"Invalid GCS URI: {gcs_uri}. Must start with 'gs://'")
+
+        # Remove gs:// prefix and split into bucket and prefix
+        uri_parts = gcs_uri[5:].rstrip("/").split("/", 1)
+        bucket_name = uri_parts[0]
+        folder_prefix = uri_parts[1] + "/" if len(uri_parts) > 1 else ""
+
         # Initialize the GCS client
         client = create_gcs_client()
         bucket = client.bucket(bucket_name)
@@ -91,18 +99,16 @@ def download_folder_from_gcs(bucket_name, folder_prefix, local_destination):
 
 def main():
     # Configuration - Update these values as needed
-    BUCKET_NAME = "shortcut_bg_task"  # The actual GCS bucket name
-    FOLDER_PREFIX = "task/benchmark_20250905_173344_986a1a5c"
+    GCS_URI = "gs://shortcut_bg_task/task/benchmark_20250905_173344_986a1a5c"
     LOCAL_DESTINATION = "./downloaded_data"  # Local folder to save files
 
     print("GCS Folder Download Script")
     print("=" * 40)
-    print(f"Bucket: {BUCKET_NAME}")
-    print(f"Folder: {FOLDER_PREFIX}")
+    print(f"GCS URI: {GCS_URI}")
     print(f"Destination: {LOCAL_DESTINATION}")
     print()
 
-    download_folder_from_gcs(BUCKET_NAME, FOLDER_PREFIX, LOCAL_DESTINATION)
+    download_folder_from_gcs(GCS_URI, LOCAL_DESTINATION)
 
 
 if __name__ == "__main__":

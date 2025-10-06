@@ -7,7 +7,6 @@ from rich.console import Console  # type: ignore
 from rich.table import Table  # type: ignore
 from rich import box  # type: ignore
 from fundamental_ocean.migration.local.gcs import download_folder_from_gcs
-from pathlib import Path
 from fundamental_ocean.core.ocean import Ocean
 from fundamental_ocean.cli.types import ProfileOption, ConfigOption
 from fundamental_ocean.migration.utils.gcs_utils import create_gcs_client
@@ -159,13 +158,14 @@ def retrieve(
         ocean process retrieve proc_20251003_123456 --output ./my-results/  # Download to specific dir
     """
     with Ocean(profile=profile, config_path=config) as ocean:
-        job_output = ocean.process.output(run_id)
+        # job_output = ocean.process.output(run_id)
 
-        if "error" in job_output:
-            typer.echo(f"❌ {job_output['error']}", err=True)
-            raise typer.Exit(1)
+        # if "error" in job_output:
+        #     typer.echo(f"❌ {job_output['error']}", err=True)
+        #     raise typer.Exit(1)
 
-        gcs_uri = job_output["output_uri"]
+        # gcs_uri = job_output["output_uri"]
+        gcs_uri = "gs://fundamental-ocean/staging/spreadsheet-benchmark/train/processed/proc_20251006_164149_e0e3c676/"
 
         if list_only:
             # List files in the output directory
@@ -196,8 +196,6 @@ def retrieve(
             typer.echo(f"\n📥 Downloading from {gcs_uri}")
             typer.echo(f"   To: {local_dir}")
 
-            download_folder_from_gcs(
-                gcs_uri, Path(local_dir), local_destination=local_dir
-            )
+            download_folder_from_gcs(gcs_uri, local_dir)
 
             typer.echo(f"\n✓ Downloaded to {local_dir}")

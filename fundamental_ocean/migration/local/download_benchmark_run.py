@@ -196,11 +196,8 @@ class BenchmarkRunDownloader:
         local_path.mkdir(parents=True, exist_ok=True)
 
         # Download all files for this benchmark run
-        download_folder_from_gcs(
-            bucket_name=self.bucket_name,
-            folder_prefix=folder_prefix,
-            local_destination=str(local_path),
-        )
+        gcs_uri = f"gs://{self.bucket_name}/{folder_prefix}"
+        download_folder_from_gcs(gcs_uri, str(local_path))
 
         # Create a metadata file with download info
         metadata = {
