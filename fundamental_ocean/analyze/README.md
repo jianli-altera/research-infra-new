@@ -190,7 +190,7 @@ The Ocean Agent is built with:
 
 ### Key Files
 
-- `modal_ocean_agent.py`: Main Modal deployment and orchestration
+- `kraken.py`: Main Modal deployment and orchestration
 - `research_agent_loop.py`: Research phase multi-agent system
 - `report_agent_loop.py`: Report phase multi-agent system
 - `agent_tools.py`: File management and database tools
