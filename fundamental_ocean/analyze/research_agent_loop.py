@@ -163,13 +163,10 @@ Always use the available tools to execute code and reason through problems."""
                 
                 # Format the template with the benchmark_run_id
                 formatted_query = template_query.format(benchmark_run_id=benchmark_run_id)
-                logger.info(f"🔍 DEBUG: Formatted query: {formatted_query}")
-                # sql_command = self.ocean.db.execute(formatted_query)
-                sql_command = f'ocean db raw "{formatted_query}"'
                 
                 # Execute the SQL query
                 sql_result = TOOLS["run_code"].invoke({
-                    "code": sql_command,
+                    "code": self.ocean.db.execute(formatted_query),
                     "language": "shell"
                 })
                 
