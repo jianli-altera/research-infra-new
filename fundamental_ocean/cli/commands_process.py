@@ -1,15 +1,14 @@
 """Process commands for managing Modal jobs."""
 
+import traceback
 from typing import Optional, List
 import typer  # type: ignore
 from typing_extensions import Annotated
 from rich.console import Console  # type: ignore
 from rich.table import Table  # type: ignore
 from rich import box  # type: ignore
-from fundamental_ocean.migration.local.gcs import download_folder_from_gcs
 from fundamental_ocean.core.ocean import Ocean
 from fundamental_ocean.cli.types import ProfileOption, ConfigOption
-from fundamental_ocean.migration.utils.gcs_utils import create_gcs_client
 
 app = typer.Typer(help="Process data on Modal", no_args_is_help=True)
 console = Console()
@@ -147,54 +146,40 @@ def retrieve(
     output_dir: Annotated[
         Optional[str], typer.Option("--output", "-o", help="Local output directory")
     ] = None,
+    dataset: Annotated[
+        Optional[str], typer.Option("--dataset", "-d", help="Dataset name")
+    ] = None,
+    split: Annotated[
+        str, typer.Option("--split", "-s", help="Dataset split")
+    ] = "train",
     profile: ProfileOption = None,
     config: ConfigOption = None,
 ):
     """Retrieve (download) or list processing job output.
 
+    The output URI is inferred from the run_id using the convention:
+    ocean://staging/{dataset}/{split}/processed/{run_id}/
+
     Examples:
-        ocean process retrieve proc_20251003_123456 --list          # List files
-        ocean process retrieve proc_20251003_123456                 # Download to ./proc_20251003_123456/
-        ocean process retrieve proc_20251003_123456 --output ./my-results/  # Download to specific dir
+        ocean process retrieve proc_20251003_123456 --dataset my_data --split test --list          # List files
+        ocean process retrieve proc_20251003_123456 --dataset my_data --split test                 # Download to ./proc_20251003_123456/
+        ocean process retrieve proc_20251003_123456 --dataset my_data --split test --output ./my-results/  # Download to specific dir
     """
+    if not dataset:
+        typer.echo(
+            "❌ Error: --dataset is required when using a process run ID", err=True
+        )
+        raise typer.Exit(1)
+
     with Ocean(profile=profile, config_path=config) as ocean:
-        job_output = ocean.process.output(run_id)
-
-        if "error" in job_output:
-            typer.echo(f"❌ {job_output['error']}", err=True)
-            raise typer.Exit(1)
-
-        gcs_uri = job_output["output_uri"]
-
-        if list_only:
-            # List files in the output directory
-            typer.echo(f"\n📋 Files in {gcs_uri}:\n")
-
-            client = create_gcs_client()
-            bucket_name = gcs_uri.split("/")[2]
-            prefix = "/".join(gcs_uri.split("/")[3:])
-
-            bucket = client.bucket(bucket_name)
-            blobs = bucket.list_blobs(prefix=prefix)
-
-            total_size = 0
-            file_count = 0
-            for blob in blobs:
-                if not blob.name.endswith("/"):
-                    size_mb = blob.size / (1024 * 1024) if blob.size else 0
-                    typer.echo(f"  {blob.name.split('/')[-1]:50s} {size_mb:>10.2f} MB")
-                    total_size += blob.size or 0
-                    file_count += 1
-
-            typer.echo(
-                f"\n  Total: {file_count} files, {total_size / (1024 * 1024):.2f} MB"
+        try:
+            ocean.process.retrieve(
+                run_id=run_id,
+                list_only=list_only,
+                output_dir=output_dir,
+                dataset=dataset,
+                split=split,
             )
-        else:
-            # Download files
-            local_dir = output_dir or f"./{run_id}"
-            typer.echo(f"\n📥 Downloading from {gcs_uri}")
-            typer.echo(f"   To: {local_dir}")
-
-            download_folder_from_gcs(gcs_uri, local_dir)
-
-            typer.echo(f"\n✓ Downloaded to {local_dir}")
+        except Exception:
+            typer.echo(f"❌ Error: {traceback.format_exc()}", err=True)
+            raise typer.Exit(1)
