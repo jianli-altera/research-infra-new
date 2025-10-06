@@ -6,7 +6,7 @@ import sys
 from typing import Optional
 
 from fundamental_ocean.analyze.agent import OceanAgent
-from fundamental_ocean.analyze.modal_agent import ModalOceanAgent
+from fundamental_ocean.analyze.modal_ocean_agent import ModalOceanAgent
 
 
 def add_chat_commands(subparsers):
@@ -43,13 +43,7 @@ def handle_chat_command(ocean, args):
         
         # Always use Modal-enabled agent with code execution capabilities
         print("Initializing Modal-enabled agent with code execution capabilities...")
-        agent = ModalOceanAgent(
-            model_name=args.model, 
-            temperature=args.temperature,
-            use_anthropic=use_anthropic,
-            ocean_db=ocean.db,
-            benchmark_run_id=args.benchmark_run_id
-        )
+        agent = ModalOceanAgent(model_name=args.model)
         
         # Interactive mode only (no single message mode)
         print(f"🤖 Ocean Agent - Analyzing benchmark run: {args.benchmark_run_id}")

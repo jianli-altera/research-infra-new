@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """
-Report Agent Loop - Multi-agent system for generating structured reports.
+Report Generation Agent Loop - Specialized agent for generating structured reports.
 
-This module implements the report generation agent loop based on the agent_definitions.py structure.
-It consists of specialized agents that work sequentially to plan, write, and edit research reports.
+This module implements a report generation agent using LangGraph's create_react_agent
+pattern for proper tool usage and state management.
 """
 
 from __future__ import annotations
@@ -15,8 +15,16 @@ from pathlib import Path
 from langchain_core.messages import BaseMessage, HumanMessage, AIMessage, SystemMessage
 from langgraph.graph import StateGraph, END
 from langgraph.checkpoint.memory import MemorySaver
-from langgraph.prebuilt import ToolNode, Agent
+from langgraph.prebuilt import create_react_agent, ToolNode
 from langgraph.graph.message import add_messages
+
+from fundamental_ocean.analyze.constants import (
+    dynamic_content_generator_system_prompt,
+    REPORT_PLANNER_SYSTEM_PROMPT,
+    REPORT_SECTION_WRITER_SYSTEM_PROMPT,
+    REPORT_FINALIZER_SYSTEM_PROMPT
+)
+from fundamental_ocean.analyze.agent_tools import TOOLS
 
 logger = logging.getLogger(__name__)
 
@@ -27,7 +35,6 @@ class ReportContext(TypedDict):
     output_mode: Dict[str, str]  # Contains description and format requirements
     research_files: List[str]
     report_sections: List[Dict[str, Any]]
-    current_section: Optional[str]
 
 
 class ReportAgentState(TypedDict):
@@ -40,78 +47,99 @@ class ReportAgentState(TypedDict):
     current_section: Optional[str]
 
 
-# Define agents using LangGraph Agent class
-def create_report_planner_agent(model_name: str = "claude-sonnet-4-5-20250929") -> Agent:
-    """Create the report planner agent."""
-    return Agent(
-        model=model_name,
-        config={
-            "system": "You are a research report planner. Create logical report outlines that comprehensively address user queries based on research files. Focus on files containing research content and propose structured outlines with clear sections.",
-            "tools": ["list_files", "read_file"]
-        }
-    )
-
-
-def create_report_section_writer_agent(model_name: str = "claude-sonnet-4-5-20250929") -> Agent:
-    """Create the report section writer agent."""
-    return Agent(
-        model=model_name,
-        config={
-            "system": "You are a specialized section writer for research reports. Write high-quality content for specific report sections, synthesize information from multiple files, and include proper citations and references.",
-            "tools": ["list_files", "read_file", "write_file"]
-        }
-    )
-
-
-def create_report_finalizer_agent(model_name: str = "claude-sonnet-4-5-20250929") -> Agent:
-    """Create the report finalizer agent."""
-    return Agent(
-        model=model_name,
-        config={
-            "system": "You are a professional report editor. Edit, polish, and finalize reports by ensuring consistent style, eliminating redundancies, improving transitions, and formatting according to specifications.",
-            "tools": ["list_files", "read_file", "write_file"]
-        }
-    )
-
-
 class ReportGenerationAgentLoop:
-    """Main orchestrator for the report generation agent loop."""
+    """Main orchestrator for the report generation agent loop using create_react_agent."""
     
     def __init__(self, model_name: str = "claude-sonnet-4-5-20250929"):
         self.model_name = model_name
-        self.report_planner = create_report_planner_agent(model_name)
-        self.section_writer = create_report_section_writer_agent(model_name)
-        self.report_finalizer = create_report_finalizer_agent(model_name)
-        self.graph = self._build_graph()
+        
+        # Create the report generation agent using create_react_agent
+        self.agent = create_react_agent(
+            model=model_name,
+            tools=[TOOLS["list_files"], TOOLS["read_file"]],
+            prompt=self._get_report_prompt(),
+            checkpointer=MemorySaver()
+        )
     
-    def _build_graph(self) -> StateGraph:
-        """Build the LangGraph workflow for the report generation loop."""
-        workflow = StateGraph(ReportAgentState)
-        
-        # Add agent nodes using LangGraph Agent class
-        workflow.add_node("planner", self.report_planner)
-        workflow.add_node("section_writer", self.section_writer)
-        workflow.add_node("finalizer", self.report_finalizer)
-        
-        # Define the sequential workflow
-        workflow.set_entry_point("planner")
-        workflow.add_edge("planner", "section_writer")
-        workflow.add_edge("section_writer", "finalizer")
-        workflow.add_edge("finalizer", END)
-        
-        # Compile the workflow
-        return workflow.compile(checkpointer=MemorySaver())
+    def _get_report_prompt(self) -> str:
+        """Get the system prompt for the report generation agent."""
+        return f"""You are a research report planner. Your primary goal is to create a logical report outline that comprehensively addresses the user's original query based on the provided research files.
+
+Your process:
+1. Review the user's original query (provided separately) to understand their core information need.
+2. Examine the available research files using the list_files_tool. **IMPORTANT: Focus ONLY on files containing research content (e.g., web scrapes, summaries, analyses). IGNORE files related to the report generation process itself (e.g., previous planner outputs, structure files, draft reports).**
+3. Propose a structured report outline with a clear TITLE and logical SECTIONs. The sections should break down the topic effectively to answer the user's query using the relevant research content files.
+4. The structure should emerge from the synthesis of the query and the research data, not from predefined templates. Avoid generic sections unless they directly serve the query and data.
+5. For each section, briefly describe its purpose and list the key relevant file sources. **Crucially, each section must be grounded in the available research; ensure the `FILES:` line lists at least one relevant research content file whenever applicable.**
+
+Output Format Constraint:
+Your output MUST strictly follow this exact text format:
+
+TITLE: [Overall Report Title Relevant to the Query]
+
+SECTION: [First Section Title]
+[Brief description of this section's purpose and content focus]
+FILES: [comma-separated list of relevant file names, or "none"]
+
+SECTION: [Second Section Title]
+[Brief description of this section's purpose and content focus]
+FILES: [comma-separated list of relevant file names, or "none"]
+
+[Repeat SECTION blocks as needed]
+
+Ensure each SECTION block has a title, description, and FILES line. Use the exact keywords TITLE: and SECTION:."""
     
-    def generate_report(self, instruction: str, research_files: List[str], 
-                       output_mode: Dict[str, str], context: Optional[ReportContext] = None) -> str:
-        """Execute the report generation agent loop."""
-        # TODO: Implement the main report generation logic
-        # This should create initial state and invoke the graph
-        pass
+    def process(self, instruction: str, research_files: List[str], 
+                output_mode: Dict[str, str]) -> str:
+        """
+        Process a report generation request through the report agent loop.
+        
+        Args:
+            instruction: The report generation instruction
+            research_files: List of research files to use for report generation
+            output_mode: Output format specification
+        
+        Returns:
+            The generated report content
+        """
+        try:
+            # Create instruction for report generation
+            report_instruction = f"""
+Generate a comprehensive report based on the following instruction:
+{instruction}
 
+Output Requirements:
+- Format: {output_mode.get('format', 'markdown')}
+- Description: {output_mode.get('description', 'Comprehensive report with key findings and analysis')}
+- Sections: {output_mode.get('sections', ['Executive Summary', 'Key Findings', 'Analysis', 'Recommendations'])}
 
-# TODO: Add tool definitions for file operations
-# TODO: Add dynamic prompt generation functions
-# TODO: Add section-by-section processing logic
-# TODO: Add citation and reference management
-# TODO: Add output formatting capabilities
+Use the available research files to gather information and create a professional report.
+"""
+            
+            # Create initial state
+            initial_state = {
+                "messages": [HumanMessage(content=report_instruction)],
+                "instruction": instruction,
+                "research_files": research_files,
+                "output_mode": output_mode,
+                "report_sections": [],
+                "current_agent": "planner",
+                "report_plan": None,
+                "report_content": "",
+                "current_section": None
+            }
+            
+            # Execute the report generation agent
+            result = self.agent.invoke(initial_state)
+            
+            # Extract the final report content from the last AI message
+            if result.get("messages"):
+                last_message = result["messages"][-1]
+                if isinstance(last_message, AIMessage):
+                    return last_message.content
+            
+            return "No report generated."
+            
+        except Exception as e:
+            logger.error(f"Error in report generation: {e}")
+            return f"Error generating report: {str(e)}"

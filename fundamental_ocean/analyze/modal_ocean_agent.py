@@ -2,10 +2,8 @@
 """
 Modal Ocean Agent - Multi-agent system for research and report generation.
 
-This module implements the two-agent loop architecture from agent_definitions.py
-but adapted for LangGraph and Modal execution. It consists of:
-1. Research Agent Loop - for conducting research tasks
-2. Report Agent Loop - for generating structured reports
+This module implements a research and report generation system using LangGraph's
+multi-agent workflow with proper handoffs between agents.
 """
 
 from __future__ import annotations
@@ -17,57 +15,40 @@ from pathlib import Path
 from langchain_core.messages import BaseMessage, HumanMessage, AIMessage, SystemMessage
 from langgraph.graph import StateGraph, END, START
 from langgraph.checkpoint.memory import MemorySaver
-from langgraph.prebuilt import ToolNode, Agent
+from langgraph.prebuilt import ToolNode
 from langgraph.graph.message import add_messages
 
-# Import existing agents
-from fundamental_ocean.analyze.research_agent_loop import (
-    ResearchAgentLoop, 
-    ResearchContext,
-    ResearchAgentState
-)
-from fundamental_ocean.analyze.report_agent_loop import (
-    ReportGenerationAgentLoop,
-    ReportContext,
-    ReportAgentState
-)
+# Import the agent loops
+from fundamental_ocean.analyze.research_agent_loop import ResearchAgentLoop
+from fundamental_ocean.analyze.report_agent_loop import ReportGenerationAgentLoop
 
 logger = logging.getLogger(__name__)
-
-
-class OceanAgentContext(TypedDict):
-    """Context for the overall Ocean Agent system."""
-    instruction: str
-    research_files: List[str]
-    research_findings: List[str]
-    report_sections: List[Dict[str, Any]]
-    output_mode: Optional[Dict[str, str]]
-    current_phase: str  # "research" or "report"
 
 
 class OceanAgentState(TypedDict):
     """State for the Ocean Agent system."""
     messages: Annotated[List[BaseMessage], add_messages]
-    context: OceanAgentContext
-    research_state: Optional[ResearchAgentState]
-    report_state: Optional[ReportAgentState]
-    current_agent: str
+    instruction: str
+    benchmark_run_id: str
+    research_findings: List[str]
+    report_content: str
+    current_phase: str  # "research" or "report"
     final_output: Optional[str]
 
 
 class ModalOceanAgent:
     """
-    Main orchestrator for the Ocean Agent system with two agent loops.
+    Main orchestrator for the Ocean Agent system.
     
-    This follows the architecture from agent_definitions.py but adapted for LangGraph:
-    1. Research Loop: InitialPlanAgent -> ActorAgent -> CodingAgent -> UpdatePlanAgent
-    2. Report Loop: ReportPlannerAgent -> ReportSectionWriterAgent -> ReportEditorAgent -> ConciseOutputAgent
+    This implements a proper multi-agent LangGraph workflow with:
+    1. Research Phase: InitialPlanAgent → ActorAgent → CodingAgent → UpdatePlanAgent
+    2. Report Phase: ReportPlannerAgent → ReportSectionWriterAgent → ReportFinalizerAgent
     """
     
     def __init__(self, model_name: str = "claude-sonnet-4-5-20250929"):
         self.model_name = model_name
         
-        # Initialize the two agent loops
+        # Initialize the agent loops
         self.research_loop = ResearchAgentLoop(model_name)
         self.report_loop = ReportGenerationAgentLoop(model_name)
         
@@ -86,14 +67,8 @@ class ModalOceanAgent:
         # Define the workflow edges
         workflow.set_entry_point("research_phase")
         
-        # Research phase can transition to report phase or end
-        workflow.add_conditional_edges(
-            "research_phase",
-            self._should_continue_to_report,
-            {
-                "report": "report_phase"
-            }
-        )
+        # Research phase always goes to report phase
+        workflow.add_edge("research_phase", "report_phase")
         
         # Report phase always goes to finalize
         workflow.add_edge("report_phase", "finalize")
@@ -107,87 +82,69 @@ class ModalOceanAgent:
     def _research_phase(self, state: OceanAgentState) -> OceanAgentState:
         """Execute the research agent loop."""
         try:
-            # Extract research context
-            research_context = ResearchContext(
-                instruction=state["context"]["instruction"],
-                old_plan=None,
-                research_files=state["context"]["research_files"],
-                current_findings=state["context"]["research_findings"],
-                research_artifacts={}
+            logger.info("Starting research phase...")
+            
+            # Get benchmark_run_id from state or use default
+            benchmark_run_id = state.get("benchmark_run_id", "unknown_benchmark")
+            
+            # Execute the research loop
+            research_result = self.research_loop.process(
+                instruction=state["instruction"],
+                research_files=[],
+                benchmark_run_id=benchmark_run_id
             )
             
-            # Create research state
-            research_state = ResearchAgentState(
-                messages=state["messages"],
-                context=research_context,
-                current_agent="initial_plan",
-                research_plan=None,
-                findings=[]
-            )
+            # Update state with research findings
+            state["research_findings"] = research_result.get("findings", [])
+            state["current_phase"] = "research"
             
-            # Execute research loop
-            # TODO: Implement research execution logic
-            # This should run the research_loop.graph with the research_state
-            
-            # Update the main state with research results
-            state["research_state"] = research_state
-            state["context"]["research_findings"] = research_state["findings"]
-            state["current_agent"] = "research_complete"
-            
+            logger.info(f"Research phase completed with {len(state['research_findings'])} findings")
             return state
             
         except Exception as e:
             logger.error(f"Error in research phase: {e}")
-            state["messages"].append(AIMessage(content=f"Research phase failed: {str(e)}"))
+            state["research_findings"] = [f"Research failed: {str(e)}"]
             return state
     
     def _report_phase(self, state: OceanAgentState) -> OceanAgentState:
-        """Execute the report generation agent loop."""
+        """Execute the report generation phase."""
         try:
-            # Extract report context
-            report_context = ReportContext(
-                instruction=state["context"]["instruction"],
-                output_mode=state["context"].get("output_mode", {}),
-                research_files=state["context"]["research_files"],
-                report_sections=state["context"]["report_sections"],
-                current_section=None
+            logger.info("Starting report generation phase...")
+            
+            # Define output mode for summary generation
+            output_mode = {
+                "description": "Generate a comprehensive summary with Executive Summary, Key Findings, Analysis, and Recommendations",
+                "format": "markdown",
+                "sections": ["Executive Summary", "Key Findings", "Analysis", "Recommendations"]
+            }
+            
+            # Execute the report loop
+            report_result = self.report_loop.process(
+                instruction=state["instruction"],
+                research_files=[],
+                output_mode=output_mode
             )
             
-            # Create report state
-            report_state = ReportAgentState(
-                messages=state["messages"],
-                context=report_context,
-                current_agent="planner",
-                report_plan=None,
-                report_content="",
-                current_section=None
-            )
+            # Update state with report content
+            state["report_content"] = report_result
+            state["current_phase"] = "report"
             
-            # Execute report loop
-            # TODO: Implement report execution logic
-            # This should run the report_loop.graph with the report_state
-            
-            # Update the main state with report results
-            state["report_state"] = report_state
-            state["final_output"] = report_state["report_content"]
-            state["current_agent"] = "report_complete"
-            
+            logger.info("Report generation phase completed")
             return state
             
         except Exception as e:
             logger.error(f"Error in report phase: {e}")
-            state["messages"].append(AIMessage(content=f"Report phase failed: {str(e)}"))
+            state["report_content"] = f"Report generation failed: {str(e)}"
             return state
     
     def _finalize_output(self, state: OceanAgentState) -> OceanAgentState:
         """Finalize and return the output."""
         try:
-            # If we have a final output from report phase, use it
-            if state.get("final_output"):
-                final_content = state["final_output"]
-            # Otherwise, use research findings
-            elif state["context"]["research_findings"]:
-                final_content = "\n\n".join(state["context"]["research_findings"])
+            # Use report content if available, otherwise use research findings
+            if state.get("report_content"):
+                final_content = state["report_content"]
+            elif state["research_findings"]:
+                final_content = "\n\n".join(state["research_findings"])
             else:
                 final_content = "No output generated."
             
@@ -195,79 +152,70 @@ class ModalOceanAgent:
             state["messages"].append(AIMessage(content=final_content))
             state["final_output"] = final_content
             
+            logger.info("Output finalized successfully")
             return state
             
         except Exception as e:
             logger.error(f"Error in finalize phase: {e}")
             state["messages"].append(AIMessage(content=f"Finalization failed: {str(e)}"))
+            state["final_output"] = f"Error: {str(e)}"
             return state
     
-    def _should_continue_to_report(self, state: OceanAgentState) -> str:
-        """Determine whether to continue to report phase or end."""
-        # Check if we have research findings and if report generation is requested
-        has_findings = bool(state["context"]["research_findings"])
-        needs_report = state["context"].get("output_mode") is not None
-        
-        if has_findings and needs_report:
-            return "report"
-        else:
-            return "end"
-    
     def process(self, instruction: str, research_files: List[str] = None, 
-                output_mode: Optional[Dict[str, str]] = None) -> str:
+                output_mode: Optional[Dict[str, str]] = None, benchmark_run_id: str = "unknown_benchmark") -> str:
         """
-        Process a research instruction through the two-agent loop system.
+        Process a research instruction through the agent system.
         
         Args:
             instruction: The research instruction or query
             research_files: List of files to analyze (optional)
             output_mode: Output format specification (optional)
+            benchmark_run_id: The benchmark run ID for organizing files
         
         Returns:
             The final research output or report
         """
-        # Initialize context
-        context = OceanAgentContext(
-            instruction=instruction,
-            research_files=research_files or [],
-            research_findings=[],
-            report_sections=[],
-            output_mode=output_mode,
-            current_phase="research"
-        )
-        
-        # Initialize state
-        initial_state = OceanAgentState(
-            messages=[HumanMessage(content=instruction)],
-            context=context,
-            research_state=None,
-            report_state=None,
-            current_agent="initial_plan",
-            final_output=None
-        )
-        
-        # Execute the workflow
         try:
-            result = self.graph.invoke(initial_state)
+            # Create initial state
+            initial_state = {
+                "messages": [HumanMessage(content=instruction)],
+                "instruction": instruction,
+                "benchmark_run_id": benchmark_run_id,
+                "research_findings": [],
+                "report_content": "",
+                "current_phase": "research",
+                "final_output": None
+            }
+            
+            # Create config with thread_id for the checkpointer
+            config = {"configurable": {"thread_id": "ocean_agent_session"}}
+            
+            # Execute the workflow
+            result = self.graph.invoke(initial_state, config=config)
+            
+            # Return the final output
             return result.get("final_output", "No output generated.")
+            
         except Exception as e:
             logger.error(f"Error processing instruction: {e}")
-            return f"Error processing instruction: {str(e)}"
+            return f"Error: {str(e)}"
     
     def research_only(self, instruction: str, research_files: List[str] = None) -> str:
         """Execute only the research phase."""
-        return self.process(instruction, research_files, output_mode=None)
+        try:
+            research_result = self.research_loop.process(instruction, research_files or [])
+            findings = research_result.get("findings", [])
+            return "\n\n".join(findings) if findings else "No research findings generated."
+        except Exception as e:
+            logger.error(f"Error in research-only mode: {e}")
+            return f"Error: {str(e)}"
     
     def generate_report(self, instruction: str, research_files: List[str], 
                        output_mode: Dict[str, str]) -> str:
         """Execute the full pipeline: research + report generation."""
         return self.process(instruction, research_files, output_mode)
-
-
-# TODO: Add tool definitions for the Ocean Agent system
-# TODO: Add dynamic prompt generation functions
-# TODO: Add agent handoff logic between research and report phases
-# TODO: Add file system integration for research files
-# TODO: Add Modal-specific optimizations
-# TODO: Add error handling and recovery mechanisms
-# TODO: Add progress tracking and logging
+    
+    def chat(self, user_input: str, benchmark_run_id: str) -> str:
+        """Handle chat interactions with the agent."""
+        instruction = f"Benchmark run {benchmark_run_id}: {user_input}"
+        return self.process(instruction, benchmark_run_id=benchmark_run_id)
