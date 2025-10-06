@@ -183,7 +183,10 @@ Output a complete, professional report ready for delivery."""
             
             # Try to read the main analysis file
             try:
-                file_content = TOOLS["read_file"].invoke({"file_path": f"fundamental_ocean/analyze/files/{benchmark_run_id}/database_analysis_results.md"})
+                file_content = TOOLS["read_file"].invoke({
+                    "filename": "database_analysis_results.md",
+                    "directory": f"fundamental_ocean/analyze/files/{benchmark_run_id}"
+                })
                 research_content += f"--- Database Analysis Results ---\n{file_content}"
             except Exception as e:
                 research_content += f"--- Error reading database_analysis_results.md: {str(e)} ---\n"

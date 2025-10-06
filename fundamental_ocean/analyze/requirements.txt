@@ -1,8 +1,0 @@
-# Ocean Agent Dependencies
-langgraph>=0.2.0
-langchain>=0.3.0
-langchain-openai>=0.2.0
-langchain-anthropic>=0.2.0
-langchain-community>=0.3.0
-langsmith>=0.1.0
-modal>=0.62.0
