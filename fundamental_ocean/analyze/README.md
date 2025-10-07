@@ -1,6 +1,6 @@
-# Ocean Agent - AI-Powered Analysis
+# Kraken Agent - AI-Powered Analysis
 
-The Ocean Agent is an advanced AI-powered tool for comprehensive benchmark analysis, built with LangGraph and featuring Modal cloud deployment for scalable, secure analysis operations.
+The Kraken Agent is an advanced AI-powered tool for comprehensive benchmark analysis, built with LangGraph and featuring Modal cloud deployment for scalable, secure analysis operations.
 
 ## Features
 
@@ -32,41 +32,67 @@ Runs on a persistent deployment with:
 - Function: `run_analysis`
 - Volume: `kraken-data` (for persistent file storage)
 
-### Run Analysis
+### Commands
 
+The Kraken Agent provides three main analysis commands:
+
+#### Summary Analysis
 ```bash
-# Run complete analysis workflow (research + report)
-ocean analyze run <benchmark_id>
-
-# With custom instruction
-ocean analyze run <benchmark_id> --instruction "Analyze the performance patterns and identify optimization opportunities"
+# Generate comprehensive benchmark summary (runs SQL templates deterministically)
+ocean analyze summary <benchmark_id>
 
 # With specific model
-ocean analyze run <benchmark_id> --model claude-sonnet-4-5-20250929
+ocean analyze summary <benchmark_id> --model claude-sonnet-4-5-20250929
+```
+
+#### Task Analysis
+```bash
+# Analyze specific task and failure cases
+ocean analyze benchmark_task <benchmark_id> <task_id>
+
+# With specific model
+ocean analyze benchmark_task <benchmark_id> <task_id> --model claude-sonnet-4-5-20250929
+```
+
+#### General Analysis
+```bash
+# Run custom analysis with any instruction
+ocean analyze process "<instruction>" <benchmark_id>
+
+# Example: Custom performance analysis
+ocean analyze process "Analyze performance patterns and identify optimization opportunities" <benchmark_id>
 ```
 
 ## Examples
 
-### Complete Analysis Workflow
-
+### Summary Analysis
 ```bash
-# 1. Run comprehensive analysis
-ocean analyze run 8c59d4a7_longcut_20251001_203653
+# Generate comprehensive benchmark summary
+ocean analyze summary 8c59d4a7_longcut_20251001_203653
+```
 
-# 2. Run with custom analysis focus
-ocean analyze run 8c59d4a7_longcut_20251001_203653 --instruction "Focus on error patterns and success factors"
+### Task-Specific Analysis
+```bash
+# Analyze a specific task for failure patterns
+ocean analyze benchmark_task 8c59d4a7_longcut_20251001_203653 task_123
+```
+
+### Custom Analysis
+```bash
+# Run custom analysis with specific focus
+ocean analyze process "Focus on error patterns and success factors" 8c59d4a7_longcut_20251001_203653
 ```
 
 ### Analysis Output
 
-The Ocean Agent generates:
+The Kraken Agent generates:
 - **Database Analysis Results**: SQL template execution and data insights
 - **Final Report**: Professional analysis report with executive summary
 - **File Organization**: All artifacts saved to Modal volume `/data/benchmarks/<benchmark_id>/`
 
 ## Verified Benchmark IDs
 
-The Ocean Agent has been tested with these benchmark IDs:
+The Kraken Agent has been tested with these benchmark IDs:
 
 - **High-Volume**: `3f612998_longcut_20251001_062401` (827 tasks)
 - **Medium-Volume**: `8c59d4a7_longcut_20251001_203653` (56 tasks)  
@@ -76,9 +102,15 @@ The Ocean Agent has been tested with these benchmark IDs:
 
 ### Research Phase
 - **Database Analysis**: Automated SQL template execution for comprehensive data collection
+- **Instruction Detection**: Automatically detects analysis type and runs appropriate SQL templates
 - **Ocean SDK Integration**: Direct database queries using Ocean's structured API
 - **Data Collection**: Systematic gathering of benchmark metrics and statistics
 - **File Management**: Automatic saving of analysis artifacts to Modal volume
+
+### Analysis Types
+- **Summary Analysis**: Runs deterministic SQL templates for comprehensive benchmark overview
+- **Task Analysis**: Runs task-specific analysis for detailed failure pattern investigation
+- **Custom Analysis**: Flexible analysis with any custom instruction
 
 ### Report Phase
 - **Professional Report Generation**: Structured analysis reports with executive summaries
@@ -87,6 +119,7 @@ The Ocean Agent has been tested with these benchmark IDs:
 - **File Integration**: Seamless reading and processing of research artifacts
 
 ### File Management
+- **Unified File Tool**: Single `write_file` tool for both Modal volume and local directory writing
 - **Persistent Storage**: All files saved to Modal volume for cross-session persistence
 - **Organized Structure**: Files organized by benchmark ID in `/data/benchmarks/<benchmark_id>/`
 - **Automatic Cleanup**: Proper file organization and management
@@ -94,16 +127,17 @@ The Ocean Agent has been tested with these benchmark IDs:
 ## Technical Architecture
 
 ### Core Components
-- **ModalOceanAgent**: Main orchestrator with research and report phases
+- **KrakenAgent**: Main orchestrator with research and report phases
+- **KrakenAgentClient**: Local client interface for calling Modal functions
 - **ResearchAgentLoop**: Multi-agent system for database analysis and data collection
 - **ReportAgentLoop**: Multi-agent system for professional report generation
 - **AgentTools**: File management, database queries, and code execution tools
 - **Constants**: SQL templates and system prompts
 
 ### Modal Cloud Deployment
-- **Persistent Deployment**: Ocean Agent runs on Modal's cloud infrastructure
+- **Persistent Deployment**: Kraken Agent runs on Modal's cloud infrastructure
 - **Volume Storage**: Persistent file storage with `kraken-data` volume
-- **Function Deployment**: `run_analysis` function deployed as `ocean-kraken` app
+- **Function Deployment**: `run_analysis` function deployed as `ocean-kraken-testing` app
 - **LangSmith Integration**: Comprehensive tracing and observability
 
 ### Multi-Agent Workflow
@@ -162,13 +196,13 @@ ocean analyze run <benchmark_id>
 
 ```bash
 # Focus on specific aspects
-ocean analyze run <benchmark_id> --instruction "Analyze error patterns and success factors"
+ocean analyze process "Analyze error patterns and success factors" <benchmark_id>
 
 # Performance analysis
-ocean analyze run <benchmark_id> --instruction "Focus on performance metrics and optimization opportunities"
+ocean analyze process "Focus on performance metrics and optimization opportunities" <benchmark_id>
 
 # Detailed investigation
-ocean analyze run <benchmark_id> --instruction "Provide detailed analysis of task failures and recommendations"
+ocean analyze process "Provide detailed analysis of task failures and recommendations" <benchmark_id>
 ```
 
 ### File Management
@@ -180,7 +214,7 @@ All analysis artifacts are automatically saved to the Modal volume:
 
 ## Development
 
-The Ocean Agent is built with:
+The Kraken Agent is built with:
 - **LangGraph**: Multi-agent workflow orchestration
 - **Modal**: Cloud deployment and persistent storage
 - **LangChain**: LLM integration and tool calling

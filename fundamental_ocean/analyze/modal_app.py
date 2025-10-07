@@ -4,10 +4,10 @@ import os
 import traceback
 from fundamental_ocean.utils.modal_utils import base_image
 import modal
-from fundamental_ocean.analyze.kraken import ModalOceanAgent
+from fundamental_ocean.analyze.kraken import KrakenAgent
 
 # Modal app configuration
-app = modal.App("ocean-kraken")
+app = modal.App("ocean-kraken-testing")
 
 # Modal volume for persistent storage
 vol = modal.Volume.from_name("kraken-data", create_if_missing=True)
@@ -22,14 +22,16 @@ vol = modal.Volume.from_name("kraken-data", create_if_missing=True)
 def run_analysis(
     instruction: str,
     benchmark_run_id: str,
+    task_id: str = None,
     model_name: str = "claude-sonnet-4-5-20250929",
 ) -> str:
     """
-    Run the Ocean Agent analysis on Modal.
+    Run the Kraken Agent analysis on Modal.
 
     Args:
         instruction: The analysis instruction
         benchmark_run_id: The benchmark run ID
+        task_id: The task ID for task-specific analysis (optional)
         model_name: The model name to use
 
     Returns:
@@ -49,20 +51,20 @@ def run_analysis(
         )
 
         # Initialize the agent with tracing enabled
-        print(f"Initializing ModalOceanAgent with model: {model_name}")
-        agent = ModalOceanAgent(model_name)
+        print(f"Initializing KrakenAgent with model: {model_name}")
+        agent = KrakenAgent(model_name)
 
         # Run the analysis
         print(f"Running analysis for benchmark: {benchmark_run_id}")
         print(f"Instruction: {instruction[:100]}...")  # Show first 100 chars
         result = agent.process(
-            instruction=instruction, benchmark_run_id=benchmark_run_id
+            instruction=instruction, benchmark_run_id=benchmark_run_id, task_id=task_id
         )
 
-        print("Ocean Agent analysis completed successfully on Modal")
+        print("Kraken Agent analysis completed successfully on Modal")
         return result
 
     except Exception as e:
-        print(f"ERROR in Modal Ocean Agent: {str(e)}")
+        print(f"ERROR in Kraken Agent: {str(e)}")
         print(f"Traceback: {traceback.format_exc()}")
         return f"Error: {str(e)}"

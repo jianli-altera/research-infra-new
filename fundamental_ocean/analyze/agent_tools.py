@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Agent Tools - Core tools for the Ocean Agent system.
+Agent Tools - Core tools for the Kraken Agent system.
 
 This module provides essential tools for research and analysis tasks,
 implemented using LangChain StructuredTool for proper integration with LangGraph.
@@ -71,21 +71,39 @@ class ToolCallContext:
 
 # ===== TOOL IMPLEMENTATIONS =====
 
-def write_file_impl(content: str, filename: str, directory: str = ".") -> str:
-    """Write content to a file in the specified directory."""
+def write_impl(content: str, filename: str, benchmark_run_id: str = None, directory: str = None) -> str:
+    """Write content to a file. If benchmark_run_id is provided, saves to Modal volume. Otherwise uses directory."""
     try:
-        # Ensure directory exists
-        Path(directory).mkdir(parents=True, exist_ok=True)
-        
-        file_path = Path(directory) / filename
+        if benchmark_run_id:
+            # Use Modal volume path: /data/benchmarks/<benchmark_run_id>/
+            volume_path = ensure_modal_volume_directory(benchmark_run_id)
+            file_path = Path(volume_path) / filename
+            logger.info(f"Writing to Modal volume: {file_path} ({len(content)} characters)")
+        else:
+            # Use specified directory or current directory
+            target_dir = directory or "."
+            Path(target_dir).mkdir(parents=True, exist_ok=True)
+            file_path = Path(target_dir) / filename
+            logger.info(f"Writing to directory: {file_path} ({len(content)} characters)")
         
         with open(file_path, 'w', encoding='utf-8') as f:
             f.write(content)
             
-        return f"Successfully wrote to {file_path}"
+        if benchmark_run_id:
+            return f"Successfully saved to Modal volume: {file_path}"
+        else:
+            return f"Successfully wrote to {file_path}"
         
     except Exception as e:
-        return f"Error writing file {filename}: {str(e)}"
+        error_msg = f"Error writing file {filename}: {str(e)}"
+        if benchmark_run_id:
+            try:
+                volume_path = get_modal_volume_path(benchmark_run_id)
+                error_msg += f"\nVolume path: {volume_path}\nVolume exists: {os.path.exists(volume_path)}"
+            except:
+                pass
+        logger.error(error_msg)
+        return error_msg
 
 
 def list_files_impl(directory: str = ".") -> str:
@@ -183,27 +201,6 @@ def read_file_impl(filename: str, directory: str = ".") -> str:
         return f"Error reading file {filename}: {str(e)}"
 
 
-def save_to_file_impl(content: str, filename: str, benchmark_run_id: str) -> str:
-    """Save content to a file in the Modal volume under /data/benchmarks/<benchmark_run_id>/."""
-    try:
-        # Use Modal volume path: /data/benchmarks/<benchmark_run_id>/
-        volume_path = ensure_modal_volume_directory(benchmark_run_id)
-        file_path = Path(volume_path) / filename
-        
-        with open(file_path, 'w', encoding='utf-8') as f:
-            f.write(content)
-            
-        logger.info(f"Saved file to Modal volume: {file_path} ({len(content)} characters)")
-        return f"Successfully saved to Modal volume: {file_path}"
-        
-    except Exception as e:
-        logger.error(f"Error saving file {filename} to Modal volume: {str(e)}")
-        # Try to provide more helpful error information
-        try:
-            volume_path = get_modal_volume_path(benchmark_run_id)
-            return f"Error saving file {filename}: {str(e)}\nVolume path: {volume_path}\nVolume exists: {os.path.exists(volume_path)}"
-        except:
-            return f"Error saving file {filename}: {str(e)}"
 
 
 def reason_tool_impl(problem: str, system_prompt: Optional[str] = None) -> str:
@@ -451,16 +448,15 @@ from fundamental_ocean.analyze.constants import (
     WRITE_FILE_DESC,
     LIST_FILES_DESC,
     READ_FILE_DESC,
-    SAVE_TO_FILE_DESC,
     REASON_TOOL_DESC,
     RUN_CODE_DESC,
     QUERY_FILES_DESC
 )
 
-write_file_tool = StructuredTool.from_function(
+write_tool = StructuredTool.from_function(
     name="write_file",
     description=WRITE_FILE_DESC,
-    func=write_file_impl
+    func=write_impl
 )
 
 list_files_tool = StructuredTool.from_function(
@@ -473,12 +469,6 @@ read_file_tool = StructuredTool.from_function(
     name="read_file",
     description=READ_FILE_DESC,
     func=read_file_impl
-)
-
-save_to_file_tool = StructuredTool.from_function(
-    name="save_to_file",
-    description=SAVE_TO_FILE_DESC,
-    func=save_to_file_impl
 )
 
 reason_tool = StructuredTool.from_function(
@@ -509,10 +499,9 @@ create_benchmark_summary_tool = StructuredTool.from_function(
 )
 
 TOOLS = {
-    "write_file": write_file_tool,
+    "write_file": write_tool,
     "list_files": list_files_tool,
     "read_file": read_file_tool,
-    "save_to_file": save_to_file_tool,
     "reason_tool": reason_tool,
     "run_code": run_code_tool,
     "query_files": query_files_tool,

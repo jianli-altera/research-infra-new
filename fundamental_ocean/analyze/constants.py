@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Constants and prompts for the Ocean Agent."""
+"""Constants and prompts for the Kraken Agent."""
 
 # System prompts
-SYSTEM_PROMPT = """You are Ocean Agent, an AI assistant specialized in analyzing benchmark runs and providing insights about AI agent performance.
+SYSTEM_PROMPT = """You are the Kraken, an AI assistant specialized in analyzing benchmark runs and providing insights about AI agent performance.
 
 Your capabilities:
 - Analyze benchmark run data using SQL queries
@@ -316,7 +316,7 @@ For web research, follow this recommended pattern:
 You should always use `query_files` to ask questions about files in your filesystem.
 You should always use `reason_tool` to solve difficult math, logic, or reasoning problems.
 You can and should make multiple tool calls in a single turn if needed to gather the necessary information efficiently.
-You can write multiple artifacts in parallel with the `save_to_file_tool`, and you can query multiple files in parallel with the `query_files` tool.
+You can write multiple artifacts in parallel with the `write_file` tool, and you can query multiple files in parallel with the `query_files` tool.
 etc. ...
 
 To solve the task, you must plan forward to proceed in a series of steps, in a cycle of thoughts and tool calls.
@@ -335,9 +335,9 @@ Here are the rules you should always follow to solve your task:
 6. Don't give up! You're in charge of gathering the necessary information based on the plan.
 
 MANDATORY WORKFLOW REQUIREMENTS:
-1. Use save_to_file_tool after EVERY significant piece of information you discover - (always include sources and citations). Focus on capturing the raw information accurately.
+1. Use write_file tool after EVERY significant piece of information you discover - (always include sources and citations). Focus on capturing the raw information accurately.
 2. NEVER wait until the end to save everything - this pattern is explicitly forbidden.
-3. Use save_to_file_tool after you discover any relevant information - (always include sources and citations).
+3. Use write_file tool after you discover any relevant information - (always include sources and citations).
 4. Never terminate without making progress on the plan and providing a summary of your progress in the final response.
 5. DO NOT reiterate the plan in the final response, just provide a summary of your progress.
 6. Your goal is to gather the necessary building blocks (information, data, sources) for a final report, which will be synthesized later by a different process. Do not spend extensive time on detailed synthesis or formatting now.
@@ -444,12 +444,26 @@ Return the complete output, adhering strictly to the OUTPUT DESCRIPTION."""
 
 # ===== TOOL DESCRIPTIONS =====
 
-WRITE_FILE_DESC = """Write content to a file in the specified directory.
+WRITE_FILE_DESC = """Write content to a file. Can save to Modal volume or any directory.
+
+This tool is CRUCIAL for saving ALL research findings. Information NOT saved using this tool will be LOST.
+Use this tool FREQUENTLY during your research process.
+
+DOCUMENTATION GUIDELINES:
+1. Document EACH significant source with full inline citations directly in the text
+2. Use proper markdown citation format [text](url) WITHIN sentences as you write them
+3. EVERY fact or claim needs an inline citation in the same sentence
+4. Create separate files for each source, subtopic, or research phase
+5. Use descriptive filenames with unique identifiers (e.g., "search1_wikipedia.md")
+6. Content must be detailed and comprehensive, including ALL relevant data
+7. Use proper markdown formatting (headings, lists, tables) for readability
+8. Only save files that contain actual research findings, data, or content you've discovered. Do not save planning documents, outlines, or intermediate work products.
 
 Args:
     content: The text content to write to the file
     filename: The name of the file to create/write
-    directory: The directory to write the file to (default: current directory)
+    benchmark_run_id: (Optional) If provided, saves to Modal volume under /data/benchmarks/<benchmark_run_id>/
+    directory: (Optional) If benchmark_run_id not provided, saves to this directory (default: current directory)
 
 Returns:
     A confirmation message or error message"""
@@ -470,29 +484,6 @@ Args:
 
 Returns:
     The file contents or an error message"""
-
-SAVE_TO_FILE_DESC = """Save content to a file in the Modal volume under /data/benchmarks/<benchmark_run_id>/.
-
-This tool is CRUCIAL for saving ALL research findings. Information NOT saved using this tool will be LOST.
-Use this tool FREQUENTLY during your research process.
-
-DOCUMENTATION GUIDELINES:
-1. Document EACH significant source with full inline citations directly in the text
-2. Use proper markdown citation format [text](url) WITHIN sentences as you write them
-3. EVERY fact or claim needs an inline citation in the same sentence
-4. Create separate files for each source, subtopic, or research phase
-5. Use descriptive filenames with unique identifiers (e.g., "search1_wikipedia.md")
-6. Content must be detailed and comprehensive, including ALL relevant data
-7. Use proper markdown formatting (headings, lists, tables) for readability
-8. Only save files that contain actual research findings, data, or content you've discovered. Do not save planning documents, outlines, or intermediate work products.
-
-Args:
-    content: The text content to save in the file (use markdown for formatting with inline citations)
-    filename: The name of the file to save (e.g., "findings_product_analysis.md")
-    benchmark_run_id: The benchmark run ID to organize files under
-
-Returns:
-    A confirmation message or error message"""
 
 REASON_TOOL_DESC = """Solve complex reasoning problems with step-by-step analysis and methodical thinking.
 

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Modal Ocean Agent - Multi-agent system for research and report generation.
+Kraken Agent - Multi-agent system that runs on Modal for research and report generation.
 
 This module implements a research and report generation system using LangGraph's
 multi-agent workflow with proper handoffs between agents, running on Modal.
@@ -25,21 +25,22 @@ from fundamental_ocean.analyze.report_agent_loop import ReportGenerationAgentLoo
 logger = logging.getLogger(__name__)
 
 
-class OceanAgentState(TypedDict):
-    """State for the Ocean Agent system."""
+class KrakenAgentState(TypedDict):
+    """State for the Kraken Agent system."""
 
     messages: Annotated[List[BaseMessage], add_messages]
     instruction: str
     benchmark_run_id: str
+    task_id: str
     research_findings: List[str]
     report_content: str
     current_phase: str  # "research" or "report"
     final_output: Optional[str]
 
 
-class ModalOceanAgent:
+class KrakenAgent:
     """
-    Main orchestrator for the Ocean Agent system.
+    Main orchestrator for the Kraken Agent system.
 
     This implements a proper multi-agent LangGraph workflow with:
     1. Research Phase: InitialPlanAgent → ActorAgent → CodingAgent → UpdatePlanAgent
@@ -81,8 +82,8 @@ class ModalOceanAgent:
             self.tracer = None
 
     def _build_graph(self) -> StateGraph:
-        """Build the main LangGraph workflow for the Ocean Agent system."""
-        workflow = StateGraph(OceanAgentState)
+        """Build the main LangGraph workflow for the Kraken Agent system."""
+        workflow = StateGraph(KrakenAgentState)
 
         # Add nodes for the main workflow
         workflow.add_node("research_phase", self._research_phase)
@@ -104,7 +105,8 @@ class ModalOceanAgent:
         # Compile the workflow
         return workflow.compile(checkpointer=MemorySaver())
 
-    def _research_phase(self, state: OceanAgentState) -> OceanAgentState:
+    @traceable(name="Research Phase", run_type="chain")
+    def _research_phase(self, state: KrakenAgentState) -> KrakenAgentState:
         """Execute the research agent loop."""
         try:
             logger.info("Starting research phase...")
@@ -134,7 +136,7 @@ class ModalOceanAgent:
             return state
 
     @traceable(name="Report Phase", run_type="chain")
-    def _report_phase(self, state: OceanAgentState) -> OceanAgentState:
+    def _report_phase(self, state: KrakenAgentState) -> KrakenAgentState:
         """Execute the report generation phase."""
         try:
             logger.info("Starting report generation phase...")
@@ -171,7 +173,7 @@ class ModalOceanAgent:
             state["report_content"] = f"Report generation failed: {str(e)}"
             return state
 
-    def _finalize_output(self, state: OceanAgentState) -> OceanAgentState:
+    def _finalize_output(self, state: KrakenAgentState) -> KrakenAgentState:
         """Finalize and return the output."""
         try:
             # Use report content if available, otherwise use research findings
@@ -203,7 +205,8 @@ class ModalOceanAgent:
         instruction: str,
         research_files: List[str] = None,
         output_mode: Optional[Dict[str, str]] = None,
-        benchmark_run_id: str = "unknown_benchmark",
+        benchmark_run_id: Optional[str] = None,
+        task_id: Optional[str] = None,
     ) -> str:
         """
         Process a research instruction through the agent system.
@@ -213,7 +216,7 @@ class ModalOceanAgent:
             research_files: List of files to analyze (optional)
             output_mode: Output format specification (optional)
             benchmark_run_id: The benchmark run ID for organizing files
-
+            task_id: The task ID for organizing files
         Returns:
             The final research output or report
         """
@@ -225,6 +228,7 @@ class ModalOceanAgent:
                 "messages": [HumanMessage(content=instruction)],
                 "instruction": instruction,
                 "benchmark_run_id": benchmark_run_id,
+                "task_id": task_id,
                 "research_findings": [],
                 "report_content": "",
                 "current_phase": "research",
@@ -245,38 +249,12 @@ class ModalOceanAgent:
             logger.error(f"Error processing instruction: {e}")
             return f"Error: {str(e)}"
 
-    def research_only(self, instruction: str, research_files: List[str] = None) -> str:
-        """Execute only the research phase."""
-        try:
-            research_result = self.research_loop.process(
-                instruction, research_files or []
-            )
-            findings = research_result.get("findings", [])
-            return (
-                "\n\n".join(findings) if findings else "No research findings generated."
-            )
-        except Exception as e:
-            logger.error(f"Error in research-only mode: {e}")
-            return f"Error: {str(e)}"
-
-    def generate_report(
-        self, instruction: str, research_files: List[str], output_mode: Dict[str, str]
-    ) -> str:
-        """Execute the full pipeline: research + report generation."""
-        return self.process(instruction, research_files, output_mode)
-
-    def chat(self, user_input: str, benchmark_run_id: str) -> str:
-        """Handle chat interactions with the agent."""
-        instruction = f"Benchmark run {benchmark_run_id}: {user_input}"
-        return self.process(instruction, benchmark_run_id=benchmark_run_id)
-
-
-class ModalOceanAgentClient:
+class KrakenAgentClient:
     """
-    Client wrapper for the Modal Ocean Agent.
+    Client wrapper for the Modal Kraken Agent.
 
     This class provides a local interface that calls the Modal-deployed
-    Ocean Agent functions.
+    Kraken Agent functions.
     """
 
     def __init__(self, model_name: str = "claude-sonnet-4-5-20250929"):
@@ -284,8 +262,8 @@ class ModalOceanAgentClient:
 
     @staticmethod
     def deploy():
-        """Deploy the Ocean Agent to Modal."""
-        print("Deploying Ocean Agent to Modal...")
+        """Deploy the Kraken Agent to Modal."""
+        print("Deploying Kraken Agent to Modal...")
         print("App name: ocean-kraken")
         print("Function: run_analysis")
         print("Volume: kraken-data")
@@ -298,6 +276,7 @@ class ModalOceanAgentClient:
         research_files: List[str] = None,
         output_mode: Optional[Dict[str, str]] = None,
         benchmark_run_id: str = "unknown_benchmark",
+        task_id: Optional[str] = None,
     ) -> str:
         """
         Process a research instruction through the Modal-deployed agent system.
@@ -307,6 +286,7 @@ class ModalOceanAgentClient:
             research_files: List of files to analyze (optional, not used in Modal version)
             output_mode: Output format specification (optional, not used in Modal version)
             benchmark_run_id: The benchmark run ID for organizing files
+            task_id: Optional task ID for task-specific analysis
 
         Returns:
             The final research output or report
@@ -314,33 +294,30 @@ class ModalOceanAgentClient:
         try:
             # Reference the deployed function using Modal's proper method
             # This connects to the deployed ocean-kraken app
-            deployed_function = modal.Function.from_name("ocean-kraken", "run_analysis")
+            deployed_function = modal.Function.from_name("ocean-kraken-testing", "run_analysis")
 
             # Call the deployed function - this uses the persistent ocean-kraken environment
-            result = deployed_function.remote(
-                instruction=instruction,
-                benchmark_run_id=benchmark_run_id,
-                model_name=self.model_name,
-            )
+            call_args = {
+                "instruction": instruction,
+                "benchmark_run_id": benchmark_run_id,
+                "model_name": self.model_name,
+            }
+            if task_id is not None:
+                call_args["task_id"] = task_id
+            
+            result = deployed_function.remote(**call_args)
             return result
 
         except Exception as e:
-            logger.error(f"Error calling deployed Modal Ocean Agent: {e}")
+            logger.error(f"Error calling deployed Modal Kraken Agent: {e}")
             if "not found" in str(e).lower() or "deployed" in str(e).lower():
                 return "Error: Modal function not deployed. Please run 'modal deploy -m fundamental_ocean.analyze.modal_app' first."
             return f"Error: {str(e)}"
 
-    def research_only(self, instruction: str, research_files: List[str] = None) -> str:
-        """Execute only the research phase (not implemented in Modal version)."""
-        return "Research-only mode not available in Modal deployment. Use process() instead."
-
-    def generate_report(
-        self, instruction: str, research_files: List[str], output_mode: Dict[str, str]
-    ) -> str:
-        """Execute the full pipeline: research + report generation."""
-        return self.process(instruction, research_files, output_mode)
-
-    def chat(self, user_input: str, benchmark_run_id: str) -> str:
-        """Handle chat interactions with the agent."""
-        instruction = f"Benchmark run {benchmark_run_id}: {user_input}"
+    def summary_process(self, instruction: str, benchmark_run_id: str) -> str:
+        """Process a summary analysis (runs deterministic SQL templates)."""
         return self.process(instruction, benchmark_run_id=benchmark_run_id)
+
+    def task_process(self, instruction: str, benchmark_run_id: str, task_id: str) -> str:
+        """Process a task-specific analysis."""
+        return self.process(instruction, benchmark_run_id=benchmark_run_id, task_id=task_id)
