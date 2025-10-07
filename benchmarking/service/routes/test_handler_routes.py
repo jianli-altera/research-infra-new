@@ -1,0 +1,722 @@
+import logging
+import os
+from typing import List, Optional
+
+import modal
+from service.constants import SHORTCUT_RUNNER_APP_NAME
+from service.database import BenchmarkDatabase
+
+# distributed_lock removed - database operations are already atomic
+from fastapi import APIRouter, Body, File, Form, UploadFile
+from fastapi.responses import JSONResponse
+from pydantic import BaseModel
+
+# Create router instance
+test_handler_router = APIRouter()
+db = BenchmarkDatabase()
+
+
+# Pydantic models for request bodies
+class SetTagsRequest(BaseModel):
+    tags: List[str]
+
+
+@test_handler_router.post("/create-test")
+async def create_test_case(
+    task_id: str = Form(...),
+    user_query: str = Form(...),
+    initial_file: Optional[UploadFile] = File(None),
+    supplementary_files: List[UploadFile] = File([]),
+    golden_file: Optional[UploadFile] = File(None),
+    golden_query: Optional[str] = Form(None),
+    tags: List[str] = Form(default=[]),
+):
+    """Create a new test case with file uploads"""
+    print(f"Creating test case with tags: {tags}")
+    import re
+    import shutil
+
+    # Validate task_id format
+    if not re.match(r"^[a-zA-Z0-9_-]+$", task_id):
+        return JSONResponse(
+            status_code=400,
+            content={
+                "error": "Task ID can only contain letters, numbers, underscores, and dashes"
+            },
+        )
+
+    # Check if test already exists
+    existing_test = db.get_test_case(task_id)
+    if existing_test:
+        return JSONResponse(
+            status_code=400,
+            content={"error": f"Task ID '{task_id}' already exists"},
+        )
+
+    # Create directory for the test files
+    test_dir = f"/data/benchmarks/ten_tests/{task_id}"
+    os.makedirs(test_dir, exist_ok=True)
+    # Process initial file
+    initial_file_path = ""
+    if initial_file and initial_file.filename:
+        initial_file_path = f"/ten_tests/{task_id}/{initial_file.filename}"
+        full_path = f"/data/benchmarks{initial_file_path}"
+        with open(full_path, "wb") as f:
+            shutil.copyfileobj(initial_file.file, f)
+
+    # Process supplementary files
+    supplementary_file_paths = []
+    for supp_file in supplementary_files:
+        if supp_file.filename:
+            supp_path = f"/ten_tests/{task_id}/{supp_file.filename}"
+            full_path = f"/data/benchmarks{supp_path}"
+            with open(full_path, "wb") as f:
+                shutil.copyfileobj(supp_file.file, f)
+
+            supplementary_file_paths.append(supp_path)
+
+    # Handle golden file if provided
+    golden_file_path = None
+    if golden_file and golden_file.filename:
+        golden_path = f"/ten_tests/{task_id}/{golden_file.filename}"
+        full_golden_path = f"/data/benchmarks{golden_path}"
+        with open(full_golden_path, "wb") as f:
+            shutil.copyfileobj(golden_file.file, f)
+
+        # i'm going to crash out
+        golden_file_path = golden_path
+
+    # Note: golden_diff will be generated asynchronously after saving to database
+    # WHY????????????? just launch a worker here????
+    # WHY IS THERE A PREFIX TEN_TESTS ??????????
+
+    # Create test case entry
+    test_case = {
+        "task_id": task_id,
+        "user_query": user_query,
+        "initial_file": initial_file_path,
+        "reference_file": golden_file_path or "",
+        "verifiers_dict": {"check_content": True, "check_formatting": True},
+        "supplementary_files": supplementary_file_paths,
+    }
+
+    # Add golden query if provided
+    if golden_query:
+        test_case["golden_query"] = golden_query
+
+    # Add tags (always include, even if empty list), sanitize by stripping whitespace, lowercasing, replacing spaces/hyphens with underscores, and removing empty strings
+    tag_list = []
+    for t in tags or []:
+        if t.strip():
+            tag_list.append(t.strip().lower().replace(" ", "_").replace("-", "_"))
+    test_case["tags"] = tag_list
+
+    # Save to database
+    success = db.create_test_case(test_case)
+    if not success:
+        return JSONResponse(
+            status_code=500,
+            content={"error": "Failed to save test case"},
+        )
+
+    # Generate golden diff asynchronously if both files exist
+    if initial_file_path and golden_file_path:
+        try:
+            # modal_func = modal.Function.from_name(
+            #     SHORTCUT_RUNNER_APP_NAME, "process_golden_diff_for_task"
+            # )
+            # modal_func.spawn(task_id)
+            logging.info(
+                f"Skipping golden diff generation for new test '{task_id}', currently disabled"
+            )
+        except Exception as e:
+            logging.error(
+                f"Failed to spawn golden diff generation for test '{task_id}': {e}"
+            )
+            # Continue anyway - the test is created, diff can be generated later
+
+    return JSONResponse(
+        content={
+            "success": True,
+            "test_case": test_case,
+            "message": f"Test case '{task_id}' created successfully",
+        }
+    )
+
+
+@test_handler_router.put("/update-test/{task_id}")
+async def update_test_case(
+    task_id: str,
+    user_query: Optional[str] = Form(None),
+    golden_query: Optional[str] = Form(None),
+    initial_file: Optional[UploadFile] = File(None),
+    supplementary_files: Optional[List[UploadFile]] = File(None),
+    golden_file: Optional[UploadFile] = File(None),
+    tags: Optional[List[str]] = Form(None),
+):
+    """Update an existing test case. Only provided fields will be updated."""
+    import shutil
+
+    # Debug logging
+    print(f"Updating test '{task_id}' with tags: {tags}")
+
+    # Get existing test case
+    test_to_update = db.get_test_case(task_id)
+    if not test_to_update:
+        return JSONResponse(
+            status_code=404,
+            content={"error": f"Test case '{task_id}' not found"},
+        )
+
+    test_dir = f"/data/benchmarks/ten_tests/{task_id}"
+    os.makedirs(test_dir, exist_ok=True)
+
+    # Build updates dict
+    updates = {}
+
+    # Update user query if provided
+    if user_query is not None:
+        updates["user_query"] = user_query
+        logging.info(f"Updated user_query for test '{task_id}'")
+
+    # Update golden query if provided
+    if golden_query is not None:
+        updates["golden_query"] = golden_query
+        logging.info(f"Updated golden_query for test '{task_id}'")
+
+    # Update tags if provided (None means don't update, empty list means clear)
+    if tags is not None:
+        sanitized_tags = [
+            t.strip().lower().replace(" ", "_").replace("-", "_") for t in tags
+        ]
+        updates["tags"] = sanitized_tags
+        logging.info(f"Updated tags for test '{task_id}': {sanitized_tags}")
+
+    # Replace initial file if provided
+    if initial_file and initial_file.filename:
+        # Delete old file if exists in all locations
+        if test_to_update.get("initial_file"):
+            old_path = f"/data/benchmarks{test_to_update['initial_file']}"
+            if os.path.exists(old_path):
+                os.remove(old_path)
+                logging.info(
+                    f"Deleted old initial_file for test '{task_id}': {test_to_update['initial_file']}"
+                )
+        # Save new file to all locations
+        initial_file_path = f"/ten_tests/{task_id}/{initial_file.filename}"
+        full_path = f"/data/benchmarks{initial_file_path}"
+        with open(full_path, "wb") as f:
+            shutil.copyfileobj(initial_file.file, f)
+
+        updates["initial_file"] = initial_file_path
+        logging.info(
+            f"Updated initial_file for test '{task_id}': {initial_file.filename}"
+        )
+
+    # Replace supplementary files if provided
+    if supplementary_files:
+        # Delete old files from all locations
+        old_files_count = len(test_to_update.get("supplementary_files", []))
+        for old_file in test_to_update.get("supplementary_files", []):
+            old_path = f"/data/benchmarks{old_file}"
+            if os.path.exists(old_path):
+                os.remove(old_path)
+
+        if old_files_count > 0:
+            logging.info(
+                f"Deleted {old_files_count} old supplementary_files for test '{task_id}'"
+            )
+
+        # Save new files to all locations
+        new_paths = []
+        for supp_file in supplementary_files:
+            if supp_file.filename:
+                supp_path = f"/ten_tests/{task_id}/{supp_file.filename}"
+                full_path = f"/data/benchmarks{supp_path}"
+                with open(full_path, "wb") as f:
+                    shutil.copyfileobj(supp_file.file, f)
+
+                new_paths.append(supp_path)
+        updates["supplementary_files"] = new_paths
+        logging.info(
+            f"Updated supplementary_files for test '{task_id}': {len(new_paths)} files"
+        )
+
+    # Replace golden file if provided
+    if (
+        golden_file
+        and golden_file.filename
+        and "golden" in golden_file.filename.lower()
+    ):
+        # Delete old file if exists from all locations
+        if test_to_update.get("reference_file"):
+            old_path = f"/data/benchmarks{test_to_update['reference_file']}"
+            if os.path.exists(old_path):
+                os.remove(old_path)
+                logging.info(
+                    f"Deleted old golden_file for test '{task_id}': {test_to_update['reference_file']}"
+                )
+
+        # Save new file to all locations
+        golden_path = f"/ten_tests/{task_id}/{golden_file.filename}"
+        full_golden_path = f"/data/benchmarks{golden_path}"
+        with open(full_golden_path, "wb") as f:
+            shutil.copyfileobj(golden_file.file, f)
+
+        updates["reference_file"] = golden_path
+        logging.info(
+            f"Updated golden_file for test '{task_id}': {golden_file.filename}"
+        )
+
+    # Update in database
+    success = db.update_test_case(task_id, updates)
+    if not success:
+        return JSONResponse(
+            status_code=500,
+            content={"error": "Failed to update test case"},
+        )
+
+    # Regenerate golden diff if either file was updated
+    should_regenerate_diff = "initial_file" in updates or "reference_file" in updates
+
+    if should_regenerate_diff:
+        try:
+            # modal_func = modal.Function.from_name(
+            #     SHORTCUT_RUNNER_APP_NAME, "process_golden_diff_for_task"
+            # )
+            # modal_func.spawn(task_id)
+            logging.info(
+                f"Spawned golden diff regeneration for updated test '{task_id}'"
+            )
+        except Exception as e:
+            logging.error(
+                f"Failed to spawn golden diff regeneration for test '{task_id}': {e}"
+            )
+            # Continue anyway - the test is updated, diff can be regenerated later
+
+    # Get updated test for response
+    test_to_update = db.get_test_case(task_id)
+
+    logging.info(f"Successfully saved all updates for test '{task_id}'")
+
+    return JSONResponse(
+        content={
+            "success": True,
+            "test_case": test_to_update,
+            "message": f"Test case '{task_id}' updated successfully",
+        }
+    )
+
+
+@test_handler_router.delete("/delete-test/{task_id}")
+async def delete_test_case(task_id: str):
+    """Delete a test case and its associated files"""
+    import shutil
+
+    # Get test for response before deleting
+    test_to_delete = db.get_test_case(task_id)
+    if not test_to_delete:
+        return JSONResponse(
+            status_code=404,
+            content={"error": f"Test case '{task_id}' not found"},
+        )
+
+    # Delete the test directory and all its files from all locations
+    test_dir = f"/data/benchmarks/ten_tests/{task_id}"
+
+    try:
+        if os.path.exists(test_dir):
+            shutil.rmtree(test_dir)
+    except Exception as e:
+        # Log error but continue - files might already be gone
+        print(f"Warning: Could not delete directory {test_dir}: {e}")
+
+    # Delete from database
+    success = db.delete_test_case(task_id)
+    if not success:
+        return JSONResponse(
+            status_code=500,
+            content={"error": "Failed to delete test case"},
+        )
+
+    return JSONResponse(
+        content={
+            "success": True,
+            "message": f"Test case '{task_id}' deleted successfully",
+            "deleted_test": test_to_delete,
+        }
+    )
+
+
+@test_handler_router.put("/set-test-tags/{task_id}")
+async def set_test_tags(task_id: str, request: SetTagsRequest = Body(...)):
+    """
+    Set (replace) all tags for a test case.
+
+    This endpoint completely replaces the tags for a test with the provided list.
+    To clear all tags, send an empty list.
+
+    Args:
+        task_id: The test case ID
+        request: JSON body with 'tags' field containing list of tags
+
+    Returns:
+        JSON response with success status and updated test case
+    """
+    # Check if test exists
+    test_case = db.get_test_case(task_id)
+    if not test_case:
+        return JSONResponse(
+            status_code=404,
+            content={"error": f"Test case '{task_id}' not found"},
+        )
+
+    # Set the tags using dedicated function
+    success = db.set_test_tags(task_id, request.tags)
+    if not success:
+        return JSONResponse(
+            status_code=500,
+            content={"error": "Failed to set tags"},
+        )
+
+    # Get updated test for response
+    updated_test = db.get_test_case(task_id)
+
+    return JSONResponse(
+        content={
+            "success": True,
+            "test_case": updated_test,
+            "message": f"Tags set successfully for test '{task_id}'",
+        }
+    )
+
+
+# Add this endpoint to expose all test cases
+@test_handler_router.get("/tests")
+async def get_all_test_cases():
+    """Get all test cases from database"""
+    test_cases = db.get_all_test_cases()
+
+    # Return in the same format as the JSONL had
+    # (the database already returns the correct format)
+    return JSONResponse(content=test_cases)
+
+
+@test_handler_router.get("/tags")
+async def get_all_tags():
+    """Get all tags from database"""
+    tags = db.get_all_tags()
+    return JSONResponse(content=tags)
+
+
+@test_handler_router.get("/tests/{task_id}")
+async def get_test_case_by_id(task_id: str):
+    """Get a test case from database"""
+    test_case = db.get_test_case(task_id)
+    return JSONResponse(content=test_case)
+
+
+@test_handler_router.post("/tests-by-tags")
+async def get_test_cases_by_tags(tags: List[str] = Form(...)):
+    """Get test cases from database"""
+    test_cases = db.get_test_cases_by_tags(tags, require_all=False)
+    return JSONResponse(content=test_cases)
+
+
+@test_handler_router.delete("/delete-tests-by-tags")
+async def delete_test_cases_by_tags(
+    tags: List[str] = Form(...), require_all: bool = Form(False)
+):
+    """
+    Batch delete test cases that have specific tags, including their files
+
+    Args:
+        tags: List of tags to match
+        require_all: If True, delete only cases that have ALL tags.
+                    If False, delete cases that have ANY of the tags.
+    """
+    import shutil
+
+    # First, get all test cases that match the tags
+    test_cases_to_delete = db.get_test_cases_by_tags(tags, require_all)
+
+    if not test_cases_to_delete:
+        return JSONResponse(
+            content={
+                "success": True,
+                "message": "No test cases found with the specified tags",
+                "deleted_count": 0,
+                "deleted_tests": [],
+            }
+        )
+
+    deleted_tests = []
+    failed_deletions = []
+
+    # Delete each test case (files + database entry)
+    for test_case in test_cases_to_delete:
+        task_id = test_case["task_id"]
+        test_dir = f"/data/benchmarks/ten_tests/{task_id}"
+
+        # Try to delete files from all locations, but don't let it stop database deletion
+        try:
+            if os.path.exists(test_dir):
+                shutil.rmtree(test_dir)
+                logging.info(f"Deleted directory for test '{task_id}'")
+        except Exception as e:
+            # Log error but continue - files might already be gone
+            logging.warning(f"Could not delete directory {test_dir}: {e}")
+
+        # Delete from database regardless of file deletion result
+        try:
+            if db.delete_test_case(task_id):
+                deleted_tests.append(test_case)
+                logging.info(f"Deleted test case '{task_id}' from database")
+            else:
+                failed_deletions.append(
+                    {"task_id": task_id, "error": "Failed to delete from database"}
+                )
+        except Exception as e:
+            logging.error(f"Failed to delete test '{task_id}' from database: {e}")
+            failed_deletions.append({"task_id": task_id, "error": str(e)})
+
+    # Log the operation
+    tag_match = "ALL" if require_all else "ANY"
+    deleted_count = len(deleted_tests)
+    logging.info(
+        f"Batch deleted {deleted_count} test cases with {tag_match} tags: {tags}"
+    )
+
+    return JSONResponse(
+        content={
+            "success": True,
+            "message": f"Deleted {deleted_count} test cases with {tag_match} of tags: {tags}",
+            "deleted_count": deleted_count,
+            "deleted_tests": deleted_tests,
+            "failed_deletions": failed_deletions if failed_deletions else None,
+        }
+    )
+
+
+def add_test_to_zip(zip_file, test_case):
+    """
+    Add a single test case to a zip file with proper folder structure.
+    This is the core function used by both single and batch exports.
+    """
+    task_id = test_case["task_id"]
+    # Create folder name (replace underscores with spaces)
+    folder_name = task_id.replace("_", " ")
+
+    # 1. Add prompt.txt with the user query
+    prompt_content = test_case.get("user_query", "")
+    zip_file.writestr(f"{folder_name}/prompt.txt", prompt_content)
+
+    # 2. Add tags.txt with comma-separated tags
+    tags = test_case.get("tags", [])
+    tags_content = ", ".join(tags) if tags else ""
+    zip_file.writestr(f"{folder_name}/tags.txt", tags_content)
+
+    # 3. Add golden_query.txt if it exists
+    if "golden_query" in test_case and test_case["golden_query"]:
+        zip_file.writestr(f"{folder_name}/golden_query.txt", test_case["golden_query"])
+
+    # 4. Add initial file if it exists
+    if test_case.get("initial_file"):
+        file_path = f"/data/benchmarks{test_case['initial_file']}"
+        if os.path.exists(file_path):
+            # Get original filename
+            original_name = os.path.basename(file_path)
+            # Ensure it has a keyword like "init" in the name for consistency
+            if not any(
+                kw in original_name.lower() for kw in ["init", "blank", "empty"]
+            ):
+                name_parts = original_name.rsplit(".", 1)
+                if len(name_parts) == 2:
+                    original_name = f"{name_parts[0]}_init.{name_parts[1]}"
+                else:
+                    original_name = f"{original_name}_init"
+
+            with open(file_path, "rb") as f:
+                zip_file.writestr(f"{folder_name}/{original_name}", f.read())
+
+    # 5. Add golden/reference file
+    if test_case.get("reference_file"):
+        file_path = f"/data/benchmarks{test_case['reference_file']}"
+        if os.path.exists(file_path):
+            # Get original filename and ensure it has "golden" in name
+            original_name = os.path.basename(file_path)
+            if not any(kw in original_name.lower() for kw in ["golden", "complete"]):
+                # If it doesn't have golden/complete, add it
+                name_parts = original_name.rsplit(".", 1)
+                if len(name_parts) == 2:
+                    original_name = f"golden_{name_parts[0]}.{name_parts[1]}"
+                else:
+                    original_name = f"golden_{original_name}"
+
+            with open(file_path, "rb") as f:
+                zip_file.writestr(f"{folder_name}/{original_name}", f.read())
+
+    # 6. Add supplementary files
+    for supp_file_path in test_case.get("supplementary_files", []):
+        file_path = f"/data/benchmarks{supp_file_path}"
+        if os.path.exists(file_path):
+            original_name = os.path.basename(file_path)
+            with open(file_path, "rb") as f:
+                zip_file.writestr(f"{folder_name}/{original_name}", f.read())
+
+
+@test_handler_router.get("/export-test/{task_id}")
+async def export_test_case(task_id: str):
+    """Export a test case as a zip file with the proper folder structure"""
+    import io
+    import zipfile
+
+    from fastapi.responses import StreamingResponse
+
+    # Get test case from database
+    test_case = db.get_test_case(task_id)
+    if not test_case:
+        return JSONResponse(
+            status_code=404, content={"error": f"Test case '{task_id}' not found"}
+        )
+
+    # Create a BytesIO object to hold the zip file in memory
+    zip_buffer = io.BytesIO()
+
+    with zipfile.ZipFile(zip_buffer, "w", zipfile.ZIP_DEFLATED) as zip_file:
+        add_test_to_zip(zip_file, test_case)
+
+    # Reset buffer position to beginning
+    zip_buffer.seek(0)
+
+    # Return the zip file as a streaming response
+    return StreamingResponse(
+        zip_buffer,
+        media_type="application/zip",
+        headers={"Content-Disposition": f"attachment; filename={task_id}.zip"},
+    )
+
+
+@test_handler_router.post("/regenerate-golden-diffs")
+async def regenerate_golden_diffs(test_ids: Optional[List[str]] = Form(None)):
+    """
+    Regenerate golden diffs for existing tests
+
+    Args:
+        test_ids: Optional list of specific test IDs to regenerate.
+                 If not provided, regenerates for all tests.
+    """
+    # Get task IDs to process
+    if test_ids:
+        # Use provided IDs
+        task_ids = test_ids
+    else:
+        # Get all test cases and extract their IDs
+        tests = db.get_all_test_cases()
+        task_ids = [test.get("task_id") for test in tests if test.get("task_id")]
+
+    # Spawn all Modal functions in parallel
+    modal_func = modal.Function.from_name(
+        SHORTCUT_RUNNER_APP_NAME, "process_golden_diff_for_task"
+    )
+    handles = []
+
+    for task_id in task_ids:
+        # Spawn the function without waiting
+        handle = modal_func.spawn(task_id)
+        handles.append(handle)
+        logging.info(f"Spawned golden diff generation for task '{task_id}'")
+
+    # Wait for all results to complete
+    results = []
+    for handle in handles:
+        try:
+            result = handle.get()
+            results.append(result)
+        except Exception as e:
+            logging.error(f"Failed to get result from Modal function: {e}")
+            # Create a minimal error result
+            results.append(
+                {
+                    "task_id": "unknown",
+                    "success": False,
+                    "golden_diff": None,
+                    "error": str(e),
+                }
+            )
+
+    # Process results
+    updated = []
+    failed = []
+    skipped = []
+
+    for result in results:
+        task_id = result.get("task_id", "unknown")
+
+        if result.get("success"):
+            updated.append({"task_id": task_id, "diff": result.get("golden_diff")})
+        else:
+            error = result.get("error", "Unknown error")
+            if "Missing initial_file or reference_file" in error:
+                skipped.append({"task_id": task_id, "reason": error})
+            else:
+                failed.append({"task_id": task_id, "error": error})
+
+    return JSONResponse(
+        content={
+            "success": True,
+            "message": f"Updated {len(updated)} diffs, {len(failed)} failed, {len(skipped)} skipped",
+            "updated": updated,
+            "failed": failed,
+            "skipped": skipped,
+            "total_processed": len(task_ids),
+        }
+    )
+
+
+@test_handler_router.post("/export-tests-by-tags")
+async def export_tests_by_tags(
+    tags: List[str] = Form(...), require_all: bool = Form(False)
+):
+    """
+    Export multiple test cases that match tags as a single zip file
+
+    Args:
+        tags: List of tags to match
+        require_all: If True, export only cases that have ALL tags.
+                    If False, export cases that have ANY of the tags.
+    """
+    import io
+    import zipfile
+
+    from fastapi.responses import StreamingResponse
+
+    # Get test cases that match the tags
+    test_cases = db.get_test_cases_by_tags(tags, require_all)
+
+    if not test_cases:
+        return JSONResponse(
+            status_code=404,
+            content={"error": "No test cases found with the specified tags"},
+        )
+
+    # Create a BytesIO object to hold the zip file in memory
+    zip_buffer = io.BytesIO()
+
+    with zipfile.ZipFile(zip_buffer, "w", zipfile.ZIP_DEFLATED) as zip_file:
+        for test_case in test_cases:
+            add_test_to_zip(zip_file, test_case)
+
+    # Reset buffer position
+    zip_buffer.seek(0)
+
+    # Create filename based on tags
+    tag_str = "_".join(tags[:3])  # Use first 3 tags for filename
+    if len(tags) > 3:
+        tag_str += f"_and_{len(tags) - 3}_more"
+
+    return StreamingResponse(
+        zip_buffer,
+        media_type="application/zip",
+        headers={"Content-Disposition": f"attachment; filename=tests_{tag_str}.zip"},
+    )

@@ -1,0 +1,464 @@
+import asyncio
+import glob
+import json
+import logging
+import os
+import subprocess
+from contextlib import asynccontextmanager
+from datetime import datetime, timezone
+from typing import Dict, List, Literal, Optional
+
+import modal
+from pydantic import BaseModel, Field, model_validator
+from type.event import ShortcutRunnerResult
+
+from .database import BenchmarkDatabase
+
+
+def get_git_commit_id() -> Optional[str]:
+    """
+    Get git commit ID for the current repository.
+
+    Returns:
+        Git commit hash or None if not in a git repository
+    """
+    try:
+        # Get the git root directory first
+        git_root = subprocess.run(
+            ["git", "rev-parse", "--show-toplevel"],
+            capture_output=True,
+            text=True,
+            check=True,
+        ).stdout.strip()
+
+        logging.info(f"Git root directory: {git_root}")
+
+        # Get the commit ID
+        result = subprocess.run(
+            ["git", "rev-parse", "HEAD"],
+            cwd=git_root,
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        agent_commit_id = result.stdout.strip()
+        logging.info(f"Git commit ID: {agent_commit_id}")
+        return agent_commit_id
+    except (subprocess.CalledProcessError, FileNotFoundError) as e:
+        logging.warning(f"Failed to get git commit ID: {e}")
+        return None
+
+
+# Pydantic types for the API
+class StartBenchmarkRequest(BaseModel):
+    tests: Optional[Dict[str, int]] = Field(
+        default=None
+    )  # Now optional - either tests or tags must be provided
+
+    tags: Optional[List[str]] = Field(default=None)  # Tags to filter tests
+    require_all_tags: bool = False  # If True, match ALL tags; if False, match ANY
+    repeat_count: int = 1  # Default repeat count when using tags
+
+    target_url: str
+    pr_link: str = ""  # Optional PR link for tracking
+    agent_commit_id: str = ""  # Optional git commit ID to checkout before running
+    model: str = "claude-sonnet-4-20250514"
+    agent_mode: Optional[str] = None  # Agent mode for benchmark testing
+    large: bool = False  # Optional override for large N tasks
+    num_verification_runs: int = 1
+    programmatic_only: bool = (
+        False  # If True, run only programmatic verification (skip agentic)
+    )
+    created_at: datetime | None = None
+    existing_run_id: Optional[str] = None  # For reverification
+
+    @model_validator(mode="after")
+    def validate_tests_or_tags(self):
+        """Ensure either tests or tags is provided, but not both (unless reverifying)"""
+        # If existing_run_id is provided, we don't need tests or tags
+        if self.existing_run_id:
+            return self
+
+        if self.tests is None and self.tags is None:
+            raise ValueError("Either 'tests' or 'tags' must be provided")
+        if self.tests is not None and self.tags is not None:
+            raise ValueError(
+                "Cannot provide both 'tests' and 'tags' - use one or the other"
+            )
+        return self
+
+
+class StartLongcutBenchmarkRequest(BaseModel):
+    # obviously we need a timestamp
+    timestamp: datetime
+
+    # task dict either uses name or tags
+    task_type: Literal["name", "tag"]
+
+    # if tag: { comma_separated_tags: repeat_count }
+    # comma_separated_tags is treated as an AND condition
+    # this allows our system to be boolean complete for both AND and OR conditions
+    tasks: Dict[str, int]
+    vals: Dict[str, int]
+    api_url: str = "https://automation.shortcut.ai"
+
+    # if this is true, we assume the benchmark is already finished
+    verify_only: Optional[bool] = False
+
+    # if this is true, we increase the job size
+    large: Optional[bool] = False
+
+    # if true, run only programmatic verification (skip agentic)
+    programmatic_only: Optional[bool] = False
+
+
+# Initialize Modal Dict for caching completed runs
+runs_cache = modal.Dict.from_name("shortcut-runner-cache-temp", create_if_missing=True)
+
+
+@asynccontextmanager
+async def distributed_lock(timeout: int = 30):
+    """Simple distributed lock for test database operations"""
+    lock_key = "lock:test_db"
+
+    # Try to acquire lock atomically
+    for _ in range(timeout * 2):  # Check every 0.5s
+        if runs_cache.put(lock_key, True, skip_if_exists=True):
+            logging.info("Acquired test_db lock")
+            break
+        await asyncio.sleep(0.5)
+    else:
+        logging.error(f"Failed to acquire test_db lock after {timeout}s")
+        raise TimeoutError("Could not acquire test_db lock")
+
+    try:
+        yield
+    finally:
+        # Release the lock
+        try:
+            del runs_cache[lock_key]
+            logging.info("Released test_db lock")
+        except KeyError:
+            # Lock was already released or expired
+            pass
+
+
+# Add this helper function before the API endpoints
+async def load_run_metadata(run_dir: str) -> StartBenchmarkRequest | None:
+    """Load run metadata from directory, returns None if not found"""
+    try:
+
+        def read_metadata():
+            with open(os.path.join(run_dir, "metadata.json"), "r") as f:
+                return f.read()
+
+        json_content = await asyncio.to_thread(read_metadata)
+        return StartBenchmarkRequest.model_validate_json(json_content)
+    except Exception as e:
+        logging.error(f"Error loading run metadata: {e}")
+        return None
+
+
+# Helper to parse timestamp from run_id
+def parse_run_timestamp(run_id: str) -> datetime | None:
+    """Extract timestamp from run_id format: benchmark_YYYYMMDD_HHMMSS_hash"""
+    try:
+        parts = run_id.split("_")
+        if len(parts) >= 3 and parts[0] == "benchmark":
+            date_str = parts[1]  # YYYYMMDD
+            time_str = parts[2]  # HHMMSS
+            timestamp_str = f"{date_str}_{time_str}"
+
+            run_time = datetime.strptime(timestamp_str, "%Y%m%d_%H%M%S")
+            return run_time.replace(tzinfo=timezone.utc)
+    except Exception as e:
+        logging.error(f"Error parsing run_id: {e}")
+        return None
+
+
+async def load_verification_results(
+    task_id: str, run_dir: str, num_verification_runs: int
+) -> List[dict]:  # Remove tuple return, just return verification results
+    """
+    Load verification results for a task
+    Returns: verification_results - List of verification result dicts
+    """
+    if num_verification_runs == 0:
+        return []  # Just return empty list, no status
+
+    task_dir = os.path.join(run_dir, f"task_{task_id}")
+    verifications_dir = os.path.join(task_dir, "verifications")
+
+    verification_results = []
+
+    for i in range(num_verification_runs):
+        verification_dir = os.path.join(verifications_dir, f"verification_{i}")
+
+        # Check if task.json exists (verification started)
+        task_json_path = os.path.join(verification_dir, "task.json")
+        task_json_exists = await asyncio.to_thread(os.path.exists, task_json_path)
+
+        if not task_json_exists:
+            # Verification hasn't started yet
+            continue
+
+        # Read task.json once to get modal URL
+        modal_url = None
+        try:
+
+            def read_task_json():
+                with open(task_json_path, "r") as f:
+                    return json.load(f)
+
+            task_data = await asyncio.to_thread(read_task_json)
+            modal_url = task_data.get("modal_url")
+        except Exception as e:
+            logging.error(f"Error reading verification task.json {i}: {e}")
+
+        # Check if result.json exists (verification completed)
+        result_json_path = os.path.join(verification_dir, "result.json")
+        result_json_exists = await asyncio.to_thread(os.path.exists, result_json_path)
+
+        if result_json_exists:
+            # Verification completed - read full result
+            try:
+
+                def read_result_json():
+                    with open(result_json_path, "r") as f:
+                        return f.read()
+
+                result_json = await asyncio.to_thread(read_result_json)
+                ver_result = ShortcutRunnerResult.model_validate_json(result_json)
+
+                verification_results.append(
+                    {
+                        "verification_number": i,
+                        "golden_score": ver_result.golden_score,
+                        "golden_reason": ver_result.golden_reason,
+                        "success": ver_result.success,
+                        "modal_url": modal_url,
+                        "share_link": ver_result.share_link,
+                        "console_errors": ver_result.console_errors,
+                    }
+                )
+            except Exception as e:
+                logging.error(f"Error reading verification result {i}: {e}")
+                # Still add partial result with just modal URL
+                verification_results.append(
+                    {
+                        "verification_number": i,
+                        "golden_score": None,
+                        "golden_reason": None,
+                        "success": False,  # Mark as failed if we can't read result
+                        "modal_url": modal_url,
+                        "share_link": "",
+                        "console_errors": None,
+                    }
+                )
+        else:
+            # Verification started but not completed
+            verification_results.append(
+                {
+                    "verification_number": i,
+                    "golden_score": None,
+                    "golden_reason": None,
+                    "success": None,  # None indicates still running
+                    "modal_url": modal_url,
+                    "share_link": "",
+                    "console_errors": None,
+                }
+            )
+
+    return verification_results
+
+
+async def load_run_tasks(run_dir: str, include_metadata: bool = False) -> List[dict]:
+    """Load all tasks (completed and running) for a benchmark run
+
+    Args:
+        run_dir: Directory containing the run data
+        include_metadata: If True, include full conversation history (can be large!)
+    """
+
+    # Extract run_id from the directory path
+    run_id = os.path.basename(run_dir)
+
+    # Initialize database to fetch programmatic scores
+    db = BenchmarkDatabase()
+    programmatic_scores_map = {}
+
+    # Fetch all programmatic scores for this run
+    try:
+        programmatic_scores = db.get_programmatic_scores(run_id=run_id)
+        # Create a map by task_id for easy lookup
+        for score in programmatic_scores:
+            task_key = score.get("task_id") or score.get("original_task_id")
+            if task_key:
+                if task_key not in programmatic_scores_map:
+                    programmatic_scores_map[task_key] = []
+                programmatic_scores_map[task_key].append(score)
+    except Exception as e:
+        logging.error(f"Failed to fetch programmatic scores: {e}")
+
+    # Helper to read modal_url from task definition file
+    async def get_modal_url(task_id: str) -> str | None:
+        task_file = os.path.join(run_dir, f"task_{task_id}.json")
+        try:
+
+            def read_task_file():
+                with open(task_file, "r") as f:
+                    return json.load(f)
+
+            task_data = await asyncio.to_thread(read_task_file)
+            return task_data.get("modal_url")
+        except Exception as e:
+            logging.error(f"Error getting modal url: {e}")
+            return None
+
+    # Helper to check if done file exists
+    async def check_task_done(task_id: str) -> bool:
+        """Check if task done file exists"""
+        task_dir = os.path.join(run_dir, f"task_{task_id}")
+        done_file = os.path.join(task_dir, "done")
+        return await asyncio.to_thread(os.path.exists, done_file)
+
+    # Load the metadata once to get num_verification_runs
+    metadata = await load_run_metadata(run_dir)
+    num_verification_runs = metadata.num_verification_runs if metadata else 0
+
+    # Step 1: Get all task definition files (NOT result files, and NOT golden)
+    def get_task_files():
+        task_files = glob.glob(os.path.join(run_dir, "task_*.json"))
+        # Filter out result files and golden tasks
+        return [
+            f
+            for f in task_files
+            if not f.endswith("_result.json") and "_golden" not in f
+        ]
+
+    task_files = await asyncio.to_thread(get_task_files)
+
+    # Extract task IDs from file names
+    task_ids = []
+    for task_file in task_files:
+        filename = os.path.basename(task_file)
+        task_id = filename[5:-5]  # Remove "task_" prefix and ".json" suffix
+        task_ids.append(task_id)
+
+    # Create async function to process a single task
+    async def process_task(task_id: str):
+        result_file = os.path.join(run_dir, f"task_{task_id}_result.json")
+
+        # Check if result file exists
+        result_exists = await asyncio.to_thread(os.path.exists, result_file)
+
+        if not result_exists:
+            # Stage 1 not complete - it's running
+            modal_url = await get_modal_url(task_id)
+
+            # Get programmatic scores even for running tasks
+            task_prog_scores = programmatic_scores_map.get(task_id, [])
+            base_task_id = task_id.split("_run_")[0]
+            if not task_prog_scores and base_task_id != task_id:
+                task_prog_scores = programmatic_scores_map.get(base_task_id, [])
+
+            return {
+                "task_id": task_id,
+                "status": "running",
+                "success": None,
+                "output_file": None,
+                "total_time_ms": 0,
+                "error": None,
+                "video_file": None,
+                "share_link": "",
+                "modal_url": modal_url,
+                "programmatic_scores": task_prog_scores,  # Add programmatic scores
+            }
+
+        # Stage 1 complete - read the result
+        try:
+
+            def read_result():
+                with open(result_file, "r") as f:
+                    return f.read()
+
+            # Run all operations concurrently
+            (
+                result_json,
+                modal_url,
+                done_exists,
+                verification_results,
+            ) = await asyncio.gather(
+                asyncio.to_thread(read_result),
+                get_modal_url(task_id),
+                check_task_done(task_id),  # Use the helper function
+                load_verification_results(task_id, run_dir, num_verification_runs),
+            )
+
+            # Determine status based on done file
+            status = "completed" if done_exists else "verifying"
+
+            shortcut_result = ShortcutRunnerResult.model_validate_json(result_json)
+
+            # Get programmatic scores for this task
+            # Check both the full task_id and the base task_id (without _run_ suffix)
+            task_prog_scores = programmatic_scores_map.get(task_id, [])
+            base_task_id = task_id.split("_run_")[0]
+            if not task_prog_scores and base_task_id != task_id:
+                task_prog_scores = programmatic_scores_map.get(base_task_id, [])
+
+            task_data = {
+                "task_id": task_id,
+                "status": status,
+                "success": shortcut_result.success,
+                "output_file": shortcut_result.output_file,
+                "total_time_ms": shortcut_result.total_time_ms,
+                "error": shortcut_result.error,
+                "video_file": shortcut_result.video_file,
+                "share_link": shortcut_result.share_link,
+                "modal_url": modal_url,
+                "golden_score": shortcut_result.golden_score,
+                "golden_reason": shortcut_result.golden_reason,
+                "console_errors": shortcut_result.console_errors,
+                "result_json_path": f"{run_dir}/task_{task_id}_result.json",
+                "verification_results": verification_results,
+                "num_verification_runs": num_verification_runs,
+                "programmatic_scores": task_prog_scores,  # Add programmatic scores
+            }
+
+            # Optionally include conversation parts (can be very large!)
+            if include_metadata:
+                task_data["conversation_parts"] = shortcut_result.conversation_parts
+                task_data["network_trace"] = shortcut_result.network_trace
+                # Add vercel_loop_timings - return empty array for older runs
+                task_data["vercel_loop_timings"] = getattr(
+                    shortcut_result, "vercel_loop_timings", []
+                )
+
+            return task_data
+        except Exception as e:
+            modal_url = await get_modal_url(task_id)
+
+            # Get programmatic scores even for error tasks
+            task_prog_scores = programmatic_scores_map.get(task_id, [])
+            base_task_id = task_id.split("_run_")[0]
+            if not task_prog_scores and base_task_id != task_id:
+                task_prog_scores = programmatic_scores_map.get(base_task_id, [])
+
+            return {
+                "task_id": task_id,
+                "status": "error",
+                "success": False,
+                "error": f"Failed to read result file: {str(e)}",
+                "output_file": None,
+                "total_time_ms": 0,
+                "video_file": None,
+                "share_link": "",
+                "modal_url": modal_url,
+                "programmatic_scores": task_prog_scores,  # Add programmatic scores
+            }
+
+    # Process all tasks concurrently
+    tasks = await asyncio.gather(*[process_task(task_id) for task_id in task_ids])
+
+    return sorted(tasks, key=lambda x: x["task_id"])
