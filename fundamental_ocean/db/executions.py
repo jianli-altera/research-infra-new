@@ -140,7 +140,7 @@ class ExecutionQueries:
             if result.get("verification_ids"):
                 # Query for full verification details
                 verifications_query = """
-                SELECT 
+                SELECT
                     vr.verification_id,
                     vr.trace_id,
                     vr.task_id,
@@ -154,7 +154,7 @@ class ExecutionQueries:
                     vr.duration_ms as verification_duration_ms,
                     vr.metadata as verification_metadata,
                     -- Include verifier agent trace if exists
-                    CASE 
+                    CASE
                         WHEN vr.verifier_trace_id IS NOT NULL THEN
                             jsonb_build_object(
                                 'id', vat.id,
@@ -193,7 +193,7 @@ class ExecutionQueries:
         Full verification details are fetched separately.
         """
         query = """
-        SELECT 
+        SELECT
             t.id as trace_id,
             t.trace_type,
             t.task_id,
@@ -232,7 +232,7 @@ class ExecutionQueries:
         query += """
         GROUP BY t.id, t.trace_type, t.task_id, t.benchmark_run_id, t.agent_trace_id,
                  t.code_execution_environment, t.started_at, t.ended_at, t.duration_ms,
-                 t.source, t.verification_ids, at.id, at.agent_name, at.trace_id, 
+                 t.source, t.verification_ids, at.id, at.agent_name, at.trace_id,
                  at.message_history, at.tools, at.model, at.langgraph_trace, at.created_at
         """
 
@@ -377,13 +377,19 @@ class ExecutionQueries:
 
             # Create appropriate model based on source
             if result.get("source") == "benchmark":
-                model = BenchmarkExecution(
+                # Add verification statistics for benchmark executions
+                benchmark_data = {
                     **execution_data,
-                    benchmark_run_id=result.get("benchmark_run_id", ""),
-                    task_id=result.get("task_id", ""),
-                    verification_ids=result.get("verification_ids"),
-                    verifications=verifications,  # Add verifications as an attribute
-                )
+                    "benchmark_run_id": result.get("benchmark_run_id", ""),
+                    "task_id": result.get("task_id", ""),
+                    "verification_ids": result.get("verification_ids"),
+                    "verifications": verifications,
+                    "avg_verification_score": result.get("avg_verification_score"),
+                    "verification_count": result.get("verification_count"),
+                    "min_verification_score": result.get("min_verification_score"),
+                    "max_verification_score": result.get("max_verification_score"),
+                }
+                model = BenchmarkExecution(**benchmark_data)
             else:  # source == "user"
                 model = UserExecution(
                     **execution_data,

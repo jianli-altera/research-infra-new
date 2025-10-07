@@ -4,15 +4,19 @@ from typing import List, Dict, Any
 from datetime import datetime
 
 
-def print_execution_summary(results: List[Dict[str, Any]], filters: Dict[str, Any]):
+def print_execution_summary(results, filters):
     """Print summary statistics for execution query results.
 
     Args:
-        results: List of execution dictionaries
+        results: List of execution dictionaries or Pydantic models
         filters: Dictionary of applied filters
     """
     if not results:
         return
+
+    # Convert Pydantic models to dicts for processing
+    if results and hasattr(results[0], 'model_dump'):
+        results = [r.model_dump() for r in results]
 
     # Calculate statistics
     scores = [
@@ -76,10 +80,14 @@ def print_execution_summary(results: List[Dict[str, Any]], filters: Dict[str, An
     print("", file=sys.stderr)
 
 
-def print_task_summary(results: List[Dict[str, Any]], filters: Dict[str, Any]):
+def print_task_summary(results, filters):
     """Print summary statistics for task query results."""
     if not results:
         return
+
+    # Convert Pydantic models to dicts for processing
+    if results and hasattr(results[0], 'model_dump'):
+        results = [r.model_dump() for r in results]
 
     print("\n📊 Query Summary:", file=sys.stderr)
     print(f"   Results: {len(results)}", file=sys.stderr)
@@ -114,10 +122,14 @@ def print_task_summary(results: List[Dict[str, Any]], filters: Dict[str, Any]):
     print("", file=sys.stderr)
 
 
-def print_verification_summary(results: List[Dict[str, Any]], filters: Dict[str, Any]):
+def print_verification_summary(results, filters):
     """Print summary statistics for verification query results."""
     if not results:
         return
+
+    # Convert Pydantic models to dicts for processing
+    if results and hasattr(results[0], 'model_dump'):
+        results = [r.model_dump() for r in results]
 
     scores = [r["score"] for r in results if r.get("score") is not None]
 
