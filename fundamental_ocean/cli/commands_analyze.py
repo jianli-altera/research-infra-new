@@ -11,7 +11,7 @@ from fundamental_ocean.cli.types import ProfileOption, ConfigOption
 app = typer.Typer(help="Run Kraken analysis workflow", no_args_is_help=True)
 console = Console()
 
-@app.command()
+@app.command(name="benchmark-task")
 def benchmark_task(
     benchmark_run_id: Annotated[str, typer.Argument(help="Benchmark run ID")],
     task_id: Annotated[str, typer.Argument(help="Task ID")],
@@ -38,7 +38,7 @@ def benchmark_task(
             console.print(
                 "The analysis workflow needs a valid benchmark run ID to access research files."
             )
-            console.print("Usage: ocean analyze benchmark_task <benchmark_id> <task_id>")
+            console.print("Usage: ocean analyze benchmark-task <benchmark_id> <task_id>")
             raise typer.Exit(1)
 
         # Set instruction for summary analysis

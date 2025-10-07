@@ -137,7 +137,7 @@ The Kraken Agent has been tested with these benchmark IDs:
 ### Modal Cloud Deployment
 - **Persistent Deployment**: Kraken Agent runs on Modal's cloud infrastructure
 - **Volume Storage**: Persistent file storage with `kraken-data` volume
-- **Function Deployment**: `run_analysis` function deployed as `ocean-kraken-testing` app
+- **Function Deployment**: `run_analysis` function deployed as `ocean-kraken` app
 - **LangSmith Integration**: Comprehensive tracing and observability
 
 ### Multi-Agent Workflow

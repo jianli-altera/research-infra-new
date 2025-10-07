@@ -33,6 +33,7 @@ class ResearchContext(TypedDict):
     """Context for the research agent loop."""
     instruction: str
     benchmark_run_id: str
+    task_id: str
     old_plan: Optional[str]
     research_files: List[str]
     current_findings: List[str]
@@ -188,23 +189,23 @@ Always use the available tools to execute code and reason through problems."""
             # Create comprehensive content with all results
             content = f"""
 
-**Benchmark Run ID:** `{benchmark_run_id}`
-**Analysis Timestamp:** {__import__('datetime').datetime.now().isoformat()}
-**Total Templates Executed:** {len(SQL_TEMPLATES)}
+            **Benchmark Run ID:** `{benchmark_run_id}`
+            **Analysis Timestamp:** {__import__('datetime').datetime.now().isoformat()}
+            **Total Templates Executed:** {len(SQL_TEMPLATES)}
 
-"""
+            """
             
             for i, result in enumerate(all_results, 1):
                 content += f"""## {i}. {result['template_name'].replace('_', ' ').title()}
 
-**Results:**
-```
-{result['result']}
-```
+            **Results:**
+            ```
+            {result['result']}
+            ```
 
----
+            ---
 
-"""
+            """
             
             save_result = TOOLS["write_file"].invoke({
                 "content": content,
@@ -224,20 +225,36 @@ Always use the available tools to execute code and reason through problems."""
             benchmark_run_id = state["context"].get("benchmark_run_id", "unknown_benchmark")
             task_id = state["context"].get("task_id", "unknown_task")
             
-            # Extract task_id from instruction
-            # Format: "Analyze the task {task_id} for benchmark run {benchmark_run_id}"
-            task_id = None
-            # formatted_query = template_query.format(benchmark_run_id=benchmark_run_id)
-            
             logger.info(f"Running task analysis for task_id: {task_id}, benchmark_run_id: {benchmark_run_id}")
             
-            # Save the placeholder results
-            save_result = TOOLS["write_file"].invoke({
-                "code": f"print(f'Task analysis placeholder completed for task {task_id}')",
+            import_result = TOOLS["run_code"].invoke({
+                "code": "from fundamental_ocean.core.ocean import Ocean",
                 "language": "python"
             })
+                
+            # Create Ocean instance
+            ocean_result = TOOLS["run_code"].invoke({
+                "code": "ocean = Ocean()",
+                "language": "python"
+            })
+
+            # Query executions for the specific task
+            executions = TOOLS["run_code"].invoke({
+                "code": f"ocean.executions.query(benchmark_run_id='{benchmark_run_id}', task_id='{task_id}')",
+                "language": "python"
+            })
+
+            logger.info(f"Executions: {executions}")
             
-            state["findings"].append(f"Task analysis placeholder completed for task {task_id}: {save_result}")
+            save_result = TOOLS["write_file"].invoke({
+                "content": executions,
+                "filename": f"task_analysis_{task_id}.md",
+                "benchmark_run_id": benchmark_run_id
+            })
+
+            state["findings"].append(f"Task analysis completed for task {task_id}")
+            state["findings"].append(f"Executions: {executions}")
+            state["findings"].append(f"Verification results: {executions}")
             
         except Exception as e:
             state["findings"].append(f"Error running task analysis templates: {str(e)}")
@@ -342,7 +359,7 @@ Always use the available tools to execute code and reason through problems."""
         else:
             return "end"
     
-    def process(self, instruction: str, research_files: List[str] = None, benchmark_run_id: str = "unknown_benchmark") -> Dict[str, Any]:
+    def process(self, instruction: str, research_files: List[str] = None, benchmark_run_id: str = "unknown_benchmark", task_id: str = "unknown_task") -> Dict[str, Any]:
         """
         Process a research instruction through the research agent loop.
         
@@ -361,6 +378,7 @@ Always use the available tools to execute code and reason through problems."""
                 "context": {
                     "instruction": instruction,
                     "benchmark_run_id": benchmark_run_id,
+                    "task_id": task_id,
                     "old_plan": None,
                     "research_files": research_files or [],
                     "current_findings": [],
