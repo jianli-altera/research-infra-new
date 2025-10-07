@@ -413,6 +413,20 @@ async def get_all_tags():
 async def get_test_case_by_id(task_id: str):
     """Get a test case from database"""
     test_case = db.get_test_case(task_id)
+
+    def fix_file_path(file_path):
+        if file_path.startswith("/benchmarks"):
+            return file_path
+        return f"/benchmarks{file_path}"
+
+    # Bandage fix
+    if test_case.get("initial_file"):
+        test_case["initial_file"] = fix_file_path(test_case["initial_file"])
+    if test_case.get("reference_file"):
+        test_case["reference_file"] = fix_file_path(test_case["reference_file"])
+    for supp_file in test_case.get("supplementary_files", []):
+        supp_file = fix_file_path(supp_file)
+
     return JSONResponse(content=test_case)
 
 
