@@ -1,0 +1,71 @@
+from __future__ import annotations
+import os
+
+import traceback
+from fundamental_ocean.utils.modal_utils import base_image
+import modal
+from fundamental_ocean.analyze.kraken import ModalOceanAgent
+
+# Modal app configuration
+app = modal.App("ocean-kraken")
+
+# Modal volume for persistent storage
+vol = modal.Volume.from_name("kraken-data", create_if_missing=True)
+
+
+@app.function(
+    image=base_image,
+    timeout=1800,  # 30 minutes
+    volumes={"/data": vol},
+    secrets=[
+        modal.Secret.from_name("anthropic"),
+        modal.Secret.from_name("langsmith-secret"),
+    ],
+)
+def run_analysis(
+    instruction: str,
+    benchmark_run_id: str,
+    model_name: str = "claude-sonnet-4-5-20250929",
+) -> str:
+    """
+    Run the Ocean Agent analysis on Modal.
+
+    Args:
+        instruction: The analysis instruction
+        benchmark_run_id: The benchmark run ID
+        model_name: The model name to use
+
+    Returns:
+        The analysis results
+    """
+    try:
+        # Debug: Log all environment variables to help diagnose the issue
+        if not os.getenv("ANTHROPIC_API_KEY") or not os.getenv("LANGSMITH_API_KEY"):
+            raise ValueError(
+                "Error: Anthropic API key or LangSmith API key not found on Modal secrets."
+            )
+
+        # Initialize Modal volume directory structure
+        os.makedirs(f"/data/benchmarks/{benchmark_run_id}", exist_ok=True)
+        print(
+            f"Initialized Modal volume directory: /data/benchmarks/{benchmark_run_id}"
+        )
+
+        # Initialize the agent with tracing enabled
+        print(f"Initializing ModalOceanAgent with model: {model_name}")
+        agent = ModalOceanAgent(model_name)
+
+        # Run the analysis
+        print(f"Running analysis for benchmark: {benchmark_run_id}")
+        print(f"Instruction: {instruction[:100]}...")  # Show first 100 chars
+        result = agent.process(
+            instruction=instruction, benchmark_run_id=benchmark_run_id
+        )
+
+        print("Ocean Agent analysis completed successfully on Modal")
+        return result
+
+    except Exception as e:
+        print(f"ERROR in Modal Ocean Agent: {str(e)}")
+        print(f"Traceback: {traceback.format_exc()}")
+        return f"Error: {str(e)}"
