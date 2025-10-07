@@ -108,8 +108,10 @@ class GCSToCloudSQLMigrator:
             blobs = bucket.list_blobs(prefix=f"{request_folder}/")
 
             task_files = {}
+            all_files = []
             for blob in blobs:
                 filename = blob.name.split("/")[-1]
+                all_files.append(filename)
                 if (
                     filename.startswith("task_")
                     and filename.endswith(".json")
@@ -124,6 +126,9 @@ class GCSToCloudSQLMigrator:
 
             if not task_files:
                 print(f"❌ No task files found in {request_folder}")
+                print(
+                    f"   Files found: {all_files[:10]}..."
+                )  # Show first 10 files for debugging
                 return None
 
             # Process the first task (could be extended to handle multiple tasks per request)
@@ -149,6 +154,26 @@ class GCSToCloudSQLMigrator:
             print("  ❌ Missing task definition or result files")
             return None
 
+        # Check if the dictionaries have required fields
+        if not task_def.get("request_id"):
+            print(
+                f"  ❌ Task definition missing request_id. Keys found: {list(task_def.keys())}"
+            )
+            return None
+
+        # Check for task_id - it could be either 'original_task_id' or 'task_id'
+        if not (task_def.get("original_task_id") or task_def.get("task_id")):
+            print(
+                f"  ❌ Task definition missing task_id or original_task_id. Keys found: {list(task_def.keys())}"
+            )
+            return None
+
+        if "conversation_parts" not in task_result:
+            print(
+                f"  ❌ Task result missing conversation_parts. Keys found: {list(task_result.keys())}"
+            )
+            return None
+
         # Skip failed tasks
         if not task_result.get("success", True) or task_result.get("error"):
             print("  ⚠️ Skipping failed task")
@@ -160,7 +185,6 @@ class GCSToCloudSQLMigrator:
             read_json_from_gcs(self.bucket_name, metadata_path, self.storage_client)
             or {}
         )
-        print(f"  📋 Found metadata: {metadata}")
 
         # Read verification results from GCS
         verification_results = self.extract_verifications_from_gcs(
@@ -247,12 +271,11 @@ class GCSToCloudSQLMigrator:
                 score = summary_data["scores"][i]
 
             # Create verifier AgentTrace
-            verifier_trace = AgentTrace()
-            verifier_trace.agent_name = "verifier"
-            verifier_trace.trace_id = f"{task_def.get('request_id', '')}_{ver_name}"
-            verifier_trace.message_history = result_data.get("conversation_parts", [])
-            verifier_trace.model = (
-                "claude-sonnet-4-20250514"  # Verifiers use this model
+            verifier_trace = AgentTrace(
+                agent_name="verifier",
+                trace_id=f"{task_def.get('request_id', '')}_{ver_name}",
+                message_history=result_data.get("conversation_parts", []),
+                model="claude-sonnet-4-20250514",
             )
 
             # Generate unique verification ID
@@ -263,18 +286,19 @@ class GCSToCloudSQLMigrator:
             ]  # Extract "0" from "verification_0"
             unique_verification_id = f"{benchmark_id}_{task_id}_{verification_index}"
 
-            verification_result = VerificationResult()
-            verification_result.verification_id = unique_verification_id
-            verification_result.trace_id = ""  # Will be set when we know the trace UUID
-            verification_result.task_id = task_id
-            verification_result.benchmark_run_id = task_def.get("request_id", "")
-            verification_result.type = "agent"
-            verification_result.score = score
-            verification_result.reason = reason
-            verification_result.output_files = output_files
-            verification_result.verifier_trace = verifier_trace
-            verification_result.duration_ms = result_data.get("total_time_ms")
-            verification_result.metadata = {}
+            verification_result = VerificationResult(
+                verification_id=unique_verification_id,
+                trace_id="",  # Will be set when we know the trace UUID
+                task_id=task_id,
+                benchmark_run_id=task_def.get("request_id", ""),
+                type="agent",
+                score=score,
+                reason=reason,
+                output_files=output_files,
+                verifier_trace=verifier_trace,
+                duration_ms=result_data.get("total_time_ms"),
+                metadata={},
+            )
 
             verification_results.append(verification_result)
 
@@ -289,13 +313,21 @@ class GCSToCloudSQLMigrator:
         metadata: Optional[Dict] = None,
     ) -> Dict:
         """Create trace data structure from GCS data."""
-        # Create AgentTrace
-        agent_trace = AgentTrace()
-        agent_trace.agent_name = "shortcut"
-        agent_trace.trace_id = task_def.get("request_id", "")
-        agent_trace.message_history = task_result.get("conversation_parts", [])
-        agent_trace.tools = task_def.get("tools", {})
-        agent_trace.model = task_def.get("model", "")
+        # Validate required fields
+        if not task_def:
+            raise ValueError("task_def cannot be empty")
+        if not task_result:
+            raise ValueError("task_result cannot be empty")
+
+        # Create AgentTrace with proper defaults
+        agent_trace = AgentTrace(
+            agent_name="shortcut",
+            trace_id=task_def.get("request_id", "") or "",
+            message_history=task_result.get("conversation_parts", []) or [],
+            tools=task_def.get("tools", {}) or {},
+            model=task_def.get("model", "claude-sonnet-4-20250514")
+            or "claude-sonnet-4-20250514",
+        )
 
         # Get output files from GCS
         output_files = []
@@ -304,39 +336,30 @@ class GCSToCloudSQLMigrator:
             output_files = [f"gs://{self.bucket_name}/{task_result['output_file']}"]
 
         # Create BenchmarkExecution
-        trace = BenchmarkExecution()
-        trace.benchmark_run_id = task_def.get("request_id", "")
-        trace.task_id = task_def.get("original_task_id", "")
-        trace.agent_trace = agent_trace
-        trace.output_files = output_files
-        trace.code_execution_environment = "spreadjs"
-        trace.duration_ms = task_result.get("total_time_ms")
-        trace.metadata = {
-            "share_link": task_result.get("share_link"),
-            "video_file": f"gs://{self.bucket_name}/{task_result.get('video_file')}"
-            if task_result.get("video_file")
-            else None,
-            "network_trace": task_result.get("network_trace"),
-        }
-
-        # Set execution_context with metadata from metadata.json
-        execution_context = {}
-        if metadata:
-            if metadata.get("target_url"):
-                execution_context["shortcut_deployment_url"] = metadata["target_url"]
-            if metadata.get("pr_link"):
-                execution_context["pr_link"] = metadata["pr_link"]
-            if metadata.get("agent_commit_id"):
-                execution_context["agent_commit_id"] = metadata["agent_commit_id"]
-        trace.execution_context = execution_context if execution_context else None
-
-        # Store just the verification IDs
-        trace.verification_ids = (
-            [vr.verification_id for vr in verification_results]
-            if verification_results
-            else None
+        trace = BenchmarkExecution(
+            benchmark_run_id=task_def.get("request_id", "") or "",
+            task_id=task_def.get("original_task_id", "")
+            or task_def.get("task_id", "")
+            or "",
+            agent_trace=agent_trace,
+            output_files=output_files,
+            code_execution_environment="spreadjs",
+            duration_ms=task_result.get("total_time_ms"),
+            metadata={
+                "share_link": task_result.get("share_link"),
+                "video_file": f"gs://{self.bucket_name}/{task_result.get('video_file')}"
+                if task_result.get("video_file")
+                else None,
+                "network_trace": task_result.get("network_trace"),
+            },
+            execution_context={
+                "shortcut_deployment_url": metadata.get("target_url"),
+                "pr_link": metadata.get("pr_link"),
+                "agent_commit_id": metadata.get("agent_commit_id"),
+            },
+            verification_ids=[vr.verification_id for vr in verification_results],
+            source="benchmark",
         )
-        trace.source = "benchmark"
 
         return {
             "agent_trace": agent_trace,
@@ -451,11 +474,15 @@ class GCSToCloudSQLMigrator:
                 },
             )
 
-    def task_already_exists(self, request_id: str) -> bool:
-        """Check if a task with this request ID already exists in the database."""
+    def task_already_exists(self, benchmark_run_id: str, task_id: str) -> bool:
+        """Check if a specific task within a benchmark run already exists in the database."""
         with self.conn.cursor() as cur:
             cur.execute(
-                "SELECT COUNT(*) FROM agent_traces WHERE trace_id = %s", (request_id,)
+                """
+                SELECT COUNT(*) FROM traces 
+                WHERE benchmark_run_id = %s AND task_id = %s
+                """,
+                (benchmark_run_id, task_id),
             )
             count = cur.fetchone()[0]
             return count > 0
@@ -463,18 +490,21 @@ class GCSToCloudSQLMigrator:
     def migrate_task_to_cloudsql(self, request_folder: str):
         """Migrate a single task directly from GCS to CloudSQL."""
         try:
-            # Extract request ID from folder path
-            request_id = request_folder.split("/")[-1]
-
-            # Check if task already exists
-            if self.task_already_exists(request_id):
-                print(f"  ⏭️  Task {request_id} already exists, skipping")
-                return True  # Consider this a success since it's already migrated
-
-            # Get trace data from GCS
+            # Get trace data from GCS first to extract task_id
             trace_data = self.get_trace_data_from_gcs(request_folder)
             if not trace_data:
                 return False
+
+            # Extract benchmark run ID and task ID
+            benchmark_run_id = trace_data["trace"].benchmark_run_id
+            task_id = trace_data["trace"].task_id
+
+            # Check if this specific task already exists
+            if self.task_already_exists(benchmark_run_id, task_id):
+                print(
+                    f"  ⏭️  Task {task_id} in benchmark {benchmark_run_id} already exists, skipping"
+                )
+                return True  # Consider this a success since it's already migrated
 
             # Insert agent trace
             agent_trace_uuid = self.insert_agent_trace(trace_data["agent_trace"])
