@@ -4,11 +4,13 @@ Test client for the Longcut Proxy API.
 Allows starting, stopping, and getting session information.
 """
 
+from datetime import datetime
 import json
 import sys
 import uuid
 from pathlib import Path
 from typing import Optional
+from zoneinfo import ZoneInfo
 
 import requests
 
@@ -231,7 +233,20 @@ class LongcutProxyClient:
             if print_all:
                 print(f"✅ Found {len(sessions)} sessions")
                 for session in sessions:
-                    print(f"   {session['session_id']}: {session['status']}")
+                    session_id = session['session_id']
+                    status = session['status']
+                    
+                    # Truncate session_id if too long (max 30 chars with ellipsis)
+                    if len(session_id) > 30:
+                        display_id = session_id[:27] + "..."
+                    else:
+                        display_id = session_id
+                    
+                    # Format last receipt time in local timezone
+                    last_receipt = session.get('last_message_received_at', session.get('created_at', 'N/A'))
+                    formatted_time = datetime.fromisoformat(last_receipt).replace(tzinfo=ZoneInfo('UTC'))
+
+                    print(f"   {display_id:40s} | {status:12s} | Last: {formatted_time.astimezone().strftime('%m/%d %-I:%M %p %Z')}")
             return {"success": True, "sessions": sessions}
         else:
             if print_all:
@@ -360,6 +375,160 @@ class LongcutProxyClient:
                 print(f"   Response: {response.text}")
             return {"success": False, "error": response.text}
 
+    def get_vm_link(self, hostname: str, print_all: bool = True) -> dict:
+        """Get the direct Fleet Manager link for a VM."""
+        response = self.session.get(f"{self.base_url}/vm/{hostname}/link")
+        if response.status_code == 200:
+            data = response.json()
+            link = data.get("link")
+            if print_all:
+                print(f"✅ VM link found for {hostname}:")
+                print(f"   {link}")
+            return {"success": True, "link": link, "response": data}
+        else:
+            if print_all:
+                print(f"❌ Failed to get VM link: {response.status_code}")
+                print(f"   Response: {response.text}")
+            return {"success": False, "error": response.text}
+
+    def vm_sync(self, hostname: str, print_all: bool = True) -> dict:
+        response = self.session.post(f"{self.base_url}/vm/{hostname}/sync")
+        if response.status_code == 200:
+            if print_all:
+                data = response.json()
+                print(f"✅ Scheduled sync for {hostname}")
+                print(f"   Action: {data.get('action')}")
+                print(f"   Issued at: {data.get('issued_at')}")
+            return {"success": True, "response": response.json()}
+        else:
+            if print_all:
+                print(f"❌ Failed to schedule sync: {response.status_code}")
+                print(f"   Response: {response.text}")
+            return {"success": False, "error": response.text}
+
+    def vm_reboot(self, hostname: str, print_all: bool = True) -> dict:
+        response = self.session.post(f"{self.base_url}/vm/{hostname}/reboot")
+        if response.status_code == 200:
+            if print_all:
+                data = response.json()
+                print(f"✅ Scheduled reboot for {hostname}")
+                print(f"   Action: {data.get('action')}")
+                print(f"   Issued at: {data.get('issued_at')}")
+            return {"success": True, "response": response.json()}
+        else:
+            if print_all:
+                print(f"❌ Failed to schedule reboot: {response.status_code}")
+                print(f"   Response: {response.text}")
+            return {"success": False, "error": response.text}
+
+    def vm_force_reboot(self, hostname: str, print_all: bool = True) -> dict:
+        response = self.session.post(f"{self.base_url}/vm/{hostname}/force_reboot")
+        if response.status_code == 200:
+            if print_all:
+                data = response.json()
+                print(f"✅ Scheduled FORCE reboot for {hostname}")
+                print(f"   Action: {data.get('action')}")
+                print(f"   Issued at: {data.get('issued_at')}")
+            return {"success": True, "response": response.json()}
+        else:
+            if print_all:
+                print(f"❌ Failed to schedule force reboot: {response.status_code}")
+                print(f"   Response: {response.text}")
+            return {"success": False, "error": response.text}
+
+    def vm_sync_all(self, confirmation_code: Optional[str] = None, print_all: bool = True) -> dict:
+        payload = {"confirmation_code": confirmation_code} if confirmation_code else {}
+        response = self.session.post(f"{self.base_url}/vm/sync_all", json=payload)
+        if response.status_code == 200:
+            data = response.json()
+            if print_all:
+                status = data.get("status")
+                if status == "confirmation_required":
+                    print("⚠️  SYNC CONFIRMATION REQUIRED")
+                    print("=" * 60)
+                    print(f"Action: {data.get('action')}")
+                    print(f"Targets: {data.get('targets', 0)}")
+                    print(f"\n🔑 Confirmation code: {data.get('confirmation_code')}")
+                    print(f"⏰ Expires at: {data.get('expires_at')}")
+                    print("\n💡 To confirm, run:")
+                    print(f"   python -m test_client vm_sync_all {data.get('confirmation_code')}")
+                    print("=" * 60)
+                elif status == "scheduled":
+                    print("✅ SYNC SCHEDULED")
+                    print(f"Affected VMs: {data.get('affected', 0)}")
+                elif status == "no_targets":
+                    print("ℹ️  No VMs currently known (no recent heartbeats)")
+                else:
+                    print(f"✅ Response: {data}")
+            return {"success": True, "response": data}
+        else:
+            if print_all:
+                print(f"❌ Failed to schedule sync_all: {response.status_code}")
+                print(f"   Response: {response.text}")
+            return {"success": False, "error": response.text}
+
+    def vm_reboot_all(self, confirmation_code: Optional[str] = None, print_all: bool = True) -> dict:
+        payload = {"confirmation_code": confirmation_code} if confirmation_code else {}
+        response = self.session.post(f"{self.base_url}/vm/reboot_all", json=payload)
+        if response.status_code == 200:
+            data = response.json()
+            if print_all:
+                status = data.get("status")
+                if status == "confirmation_required":
+                    print("⚠️  REBOOT CONFIRMATION REQUIRED")
+                    print("=" * 60)
+                    print(f"Action: {data.get('action')}")
+                    print(f"Targets: {data.get('targets', 0)}")
+                    print(f"\n🔑 Confirmation code: {data.get('confirmation_code')}")
+                    print(f"⏰ Expires at: {data.get('expires_at')}")
+                    print("\n💡 To confirm, run:")
+                    print(f"   python -m test_client vm_reboot_all {data.get('confirmation_code')}")
+                    print("=" * 60)
+                elif status == "scheduled":
+                    print("✅ REBOOT SCHEDULED")
+                    print(f"Affected VMs: {data.get('affected', 0)}")
+                elif status == "no_targets":
+                    print("ℹ️  No VMs currently known (no recent heartbeats)")
+                else:
+                    print(f"✅ Response: {data}")
+            return {"success": True, "response": data}
+        else:
+            if print_all:
+                print(f"❌ Failed to schedule reboot_all: {response.status_code}")
+                print(f"   Response: {response.text}")
+            return {"success": False, "error": response.text}
+
+    def vm_force_reboot_all(self, confirmation_code: Optional[str] = None, print_all: bool = True) -> dict:
+        payload = {"confirmation_code": confirmation_code} if confirmation_code else {}
+        response = self.session.post(f"{self.base_url}/vm/force_reboot_all", json=payload)
+        if response.status_code == 200:
+            data = response.json()
+            if print_all:
+                status = data.get("status")
+                if status == "confirmation_required":
+                    print("⚠️  FORCE REBOOT CONFIRMATION REQUIRED")
+                    print("=" * 60)
+                    print(f"Action: {data.get('action')}")
+                    print(f"Targets: {data.get('targets', 0)}")
+                    print(f"\n🔑 Confirmation code: {data.get('confirmation_code')}")
+                    print(f"⏰ Expires at: {data.get('expires_at')}")
+                    print("\n💡 To confirm, run:")
+                    print(f"   python -m test_client vm_force_reboot_all {data.get('confirmation_code')}")
+                    print("=" * 60)
+                elif status == "scheduled":
+                    print("✅ FORCE REBOOT SCHEDULED")
+                    print(f"Affected VMs: {data.get('affected', 0)}")
+                elif status == "no_targets":
+                    print("ℹ️  No VMs currently known (no recent heartbeats)")
+                else:
+                    print(f"✅ Response: {data}")
+            return {"success": True, "response": data}
+        else:
+            if print_all:
+                print(f"❌ Failed to schedule force_reboot_all: {response.status_code}")
+                print(f"   Response: {response.text}")
+            return {"success": False, "error": response.text}
+
     def get_all_vm_stats(self, print_all: bool = True) -> dict:
         response = self.session.get(f"{self.base_url}/vm/stats/all")
         if response.status_code == 200:
@@ -462,15 +631,111 @@ class LongcutProxyClient:
                 print(f"   Response: {response.text}")
             return {"success": False, "error": response.text}
 
+    def send_fake_heartbeat(
+        self, 
+        hostname: str, 
+        state: str = "idle", 
+        metadata: Optional[dict] = None,
+        instance: str = "test-instance",
+        print_all: bool = True
+    ) -> dict:
+        """
+        Send a fake heartbeat to the server for testing.
+        
+        Args:
+            hostname: VM hostname
+            state: VM state (idle, running, draining, syncing, stopping, dead)
+            metadata: Optional metadata dict
+            instance: Instance identifier
+            print_all: Whether to print output
+        """
+        heartbeat_data = {
+            "timestamp": datetime.utcnow().isoformat(),
+            "state": state,
+            "metadata": metadata or {},
+            "instance": instance,
+        }
+        
+        response = self.session.post(
+            f"{self.base_url}/vm/{hostname}/heartbeat",
+            json=heartbeat_data
+        )
+        
+        if print_all:
+            if response.status_code == 200:
+                print(f"✅ Heartbeat sent to {hostname} (state: {state})")
+                print(f"   Full response:")
+                print(json.dumps(response.json(), indent=2))
+            else:
+                print(f"❌ Failed to send heartbeat: {response.status_code}")
+                print(f"   Response: {response.text}")
+        
+        return {
+            "success": response.status_code == 200,
+            "response": response.json() if response.status_code == 200 else response.text
+        }
+
     def get_vm_running(self, also_list_idle: bool = False) -> dict:
         """
-        Gets all VMs that are currently running jobs.
-        Lists them organized by job type (sessions first, then runs).
-        Format: HOSTNAME: RUN/SESSION ID
+        Show currently running jobs on each VM, accurately distinguishing:
+        - session jobs (interactive)
+        - benchmark/run jobs (single-turn)
+        Also displays whether a job is temp.
         """
-        # Get all VM stats from the API
-        response = self.session.get(f"{self.base_url}/vm/stats/all")
+        def extract_active_jobs_from_trace(entries: list) -> list[dict]:
+            """
+            From a VM trace, infer currently active jobs.
+            We treat a job as active if we see a 'job' log with metadata.result.result == 'started'
+            and we do not see a subsequent result for that job.
+            """
+            job_state: dict[str, dict] = {}
+            for entry in entries or []:
+                # vm_routes stores trace entries as: { type, received_at, data }
+                entry_type = (entry or {}).get("type")
+                data = (entry or {}).get("data") or {}
+                if entry_type != "log":
+                    continue
+                category = data.get("category")
+                if category != "job":
+                    continue
+                metadata = data.get("metadata") or {}
+                job_meta = metadata.get("job") or {}
+                result_meta = metadata.get("result") or {}
+                job_id = job_meta.get("job_id")
+                if not job_id:
+                    # Try parse from message fallback
+                    msg = data.get("message", "")
+                    if "Job " in msg:
+                        try:
+                            job_id = msg.split("Job ", 1)[1].split(" ", 1)[0]
+                        except Exception:
+                            job_id = None
+                if not job_id:
+                    continue
+                # Initialize or update job record
+                if job_id not in job_state:
+                    job_state[job_id] = {"job": job_meta, "done": False, "last_result": result_meta}
+                else:
+                    job_state[job_id]["job"] = job_meta or job_state[job_id]["job"]
+                    job_state[job_id]["last_result"] = result_meta or job_state[job_id]["last_result"]
+                # Mark completion if we see a terminal result
+                result_value = (result_meta or {}).get("result")
+                if result_value in ("success", "failed", "timeout", "cancelled"):
+                    job_state[job_id]["done"] = True
+                elif result_value == "started":
+                    job_state[job_id]["done"] = False
+            # Active jobs are those not done
+            active = []
+            for job_id, rec in job_state.items():
+                if not rec.get("done", False):
+                    job_meta = rec.get("job") or {}
+                    # Ensure minimal fields present
+                    job_meta.setdefault("job_id", job_id)
+                    active.append(job_meta)
+            return active
 
+        # Fetch overall VM stats
+        response = self.session.get(f"{self.base_url}/vm/stats/all")
         if response.status_code != 200:
             print(f"❌ Failed to get VM stats: {response.status_code}")
             print(f"   Response: {response.text}")
@@ -479,92 +744,119 @@ class LongcutProxyClient:
         stats = response.json()
         vms = stats.get("vms", [])
 
-        # Separate VMs by job type
-        session_vms = []
-        run_vms = []
-        idle_vms = []
+        active_sessions: list[dict] = []
+        active_runs: list[dict] = []
+        idle_vms: list[dict] = []
 
         for vm in vms:
             hostname = vm.get("hostname", "unknown")
-            job_type = vm.get("job_type", "none")
-            job_id = vm.get("job_id", "")
-            status = vm.get("status", "unknown")
-            task_id = vm.get("task_id", "unknown")
-            instance_id = vm.get("instance_id", "unknown")
-            last_activity = vm.get("last_activity", "unknown")
+            state = vm.get("state", vm.get("status", "unknown"))
+            last_heartbeat = vm.get("last_heartbeat", "unknown")
 
-            if job_type == "session" and job_id:
-                session_vms.append(
-                    {
-                        "hostname": hostname,
-                        "job_id": job_id,
-                        "task_id": task_id,
-                        "instance_id": instance_id,
-                        "last_activity": last_activity,
-                    }
-                )
-            elif job_type == "run" and job_id:
-                run_vms.append(
-                    {
-                        "hostname": hostname,
-                        "job_id": job_id,
-                        "task_id": task_id,
-                        "instance_id": instance_id,
-                        "last_activity": last_activity,
-                    }
-                )
-            elif status == "idle":
+            if state == "idle":
                 idle_vms.append(
                     {
                         "hostname": hostname,
-                        "status": status,
-                        "instance_id": instance_id,
-                        "last_activity": last_activity,
+                        "status": state,
+                        "last_heartbeat": last_heartbeat,
                     }
                 )
+                continue
+
+            if state == "running":
+                # Inspect trace to recover job details (is_session, is_temp, be_id, task_id, job_id)
+                trace_resp = self.session.get(f"{self.base_url}/vm/{hostname}/trace")
+                if trace_resp.status_code == 200:
+                    trace = trace_resp.json()
+                    entries = trace.get("entries", [])
+                    active_jobs = extract_active_jobs_from_trace(entries)
+                    for job in active_jobs:
+                        record = {
+                            "hostname": hostname,
+                            "last_heartbeat": last_heartbeat,
+                            "job_id": job.get("job_id", ""),
+                            "be_id": job.get("be_id", "unknown"),
+                            "task_id": job.get("task_id", "unknown"),
+                            "is_session": bool(job.get("is_session", False)),
+                            "is_temp": bool(job.get("is_temp", False)),
+                            "initial_sheet": job.get("initial_sheet", ""),
+                        }
+                        if record["is_session"]:
+                            active_sessions.append(record)
+                        else:
+                            active_runs.append(record)
+                else:
+                    # Fallback to whatever the stats reported
+                    job = vm.get("job") or {}
+                    job_type = "session" if job.get("is_session") else "run"
+                    record = {
+                        "hostname": hostname,
+                        "last_heartbeat": last_heartbeat,
+                        "job_id": job.get("job_id", ""),
+                        "be_id": job.get("be_id", "unknown"),
+                        "task_id": job.get("task_id", "unknown"),
+                        "is_session": (job_type == "session"),
+                        "is_temp": bool(job.get("is_temp", False)),
+                        "initial_sheet": job.get("initial_sheet", ""),
+                    }
+                    if record["is_session"]:
+                        active_sessions.append(record)
+                    else:
+                        active_runs.append(record)
 
         # Display results
         print("\n🖥️  VM STATUS SUMMARY")
         print("=" * 60)
-        print(f"Total VMs tracked: {stats.get('total_vms', 0)}")
-        print(f"Active sessions: {stats.get('active_sessions', 0)}")
+        print(f"Total VMs tracked: {stats.get('total_vms', len(vms))}")
+        print(f"Active sessions: {len(active_sessions)}")
         print("")
 
-        # Print job type breakdown
-        job_breakdown = stats.get("job_type_breakdown", {})
+        # Print job type breakdown (computed locally for accuracy)
+        sessions_count = len(active_sessions)
+        runs_count = len(active_runs)
+        none_count = len(idle_vms)
         print("Job Type Breakdown:")
-        print(f"  • Sessions: {job_breakdown.get('session', 0)}")
-        print(f"  • Runs: {job_breakdown.get('run', 0)}")
-        print(f"  • None/Idle: {job_breakdown.get('none', 0)}")
+        print(f"  • Sessions: {sessions_count}")
+        print(f"  • Runs: {runs_count}")
+        print(f"  • None/Idle: {none_count}")
         print("")
 
-        # Print status breakdown
-        status_breakdown = stats.get("status_breakdown", {})
+        # Print state breakdown from API if present; otherwise synthesize
+        state_breakdown = stats.get("state_breakdown", {})
+        running_count = state_breakdown.get("running", len(active_sessions) + len(active_runs))
+        idle_count = state_breakdown.get("idle", len(idle_vms))
+        stopped_count = state_breakdown.get("stopping", 0)
         print("Status Breakdown:")
-        print(f"  • Running: {status_breakdown.get('running', 0)}")
-        print(f"  • Idle: {status_breakdown.get('idle', 0)}")
-        print(f"  • Stopped: {status_breakdown.get('stopped', 0)}")
+        print(f"  • Running: {running_count}")
+        print(f"  • Idle: {idle_count}")
+        print(f"  • Stopped: {stopped_count}")
 
         # List active sessions
-        if session_vms:
+        if active_sessions:
             print("\n📊 ACTIVE SESSIONS")
             print("-" * 60)
-            for vm in session_vms:
-                print(f"  {vm['hostname']}: {vm['job_id']}")
-                print(f"    Instance: {vm['instance_id']}")
-                print(f"    Task: {vm['task_id']}")
-                print(f"    Last activity: {vm['last_activity']}")
+            for rec in active_sessions:
+                temp_flag = " [TEMP]" if rec.get("is_temp") else ""
+                print(f"  {rec['hostname']}: {rec['job_id']}{temp_flag}")
+                print(f"    Experiment: {rec['be_id']}")
+                print(f"    Task: {rec['task_id']}")
+                if rec.get("initial_sheet"):
+                    print(f"    Initial sheet: {rec['initial_sheet']}")
+                print(f"    Last heartbeat: {rec['last_heartbeat']}")
                 print("")
 
-        # List active runs
-        if run_vms:
+        # List active benchmark runs
+        if active_runs:
             print("\n🏃 ACTIVE RUNS")
             print("-" * 60)
-            for vm in run_vms:
-                print(f"  {vm['hostname']}: {vm['job_id']}")
-                print(f"    Instance: {vm['instance_id']}")
-                print(f"    Task: {vm['task_id']}")
-                print(f"    Last activity: {vm['last_activity']}")
+            for rec in active_runs:
+                temp_flag = " [TEMP]" if rec.get("is_temp") else ""
+                print(f"  {rec['hostname']}: {rec['job_id']}{temp_flag}")
+                print(f"    Experiment: {rec['be_id']}")
+                print(f"    Task: {rec['task_id']}")
+                if rec.get("initial_sheet"):
+                    print(f"    Initial sheet: {rec['initial_sheet']}")
+                print(f"    Last heartbeat: {rec['last_heartbeat']}")
                 print("")
 
         # List idle VMs
@@ -573,18 +865,17 @@ class LongcutProxyClient:
             print("-" * 60)
             for vm in idle_vms:
                 print(f"  {vm['hostname']}")
-                print(f"    Instance: {vm['instance_id']}")
                 print(f"    Status: {vm['status']}")
-                print(f"    Last activity: {vm['last_activity']}")
+                print(f"    Last heartbeat: {vm['last_heartbeat']}")
                 print("")
 
-        if not session_vms and not run_vms and not idle_vms:
+        if not active_sessions and not active_runs and not idle_vms:
             print("\n⚠️  No VMs currently tracked or all VMs are stopped")
 
         return {
             "success": True,
-            "session_vms": session_vms,
-            "run_vms": run_vms,
+            "sessions": active_sessions,
+            "runs": active_runs,
             "idle_vms": idle_vms,
             "stats": stats,
         }
@@ -615,15 +906,23 @@ def main():
         print("")
         print("VM Commands:")
         print("  python -m test_client vm <hostname>")
+        print("  python -m test_client vm_link <hostname>")
         print("  python -m test_client vm_of <session_id>")
         print("  python -m test_client vm_stats")
         print("  python -m test_client vm_running")
+        print("  python -m test_client vm_sync <hostname>")
+        print("  python -m test_client vm_reboot <hostname>")
+        print("  python -m test_client vm_force_reboot <hostname>")
+        print("  python -m test_client vm_sync_all [confirmation_code]")
+        print("  python -m test_client vm_reboot_all [confirmation_code]")
+        print("  python -m test_client vm_force_reboot_all [confirmation_code]")
         print("")
         print("VM Trace Commands:")
         print("  python -m test_client vm_heartbeat <hostname>")
         print("  python -m test_client vm_log <hostname>")
         print("  python -m test_client vm_err <hostname>")
         print("  python -m test_client vm_trace <hostname>")
+        print("  python -m test_client test_heartbeat <hostname> [state]  # Send fake heartbeat")
         sys.exit(1)
 
     client = LongcutProxyClient(BASE_URL)
@@ -722,12 +1021,56 @@ def main():
         hostname = sys.argv[2]
         client.get_vm_status(hostname)
 
+    elif command == "vm_link":
+        if len(sys.argv) < 3:
+            print("❌ Error: hostname required for vm_link command")
+            sys.exit(1)
+        hostname = sys.argv[2]
+        client.get_vm_link(hostname)
+
+    elif command == "vm_sync":
+        if len(sys.argv) < 3:
+            print("❌ Error: hostname required for vm_sync command")
+            sys.exit(1)
+        hostname = sys.argv[2]
+        client.vm_sync(hostname)
+
+    elif command == "vm_reboot":
+        if len(sys.argv) < 3:
+            print("❌ Error: hostname required for vm_reboot command")
+            sys.exit(1)
+        hostname = sys.argv[2]
+        client.vm_reboot(hostname)
+
+    elif command == "vm_force_reboot":
+        if len(sys.argv) < 3:
+            print("❌ Error: hostname required for vm_force_reboot command")
+            sys.exit(1)
+        hostname = sys.argv[2]
+        client.vm_force_reboot(hostname)
+
+    elif command == "vm_sync_all":
+        code = sys.argv[2] if len(sys.argv) > 2 else None
+        client.vm_sync_all(confirmation_code=code)
+
+    elif command == "vm_reboot_all":
+        code = sys.argv[2] if len(sys.argv) > 2 else None
+        client.vm_reboot_all(confirmation_code=code)
+
+    elif command == "vm_force_reboot_all":
+        code = sys.argv[2] if len(sys.argv) > 2 else None
+        client.vm_force_reboot_all(confirmation_code=code)
+
     elif command == "vm_of":
         if len(sys.argv) < 3:
             print("❌ Error: session_id required for vm_of command")
             sys.exit(1)
         session_id = sys.argv[2]
-        client.get_vm_by_session(session_id)
+        result = client.get_vm_by_session(session_id)
+        if result.get("success"):
+            hostname = (result.get("response") or {}).get("hostname")
+            if hostname:
+                client.get_vm_link(hostname)
 
     elif command == "vm_stats":
         if len(sys.argv) > 2:
@@ -769,10 +1112,20 @@ def main():
         hostname = sys.argv[2]
         client.get_vm_trace(hostname)
 
+    elif command == "test_heartbeat":
+        if len(sys.argv) < 3:
+            print("❌ Error: hostname required for test_heartbeat command")
+            print("💡 Usage: python -m test_client test_heartbeat <hostname> [state]")
+            print("   Valid states: idle, running, draining, syncing, stopping, dead")
+            sys.exit(1)
+        hostname = sys.argv[2]
+        state = sys.argv[3] if len(sys.argv) > 3 else "idle"
+        client.send_fake_heartbeat(hostname, state)
+
     else:
         print(f"❌ Unknown command: {command}")
         print(
-            "   Available commands: start, stop, get, send, reset, list, delete, task, vm, vm_of, vm_stats, vm_running, vm_heartbeat, vm_log, vm_err, vm_trace"
+            "   Available commands: start, stop, get, send, reset, list, delete, task, vm, vm_link, vm_of, vm_stats, vm_running, vm_heartbeat, vm_log, vm_err, vm_trace, test_heartbeat"
         )
         sys.exit(1)
 

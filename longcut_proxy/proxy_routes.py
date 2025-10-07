@@ -2,16 +2,18 @@ import asyncio
 import json
 import logging
 import os
+import queue
 import secrets
+import time
 import uuid
 from datetime import datetime, timedelta
 from enum import Enum
 from typing import Any, AsyncGenerator, Optional
-from typing import Dict as TypeDict
 
 import boto3
+import orjson
 from fastapi import APIRouter, File, HTTPException, Response, UploadFile
-from fastapi.responses import JSONResponse, StreamingResponse
+from fastapi.responses import ORJSONResponse, StreamingResponse
 from modal import Dict, Queue
 from pydantic import BaseModel
 
@@ -71,42 +73,23 @@ class QueuedMessage(BaseModel):
 proxy_router = APIRouter()
 
 # Initialize Modal Dicts for distributed state
-try:
-    session_dict = Dict.from_name("longcut-sessions", create_if_missing=True)
-    checkpoint_dict = Dict.from_name("longcut-checkpoints", create_if_missing=True)
-    confirmation_codes_dict = Dict.from_name(
-        "longcut-confirmation-codes", create_if_missing=True
-    )
+session_dict = Dict.from_name("longcut-sessions", create_if_missing=True)
+checkpoint_dict = Dict.from_name("longcut-checkpoints", create_if_missing=True)
+session_initial_checkpoint_dict = Dict.from_name("longcut-session-initial-checkpoint", create_if_missing=True)
+confirmation_codes_dict = Dict.from_name(
+    "longcut-confirmation-codes", create_if_missing=True
+)
 
-    # Initialize Modal Queue with partition support
-    # Each session_id gets its own partition, ensuring message ordering within sessions
-    message_queue = Queue.from_name("longcut-message-queue", create_if_missing=True)
+# Initialize Modal Queue with partition support
+# Each session_id gets its own partition, ensuring message ordering within sessions
+message_queue = Queue.from_name("longcut-message-queue", create_if_missing=True)
 
-    # Store tool_call_id to session_id mapping for routing responses
-    tool_session_map = Dict.from_name(
-        "longcut-tool-session-map", create_if_missing=True
-    )
+# Store tool_call_id to session_id mapping for routing responses
+tool_session_map = Dict.from_name(
+    "longcut-tool-session-map", create_if_missing=True
+)
 
-    logger.info("Modal Dicts and Queue initialized successfully")
-except Exception as e:
-    logger.error(f"Failed to initialize Modal resources: {e}")
-    # Fallback for local development (though this won't work properly across containers)
-    session_dict = {}
-    checkpoint_dict = {}
-    confirmation_codes_dict = {}
-    message_queue = None
-    tool_session_map = None  # Set to None, not {} to properly detect fallback mode
-    logger.warning(
-        "Using in-memory dict as fallback - multi-container support disabled"
-    )
-
-# Store active result futures for waiting requests (per container) - DEPRECATED, kept for backwards compat
-pending_results: TypeDict[str, asyncio.Future] = {}
-
-# Create fallback in-memory mapping when Modal is not available
-is_using_modal_dict = tool_session_map is not None
-if not is_using_modal_dict:
-    tool_session_map = {}  # Use regular dict as fallback
+logger.info("Modal Dicts and Queue initialized successfully")
 
 
 # ============================================================================
@@ -115,13 +98,8 @@ if not is_using_modal_dict:
 
 
 def safe_pop_tool_session(tool_call_id: str) -> None:
-    """Safely remove tool_call_id from tool_session_map, handling both Modal Dict and regular dict."""
-    if is_using_modal_dict:
-        # Modal Dict pop() doesn't throw KeyError
-        tool_session_map.pop(tool_call_id)
-    else:
-        # Regular dict, use safe pop with default
-        tool_session_map.pop(tool_call_id, None)
+    """Remove tool_call_id from tool_session_map. Modal Dict pop() doesn't throw KeyError."""
+    tool_session_map.pop(tool_call_id)
 
 
 def cleanup_all_tool_mappings_for_session(session_id: str) -> int:
@@ -219,16 +197,15 @@ def cleanup_session(session_id: str, reason: str = "unknown") -> None:
     # Clean up ALL tool mappings for this session
     mappings_removed = cleanup_all_tool_mappings_for_session(session_id)
 
+    # Remove the session initial checkpoint mapping
+    session_initial_checkpoint_dict.pop(session_id)
+
     # Remove the session
     if session_id in session_dict:
         session_dict.pop(session_id)
         logger.info(
             f"Session {session_id} cleaned up (reason: {reason}, mappings removed: {mappings_removed})"
         )
-
-    # Clean up any pending futures (legacy)
-    if session_id in pending_results:
-        pending_results.pop(session_id)
 
 
 def format_sse_message(event_type: str, data: Any) -> str:
@@ -245,7 +222,7 @@ def format_sse_message(event_type: str, data: Any) -> str:
     if isinstance(data, str):
         json_data = data
     else:
-        json_data = json.dumps(data)
+        json_data = orjson.dumps(data).decode("utf-8")
 
     return f"event: {event_type}\ndata: {json_data}\n\n"
 
@@ -344,19 +321,14 @@ async def gracefully_end_session(
         logger.info(f"Sending graceful shutdown signal to session {session_id}")
 
         # Wait for acknowledgment
-        if message_queue is not None:
-            vm_result = await wait_for_response(
-                session_id, tool_call_id, timeout_seconds=timeout
-            )
-        else:
-            # Fallback to futures approach
-            result_future = asyncio.Future()
-            pending_results[tool_call_id] = result_future
-            vm_result = await asyncio.wait_for(result_future, timeout=timeout)
+        vm_result = await wait_for_response(
+            session_id, tool_call_id, timeout_seconds=timeout
+        )
 
         # Successfully ended
         result["shutdown_method"] = "graceful"
         result["output_file"] = get_output_file_path(session_data)
+        result["vm_result"] = vm_result
 
         logger.info(f"Session {session_id} gracefully ended")
 
@@ -410,12 +382,12 @@ async def setup_aws_resources(
         QueueUrl="https://sqs.us-west-1.amazonaws.com/411731113094/longcut-zweihander-sqs.fifo",
         MessageGroupId=session_id,
         MessageDeduplicationId=session_id,
-        MessageBody=json.dumps(
+        MessageBody=orjson.dumps(
             {
                 "files": [], 
                 "prompts": ["say hi in cell a1"]
             }
-        ),
+        ).decode("utf-8"),
         MessageAttributes={
             "initial_sheet": {"DataType": "String", "StringValue": initial_file},
             "be_id": {"DataType": "String", "StringValue": experiment},
@@ -443,20 +415,17 @@ async def setup_aws_resources(
 
 
 async def wait_for_response(
-    session_id: str, tool_call_id: str, timeout_seconds: int = 300
+    session_id: str, tool_call_id: str, timeout_seconds = 300
 ) -> dict:
     """
     Wait for a response message in the session's queue partition.
     This replaces the future-based waiting mechanism.
     """
-    if message_queue is None:
-        logger.error("Message queue not initialized, falling back to futures")
-        raise RuntimeError("Message queue not available")
 
-    start_time = datetime.utcnow()
+    start_time = time.time()
 
     while True:
-        elapsed = (datetime.utcnow() - start_time).total_seconds()
+        elapsed = (time.time() - start_time)
         if elapsed > timeout_seconds:
             raise asyncio.TimeoutError(
                 f"Timeout waiting for response after {timeout_seconds} seconds"
@@ -469,10 +438,10 @@ async def wait_for_response(
                 asyncio.to_thread(
                     message_queue.get,
                     block=True,
-                    timeout=1.0,  # Poll every second
+                    timeout=1, 
                     partition=session_id,  # Use partition parameter, not partition_key
                 ),
-                timeout=2.0,
+                timeout=1.5
             )
 
             if message and isinstance(message, dict):
@@ -499,8 +468,11 @@ async def wait_for_response(
         except asyncio.TimeoutError:
             # No message available, continue polling
             continue
+        except queue.Empty:
+            # Queue is empty (normal condition when polling), continue
+            continue
         except Exception as e:
-            logger.error(f"Error getting message from queue: {e}")
+            logger.exception(f"Error getting message from queue: {e}")
             await asyncio.sleep(0.5)  # Brief pause on error
 
 
@@ -515,7 +487,7 @@ async def register_session(request: RegisterSessionRequest):
     # Check if session already exists
     if request.session_id in session_dict:
         existing_status = session_dict[request.session_id].get("status", "unknown")
-        return JSONResponse(
+        return ORJSONResponse(
             status_code=200,
             content={
                 "message": f"Session already registered. Current status: {existing_status}"
@@ -557,7 +529,7 @@ async def register_session(request: RegisterSessionRequest):
 
     logger.info(f"Session {request.session_id} registered successfully")
 
-    return JSONResponse(
+    return ORJSONResponse(
         status_code=200,
         content={
             "message": "Session registered",
@@ -572,9 +544,9 @@ async def get_session(session_id: str):
     """Get a session by id."""
     try:
         session = get_session_with_validation(session_id)
-        return JSONResponse(status_code=200, content={"session": session})
+        return ORJSONResponse(status_code=200, content={"session": session})
     except HTTPException as e:
-        return JSONResponse(status_code=e.status_code, content={"message": e.detail})
+        return ORJSONResponse(status_code=e.status_code, content={"message": e.detail})
 
 
 @proxy_router.get("/get_sessions")
@@ -585,7 +557,7 @@ async def get_sessions():
     # Sort by creation time (newest first)
     sessions.sort(key=lambda x: x.get("created_at", ""), reverse=True)
 
-    return JSONResponse(
+    return ORJSONResponse(
         status_code=200, content={"sessions": sessions, "total": len(sessions)}
     )
 
@@ -665,7 +637,7 @@ async def cleanup_sessions():
 
     logger.info(f"Cleaned up {len(cleaned_sessions)} stale sessions")
 
-    return JSONResponse(
+    return ORJSONResponse(
         status_code=200,
         content={
             "message": f"Cleaned up {len(cleaned_sessions)} stale sessions",
@@ -728,7 +700,7 @@ async def delete_sessions(request: DeleteSessionsRequest):
         session_count = len(matching_sessions)
         
         if session_count == 0:
-            return JSONResponse(
+            return ORJSONResponse(
                 status_code=200,
                 content={
                     "status": "no_matches",
@@ -755,7 +727,7 @@ async def delete_sessions(request: DeleteSessionsRequest):
             f"Delete sessions confirmation requested. {session_count} sessions matching regex '{request.regex}' will be affected."
         )
 
-        return JSONResponse(
+        return ORJSONResponse(
             status_code=200,
             content={
                 "status": "confirmation_required",
@@ -845,7 +817,7 @@ async def delete_sessions(request: DeleteSessionsRequest):
             f"🔥 DELETED {len(deleted_sessions)} sessions matching regex '{request.regex}' (💚 {graceful_count} graceful, ⚠️ {forced_count} forced)"
         )
 
-        return JSONResponse(
+        return ORJSONResponse(
             status_code=200,
             content={
                 "status": "success",
@@ -872,7 +844,7 @@ async def end_session(request: EndSessionRequest):
         if session.get("status") != SessionStatus.CONNECTED.value:
             # Clean up non-connected session immediately
             cleanup_session(request.session_id, "not_connected")
-            return JSONResponse(
+            return ORJSONResponse(
                 status_code=200,
                 content={
                     "message": f"Session ended (was {session.get('status')})",
@@ -886,7 +858,7 @@ async def end_session(request: EndSessionRequest):
         # Clean up the session
         cleanup_session(request.session_id, "ended_by_request")
 
-        return JSONResponse(
+        return ORJSONResponse(
             status_code=200,
             content={
                 "message": "Session ended successfully",
@@ -913,11 +885,11 @@ async def reset_session(request: ResetSessionRequest):
     Reset a session to its initial checkpoint.
     Sends a restore event to the VM with the initial checkpoint ID.
     """
-    # Validate session exists and is connected
+
     session = get_session_with_validation(request.session_id, SessionStatus.CONNECTED)
 
-    # Check if initial checkpoint exists
-    initial_checkpoint_id = session.get("initial_checkpoint_id")
+    # Validate session exists and is connected
+    initial_checkpoint_id = session_initial_checkpoint_dict.get(request.session_id)
     if not initial_checkpoint_id:
         raise HTTPException(
             status_code=400, detail="Session has no initial checkpoint to restore to"
@@ -952,15 +924,9 @@ async def reset_session(request: ResetSessionRequest):
 
     try:
         # Wait for the restore operation to complete
-        if message_queue is not None:
-            result = await wait_for_response(
-                request.session_id, tool_call_id, timeout_seconds=30
-            )
-        else:
-            # Fallback to futures approach
-            result_future = asyncio.Future()
-            pending_results[tool_call_id] = result_future
-            result = await asyncio.wait_for(result_future, timeout=30)
+        result = await wait_for_response(
+            request.session_id, tool_call_id, timeout_seconds=30
+        )
 
         logger.info(
             f"Session {request.session_id} successfully reset to initial checkpoint"
@@ -969,7 +935,7 @@ async def reset_session(request: ResetSessionRequest):
         # Clean up mapping
         safe_pop_tool_session(tool_call_id)
 
-        return JSONResponse(
+        return ORJSONResponse(
             status_code=200,
             content={
                 "message": "Session reset to initial checkpoint",
@@ -984,7 +950,6 @@ async def reset_session(request: ResetSessionRequest):
             f"Timeout waiting for restore confirmation for session {request.session_id}"
         )
         safe_pop_tool_session(tool_call_id)
-        pending_results.pop(tool_call_id, None)
 
         raise HTTPException(
             status_code=408, detail="Timeout waiting for restore confirmation"
@@ -992,7 +957,6 @@ async def reset_session(request: ResetSessionRequest):
     except Exception as e:
         logger.error(f"Error resetting session: {e}")
         safe_pop_tool_session(tool_call_id)
-        pending_results.pop(tool_call_id, None)
 
         raise HTTPException(
             status_code=500, detail=f"Error resetting session: {str(e)}"
@@ -1027,32 +991,22 @@ async def send_message(request: SendMessageRequest):
 
     try:
         # Wait for response
-        if message_queue is not None:
-            result = await wait_for_response(
-                request.session_id, tool_call_id, request.timeout_seconds
-            )
-        else:
-            # Fallback to futures approach
-            logger.warning(f"Queue not available, using futures for {tool_call_id}")
-            result_future = asyncio.Future()
-            pending_results[tool_call_id] = result_future
-            result = await asyncio.wait_for(
-                result_future, timeout=request.timeout_seconds
-            )
+        result = await wait_for_response(
+            request.session_id, tool_call_id, request.timeout_seconds
+        )
 
         logger.info(f"Received result for tool_call_id {tool_call_id}")
 
         # Clean up mapping
         safe_pop_tool_session(tool_call_id)
 
-        return JSONResponse(
+        return ORJSONResponse(
             status_code=200, content={"tool_call_id": tool_call_id, "result": result}
         )
 
     except asyncio.TimeoutError:
         logger.warning(f"Timeout waiting for result for tool_call_id {tool_call_id}")
         safe_pop_tool_session(tool_call_id)
-        pending_results.pop(tool_call_id, None)
 
         raise HTTPException(
             status_code=408,
@@ -1061,7 +1015,6 @@ async def send_message(request: SendMessageRequest):
     except Exception as e:
         logger.error(f"Error processing message: {e}")
         safe_pop_tool_session(tool_call_id)
-        pending_results.pop(tool_call_id, None)
 
         raise HTTPException(
             status_code=500, detail=f"Error processing message: {str(e)}"
@@ -1071,7 +1024,7 @@ async def send_message(request: SendMessageRequest):
 @proxy_router.get("/task_definition")
 async def task_definition(task_id: str):
     logger.info(f"Getting task definition for {task_id}")
-    return JSONResponse(status_code=200, content=db.get_test_case(task_id))
+    return ORJSONResponse(status_code=200, content=db.get_test_case(task_id))
 
 
 """
@@ -1120,6 +1073,7 @@ async def events(session_id: str):
         checkpoint_id = str(uuid.uuid4())
         tool_session_map[checkpoint_id] = session_id
         session["initial_checkpoint_id"] = checkpoint_id
+        session_initial_checkpoint_dict[session_id] = checkpoint_id
         logger.info(
             f"Created initial checkpoint ID {checkpoint_id} for session {session_id}"
         )
@@ -1290,42 +1244,14 @@ async def exec(tool_call_id: str, result: ClientToolResult):
     session_id = tool_session_map.get(tool_call_id)
 
     if not session_id:
-        # Fallback to check pending_results for backward compatibility
-        if tool_call_id in pending_results:
-            # Old futures-based approach
-            result_data = {
-                "content": result.content,
-                "artifact": result.artifact,
-                "timestamp": datetime.utcnow().isoformat(),
-            }
-            try:
-                pending_results[tool_call_id].set_result(result_data)
-                logger.info(
-                    f"Result delivered via legacy futures for tool_call_id {tool_call_id}"
-                )
-                return JSONResponse(
-                    status_code=200,
-                    content={
-                        "message": "Result delivered (legacy)",
-                        "tool_call_id": tool_call_id,
-                    },
-                )
-            except Exception as e:
-                logger.error(f"Error delivering legacy result: {e}")
-                return JSONResponse(
-                    status_code=500,
-                    content={"message": f"Failed to deliver result: {str(e)}"},
-                )
-
         logger.warning(f"No session mapping for tool_call_id {tool_call_id}")
-        return JSONResponse(
+        return ORJSONResponse(
             status_code=404,
             content={"message": f"No session found for tool_call_id {tool_call_id}"},
         )
 
     # Check if this is an initial checkpoint response
-    session = session_dict.get(session_id)
-    if session and session.get("initial_checkpoint_id") == tool_call_id:
+    if session_initial_checkpoint_dict.get(session_id) == tool_call_id:
         # This is the initial checkpoint confirmation, clean up the mapping
         # We keep the checkpoint_id in the session data but remove from tool_session_map
         logger.info(
@@ -1345,36 +1271,6 @@ async def exec(tool_call_id: str, result: ClientToolResult):
         },
     }
 
-    # Check if queue is available
-    if message_queue is None:
-        # Fall back to futures approach if queue not available
-        logger.warning(
-            f"Queue not available, falling back to futures for tool_call_id {tool_call_id}"
-        )
-        if tool_call_id not in pending_results:
-            # Create a future for this tool call
-            pending_results[tool_call_id] = asyncio.Future()
-
-        try:
-            result_data = response_message["payload"]
-            pending_results[tool_call_id].set_result(result_data)
-            logger.info(
-                f"Result delivered via fallback futures for tool_call_id {tool_call_id}"
-            )
-            return JSONResponse(
-                status_code=200,
-                content={
-                    "message": "Result delivered (fallback)",
-                    "tool_call_id": tool_call_id,
-                },
-            )
-        except Exception as e:
-            logger.error(f"Error in fallback delivery: {e}")
-            return JSONResponse(
-                status_code=500,
-                content={"message": f"Failed to deliver result: {str(e)}"},
-            )
-
     try:
         # Put response in the session's queue partition
         await asyncio.to_thread(
@@ -1389,7 +1285,7 @@ async def exec(tool_call_id: str, result: ClientToolResult):
             f"Result queued for session {session_id}, tool_call_id {tool_call_id}"
         )
 
-        return JSONResponse(
+        return ORJSONResponse(
             status_code=200,
             content={
                 "message": "Result queued",
@@ -1399,7 +1295,7 @@ async def exec(tool_call_id: str, result: ClientToolResult):
         )
     except Exception as e:
         logger.error(f"Error queueing result: {e}")
-        return JSONResponse(
+        return ORJSONResponse(
             status_code=500, content={"message": f"Failed to queue result: {str(e)}"}
         )
 
@@ -1413,6 +1309,17 @@ The addin sends the entire Excel file as binary data in FormData.
 @proxy_router.post("/{tool_call_id}/checkpoint")
 async def upload_checkpoint(tool_call_id: str, file: UploadFile = File(...)):
     logger.info(f"Received checkpoint upload for tool_call_id {tool_call_id}")
+
+    # new - we only save if the tool_call_id is for the initial checkpoint
+    # since checkpointing might be costly on the vm side of things and it's already quite long on the addin
+    session_id  = tool_session_map.get(tool_call_id)
+
+    if tool_call_id != session_initial_checkpoint_dict.get(session_id):
+        logger.warning(f"Tool_call_id {tool_call_id} is not the initial checkpoint")
+        return ORJSONResponse(
+            status_code=200,
+            content={"message": "Received but checkpoint not saved - not the initial checkpoint"},
+        )
 
     try:
         # Read the file content
@@ -1430,7 +1337,7 @@ async def upload_checkpoint(tool_call_id: str, file: UploadFile = File(...)):
 
         logger.info(f"Checkpoint saved for {tool_call_id}, size: {len(content)} bytes")
 
-        return JSONResponse(
+        return ORJSONResponse(
             status_code=200,
             content={
                 "message": "Checkpoint uploaded successfully",
