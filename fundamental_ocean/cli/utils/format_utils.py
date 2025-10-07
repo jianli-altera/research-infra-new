@@ -4,33 +4,33 @@ from rich import box  # type: ignore
 from typing import List, Dict, Any, Union, Tuple
 
 from fundamental_ocean.models import (
-    BenchmarkExecution,
-    UserExecution,
-    Task,
-    VerificationResult,
+    BenchmarkExecutionResponse,
+    UserExecutionResponse,
+    TaskResponse,
+    VerificationResultResponse,
 )
 
 # Column configuration for each model type
 MODEL_COLUMNS = {
-    BenchmarkExecution: [
+    BenchmarkExecutionResponse: [
         "benchmark_run_id",
         "task_id",
         "source",
         "avg_verification_score",
     ],
-    UserExecution: [
+    UserExecutionResponse: [
         "source",
         "code_execution_environment",
         "started_at",
         "duration_ms",
     ],
-    Task: [
+    TaskResponse: [
         "task_id",
         "source",
         "split",
         "description"
     ],
-    VerificationResult: [
+    VerificationResultResponse: [
         "verification_id",
         "trace_id",
         "score",
@@ -43,7 +43,7 @@ MODEL_COLUMNS = {
 # Formatting Functions
 # ============================================================================
 
-def _format_table(data: List[Union[Dict[str, Any], BenchmarkExecution, UserExecution, Task, VerificationResult]]) -> str:
+def _format_table(data: List[Union[Dict[str, Any], BenchmarkExecutionResponse, UserExecutionResponse, TaskResponse, VerificationResultResponse]]) -> str:
     """Format as table using Rich."""
     if not data:
         return "No results found."
@@ -52,7 +52,7 @@ def _format_table(data: List[Union[Dict[str, Any], BenchmarkExecution, UserExecu
     return _create_rich_table(headers, processed_rows)
 
 
-def _format_csv(data: List[Union[Dict[str, Any], BenchmarkExecution, UserExecution, Task, VerificationResult]]) -> str:
+def _format_csv(data: List[Union[Dict[str, Any], BenchmarkExecutionResponse, UserExecutionResponse, TaskResponse, VerificationResultResponse]]) -> str:
     """Format as CSV by extracting data from table object."""
     if not data:
         return ""
@@ -105,7 +105,7 @@ def _format_value(value: Any, column_name: str) -> str:
         return str(value)
 
 
-def _get_columns_for_model(model_instance: Union[BenchmarkExecution, UserExecution, Task, VerificationResult]) -> List[str]:
+def _get_columns_for_model(model_instance: Union[BenchmarkExecutionResponse, UserExecutionResponse, TaskResponse, VerificationResultResponse]) -> List[str]:
     """Get appropriate columns for a Pydantic model type.
 
     Args:
@@ -127,7 +127,7 @@ def _get_columns_for_model(model_instance: Union[BenchmarkExecution, UserExecuti
 # Data Processing Functions
 # ============================================================================
 
-def _extract_data(data: List[Union[Dict[str, Any], BenchmarkExecution, UserExecution, Task, VerificationResult]]) -> Tuple[List[str], List[List[str]]]:
+def _extract_data(data: List[Union[Dict[str, Any], BenchmarkExecutionResponse, UserExecutionResponse, TaskResponse, VerificationResultResponse]]) -> Tuple[List[str], List[List[str]]]:
     """Extract headers and processed rows from data.
 
     Returns:

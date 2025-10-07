@@ -4,14 +4,14 @@ import sys
 from typing import List, Dict, Any, Union
 from datetime import datetime
 
-from fundamental_ocean.models import Task, VerificationResult, BenchmarkExecution, UserExecution
+from fundamental_ocean.models import TaskResponse, VerificationResultResponse, BenchmarkExecutionResponse, UserExecutionResponse
 
 
-def print_execution_summary(results: List[Union[BenchmarkExecution, UserExecution]], filters: Dict[str, Any]) -> None:
+def print_execution_summary(results: List[Union[BenchmarkExecutionResponse, UserExecutionResponse]], filters: Dict[str, Any]) -> None:
     """Print summary statistics for execution query results.
 
     Args:
-        results: List of BenchmarkExecution or UserExecution objects
+        results: List of BenchmarkExecutionResponse or UserExecutionResponse objects
         filters: Dictionary of applied filters
     """
     if not results:
@@ -43,8 +43,8 @@ def print_execution_summary(results: List[Union[BenchmarkExecution, UserExecutio
         print(f"   Filters: {', '.join(filter_strs)}", file=sys.stderr)
 
     # Separate benchmark and user executions
-    benchmark_executions = [r for r in results if isinstance(r, BenchmarkExecution)]
-    user_executions = [r for r in results if isinstance(r, UserExecution)]
+    benchmark_executions = [r for r in results if isinstance(r, BenchmarkExecutionResponse)]
+    user_executions = [r for r in results if isinstance(r, UserExecutionResponse)]
 
     # Source breakdown
     if benchmark_executions and user_executions:
@@ -138,11 +138,11 @@ def print_execution_summary(results: List[Union[BenchmarkExecution, UserExecutio
     print("", file=sys.stderr)
 
 
-def print_task_summary(results: List[Task], filters: Dict[str, Any]) -> None:
+def print_task_summary(results: List[TaskResponse], filters: Dict[str, Any]) -> None:
     """Print summary statistics for task query results.
 
     Args:
-        results: List of Task objects
+        results: List of TaskResponse objects
         filters: Dictionary of applied filters
     """
     if not results:
@@ -255,11 +255,11 @@ def print_task_summary(results: List[Task], filters: Dict[str, Any]) -> None:
     print("", file=sys.stderr)
 
 
-def print_verification_summary(results: List[VerificationResult], filters: Dict[str, Any]) -> None:
+def print_verification_summary(results: List[VerificationResultResponse], filters: Dict[str, Any]) -> None:
     """Print summary statistics for verification query results.
 
     Args:
-        results: List of VerificationResult objects
+        results: List of VerificationResultResponse objects
         filters: Dictionary of applied filters
     """
     if not results:
@@ -360,6 +360,19 @@ def print_verification_summary(results: List[VerificationResult], filters: Dict[
             f"   Verifiers: {', '.join(f'{k}={v}' for k, v in verifiers.items())}",
             file=sys.stderr,
         )
+
+    # Score distribution
+    if scores:
+        high_scores = len([s for s in scores if s >= 8.0])
+        medium_scores = len([s for s in scores if 5.0 <= s < 8.0])
+        low_scores = len([s for s in scores if s < 5.0])
+
+        total_scored = len(scores)
+        if total_scored > 0:
+            print(
+                f"   Score distribution: High(≥8.0)={high_scores}, Medium(5.0-7.9)={medium_scores}, Low(<5.0)={low_scores}",
+                file=sys.stderr,
+            )
 
     print(f"   Time: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}", file=sys.stderr)
     print("", file=sys.stderr)

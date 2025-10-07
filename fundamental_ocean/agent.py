@@ -33,12 +33,12 @@ for exec in executions:
     print(f"Task: {exec.task_id}")
     print(f"Agent: {exec.agent_trace.agent_name}")
     print(f"Model: {exec.agent_trace.model}")
-    
+
     # Check type and access specific fields
     if isinstance(exec, BenchmarkExecution):
         print(f"Benchmark run: {exec.benchmark_run_id}")
         print(f"Verifications: {len(exec.verifications)}")
-        
+
         # Calculate average score
         scores = [v.score for v in exec.verifications if v.score]
         avg_score = sum(scores) / len(scores) if scores else 0
@@ -50,7 +50,7 @@ execution = ocean.executions.get("trace_12345")
 
 ### 2. Query Tasks
 ```python
-# Returns List[Task]
+# Returns List[TaskResponse]
 tasks = ocean.tasks.query(
     task_id="Task_35",
     split="train",                    # train/test/val
@@ -71,7 +71,7 @@ for task in tasks:
 **BenchmarkExecution**:
 - task_id, benchmark_run_id, verification_ids
 - agent_trace (AgentTrace object)
-- verifications (List[VerificationResult])
+- verifications (List[VerificationResultResponse])
 - code_execution_environment, duration_ms, started_at, ended_at
 
 **AgentTrace**:
@@ -119,7 +119,7 @@ executions = ocean.executions.query(
 exec_dict = execution.model_dump()
 exec_dict_clean = execution.model_dump(exclude_none=True)
 
-# To JSON string  
+# To JSON string
 exec_json = execution.model_dump_json()
 ```
 

@@ -5,10 +5,10 @@ from datetime import datetime
 
 from fundamental_ocean.db.database import Database
 from fundamental_ocean.models import (
-    BenchmarkExecution,
-    UserExecution,
+    BenchmarkExecutionResponse,
+    UserExecutionResponse,
     AgentTrace,
-    VerificationResult,
+    VerificationResultResponse,
 )
 
 
@@ -45,7 +45,7 @@ class ExecutionQueries:
         trace_type: Optional[str] = None,
         filter: Optional[str] = None,
         limit: Optional[int] = None,
-    ) -> List[Union[BenchmarkExecution, UserExecution]]:
+    ) -> List[Union[BenchmarkExecutionResponse, UserExecutionResponse]]:
         """Query executions with common filters.
 
         Args:
@@ -66,13 +66,7 @@ class ExecutionQueries:
             limit: Maximum number of results
 
         Returns:
-            List of execution dictionaries with fields:
-                - trace_id, task_id, benchmark_run_id
-                - agent_trace (full nested dict)
-                - verifications (list of full verification dicts with verifier agent traces)
-                - avg_verification_score, verification_count, min/max_verification_score
-                - duration_ms, started_at, ended_at
-                - code_execution_environment, source
+            List of BenchmarkExecutionResponse and UserExecutionResponse models
 
         Example:
             executions = ocean.executions.query(
@@ -246,7 +240,7 @@ class ExecutionQueries:
 
         return query
 
-    def get(self, trace_id: str) -> Optional[Union[BenchmarkExecution, UserExecution]]:
+    def get(self, trace_id: str) -> Optional[Union[BenchmarkExecutionResponse, UserExecutionResponse]]:
         """Get a single execution by trace ID.
 
         Args:
@@ -335,7 +329,7 @@ class ExecutionQueries:
 
     def _convert_to_models(
         self, results: List[Dict[str, Any]]
-    ) -> List[Union[BenchmarkExecution, UserExecution]]:
+    ) -> List[Union[BenchmarkExecutionResponse, UserExecutionResponse]]:
         """Convert raw database results to model instances.
 
         Args:
@@ -364,7 +358,8 @@ class ExecutionQueries:
                     # Map verification_metadata to metadata
                     if "verification_metadata" in v:
                         v["metadata"] = v.pop("verification_metadata")
-                    verifications.append(VerificationResult.model_validate(v))
+                    verifications.append(VerificationResultResponse.model_validate(v))
+
 
             # Prepare base execution data
             execution_data = {
@@ -392,9 +387,9 @@ class ExecutionQueries:
                     "min_verification_score": result.get("min_verification_score"),
                     "max_verification_score": result.get("max_verification_score"),
                 }
-                model = BenchmarkExecution(**benchmark_data)
+                model = BenchmarkExecutionResponse(**benchmark_data)
             else:  # source == "user"
-                model = UserExecution(
+                model = UserExecutionResponse(
                     **execution_data,
                     initial_files=result.get("initial_files", []),
                 )

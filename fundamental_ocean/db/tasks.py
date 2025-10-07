@@ -3,7 +3,7 @@
 from typing import List, Optional
 
 from fundamental_ocean.db.database import Database
-from fundamental_ocean.models import Task
+from fundamental_ocean.models import TaskResponse
 
 
 class TaskQueries:
@@ -29,7 +29,7 @@ class TaskQueries:
         split: Optional[str] = None,
         filter: Optional[str] = None,
         limit: Optional[int] = None,
-    ) -> List[Task]:
+    ) -> List[TaskResponse]:
         """Query benchmark tasks.
 
         Args:
@@ -40,7 +40,7 @@ class TaskQueries:
             limit: Maximum number of results
 
         Returns:
-            List of task dictionaries
+            List of TaskResponse models
 
         Example:
             tasks = ocean.tasks.query(
@@ -93,16 +93,16 @@ class TaskQueries:
                 processed_result['updated_at'] = processed_result['updated_at'].isoformat()
             processed_results.append(processed_result)
 
-        return [Task.model_validate(result) for result in processed_results]
+        return [TaskResponse.model_validate(result) for result in processed_results]
 
-    def get(self, task_id: str) -> Optional[Task]:
+    def get(self, task_id: str) -> Optional[TaskResponse]:
         """Get a single task by ID.
 
         Args:
             task_id: The task ID to retrieve
 
         Returns:
-            Task dictionary or None if not found
+            TaskResponse model or None if not found
 
         Example:
             task = ocean.tasks.get("Task_35")
