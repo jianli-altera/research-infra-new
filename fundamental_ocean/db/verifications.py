@@ -94,6 +94,7 @@ class VerificationQueries:
             vr.started_at as verification_started_at,
             vr.ended_at as verification_ended_at,
             vr.duration_ms as verification_duration_ms,
+            vr.metadata as verification_metadata,
             t.code_execution_environment,
             at.agent_name,
             at.model
