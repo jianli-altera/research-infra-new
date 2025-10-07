@@ -238,8 +238,92 @@ def reason_tool_impl(problem: str, system_prompt: Optional[str] = None) -> str:
         return f"Error in reasoning tool: {str(e)}"
 
 
+# Global persistent Python process
+_persistent_python_process = None
+
+def cleanup_persistent_process():
+    """Clean up the persistent Python process."""
+    global _persistent_python_process
+    if _persistent_python_process is not None:
+        try:
+            _persistent_python_process.terminate()
+            _persistent_python_process.wait(timeout=5)
+        except:
+            try:
+                _persistent_python_process.kill()
+            except:
+                pass
+        _persistent_python_process = None
+        logger.info("Cleaned up persistent Python process")
+
 def run_code_impl(code: str, language: str = "python") -> str:
-    """Execute code and return the output."""
+    """Execute code and return the output with persistent session support."""
+    global _persistent_python_process
+    
+    if language.lower() == "python":
+        # Use persistent Python process for better state management
+        try:
+            # Start persistent Python process if not already running
+            if _persistent_python_process is None or _persistent_python_process.poll() is not None:
+                _persistent_python_process = subprocess.Popen(
+                    ["python3", "-i"],  # Interactive mode
+                    stdin=subprocess.PIPE,
+                    stdout=subprocess.PIPE,
+                    stderr=subprocess.PIPE,
+                    text=True,
+                    bufsize=0
+                )
+                logger.info("Started persistent Python process")
+            
+            # Send code to the persistent process
+            _persistent_python_process.stdin.write(code + "\n")
+            _persistent_python_process.stdin.write("print('---END_OF_OUTPUT---')\n")
+            _persistent_python_process.stdin.flush()
+            
+            # Read output until we see our end marker
+            output_lines = []
+            error_lines = []
+            
+            # Read from stdout
+            while True:
+                line = _persistent_python_process.stdout.readline()
+                if not line:
+                    break
+                if line.strip() == "---END_OF_OUTPUT---":
+                    break
+                output_lines.append(line.rstrip())
+            
+            # Read any remaining stderr
+            try:
+                _persistent_python_process.stderr.setblocking(False)
+                while True:
+                    error_line = _persistent_python_process.stderr.readline()
+                    if not error_line:
+                        break
+                    error_lines.append(error_line.rstrip())
+            except:
+                pass  # No more stderr data
+            
+            # Format output
+            stdout_text = "\n".join(output_lines) if output_lines else ""
+            stderr_text = "\n".join(error_lines) if error_lines else ""
+            
+            output = f"Stdout:\n{stdout_text}"
+            if stderr_text:
+                output += f"\nStderr:\n{stderr_text}"
+            
+            return output
+            
+        except Exception as e:
+            logger.error(f"Error in persistent Python process: {e}")
+            # Fallback to temporary file approach
+            return _run_code_fallback(code)
+    
+    # Fallback for non-Python languages
+    return _run_code_fallback(code, language)
+
+def _run_code_fallback(code: str, language: str = "python") -> str:
+    """Fallback method using temporary files for non-persistent execution."""
     if language.lower() == "python":
         # Execute Python code
         with tempfile.NamedTemporaryFile(mode='w', delete=False, suffix=".py") as temp_file:
