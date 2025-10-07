@@ -56,12 +56,10 @@ def _format_value(value: Any, column_name: str) -> str:
     Returns:
         Formatted string value
     """
-    if isinstance(value, (dict, list)):
-        # Compact representation for nested data
-        if isinstance(value, dict):
-            return f"{{{len(value)} fields}}"
-        else:
-            return f"[{len(value)} items]"
+    if isinstance(value, dict):
+        return f"{{{len(value)} fields}}"
+    elif isinstance(value, list):
+        return f"[{len(value)} items]"
     elif value is None:
         return "-"
     elif isinstance(value, float) and "score" in column_name:

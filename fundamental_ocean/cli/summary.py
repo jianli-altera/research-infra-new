@@ -361,18 +361,5 @@ def print_verification_summary(results: List[VerificationResult], filters: Dict[
             file=sys.stderr,
         )
 
-    # Score distribution
-    if scores:
-        high_scores = len([s for s in scores if s >= 8.0])
-        medium_scores = len([s for s in scores if 5.0 <= s < 8.0])
-        low_scores = len([s for s in scores if s < 5.0])
-
-        total_scored = len(scores)
-        if total_scored > 0:
-            print(
-                f"   Score distribution: High(≥8.0)={high_scores}, Medium(5.0-7.9)={medium_scores}, Low(<5.0)={low_scores}",
-                file=sys.stderr,
-            )
-
     print(f"   Time: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}", file=sys.stderr)
     print("", file=sys.stderr)
