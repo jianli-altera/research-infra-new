@@ -147,6 +147,8 @@ class VerificationQueries:
                 result["ended_at"] = result.pop("verification_ended_at")
             if "verification_duration_ms" in result:
                 result["duration_ms"] = result.pop("verification_duration_ms")
+            if "verification_metadata" in result:
+                result["metadata"] = result.pop("verification_metadata")
 
         # Pydantic handles the rest, including validation and type conversion
         return [VerificationResult.model_validate(result) for result in results]
