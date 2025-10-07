@@ -21,8 +21,15 @@ import asyncio
 from rl_env.envs.spreadsheet_env import SpreadsheetEnv
 
 async def main():
-    # Initialize the environment
-    env = SpreadsheetEnv(task_id="your-task-id")
+    # Initialize the environment with task parameters
+    env = SpreadsheetEnv(
+        user_query="Analyze the sales data and create a summary report",
+        file_uploads=["sales_data.xlsx"],
+        initial_file_path="sales_data.xlsx"
+    )
+
+    # Alternative: Use task_id for backward compatibility
+    # env = SpreadsheetEnv(task_id="your-task-id")
 
     # Set up the connection
     success = await env.setup(timeout_seconds=120)
@@ -75,8 +82,37 @@ No additional dependencies are required beyond what's already in the project. Th
 ### Default Values
 
 - Base URL: `https://fairies-training2--longcut-proxy-longcut-proxy-api.modal.run`
+- Data URL: `https://shortcut-longdev--shortcut-runner-benchmark-api.modal.run` (for task definitions)
 - Timeout: 30 seconds
-- Task ID: "default-task"
+- Task ID: None (must be provided or use direct parameters)
+
+## Usage Patterns
+
+### Direct Parameter Usage (Recommended)
+
+For new implementations, provide the task parameters directly:
+
+```python
+env = SpreadsheetEnv(
+    user_query="Create a pivot table from the sales data",
+    file_uploads=["sales_data.xlsx", "regions.xlsx"],
+    initial_file_path="sales_data.xlsx"
+)
+```
+
+### Task ID Usage (Backward Compatibility)
+
+For existing code or when using predefined tasks, you can still use the `task_id` parameter. The environment will automatically fetch the task definition from the remote service:
+
+```python
+env = SpreadsheetEnv(task_id="your-existing-task-id")
+```
+
+When using `task_id`, the environment will:
+
+1. Fetch the task definition from the data service
+2. Populate `user_query`, `file_uploads`, and `initial_file_path` automatically
+3. Print the retrieved task definition for debugging
 
 ## API Reference
 
@@ -84,21 +120,26 @@ No additional dependencies are required beyond what's already in the project. Th
 
 ```python
 SpreadsheetEnv(
-    path: str | None = None,
+    user_query: str | None = None,
+    file_uploads: list[str] | None = None,
+    initial_file_path: str | None = None,
+    *,
+    task_id: str | None = None,
+    timeout_seconds: int = 30,
     base_url: str | None = None,
     session_id: str | None = None,
-    task_id: str | None = None,
-    timeout_seconds: int = 30
 )
 ```
 
 **Parameters:**
 
-- `path`: File path (currently unused)
-- `base_url`: Proxy service URL (defaults to environment variable or default URL)
+- `user_query`: The user query/task description for the spreadsheet operation
+- `file_uploads`: List of file upload paths (optional)
+- `initial_file_path`: Path to the initial file to work with (optional)
+- `task_id`: Task identifier for backward compatibility - will fetch task definition from remote service
+- `timeout_seconds`: Request timeout in seconds (default: 30)
+- `base_url`: Proxy service URL (defaults to default URL)
 - `session_id`: Unique session identifier (auto-generated if not provided)
-- `task_id`: Task identifier for the Excel workbook
-- `timeout_seconds`: Request timeout in seconds
 
 ### Methods
 
@@ -132,9 +173,21 @@ Executes JavaScript code in the Excel context.
 
 #### `async get_task_definition() -> dict | None`
 
-Retrieves the task definition from the proxy service.
+Retrieves the task definition from the proxy service for the current task_id.
 
 **Returns:** Task definition dictionary or `None` if not found
+
+### Module-Level Functions
+
+#### `async get_task_definition(task_id: str) -> tuple[str, list[str], str]`
+
+Standalone function to fetch task definition from the data service.
+
+**Parameters:**
+
+- `task_id`: The task identifier to fetch
+
+**Returns:** Tuple of (user_query, file_uploads, initial_file_path)
 
 ## JavaScript Code Execution
 
@@ -151,7 +204,7 @@ The environment executes JavaScript code within the Excel Office.js context. You
 async function execute() {
   return await Excel.run(async (context) => {
     const sheets = context.workbook.worksheets;
-    sheets.load("name");
+    sheets.load('name');
     await context.sync();
     return sheets.items.map((sheet) => sheet.name);
   });
@@ -160,9 +213,9 @@ async function execute() {
 // Read cell values
 async function execute() {
   return await Excel.run(async (context) => {
-    const sheet = context.workbook.worksheets.getItem("Sheet1");
-    const range = sheet.getRange("A1:C3");
-    range.load("values");
+    const sheet = context.workbook.worksheets.getItem('Sheet1');
+    const range = sheet.getRange('A1:C3');
+    range.load('values');
     await context.sync();
     return range.values;
   });
@@ -171,11 +224,11 @@ async function execute() {
 // Write to cells
 async function execute() {
   return await Excel.run(async (context) => {
-    const sheet = context.workbook.worksheets.getItem("Sheet1");
-    const range = sheet.getRange("A1");
-    range.values = [["Hello World"]];
+    const sheet = context.workbook.worksheets.getItem('Sheet1');
+    const range = sheet.getRange('A1');
+    range.values = [['Hello World']];
     await context.sync();
-    return "Data written successfully";
+    return 'Data written successfully';
   });
 }
 ```

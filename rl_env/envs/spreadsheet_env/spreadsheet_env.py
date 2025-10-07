@@ -1,5 +1,4 @@
 import asyncio
-import os
 import time
 import uuid
 
@@ -11,25 +10,63 @@ DEFAULT_BASE_URL = (
     "https://fairies-training2--longcut-proxy-longcut-proxy-api.modal.run"
 )
 
+DATA_URL = "https://shortcut-longdev--shortcut-runner-benchmark-api.modal.run"
+
+
+async def get_task_definition(task_id: str) -> tuple[str, list[str], str]:
+    async with httpx.AsyncClient(timeout=30) as client:
+        resp = await client.get(
+            f"{DATA_URL}/task_definition",
+            params={"task_id": task_id},
+        )
+    if resp.status_code != 200:
+        resp.raise_for_status()
+    data = resp.json()
+    return (
+        data.get("user_query", ""),
+        data.get("file_uploads", []),
+        data.get("initial_file", ""),
+    )
+
 
 class SpreadsheetEnv:
     def __init__(
         self,
-        path: str | None = None,
-        base_url: str | None = None,
-        session_id: str | None = None,
+        user_query: str | None = None,
+        file_uploads: list[str] | None = None,
+        initial_file_path: str | None = None,
+        *,
         task_id: str | None = None,
         timeout_seconds: int = 30,
+        base_url: str | None = None,
+        session_id: str | None = None,
     ):
-        self.path = path
+        self.task_id = task_id
+        self.user_query = user_query
+        self.file_uploads = file_uploads
+        self.initial_file_path = initial_file_path
+
         self.base_url = (DEFAULT_BASE_URL).rstrip("/")
         self.session_id = session_id or str(uuid.uuid4())
-        self.task_id = (
-            task_id or os.environ.get("LONGCUT_PROXY_TASK_ID") or "default-task"
-        )
         self.timeout_seconds = timeout_seconds
 
     async def setup(self, timeout_seconds: int = 120) -> bool:
+        if self.task_id is not None:
+            print(f"Backcompatbility: getting task definition from: {self.task_id}")
+            try:
+                user_query, file_uploads, initial_file_path = await get_task_definition(
+                    self.task_id
+                )
+            except Exception as e:
+                print(f"Failed to get task definition: {e}")
+                return False
+            self.user_query = user_query
+            self.file_uploads = file_uploads
+            self.initial_file_path = initial_file_path
+            print(
+                f"task definition: {self.user_query}, {self.file_uploads}, {self.initial_file_path}"
+            )
+
         await self.start_session()
         ready = await self.wait_for_session(timeout_seconds, poll_seconds=5)
         if not ready:
@@ -126,7 +163,13 @@ class SpreadsheetEnv:
             async with httpx.AsyncClient(timeout=self.timeout_seconds) as client:
                 resp = await client.post(
                     f"{self.base_url}/register_session",
-                    json={"session_id": self.session_id, "task_id": self.task_id},
+                    json={
+                        "session_id": self.session_id,
+                        "task_id": self.task_id,
+                        "user_query": self.user_query,
+                        "file_uploads": self.file_uploads,
+                        "initial_file_path": self.initial_file_path,
+                    },
                 )
             # Non-200 indicates a problem; we still proceed to allow retries on execute
             if resp.status_code != 200:
@@ -135,21 +178,6 @@ class SpreadsheetEnv:
         except Exception as exc:
             # Swallow here; execute_command will surface detailed errors
             print(f"Failed to start session: {exc}")
-
-    async def get_task_definition(self):
-        try:
-            async with httpx.AsyncClient(timeout=self.timeout_seconds) as client:
-                resp = await client.get(
-                    f"{self.base_url}/task_definition",
-                    params={"task_id": self.task_id},
-                )
-            if resp.status_code == 200:
-                print(f"get_task_definition response: {resp.json()}")
-                # return resp.json()
-                return resp.json()
-            return None
-        except Exception:
-            return None
 
     async def stop_session(self) -> ClientToolResult:
         if not self.session_id:

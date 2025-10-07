@@ -3,7 +3,7 @@ import time
 from dataclasses import dataclass
 from typing import Any, Optional
 
-from rl_env.envs.spreadsheet_env import SpreadsheetEnv
+from rl_env.envs.spreadsheet_env import SpreadsheetEnv, get_task_definition
 
 
 @dataclass
@@ -39,7 +39,12 @@ async def run_execute_benchmark(
 
 
 async def test_spreadsheet_env():
-    spreadsheet_env = SpreadsheetEnv(task_id="Task_3")
+    user_query, file_uploads, initial_file_path = await get_task_definition("Task_3")
+    spreadsheet_env = SpreadsheetEnv(
+        user_query=user_query,
+        file_uploads=file_uploads,
+        initial_file_path=initial_file_path,
+    )
     success = await spreadsheet_env.setup(timeout_seconds=120)
     assert success
 
