@@ -370,41 +370,31 @@ def backfill_longcut_runs(
             logger.warning(f"No metadata found for {benchmark_id}, skipping")
             continue
 
-        # Extract fields from metadata
-        # total_tasks = metadata.get("num_tasks", 0)
-        target_url = metadata.get("target_url", "")
+        # Extract fields from metadata (only api_url, verify_only, agent_commit_id)
         api_url = metadata.get("api_url", "")
+        agent_commit_id = metadata.get("agent_commit_id", "")
 
-        # Load status file to get completion counts
-        status_path = f"benchmark_runs/{benchmark_id}/status.json"
-        status = load_json_from_gcs(bucket, status_path)
+        # Count actual task folders to get total_tasks
+        # Each task run creates a folder under benchmark_runs/{benchmark_id}/
+        task_blobs = bucket.list_blobs(
+            prefix=f"benchmark_runs/{benchmark_id}/", delimiter="/"
+        )
+        list(task_blobs)  # Consume iterator
 
-        completed_tasks = 0
-        failed_tasks = 0
+        # Count subdirectories (each represents a task)
+        task_folders = []
+        for prefix in task_blobs.prefixes:
+            folder_name = prefix.rstrip("/").split("/")[-1]
+            # Skip metadata/status files, only count task folders
+            if folder_name and folder_name not in ["metadata.json", "status.json"]:
+                task_folders.append(folder_name)
 
-        if status:
-            status_counts = status.get("status_counts", {})
-            completed_tasks = status_counts.get("SUCCESS", 0)
-            failed_tasks = status_counts.get("FAILED", 0)
-        else:
-            # Fallback: count task result files
-            task_blobs = bucket.list_blobs(
-                prefix=f"benchmark_runs/{benchmark_id}/results/"
-            )
-            for blob in task_blobs:
-                if blob.name.endswith(".json"):
-                    try:
-                        task_data = json.loads(blob.download_as_text())
-                        if task_data.get("success"):
-                            completed_tasks += 1
-                        else:
-                            failed_tasks += 1
-                    except Exception:
-                        pass
+        total_tasks = len(task_folders)
+        logger.info(f"  Found {total_tasks} task folders for {benchmark_id}")
 
-        # Determine if fully complete
-        running_tasks = total_tasks - completed_tasks - failed_tasks
-        fully_complete = running_tasks == 0 and total_tasks > 0
+        if total_tasks == 0:
+            logger.warning(f"No task folders found for {benchmark_id}, skipping")
+            continue
 
         # Insert into database
         success = insert_benchmark_run(
@@ -412,17 +402,18 @@ def backfill_longcut_runs(
             run_id=benchmark_id,
             benchmark_type="longcut",
             total_tasks=total_tasks,
-            completed_stage1=total_tasks,
-            failed_stage1=0,  # Historical data doesn't track this
+            completed_stage1=total_tasks,  # Assume all completed (historical data)
+            failed_stage1=0,  # Historical data doesn't track failures
             completed_verifications=0,  # Historical data doesn't track this
             completed_programmatic=0,  # Historical data doesn't track this
-            expected_verifications_per_task=total_tasks,
-            expected_programmatic_per_task=total_tasks,
-            target_url=target_url,
+            expected_verifications_per_task=0,  # Not tracked for historical
+            expected_programmatic_per_task=0,  # Not tracked for historical
+            target_url=None,  # Not tracked for historical
             api_url=api_url,
+            agent_commit_id=agent_commit_id,
             metadata=metadata,
             created_at=timestamp,
-            fully_complete=True,
+            fully_complete=True,  # Assume complete for historical data
             dry_run=dry_run,
         )
 
