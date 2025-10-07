@@ -11,7 +11,6 @@ from __future__ import annotations
 import logging
 from typing import Dict, List, Optional, TypedDict, Annotated
 import traceback
-
 import modal
 from langchain_core.messages import BaseMessage, HumanMessage, AIMessage
 from langgraph.graph import StateGraph, END
@@ -25,43 +24,6 @@ from fundamental_ocean.analyze.report_agent_loop import ReportGenerationAgentLoo
 
 logger = logging.getLogger(__name__)
 
-# Modal app configuration
-app = modal.App("ocean-kraken")
-
-# Modal volume for persistent storage
-vol = modal.Volume.from_name("kraken-data", create_if_missing=True)
-
-# Modal image with all required dependencies
-image = (
-    modal.Image.debian_slim(python_version="3.11")
-    .pip_install(
-        [
-            "psycopg2-binary",
-            "fastapi",
-            "uvicorn",
-            "httpx",
-            "cloudpickle",
-            "pandas",
-            "numpy",
-            "rich",
-            "langchain",
-            "langchain-anthropic",
-            "langchain-core",
-            "langgraph",
-            "langsmith",
-            "typer",
-            "pydantic",
-            "sqlalchemy",
-            "asyncpg",
-            "anthropic",
-        ]
-    )
-    # Stage your repo code into the image - use current working directory with copy=True
-    .add_local_dir(".", "/root/fundamental-ocean", copy=True)
-    # Install your repo as a package so imports & entry points work
-    .run_commands("cd /root/fundamental-ocean && pip install -e .")
-)
-
 
 class OceanAgentState(TypedDict):
     """State for the Ocean Agent system."""
@@ -73,76 +35,6 @@ class OceanAgentState(TypedDict):
     report_content: str
     current_phase: str  # "research" or "report"
     final_output: Optional[str]
-
-
-@app.function(
-    image=image,
-    timeout=1800,  # 30 minutes
-    volumes={"/data": vol},
-    secrets=[
-        modal.Secret.from_name("anthropic"),
-        modal.Secret.from_name("langsmith-secret"),
-    ],
-)
-def run_analysis(
-    instruction: str,
-    benchmark_run_id: str,
-    model_name: str = "claude-sonnet-4-5-20250929",
-) -> str:
-    """
-    Run the Ocean Agent analysis on Modal.
-
-    Args:
-        instruction: The analysis instruction
-        benchmark_run_id: The benchmark run ID
-        model_name: The model name to use
-
-    Returns:
-        The analysis results
-    """
-    try:
-        # Check if Anthropic API key is available
-        import os
-
-        if not os.getenv("ANTHROPIC_API_KEY"):
-            return """Error: Anthropic API key not found on Modal secrets."""
-
-        # Setup LangSmith tracing for Modal environment
-        os.environ["LANGCHAIN_TRACING_V2"] = os.getenv("LANGCHAIN_TRACING_V2")
-        os.environ["LANGCHAIN_PROJECT"] = os.getenv("LANGCHAIN_PROJECT")
-        os.environ["LANGCHAIN_ENDPOINT"] = os.getenv("LANGCHAIN_ENDPOINT")
-
-        # Check if LangSmith API key is available
-        langsmith_api_key = os.getenv("LANGCHAIN_API_KEY")
-        if not langsmith_api_key:
-            logger.info("Available environment variables:")
-            for key, value in os.environ.items():
-                if "LANG" in key.upper() or "ANTHROPIC" in key.upper():
-                    logger.info(f"  {key}: {'*' * len(value) if value else 'None'}")
-        else:
-            os.environ["LANGCHAIN_API_KEY"] = langsmith_api_key
-            logger.info("LangSmith API key found - tracing enabled")
-
-        # Initialize Modal volume directory structure
-        os.makedirs(f"/data/benchmarks/{benchmark_run_id}", exist_ok=True)
-        logger.info(
-            f"Initialized Modal volume directory: /data/benchmarks/{benchmark_run_id}"
-        )
-
-        # Initialize the agent with tracing enabled
-        agent = ModalOceanAgent(model_name)
-
-        # Run the analysis
-        result = agent.process(
-            instruction=instruction, benchmark_run_id=benchmark_run_id
-        )
-
-        logger.info("Ocean Agent analysis completed successfully on Modal")
-        return result
-
-    except Exception as e:
-        logger.error(f"Error in Modal Ocean Agent: {traceback.format_exc()}")
-        return f"Error: {str(e)}"
 
 
 class ModalOceanAgent:
@@ -389,7 +281,6 @@ class ModalOceanAgentClient:
 
     def __init__(self, model_name: str = "claude-sonnet-4-5-20250929"):
         self.model_name = model_name
-        self.app = app
 
     @staticmethod
     def deploy():
@@ -436,7 +327,7 @@ class ModalOceanAgentClient:
         except Exception as e:
             logger.error(f"Error calling deployed Modal Ocean Agent: {e}")
             if "not found" in str(e).lower() or "deployed" in str(e).lower():
-                return "Error: Modal function not deployed. Please run 'ocean analyze deploy' first."
+                return "Error: Modal function not deployed. Please run 'modal deploy -m fundamental_ocean.analyze.modal_app' first."
             return f"Error: {str(e)}"
 
     def research_only(self, instruction: str, research_files: List[str] = None) -> str:
