@@ -4,20 +4,17 @@
 -- Enable UUID extension for generating IDs
 CREATE EXTENSION IF NOT EXISTS "uuid-ossp";
 
--- Tasks table - stores benchmark task definitions
-CREATE TABLE IF NOT EXISTS tasks (
-    task_id TEXT PRIMARY KEY,  -- e.g., "Task_35"
-    description TEXT,
-    tags TEXT[],
-    initial_files TEXT[],
-    reference_data_files TEXT[],
-    golden_files TEXT[],
-    golden_query TEXT,
-    golden_diff TEXT,
-    source TEXT,  -- "benchmark", "snorkel", "richard"
+-- Benchmark test cases table - stores benchmark task definitions
+CREATE TABLE IF NOT EXISTS benchmark_test_cases (
+    task_id TEXT PRIMARY KEY,
+    user_query TEXT,
+    tags JSONB,
+    initial_file TEXT[],
+    reference_file TEXT[],
+    extracted_ranges JSONB,
+    metadata JSONB,
     created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
-    updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
-    metadata JSONB
+    updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
 );
 
 -- Agent traces table - stores conversation history and execution details
@@ -53,7 +50,7 @@ CREATE TABLE IF NOT EXISTS traces (
     
     -- Benchmark trace specific fields  
     benchmark_run_id TEXT,  -- Only for benchmark traces, e.g., "benchmark_20250905_173344_986a1a5c"
-    task_id TEXT,  -- Only for benchmark traces, references tasks.task_id
+    task_id TEXT,  -- Only for benchmark traces, references benchmark_test_cases.task_id
     verification_ids TEXT[],  -- Only for benchmark traces, e.g., ["verification_0", "verification_1"]
     
     created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
@@ -95,8 +92,9 @@ CREATE TABLE IF NOT EXISTS verification_results (
 );
 
 -- Indexes for performance
-CREATE INDEX IF NOT EXISTS idx_tasks_task_id ON tasks(task_id);
-CREATE INDEX IF NOT EXISTS idx_tasks_tags ON tasks USING GIN(tags);
+CREATE INDEX IF NOT EXISTS idx_benchmark_test_cases_task_id ON benchmark_test_cases(task_id);
+CREATE INDEX IF NOT EXISTS idx_benchmark_test_cases_tags ON benchmark_test_cases USING GIN(tags);
+CREATE INDEX IF NOT EXISTS idx_benchmark_test_cases_extracted_ranges ON benchmark_test_cases USING GIN(extracted_ranges);
 
 CREATE INDEX IF NOT EXISTS idx_agent_traces_agent_name ON agent_traces(agent_name);
 CREATE INDEX IF NOT EXISTS idx_agent_traces_model ON agent_traces(model);
