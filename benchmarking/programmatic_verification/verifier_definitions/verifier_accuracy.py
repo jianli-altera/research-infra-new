@@ -1,0 +1,218 @@
+#!/usr/bin/env python3
+"""
+Fast vectorized fallback verifier using pandas with calamine engine.
+
+This verifier compares cells that differ between the golden and input workbooks,
+using vectorized numeric comparison with tolerance.
+"""
+
+import logging
+import os
+from typing import Tuple
+
+import numpy as np
+import pandas as pd
+from programmatic_verification.verifier_utils.dataframe_utils import (
+    align_multiple_dataframes,
+    exceeds_tolerance,
+    load_workbook_as_dataframes,
+    to_numeric_array,
+)
+from programmatic_verification.verifier_utils.openpyxl_utils import apply_coloring
+
+logger = logging.getLogger(__name__)
+
+
+def find_sheet_diffs(
+    df1: pd.DataFrame,
+    df2: pd.DataFrame,
+) -> np.ndarray:
+    """
+    Find numeric cells that differ between two DataFrames from the same sheet.
+
+    Args:
+        df1: First DataFrame (input)
+        df2: Second DataFrame (golden)
+
+    Returns:
+        Boolean mask of cells that differ
+    """
+    # Align DataFrames to same shape
+    df1_aligned, df2_aligned = align_multiple_dataframes(df1, df2)
+
+    # Convert to numeric arrays
+    arr1 = to_numeric_array(df1_aligned)
+    arr2 = to_numeric_array(df2_aligned)
+
+    # Find cells that are different - just check if they exceed tolerance
+    diff_mask = exceeds_tolerance(arr1, arr2)
+    return diff_mask
+
+
+def verify_sheet(
+    sheet_name: str,
+    input_df: pd.DataFrame | None,
+    golden_df: pd.DataFrame,
+    agent_df: pd.DataFrame = None,
+) -> Tuple[np.ndarray, np.ndarray]:
+    """
+    Verify a single sheet by comparing differences between input/golden with agent output.
+
+    Args:
+        sheet_name: Name of the sheet being verified
+        input_df: Input DataFrame (None if sheet is missing)
+        golden_df: Golden/expected DataFrame
+        agent_df: Agent's output DataFrame (None if sheet is missing)
+
+    Returns:
+        Tuple of (diff_mask, mistakes_mask) where:
+        - diff_mask: Boolean mask of cells that differ between input and golden
+        - mistakes_mask: Boolean mask of cells that differ between golden and agent
+                         (only includes cells that were in diff_mask)
+    """
+    # If input sheet is missing, treat as empty dataframe (entire golden sheet is diff)
+    if input_df is None:
+        input_df = pd.DataFrame()
+
+    if agent_df is None:
+        # Sheet missing in agent workbook - all diff cells are mistakes
+        logger.warning(f"Sheet '{sheet_name}' missing in agent workbook")
+        diff_mask = find_sheet_diffs(input_df, golden_df)
+        return diff_mask, diff_mask
+
+    # Align all three dataframes to the same dimensions upfront
+    input_aligned, golden_aligned, agent_aligned = align_multiple_dataframes(
+        input_df, golden_df, agent_df
+    )
+
+    # Convert to numeric arrays
+    input_arr = to_numeric_array(input_aligned)
+    golden_arr = to_numeric_array(golden_aligned)
+    agent_arr = to_numeric_array(agent_aligned)
+
+    # Find differences
+    diff_mask = exceeds_tolerance(input_arr, golden_arr)
+    if not diff_mask.any():
+        # No differences in this sheet
+        return diff_mask, np.zeros_like(diff_mask, dtype=bool)
+
+    golden_agent_diff_mask = exceeds_tolerance(golden_arr, agent_arr)
+
+    # Mistakes are cells that:
+    # 1. Differed between input and golden (diff_mask)
+    # 2. Still differ between golden and agent (golden_agent_diff_mask)
+    mistakes_mask = diff_mask & golden_agent_diff_mask
+
+    return diff_mask, mistakes_mask
+
+
+def verify(
+    input_path: str,
+    golden_path: str,
+    agent_path: str,
+    task_metadata: dict | None = None,
+    color_output: bool = False,
+) -> float | None:
+    """
+    Fast vectorized verifier that compares cells using pandas with calamine.
+
+    This verifier:
+    1. Loads workbooks using pandas with calamine engine for speed
+    2. Identifies cells that differ between golden and input workbooks
+    3. Compares those differing cells between golden and agent output
+    4. Uses vectorized numeric comparison with relative tolerance (1%)
+
+    Args:
+        input_path: Path to input workbook
+        golden_path: Path to golden/expected output workbook
+        agent_path: Path to agent's output workbook
+        task_metadata: Optional task metadata (unused by this verifier, for signature compatibility)
+        color_output: If True, save a colored version as 'output_colored.xlsx' in same directory
+                     Green borders = diff cells, Yellow highlight = mistake cells
+
+    Returns:
+        Score as a float between 0.0 and 1.0, or None if task cannot be verified
+        Higher score means more accurate (better)
+        None indicates no cells differ between input and golden
+    """
+    # Load all workbooks
+    input_sheets = load_workbook_as_dataframes(input_path)
+    golden_sheets = load_workbook_as_dataframes(golden_path)
+    agent_sheets = load_workbook_as_dataframes(agent_path)
+
+    total_cells = 0
+    total_matches = 0
+    diff_masks = {}  # Store diff masks for coloring
+    mistake_masks = {}  # Store mistake masks for coloring
+
+    # Process all sheets in golden workbook (input sheets may be missing)
+    for sheet_name in golden_sheets.keys():
+        input_df = input_sheets.get(sheet_name)
+        golden_df = golden_sheets[sheet_name]
+        agent_df = agent_sheets.get(sheet_name)
+
+        # Verify the sheet - now only returns masks
+        diff_mask, mistakes_mask = verify_sheet(
+            sheet_name, input_df, golden_df, agent_df
+        )
+
+        # Calculate metrics from masks
+        diff_cells = int(diff_mask.sum())
+        if diff_cells > 0:
+            mistake_cells = int(mistakes_mask.sum())
+
+            logger.debug(
+                f"{sheet_name}: {diff_cells - mistake_cells}/{diff_cells}, {mistake_cells} mistakes"
+            )
+
+            total_cells += diff_cells
+            total_matches += diff_cells - mistake_cells
+
+            # Store masks for coloring
+            diff_masks[sheet_name] = diff_mask
+            mistake_masks[sheet_name] = mistakes_mask
+
+    if total_cells == 0:
+        logger.warning(
+            "No detected diffs between input and golden! Task cannot be verified."
+        )
+        return None
+    score = total_matches / total_cells
+    logger.debug(f"{total_cells} cells compared, score: {score:.3f}")
+
+    # Apply coloring if requested
+    if color_output:
+        # Save in same directory as agent output with name 'output_colored.xlsx'
+        try:
+            output_dir = os.path.dirname(agent_path)
+            colored_path = os.path.join(output_dir, "output_colored_accuracy.xlsx")
+            apply_coloring(agent_path, colored_path, diff_masks, mistake_masks)
+        except Exception as e:
+            logger.error(f"Error applying coloring to {agent_path}: {e}")
+
+    return score
+
+
+if __name__ == "__main__":
+    logging.basicConfig(
+        level=logging.INFO,
+        format="%(asctime)s - %(name)s - %(levelname)s - %(message)s",
+    )
+
+    task_dir = "/Users/alteratest/Desktop/BENCHMARKS/all_tasks"
+    run_dir = "/Users/alteratest/Desktop/BENCHMARKS/benchmark_20250927_003502_b568e48e"
+    id = "Simple_AccDil_Classroom"
+
+    output = os.path.join(run_dir, f"{id}_run_1/output.xlsx")
+    init = os.path.join(task_dir, f"{id}/initial.xlsx")
+    golden = os.path.join(task_dir, f"{id}/golden.xlsx")
+
+    score = verify(
+        input_path=init,
+        golden_path=golden,
+        agent_path=output,
+        verbose=True,
+        color_output=True,
+    )
+
+    logger.info(f"Score: {score}")

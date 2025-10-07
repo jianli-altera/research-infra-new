@@ -1,0 +1,144 @@
+# Benchmarking Service
+
+Modal-based benchmarking service for evaluating spreadsheet AI agents through automated testing and verification.
+
+## Overview
+
+This service orchestrates end-to-end benchmark testing of AI agents working with spreadsheets. It runs tasks via Playwright automation, validates outputs against golden files, and scores performance using both programmatic and AI-based evaluation.
+
+## Core Features
+
+- **Automated Task Execution**: Browser automation via Playwright to run spreadsheet tasks
+- **Two-Stage Workflow**:
+  - Stage 1: Agent performs the task
+  - Stage 2: Multiple verification runs validate output quality
+- **Dual Verification**: Programmatic scoring (cell-by-cell comparison) + AI-based evaluation (semantic understanding)
+- **Multi-Platform Support**:
+  - **Shortcut**: Modal-based runs for quick iteration
+  - **Longcut**: AWS-based runs for production workloads
+
+## Directory Structure
+
+### `service/` - Core Service Logic
+- **`main.py`**: Modal entry point with key functions:
+  - `run_shortcut()` - Execute benchmark task with agent
+  - `run_longcut()` - AWS-based task execution
+  - `run_unified_verification()` - Verify outputs against golden files
+  - `run_programmatic_verification()` - Automated scoring
+  - `benchmark_api()` - FastAPI endpoints for results/management
+- `routes/` - API endpoints for benchmarks, visualization, and test handling
+- `database.py` - PostgreSQL integration for storing scores and metadata
+- `agents/` - AI agents for analyzing diffs and generating summaries
+
+### `runners/` - Playwright Automation
+- `playwright_runner.py` - Main runner that drives browser automation
+- `fetch_cookie.py` - Authentication cookie management
+- `browser_utils.py` - Helper utilities for browser interactions
+
+### `programmatic_verification/` - Automated Scoring
+- `verifier_definitions/` - Different verification strategies:
+  - `verifier_accuracy.py` - Cell-by-cell accuracy comparison
+  - `verifier_spreadsheetbench.py` - SpreadsheetBench protocol
+  - `fallback_verifier.py` - Generic fallback verification
+- `verifier_utils/` - Excel comparison utilities (formulas, ranges, cells)
+- `run_task_verifier.py` - Main entry point for running verifiers
+
+### `deployment/` - Modal Configuration
+- `image.py` - Container image definitions (base + Playwright)
+- `secret.py` - Secret management (API keys, credentials)
+- `volume.py` - GCS volume mounting for persistent storage
+
+### `type/` - Data Models
+- `event.py` - Core types:
+  - `TaskDefinition` - Single benchmark task specification
+  - `LongcutRunDefinition` - Multi-turn AWS workflow
+  - `ScoreDataPoint` - Verification results
+  - `ShortcutRunnerResult` - Task execution results
+
+### `cli/` - Command-Line Tools
+- `external_benchmark_example.py` - Run external benchmarks
+- `summarize_eval_example.py` - Generate evaluation summaries
+- `tag_manager.py` - Manage task tags
+
+## How It Works
+
+### Benchmark Execution Flow
+
+1. **Task Submission**: Client submits `TaskDefinition` with task description, files, and golden reference
+2. **Stage 1 - Agent Run**:
+   - `run_shortcut()` or `run_longcut()` spawns Modal container
+   - Playwright runner opens browser, loads files, sends task to agent
+   - Agent works on spreadsheet, output saved to `/data/task/{request_id}/task_{task_id}/outputs/`
+3. **Stage 2 - Verification** (spawned in parallel):
+   - Multiple verification runs compare output vs golden file
+   - Programmatic verification: Cell-by-cell accuracy scoring (0-10 scale)
+   - AI verification: Agent evaluates semantic correctness and provides reasoning
+4. **Scoring & Storage**:
+   - Scores saved to PostgreSQL database
+   - Results accessible via FastAPI endpoints
+   - Videos, traces, and metadata stored in GCS volume
+
+### Verification Modes
+
+- **Default**: Both programmatic + AI verification
+- **`programmatic_only=True`**: Skip AI verification, faster execution
+- **Golden Diff**: Optional diff description to guide AI scoring
+
+## Setup
+
+### Prerequisites
+```bash
+# Install dependencies
+uv pip install -e .
+
+# Deploy to Modal
+modal deploy service/main.py
+```
+
+### Environment Variables
+Create `.env` with:
+```
+SHORTCUT_RUNNER_APP_NAME=benchmark-service
+SHORTCUT_URL=https://dev.tryshortcut.ai
+GCP_CREDENTIALS_JSON=<credentials>
+ANTHROPIC_API_KEY=<key>
+```
+
+### Running Benchmarks
+
+```python
+from type.event import TaskDefinition
+
+task = TaskDefinition(
+    request_id="benchmark_run_123",
+    original_task_id="test_001",
+    task_description="Calculate average sales by region",
+    task_id="test_001_run_0",
+    trial_number=0,
+    num_verification_runs=3,
+    spreadsheet_template_file="/data/tasks/test_001/input.xlsx",
+    reference_data_files=[],
+    model="claude-sonnet-4-20250514",
+    tags=["accuracy"],
+    golden_file="/data/tasks/test_001/golden.xlsx",
+)
+
+# Via Modal CLI
+modal run service.main::run_shortcut --task-definition task
+```
+
+## Key Concepts
+
+- **Request ID**: Unique identifier for a benchmark run (can contain multiple tasks)
+- **Task ID**: Specific task identifier with run number suffix (e.g., `task_001_run_0`)
+- **Golden File**: Reference output for verification
+- **Verification Runs**: Multiple independent verification attempts to reduce variance
+- **Modal Queue**: Rate-limits concurrent Playwright instances (default: 300)
+
+## API Endpoints
+
+FastAPI server at `benchmark_api()` provides:
+- `GET /benchmarks` - List all benchmark runs
+- `GET /benchmarks/{request_id}` - Get specific run details
+- `GET /scores/{request_id}` - Fetch verification scores
+- `POST /visualize` - Generate diff visualizations
