@@ -8,7 +8,7 @@ You have access to the Ocean SDK for querying AI agent execution data. Use it to
 ## Setup
 ```python
 from fundamental_ocean import Ocean
-from fundamental_ocean.models import BenchmarkExecution, UserExecution, Task, VerificationResult
+from fundamental_ocean.models import BenchmarkExecutionResponse, UserExecutionResponse, TaskResponse, VerificationResultResponse
 
 ocean = Ocean()
 ```
@@ -17,7 +17,7 @@ ocean = Ocean()
 
 ### 1. Query Executions
 ```python
-# Returns List[Union[BenchmarkExecution, UserExecution]]
+# Returns List[Union[BenchmarkExecutionResponse, UserExecutionResponse]]
 executions = ocean.executions.query(
     benchmark_run_id="abc123",     # Filter by benchmark run
     task_id="Task_35",             # Filter by specific task
@@ -35,7 +35,7 @@ for exec in executions:
     print(f"Model: {exec.agent_trace.model}")
 
     # Check type and access specific fields
-    if isinstance(exec, BenchmarkExecution):
+    if isinstance(exec, BenchmarkExecutionResponse):
         print(f"Benchmark run: {exec.benchmark_run_id}")
         print(f"Verifications: {len(exec.verifications)}")
 
