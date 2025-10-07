@@ -206,7 +206,7 @@ Always use the available tools to execute code and reason through problems."""
 
 """
             
-            save_result = TOOLS["save_to_file"].invoke({
+            save_result = TOOLS["write_file"].invoke({
                 "content": content,
                 "filename": "database_analysis_results.md",
                 "benchmark_run_id": benchmark_run_id
@@ -217,13 +217,49 @@ Always use the available tools to execute code and reason through problems."""
         except Exception as e:
             state["findings"].append(f"Error running SQL templates: {str(e)}")
     
+    def _run_per_task_analysis(self, state: ResearchAgentState) -> None:
+        """Run task-specific analysis templates for detailed task analysis."""
+        try:
+            instruction = state["context"]["instruction"]
+            benchmark_run_id = state["context"].get("benchmark_run_id", "unknown_benchmark")
+            task_id = state["context"].get("task_id", "unknown_task")
+            
+            # Extract task_id from instruction
+            # Format: "Analyze the task {task_id} for benchmark run {benchmark_run_id}"
+            task_id = None
+            # formatted_query = template_query.format(benchmark_run_id=benchmark_run_id)
+            
+            logger.info(f"Running task analysis for task_id: {task_id}, benchmark_run_id: {benchmark_run_id}")
+            
+            # Save the placeholder results
+            save_result = TOOLS["write_file"].invoke({
+                "code": f"print(f'Task analysis placeholder completed for task {task_id}')",
+                "language": "python"
+            })
+            
+            state["findings"].append(f"Task analysis placeholder completed for task {task_id}: {save_result}")
+            
+        except Exception as e:
+            state["findings"].append(f"Error running task analysis templates: {str(e)}")
+    
     def _initial_plan_agent(self, state: ResearchAgentState) -> ResearchAgentState:
         """Initial plan agent - runs SQL templates and creates a research plan."""
         
         instruction = state["context"]["instruction"]
         
-        # First, run SQL templates deterministically
-        self._run_sql_templates(state)
+        # Detect instruction type and run appropriate SQL templates
+        if instruction.startswith("Analyze the benchmark run"):
+            # Summary analysis - run deterministic SQL templates
+            logger.info("Detected summary analysis - running SQL_TEMPLATES")
+            self._run_sql_templates(state)
+        elif instruction.startswith("Analyze the task") and "for benchmark run" in instruction:
+            # Task-specific analysis - run task analysis templates
+            logger.info("Detected task analysis - running task-specific analysis")
+            self._run_per_task_analysis(state)
+        else:
+            # Default behavior - run SQL templates
+            logger.info("Default analysis - running SQL_TEMPLATES")
+            self._run_sql_templates(state)
         
         # Then create the research plan
         prompt = self._get_initial_plan_prompt()

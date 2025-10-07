@@ -173,8 +173,8 @@ Original instruction: {instruction}""")
         
         # Use tools to save the report if needed
         try:
-            # Save the report to a file using the save_to_file tool
-            save_result = TOOLS["save_to_file"].invoke({
+            # Save the report to a file using the write_file tool
+            save_result = TOOLS["write_file"].invoke({
                 "content": report_content,
                 "filename": "final_report.md",
                 "benchmark_run_id": benchmark_run_id
