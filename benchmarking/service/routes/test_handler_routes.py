@@ -22,6 +22,7 @@ def fix_file_paths(test_case):
     Fix file paths to ensure they start with /benchmarks prefix.
     Modifies test_case in place and returns it.
     """
+
     def fix_file_path(file_path):
         if not file_path:
             return file_path
@@ -369,6 +370,9 @@ async def delete_test_case(task_id: str):
             content={"error": "Failed to delete test case"},
         )
 
+    # Apply file path fix before returning
+    fix_file_paths(test_to_delete)
+
     return JSONResponse(
         content={
             "success": True,
@@ -461,11 +465,11 @@ async def get_test_case_by_id(task_id: str):
 async def get_test_cases_by_tags(tags: List[str] = Form(...)):
     """Get test cases from database"""
     test_cases = db.get_test_cases_by_tags(tags, require_all=False)
-    
+
     # Apply file path fix to all test cases
     for test_case in test_cases:
         fix_file_paths(test_case)
-    
+
     return JSONResponse(content=test_cases)
 
 
@@ -532,6 +536,10 @@ async def delete_test_cases_by_tags(
     logging.info(
         f"Batch deleted {deleted_count} test cases with {tag_match} tags: {tags}"
     )
+
+    # Apply file path fix to all deleted test cases before returning
+    for test_case in deleted_tests:
+        fix_file_paths(test_case)
 
     return JSONResponse(
         content={
