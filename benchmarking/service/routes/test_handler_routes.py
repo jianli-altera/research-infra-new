@@ -16,6 +16,31 @@ test_handler_router = APIRouter()
 db = BenchmarkDatabase()
 
 
+# Helper function to fix file paths
+def fix_file_paths(test_case):
+    """
+    Fix file paths to ensure they start with /benchmarks prefix.
+    Modifies test_case in place and returns it.
+    """
+
+    def fix_file_path(file_path):
+        if not file_path:
+            return file_path
+        if file_path.startswith("/benchmarks"):
+            return file_path
+        return f"/benchmarks{file_path}"
+
+    if test_case.get("initial_file"):
+        test_case["initial_file"] = fix_file_path(test_case["initial_file"])
+    if test_case.get("reference_file"):
+        test_case["reference_file"] = fix_file_path(test_case["reference_file"])
+    if test_case.get("supplementary_files"):
+        test_case["supplementary_files"] = [
+            fix_file_path(supp_file) for supp_file in test_case["supplementary_files"]
+        ]
+    return test_case
+
+
 # Pydantic models for request bodies
 class SetTagsRequest(BaseModel):
     tags: List[str]
@@ -134,6 +159,9 @@ async def create_test_case(
                 f"Failed to spawn golden diff generation for test '{task_id}': {e}"
             )
             # Continue anyway - the test is created, diff can be generated later
+
+    # Apply file path fix before returning
+    fix_file_paths(test_case)
 
     return JSONResponse(
         content={
@@ -297,6 +325,9 @@ async def update_test_case(
     # Get updated test for response
     test_to_update = db.get_test_case(task_id)
 
+    # Apply file path fix before returning
+    fix_file_paths(test_to_update)
+
     logging.info(f"Successfully saved all updates for test '{task_id}'")
 
     return JSONResponse(
@@ -338,6 +369,9 @@ async def delete_test_case(task_id: str):
             status_code=500,
             content={"error": "Failed to delete test case"},
         )
+
+    # Apply file path fix before returning
+    fix_file_paths(test_to_delete)
 
     return JSONResponse(
         content={
@@ -382,6 +416,9 @@ async def set_test_tags(task_id: str, request: SetTagsRequest = Body(...)):
     # Get updated test for response
     updated_test = db.get_test_case(task_id)
 
+    # Apply file path fix before returning
+    fix_file_paths(updated_test)
+
     return JSONResponse(
         content={
             "success": True,
@@ -396,6 +433,10 @@ async def set_test_tags(task_id: str, request: SetTagsRequest = Body(...)):
 async def get_all_test_cases():
     """Get all test cases from database"""
     test_cases = db.get_all_test_cases()
+
+    # Apply file path fix to all test cases
+    for test_case in test_cases:
+        fix_file_paths(test_case)
 
     # Return in the same format as the JSONL had
     # (the database already returns the correct format)
@@ -413,6 +454,10 @@ async def get_all_tags():
 async def get_test_case_by_id(task_id: str):
     """Get a test case from database"""
     test_case = db.get_test_case(task_id)
+
+    # Apply file path fix
+    fix_file_paths(test_case)
+
     return JSONResponse(content=test_case)
 
 
@@ -420,6 +465,11 @@ async def get_test_case_by_id(task_id: str):
 async def get_test_cases_by_tags(tags: List[str] = Form(...)):
     """Get test cases from database"""
     test_cases = db.get_test_cases_by_tags(tags, require_all=False)
+
+    # Apply file path fix to all test cases
+    for test_case in test_cases:
+        fix_file_paths(test_case)
+
     return JSONResponse(content=test_cases)
 
 
@@ -486,6 +536,10 @@ async def delete_test_cases_by_tags(
     logging.info(
         f"Batch deleted {deleted_count} test cases with {tag_match} tags: {tags}"
     )
+
+    # Apply file path fix to all deleted test cases before returning
+    for test_case in deleted_tests:
+        fix_file_paths(test_case)
 
     return JSONResponse(
         content={
