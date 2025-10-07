@@ -361,6 +361,9 @@ class ExecutionQueries:
                         v["verifier_trace"] = AgentTrace.model_validate(
                             v.pop("verifier_agent_trace")
                         )
+                    # Map verification_metadata to metadata
+                    if "verification_metadata" in v:
+                        v["metadata"] = v.pop("verification_metadata")
                     verifications.append(VerificationResult.model_validate(v))
 
             # Prepare base execution data
