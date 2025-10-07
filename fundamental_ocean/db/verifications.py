@@ -83,7 +83,7 @@ class VerificationQueries:
 
         # Build query
         query = """
-        SELECT 
+        SELECT
             vr.verification_id,
             vr.trace_id,
             vr.task_id,

@@ -81,8 +81,19 @@ class TaskQueries:
             query += f" LIMIT {limit}"
 
         results = self.db.execute(query)
-        # Pydantic can handle the conversion directly since field names match
-        return [Task.model_validate(result) for result in results]
+
+        # Convert datetime objects to strings for Pydantic validation
+        processed_results = []
+        for result in results:
+            processed_result = dict(result)
+            # Convert datetime fields to ISO format strings
+            if processed_result.get('created_at') and hasattr(processed_result['created_at'], 'isoformat'):
+                processed_result['created_at'] = processed_result['created_at'].isoformat()
+            if processed_result.get('updated_at') and hasattr(processed_result['updated_at'], 'isoformat'):
+                processed_result['updated_at'] = processed_result['updated_at'].isoformat()
+            processed_results.append(processed_result)
+
+        return [Task.model_validate(result) for result in processed_results]
 
     def get(self, task_id: str) -> Optional[Task]:
         """Get a single task by ID.
