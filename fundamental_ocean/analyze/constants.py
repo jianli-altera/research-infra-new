@@ -238,7 +238,7 @@ SQL_TEMPLATES = {
 
 # Model configurations
 DEFAULT_MODELS = {
-    "anthropic": "claude-3-5-sonnet-20241022",
+    "anthropic": "claude-sonnet-4-5-20250929",
     "openai": "gpt-4o-mini"
 }
 

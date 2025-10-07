@@ -82,7 +82,7 @@ class OceanAgentState(TypedDict):
 def run_analysis(
     instruction: str,
     benchmark_run_id: str,
-    model_name: str = "claude-3-5-sonnet-20241022"
+    model_name: str = "claude-sonnet-4-5-20250929"
 ) -> str:
     """
     Run the Ocean Agent analysis on Modal.
@@ -238,7 +238,7 @@ class ModalOceanAgent:
             
             # Define output mode for summary generation
             output_mode = {
-                "description": "Generate a comprehensive summary with Executive Summary, Key Findings, Analysis, and Recommendations",
+                "description": "Analyze the benchmark run {benchmark_run_id}",
                 "format": "markdown",
                 "sections": ["Executive Summary", "Key Findings", "Analysis", "Recommendations"]
             }
@@ -359,7 +359,7 @@ class ModalOceanAgentClient:
     Ocean Agent functions.
     """
     
-    def __init__(self, model_name: str = "claude-3-5-sonnet-20241022"):
+    def __init__(self, model_name: str = "claude-sonnet-4-5-20250929"):
         self.model_name = model_name
         self.app = app
     

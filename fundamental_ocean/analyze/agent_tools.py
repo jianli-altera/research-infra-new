@@ -221,7 +221,7 @@ def reason_tool_impl(problem: str, system_prompt: Optional[str] = None) -> str:
         from langchain_anthropic import ChatAnthropic
         
         llm = ChatAnthropic(
-            model="claude-3-5-sonnet-20241022",
+            model="claude-sonnet-4-5-20250929",
             temperature=0,
             max_tokens=4000
         )
@@ -343,7 +343,7 @@ Please analyze the files and answer the user's query."""
         
         # Call LLM
         llm = ChatAnthropic(
-            model="claude-3-5-sonnet-20241022",
+            model="claude-sonnet-4-5-20250929",
             temperature=0,
             max_tokens=4000
         )

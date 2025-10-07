@@ -73,8 +73,8 @@ def run(
         if model_name:
             console.print(f"Model: {model_name}")
         else:
-            console.print("Using default model: claude-3-5-sonnet-20241022")
-            model_name = "claude-3-5-sonnet-20241022"
+            console.print("Using default model: claude-sonnet-4-5-20250929")
+            model_name = "claude-sonnet-4-5-20250929"
         
         # Initialize the Modal Ocean Agent Client
         console.print(f"Initializing Modal Ocean Agent with model: {model_name}")

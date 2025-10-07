@@ -42,7 +42,7 @@ ocean analyze run <benchmark_id>
 ocean analyze run <benchmark_id> --instruction "Analyze the performance patterns and identify optimization opportunities"
 
 # With specific model
-ocean analyze run <benchmark_id> --model claude-3-5-sonnet-20241022
+ocean analyze run <benchmark_id> --model claude-sonnet-4-5-20250929
 ```
 
 ## Examples

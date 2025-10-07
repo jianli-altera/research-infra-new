@@ -53,7 +53,7 @@ class ResearchAgentState(TypedDict):
 class ResearchAgentLoop:
     """Multi-agent research system using proper LangGraph multi-agent pattern."""
     
-    def __init__(self, model_name: str = "claude-3-5-sonnet-20241022"):
+    def __init__(self, model_name: str = "claude-sonnet-4-5-20250929"):
         self.model_name = model_name
         self.llm = ChatAnthropic(
             model=model_name,

@@ -85,18 +85,7 @@ class ReportGenerationAgentLoop:
         
         # Compile the workflow
         return workflow.compile(checkpointer=MemorySaver())
-    
-    def _get_planner_prompt(self) -> str:
-        """Get the system prompt for the planner agent."""
-        return REPORT_PLANNER_PROMPT
 
-    def _get_writer_prompt(self) -> str:
-        """Get the system prompt for the writer agent."""
-        return REPORT_WRITER_PROMPT
-
-    def _get_finalizer_prompt(self) -> str:
-        """Get the system prompt for the finalizer agent."""
-        return REPORT_FINALIZER_PROMPT
     
     def _planner_agent(self, state: ReportAgentState) -> ReportAgentState:
         """Planner agent - creates the report structure and plan using tools."""
@@ -104,7 +93,7 @@ class ReportGenerationAgentLoop:
         instruction = state["context"]["instruction"]
         benchmark_run_id = state["context"].get("benchmark_run_id", "unknown_benchmark")
         
-        prompt = self._get_planner_prompt()
+        prompt = REPORT_PLANNER_PROMPT
         
         # Use tools to gather information about available files
         files_info = ""
@@ -133,7 +122,7 @@ class ReportGenerationAgentLoop:
         report_plan = state["report_plan"] or ""
         benchmark_run_id = state["context"].get("benchmark_run_id", "unknown_benchmark")
         
-        prompt = self._get_writer_prompt()
+        prompt = REPORT_WRITER_PROMPT
         
         # Use tools to read research files
         research_content = ""
@@ -180,7 +169,7 @@ Original instruction: {instruction}""")
         output_mode = state["context"]["output_mode"]
         benchmark_run_id = state["context"].get("benchmark_run_id", "unknown_benchmark")
         
-        prompt = self._get_finalizer_prompt()
+        prompt = REPORT_FINALIZER_PROMPT
         
         # Use tools to save the report if needed
         try:
