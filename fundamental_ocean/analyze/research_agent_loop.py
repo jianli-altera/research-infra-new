@@ -148,7 +148,7 @@ Always use the available tools to execute code and reason through problems."""
         prompt = dynamic_update_plan_system_prompt("", "", list(TOOLS.keys()))
         return prompt
     
-    def _run_sql_templates(self, state: ResearchAgentState) -> None:
+    def _run_summary_analysis(self, state: ResearchAgentState) -> None:
         """Run SQL templates deterministically and save results."""
         try:
             from fundamental_ocean.analyze.constants import SQL_TEMPLATES
@@ -268,7 +268,7 @@ Always use the available tools to execute code and reason through problems."""
         if instruction.startswith("Analyze the benchmark run"):
             # Summary analysis - run deterministic SQL templates
             logger.info("Detected summary analysis - running SQL_TEMPLATES")
-            self._run_sql_templates(state)
+            self._run_summary_analysis(state)
         elif instruction.startswith("Analyze the task") and "for benchmark run" in instruction:
             # Task-specific analysis - run task analysis templates
             logger.info("Detected task analysis - running task-specific analysis")
@@ -276,7 +276,7 @@ Always use the available tools to execute code and reason through problems."""
         else:
             # Default behavior - run SQL templates
             logger.info("Default analysis - running SQL_TEMPLATES")
-            self._run_sql_templates(state)
+            self._run_summary_analysis(state)
         
         # Then create the research plan
         prompt = self._get_initial_plan_prompt()
