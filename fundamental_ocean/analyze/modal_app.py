@@ -1,13 +1,10 @@
 from __future__ import annotations
 import os
 
-import logging
 import traceback
 from fundamental_ocean.utils.modal_utils import base_image
 import modal
 from fundamental_ocean.analyze.kraken import ModalOceanAgent
-
-logger = logging.getLogger(__name__)
 
 # Modal app configuration
 app = modal.App("ocean-kraken")
@@ -50,21 +47,25 @@ def run_analysis(
 
         # Initialize Modal volume directory structure
         os.makedirs(f"/data/benchmarks/{benchmark_run_id}", exist_ok=True)
-        logger.info(
+        print(
             f"Initialized Modal volume directory: /data/benchmarks/{benchmark_run_id}"
         )
 
         # Initialize the agent with tracing enabled
+        print(f"Initializing ModalOceanAgent with model: {model_name}")
         agent = ModalOceanAgent(model_name)
 
         # Run the analysis
+        print(f"Running analysis for benchmark: {benchmark_run_id}")
+        print(f"Instruction: {instruction[:100]}...")  # Show first 100 chars
         result = agent.process(
             instruction=instruction, benchmark_run_id=benchmark_run_id
         )
 
-        logger.info("Ocean Agent analysis completed successfully on Modal")
+        print("Ocean Agent analysis completed successfully on Modal")
         return result
 
     except Exception as e:
-        logger.error(f"Error in Modal Ocean Agent: {traceback.format_exc()}")
+        print(f"ERROR in Modal Ocean Agent: {str(e)}")
+        print(f"Traceback: {traceback.format_exc()}")
         return f"Error: {str(e)}"
