@@ -79,3 +79,8 @@ class BenchmarkExecution(BaseExecution):
     )
     source: str = Field(default="benchmark")
     verifications: list[VerificationResult] | None = None  # Full verification results
+    # Verification statistics from database aggregation
+    avg_verification_score: float | None = None
+    verification_count: int | None = None
+    min_verification_score: float | None = None
+    max_verification_score: float | None = None
