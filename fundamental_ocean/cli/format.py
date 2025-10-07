@@ -3,10 +3,10 @@
 import json
 from typing import List, Dict, Any, Union
 from fundamental_ocean.models import (
-    BenchmarkExecution,
-    UserExecution,
-    Task,
-    VerificationResult,
+    BenchmarkExecutionResponse,
+    UserExecutionResponse,
+    TaskResponse,
+    VerificationResultResponse,
 )
 from fundamental_ocean.cli.utils.format_utils import (
     _format_table,
@@ -14,7 +14,7 @@ from fundamental_ocean.cli.utils.format_utils import (
 )
 
 
-def format_output(data: List[Union[Dict[str, Any], BenchmarkExecution, UserExecution, Task, VerificationResult]], output_format: str = "json") -> str:
+def format_output(data: List[Union[Dict[str, Any], BenchmarkExecutionResponse, UserExecutionResponse, TaskResponse, VerificationResultResponse]], output_format: str = "json") -> str:
     """Format query results for CLI output.
 
     Args:
@@ -40,4 +40,3 @@ def format_output(data: List[Union[Dict[str, Any], BenchmarkExecution, UserExecu
         return _format_csv(data)
     else:  # table
         return _format_table(data)
-

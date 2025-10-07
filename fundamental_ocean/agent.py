@@ -8,7 +8,7 @@ You have access to the Ocean SDK for querying AI agent execution data. Use it to
 ## Setup
 ```python
 from fundamental_ocean import Ocean
-from fundamental_ocean.models import BenchmarkExecution, UserExecution, Task, VerificationResult
+from fundamental_ocean.models import BenchmarkExecutionResponse, UserExecutionResponse, TaskResponse, VerificationResultResponse
 
 ocean = Ocean()
 ```
@@ -17,7 +17,7 @@ ocean = Ocean()
 
 ### 1. Query Executions
 ```python
-# Returns List[Union[BenchmarkExecution, UserExecution]]
+# Returns List[Union[BenchmarkExecutionResponse, UserExecutionResponse]]
 executions = ocean.executions.query(
     benchmark_run_id="abc123",     # Filter by benchmark run
     task_id="Task_35",             # Filter by specific task
@@ -33,12 +33,12 @@ for exec in executions:
     print(f"Task: {exec.task_id}")
     print(f"Agent: {exec.agent_trace.agent_name}")
     print(f"Model: {exec.agent_trace.model}")
-    
+
     # Check type and access specific fields
-    if isinstance(exec, BenchmarkExecution):
+    if isinstance(exec, BenchmarkExecutionResponse):
         print(f"Benchmark run: {exec.benchmark_run_id}")
         print(f"Verifications: {len(exec.verifications)}")
-        
+
         # Calculate average score
         scores = [v.score for v in exec.verifications if v.score]
         avg_score = sum(scores) / len(scores) if scores else 0
@@ -50,7 +50,7 @@ execution = ocean.executions.get("trace_12345")
 
 ### 2. Query Tasks
 ```python
-# Returns List[Task]
+# Returns List[TaskResponse]
 tasks = ocean.tasks.query(
     task_id="Task_35",
     split="train",                    # train/test/val
@@ -71,7 +71,7 @@ for task in tasks:
 **BenchmarkExecution**:
 - task_id, benchmark_run_id, verification_ids
 - agent_trace (AgentTrace object)
-- verifications (List[VerificationResult])
+- verifications (List[VerificationResultResponse])
 - code_execution_environment, duration_ms, started_at, ended_at
 
 **AgentTrace**:
@@ -119,7 +119,7 @@ executions = ocean.executions.query(
 exec_dict = execution.model_dump()
 exec_dict_clean = execution.model_dump(exclude_none=True)
 
-# To JSON string  
+# To JSON string
 exec_json = execution.model_dump_json()
 ```
 

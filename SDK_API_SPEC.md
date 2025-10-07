@@ -25,20 +25,20 @@ The SDK uses Pydantic models for type safety and validation. Import from `fundam
 ```python
 from fundamental_ocean.models import (
     AgentTrace,
-    VerificationResult,
-    Task,
-    BenchmarkExecution,
-    UserExecution,
+    VerificationResultResponse,
+    TaskResponse,
+    BenchmarkExecutionResponse,
+    UserExecutionResponse,
 )
 ```
 
 ### Core Models
 
 - **AgentTrace**: Agent execution details (agent_name, message_history, tools, model)
-- **VerificationResult**: Verification scores and metadata 
-- **Task**: Benchmark task definitions
-- **BenchmarkExecution**: Execution from benchmark tasks (includes verifications)
-- **UserExecution**: User-created executions
+- **VerificationResultResponse**: API response model for verifications (inherits from VerificationResult)
+- **TaskResponse**: API response model for tasks (inherits from Task)
+- **BenchmarkExecutionResponse**: API response model for benchmark executions (inherits from BenchmarkExecution)
+- **UserExecutionResponse**: API response model for user executions (inherits from UserExecution)
 
 ---
 
@@ -60,7 +60,7 @@ ocean = Ocean()
 
 # Raw SQL with full control
 results = ocean.db.execute("""
-    SELECT 
+    SELECT
         t.id,
         t.task_id,
         at.langgraph_trace->'metadata'->>'client_id' as client_id,
@@ -96,15 +96,15 @@ def query(
     max_score: Optional[float] = None,
     filter: Optional[str] = None,  # SQL escape hatch
     limit: Optional[int] = None,
-) -> List[Union[BenchmarkExecution, UserExecution]]
+) -> List[Union[BenchmarkExecutionResponse, UserExecutionResponse]]
 ```
 
 Query executions with common filters.
 
-**Returns:** List of `BenchmarkExecution` or `UserExecution` models with:
+**Returns:** List of `BenchmarkExecutionResponse` or `UserExecutionResponse` models with:
 - All fields from the base `BaseExecution` class
 - `agent_trace` (AgentTrace model)
-- For `BenchmarkExecution`: `verifications` (list of VerificationResult models)
+- For `BenchmarkExecutionResponse`: `verifications` (list of VerificationResultResponse models)
 - Type-safe attribute access: `execution.task_id`, `execution.agent_trace.model`
 - Pydantic features: validation, serialization with `.model_dump()`, `.model_dump_json()`
 
@@ -121,7 +121,7 @@ executions = ocean.executions.query(
 for execution in executions:
     print(f"Task: {execution.task_id}")
     print(f"Agent: {execution.agent_trace.agent_name}")
-    if isinstance(execution, BenchmarkExecution):
+    if isinstance(execution, BenchmarkExecutionResponse):
         print(f"Verifications: {len(execution.verifications)}")
         for v in execution.verifications:
             print(f"  Score: {v.score}")
@@ -157,9 +157,9 @@ executions = ocean.executions.query(
 ---
 
 ```python
-def get(trace_id: str) -> Optional[Union[BenchmarkExecution, UserExecution]]
+def get(trace_id: str) -> Optional[Union[BenchmarkExecutionResponse, UserExecutionResponse]]
 ```
-      
+
 Get single execution by ID.
 
 ```python
@@ -195,14 +195,14 @@ def query(
     split: Optional[str] = None,
     filter: Optional[str] = None,
     limit: Optional[int] = None,
-) -> List[Task]
+) -> List[TaskResponse]
 ```
 
-Query benchmark tasks. Returns `Task` models.
+Query benchmark tasks. Returns `TaskResponse` models.
 
 **Example:**
 ```python
-# Get tasks by split - returns Task models
+# Get tasks by split - returns TaskResponse models
 tasks = ocean.tasks.query(
     split="train",
     limit=100
@@ -211,7 +211,7 @@ tasks = ocean.tasks.query(
 for task in tasks:
     print(f"Task {task.task_id}: {task.description}")
     print(f"Tags: {task.tags}")
-    
+
 # Search by content using filter
 tasks = ocean.tasks.query(
     filter="user_query ILIKE '%spreadsheet%'",
@@ -235,10 +235,10 @@ def query(
     min_score: Optional[float] = None,
     filter: Optional[str] = None,
     limit: Optional[int] = None,
-) -> List[VerificationResult]
+) -> List[VerificationResultResponse]
 ```
 
-Query verification results. Returns `VerificationResult` models.
+Query verification results. Returns `VerificationResultResponse` models.
 
 **Example:**
 ```python
@@ -250,7 +250,7 @@ verifications = ocean.verifications.query(
 for v in verifications:
     print(f"Score: {v.score}, Type: {v.type}")
     print(f"Reason: {v.reason}")
-    
+
 # Get single verification
 verification = ocean.verifications.get("verification_0")
 ```
@@ -261,7 +261,7 @@ verification = ocean.verifications.get("verification_0")
 
 ```python
 from fundamental_ocean import Ocean
-from fundamental_ocean.models import BenchmarkExecution
+from fundamental_ocean.models import BenchmarkExecutionResponse
 
 ocean = Ocean()
 
@@ -278,18 +278,18 @@ for exec in executions:
     # Type-safe attribute access
     print(f"Task {exec.task_id}")
     print(f"Agent: {exec.agent_trace.agent_name} ({exec.agent_trace.model})")
-    
-    if isinstance(exec, BenchmarkExecution):
+
+    if isinstance(exec, BenchmarkExecutionResponse):
         avg_score = sum(v.score for v in exec.verifications if v.score) / len(exec.verifications)
         print(f"Average score: {avg_score:.2f}")
-        
+
         # Convert to dict/JSON when needed
         exec_dict = exec.model_dump(exclude_none=True)
         exec_json = exec.model_dump_json()
 
 # Layer 1: Raw SQL when you need full control (returns dicts)
 custom_results = ocean.db.execute("""
-    SELECT 
+    SELECT
         t.task_id,
         COUNT(*) as attempts,
         AVG(vr.score) as avg_score
@@ -325,11 +325,11 @@ model_dict = execution.model_dump(exclude_none=True)  # Exclude None values
 json_string = execution.model_dump_json()              # JSON string
 
 # From dict to model (if needed)
-from fundamental_ocean.models import BenchmarkExecution
-execution = BenchmarkExecution.model_validate(data_dict)
+from fundamental_ocean.models import BenchmarkExecutionResponse
+execution = BenchmarkExecutionResponse.model_validate(data_dict)
 
 # From JSON string to model
-execution = BenchmarkExecution.model_validate_json(json_string)
+execution = BenchmarkExecutionResponse.model_validate_json(json_string)
 ```
 
 ---

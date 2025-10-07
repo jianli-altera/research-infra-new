@@ -1,6 +1,9 @@
 from typing import Any
 from pydantic import BaseModel, Field
 
+# ============================================================================
+# DAO Models
+# ============================================================================
 
 class AgentTrace(BaseModel):
     agent_name: str  # verifier, shortcut, longcut
@@ -78,9 +81,24 @@ class BenchmarkExecution(BaseExecution):
         None  # ["verification_0", "verification_1", "verification_2"]
     )
     source: str = Field(default="benchmark")
-    verifications: list[VerificationResult] | None = None  # Full verification results
+
+# ============================================================================
+# API Models
+# ============================================================================
+
+class TaskResponse(Task):
+    pass
+
+class VerificationResultResponse(VerificationResult):
+    pass
+
+class BenchmarkExecutionResponse(BenchmarkExecution):
+    verifications: list[VerificationResultResponse] | None = None  # Full verification results
     # Verification statistics from database aggregation
     avg_verification_score: float | None = None
     verification_count: int | None = None
     min_verification_score: float | None = None
     max_verification_score: float | None = None
+
+class UserExecutionResponse(UserExecution):
+    pass

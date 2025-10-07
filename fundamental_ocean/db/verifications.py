@@ -3,7 +3,7 @@
 from typing import List, Dict, Any, Optional
 
 from fundamental_ocean.db.database import Database
-from fundamental_ocean.models import VerificationResult
+from fundamental_ocean.models import VerificationResultResponse
 
 
 class VerificationQueries:
@@ -33,7 +33,7 @@ class VerificationQueries:
         verification_type: Optional[str] = None,
         filter: Optional[str] = None,
         limit: Optional[int] = None,
-    ) -> List[VerificationResult]:
+    ) -> List[VerificationResultResponse]:
         """Query verification results.
 
         Args:
@@ -48,7 +48,7 @@ class VerificationQueries:
             limit: Maximum number of results
 
         Returns:
-            List of verification dictionaries
+            List of VerificationResultResponse models
 
         Example:
             # Get high-scoring verifications
@@ -94,7 +94,6 @@ class VerificationQueries:
             vr.started_at as verification_started_at,
             vr.ended_at as verification_ended_at,
             vr.duration_ms as verification_duration_ms,
-            vr.metadata as verification_metadata,
             t.code_execution_environment,
             at.agent_name,
             at.model
@@ -114,28 +113,28 @@ class VerificationQueries:
         results = self.db.execute(query)
         return self._convert_to_models(results)
 
-    def get(self, verification_id: str) -> Optional[VerificationResult]:
+    def get(self, verification_id: str) -> Optional[VerificationResultResponse]:
         """Get a single verification by ID.
 
         Args:
             verification_id: The verification ID to retrieve
 
         Returns:
-            Verification dictionary or None if not found
+            VerificationResultResponse model or None if not found
         """
         results = self.query(verification_id=verification_id, limit=1)
         return results[0] if results else None
 
     def _convert_to_models(
         self, results: List[Dict[str, Any]]
-    ) -> List[VerificationResult]:
+    ) -> List[VerificationResultResponse]:
         """Convert raw database results to VerificationResult model instances.
 
         Args:
             results: List of raw database results
 
         Returns:
-            List of VerificationResult model instances
+            List of VerificationResultResponse model instances
         """
         # Simple field name mapping for database columns that don't match model fields
         for result in results:
@@ -151,7 +150,7 @@ class VerificationQueries:
                 result["metadata"] = result.pop("verification_metadata")
 
         # Pydantic handles the rest, including validation and type conversion
-        return [VerificationResult.model_validate(result) for result in results]
+        return [VerificationResultResponse.model_validate(result) for result in results]
 
     def count(self, **kwargs) -> int:
         """Count verifications matching filters.
