@@ -25,7 +25,6 @@ from fundamental_ocean.analyze.constants import (
     dynamic_update_plan_system_prompt
 )
 from fundamental_ocean.analyze.agent_tools import TOOLS
-from fundamental_ocean.core.ocean import Ocean
 
 logger = logging.getLogger(__name__)
 
@@ -60,7 +59,6 @@ class ResearchAgentLoop:
             temperature=0,
             max_tokens=4000
         )
-        self.ocean = Ocean()         
         # Create the research workflow graph
         self.graph = self._build_graph()
 
@@ -158,16 +156,25 @@ Always use the available tools to execute code and reason through problems."""
             benchmark_run_id = state["context"].get("benchmark_run_id", "unknown_benchmark")
             all_results = []
             
-            
-            for template_name, template_query in SQL_TEMPLATES.items():
+            import_result = TOOLS["run_code"].invoke({
+                "code": "from fundamental_ocean.core.ocean import Ocean",
+                "language": "python"
+            })
                 
-                # Format the template with the benchmark_run_id
+            # Create Ocean instance
+            ocean_result = TOOLS["run_code"].invoke({
+                "code": "ocean = Ocean()",
+                "language": "python"
+            })
+
+            for template_name, template_query in SQL_TEMPLATES.items():
+                # Format the query with benchmark_run_id
                 formatted_query = template_query.format(benchmark_run_id=benchmark_run_id)
                 
                 # Execute the SQL query
                 sql_result = TOOLS["run_code"].invoke({
-                    "code": self.ocean.db.execute(formatted_query),
-                    "language": "shell"
+                    "code": f"ocean.db.execute({formatted_query.replace(chr(10), ' ')!r})",
+                    "language": "python"
                 })
                 
                 # Store result for this template

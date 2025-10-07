@@ -17,10 +17,7 @@ vol = modal.Volume.from_name("kraken-data", create_if_missing=True)
     image=base_image,
     timeout=1800,  # 30 minutes
     volumes={"/data": vol},
-    secrets=[
-        modal.Secret.from_name("anthropic"),
-        modal.Secret.from_name("langsmith-secret"),
-    ],
+    secrets=[modal.Secret.from_name("anthropic-api-key"), modal.Secret.from_name("langsmith-secret")],
 )
 def run_analysis(
     instruction: str,
