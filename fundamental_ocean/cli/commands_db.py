@@ -27,7 +27,7 @@ def executions(
     min_score: Annotated[Optional[float], typer.Option("--min-score")] = None,
     filter: Annotated[Optional[str], typer.Option("--filter", "-f")] = None,
     limit: Annotated[Optional[int], typer.Option("--limit", "-n")] = None,
-    format: Annotated[str, typer.Option("--format")] = "json",
+    format: Annotated[str, typer.Option("--format")] = "table",
     profile: ProfileOption = None,
     config: ConfigOption = None,
 ):
@@ -66,7 +66,7 @@ def tasks(
     split: Annotated[Optional[str], typer.Option("--split")] = None,
     filter: Annotated[Optional[str], typer.Option("--filter", "-f")] = None,
     limit: Annotated[Optional[int], typer.Option("--limit", "-n")] = None,
-    format: Annotated[str, typer.Option("--format")] = "json",
+    format: Annotated[str, typer.Option("--format")] = "table",
     profile: ProfileOption = None,
     config: ConfigOption = None,
 ):
@@ -104,7 +104,7 @@ def verifications(
     min_score: Annotated[Optional[float], typer.Option("--min-score")] = None,
     filter: Annotated[Optional[str], typer.Option("--filter", "-f")] = None,
     limit: Annotated[Optional[int], typer.Option("--limit", "-n")] = None,
-    format: Annotated[str, typer.Option("--format")] = "json",
+    format: Annotated[str, typer.Option("--format")] = "table",
     profile: ProfileOption = None,
     config: ConfigOption = None,
 ):
@@ -137,7 +137,7 @@ def verifications(
 @app.command("raw")
 def raw(
     query: Annotated[str, typer.Argument(help="SQL query to execute")],
-    format: Annotated[str, typer.Option("--format")] = "json",
+    format: Annotated[str, typer.Option("--format")] = "table",
     profile: ProfileOption = None,
     config: ConfigOption = None,
 ):
