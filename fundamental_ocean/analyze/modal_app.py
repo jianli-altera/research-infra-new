@@ -43,42 +43,10 @@ def run_analysis(
     """
     try:
         # Debug: Log all environment variables to help diagnose the issue
-        logger.info("=== Environment Variables Debug ===")
-        logger.info("Looking for API keys in environment...")
-
-        # Check if Anthropic API key is available
-        anthropic_key = os.getenv("ANTHROPIC_API_KEY")
-        if not anthropic_key:
-            logger.error("ANTHROPIC_API_KEY not found!")
-            logger.info("Available environment variables:")
-            for key in sorted(os.environ.keys()):
-                if any(
-                    term in key.upper() for term in ["LANG", "ANTHROPIC", "API", "KEY"]
-                ):
-                    value = os.environ[key]
-                    logger.info(
-                        f"  {key}: {'*' * min(len(value), 10) if value else 'None'}"
-                    )
-            return """Error: Anthropic API key not found on Modal secrets."""
-        else:
-            logger.info(f"ANTHROPIC_API_KEY found: {'*' * 10}")
-
-        # Check if LangSmith API key is available
-        langsmith_api_key = os.getenv("LANGCHAIN_API_KEY")
-        if not langsmith_api_key:
-            logger.warning(
-                "LANGCHAIN_API_KEY not found - LangSmith tracing will be disabled"
+        if not os.getenv("ANTHROPIC_API_KEY") or not os.getenv("LANGSMITH_API_KEY"):
+            raise ValueError(
+                "Error: Anthropic API key or LangSmith API key not found on Modal secrets."
             )
-            logger.info("Available LANG* environment variables:")
-            for key in sorted(os.environ.keys()):
-                if "LANG" in key.upper():
-                    value = os.environ[key]
-                    logger.info(
-                        f"  {key}: {value if 'TRACING' in key or 'PROJECT' in key else ('*' * min(len(value), 10) if value else 'None')}"
-                    )
-        else:
-            logger.info(f"LANGCHAIN_API_KEY found: {'*' * 10}")
-            logger.info("LangSmith tracing enabled")
 
         # Initialize Modal volume directory structure
         os.makedirs(f"/data/benchmarks/{benchmark_run_id}", exist_ok=True)
