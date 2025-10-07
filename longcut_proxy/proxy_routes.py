@@ -198,7 +198,10 @@ def cleanup_session(session_id: str, reason: str = "unknown") -> None:
     mappings_removed = cleanup_all_tool_mappings_for_session(session_id)
 
     # Remove the session initial checkpoint mapping
-    session_initial_checkpoint_dict.pop(session_id)
+    try:
+        session_initial_checkpoint_dict.pop(session_id)
+    except Exception as e:
+        pass
 
     # Remove the session
     if session_id in session_dict:
@@ -250,7 +253,7 @@ async def send_shutdown_signal(
     Returns:
         SSE formatted shutdown event
     """
-    tool_call_id = str(uuid.uuid4())
+    tool_call_id = create_tool_call_mapping(session_id)
 
     shutdown_event = {"tool_call_id": tool_call_id, "status": "done", "reason": reason}
 
@@ -1049,7 +1052,7 @@ async def events(session_id: str):
             )
 
             # Generate a tool_call_id for the shutdown signal
-            tool_call_id = str(uuid.uuid4())
+            tool_call_id = create_tool_call_mapping(session_id)
 
             # Send agent-status done event to properly shutdown the VM
             shutdown_event = {"tool_call_id": tool_call_id, "status": "done"}
@@ -1070,7 +1073,7 @@ async def events(session_id: str):
         session["status"] = "connected"
 
         # Generate initial checkpoint ID and map it
-        checkpoint_id = str(uuid.uuid4())
+        checkpoint_id = create_tool_call_mapping(session_id)
         tool_session_map[checkpoint_id] = session_id
         session["initial_checkpoint_id"] = checkpoint_id
         session_initial_checkpoint_dict[session_id] = checkpoint_id
@@ -1102,7 +1105,7 @@ async def events(session_id: str):
                     )
 
                     # Generate tool_call_id for tracking
-                    tool_call_id = str(uuid.uuid4())
+                    tool_call_id = create_tool_call_mapping(session_id)
 
                     # Send agent-status done event to properly shutdown the VM
                     shutdown_event = {"tool_call_id": tool_call_id, "status": "done"}
