@@ -119,6 +119,7 @@ class KrakenAgent:
                 instruction=state["instruction"],
                 research_files=[],
                 benchmark_run_id=benchmark_run_id,
+                task_id=state.get("task_id"),
             )
 
             # Update state with research findings
@@ -294,7 +295,7 @@ class KrakenAgentClient:
         try:
             # Reference the deployed function using Modal's proper method
             # This connects to the deployed ocean-kraken app
-            deployed_function = modal.Function.from_name("ocean-kraken-testing", "run_analysis")
+            deployed_function = modal.Function.from_name("ocean-kraken", "run_analysis")
 
             # Call the deployed function - this uses the persistent ocean-kraken environment
             call_args = {
