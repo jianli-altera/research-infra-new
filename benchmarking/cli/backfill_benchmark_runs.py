@@ -31,6 +31,7 @@ import json
 import logging
 import os
 import sys
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime, timedelta, timezone
 from typing import Dict, Optional, Tuple
 
@@ -77,7 +78,8 @@ def parse_longcut_folder_name(
     folder_name: str,
 ) -> Tuple[str, str, Optional[datetime], str]:
     """
-    Parse longcut folder name: {hash}_{description}_{timestamp}_{uid}
+    Parse longcut folder name: {hash}_{description}_{date}_{time}
+    Example: 3bee409f_longcut_20250923_214858
     Returns: (hash, description, timestamp, uid)
     """
     parts = folder_name.split("_")
@@ -86,15 +88,24 @@ def parse_longcut_folder_name(
 
     hash_id = parts[0]
     desc_name = parts[1]
-    timestamp_str = parts[2]
-    uid = parts[3] if len(parts) > 3 else ""
+
+    # Timestamp is split: parts[2] = date (YYYYMMDD), parts[3] = time (HHMMSS)
+    date_str = parts[2]
+    time_str = parts[3]
+    timestamp_str = date_str + time_str  # Combine to YYYYMMDDHHMMSS
+
+    # UID is everything after the time part (if exists)
+    uid = "_".join(parts[4:]) if len(parts) > 4 else ""
 
     # Parse timestamp
     try:
         timestamp = datetime.strptime(timestamp_str, "%Y%m%d%H%M%S").replace(
             tzinfo=timezone.utc
         )
-    except Exception:
+    except Exception as e:
+        logger.warning(
+            f"Failed to parse timestamp from {folder_name}: {timestamp_str} - {e}"
+        )
         timestamp = None
 
     return (hash_id, desc_name, timestamp, uid)
@@ -188,10 +199,51 @@ def insert_benchmark_run(
         return False
 
 
+def process_single_shortcut_run(bucket, run_id: str) -> Optional[Dict]:
+    """Process a single shortcut run and return data for insertion"""
+    try:
+        # Load metadata from GCS
+        metadata_path = f"task/{run_id}/metadata.json"
+        metadata = load_json_from_gcs(bucket, metadata_path)
+
+        # Count task files to get total tasks
+        task_blobs = bucket.list_blobs(prefix=f"task/{run_id}/task_")
+        task_files = list(task_blobs)
+        total_tasks = len([b for b in task_files if b.name.endswith(".json")])
+
+        # Parse timestamp from run_id
+        created_at = parse_run_timestamp(run_id)
+
+        # Extract metadata fields
+        target_url = metadata.get("target_url", "") if metadata else ""
+        agent_commit_id = metadata.get("agent_commit_id", "") if metadata else ""
+
+        return {
+            "run_id": run_id,
+            "benchmark_type": "shortcut",
+            "total_tasks": total_tasks,
+            "completed_stage1": total_tasks,
+            "failed_stage1": 0,
+            "completed_verifications": 0,
+            "completed_programmatic": 0,
+            "expected_verifications_per_task": 0,
+            "expected_programmatic_per_task": 0,
+            "target_url": target_url,
+            "agent_commit_id": agent_commit_id,
+            "metadata": metadata,
+            "created_at": created_at,
+            "fully_complete": True,
+        }
+    except Exception as e:
+        logger.error(f"Failed to process shortcut run {run_id}: {e}")
+        return None
+
+
 def backfill_shortcut_runs(
     conn,
     hours: int = None,
     dry_run: bool = False,
+    batch_size: int = 20,
 ) -> Tuple[int, int]:
     """
     Backfill shortcut benchmark runs from GCS bucket (gs://shortcut_bg_task/task/).
@@ -235,57 +287,115 @@ def backfill_shortcut_runs(
         benchmark_dirs = filtered_dirs
         logger.info(f"Filtered to {len(benchmark_dirs)} runs within last {hours} hours")
 
+    # Filter out already existing runs
+    runs_to_process = []
+    for run_id in benchmark_dirs:
+        if not dry_run and run_exists_in_db(conn, run_id):
+            logger.info(f"⏭️  Skipping {run_id} (already exists)")
+        else:
+            runs_to_process.append(run_id)
+
+    logger.info(
+        f"Processing {len(runs_to_process)} shortcut runs in parallel (batch size: {batch_size})..."
+    )
+
     processed = 0
     inserted = 0
 
-    for run_id in benchmark_dirs:
-        processed += 1
+    # Process in parallel batches
+    with ThreadPoolExecutor(max_workers=batch_size) as executor:
+        future_to_run = {
+            executor.submit(process_single_shortcut_run, bucket, run_id): run_id
+            for run_id in runs_to_process
+        }
 
-        # Check if already exists
-        if not dry_run and run_exists_in_db(conn, run_id):
-            logger.info(f"⏭️  Skipping {run_id} (already exists)")
-            continue
+        for future in as_completed(future_to_run):
+            run_id = future_to_run[future]
+            processed += 1
 
-        # Load metadata from GCS
-        metadata_path = f"task/{run_id}/metadata.json"
-        metadata = load_json_from_gcs(bucket, metadata_path)
+            try:
+                run_data = future.result()
+                if run_data:
+                    # Print the data being inserted
+                    logger.info(f"\n{'=' * 60}")
+                    logger.info(f"📝 Inserting shortcut run: {run_id}")
+                    logger.info(f"   Total tasks: {run_data['total_tasks']}")
+                    logger.info(f"   Target URL: {run_data['target_url']}")
+                    logger.info(f"   Agent commit: {run_data['agent_commit_id']}")
+                    logger.info(f"   Created at: {run_data['created_at']}")
 
-        # Count task files to get total tasks
-        task_blobs = bucket.list_blobs(prefix=f"task/{run_id}/task_")
-        task_files = list(task_blobs)
-        total_tasks = len([b for b in task_files if b.name.endswith(".json")])
-
-        # Parse timestamp from run_id
-        created_at = parse_run_timestamp(run_id)
-
-        # Extract metadata fields
-        target_url = metadata.get("target_url", "") if metadata else ""
-        agent_commit_id = metadata.get("agent_commit_id", "") if metadata else ""
-
-        # Insert into database
-        success = insert_benchmark_run(
-            conn=conn,
-            run_id=run_id,
-            benchmark_type="shortcut",
-            total_tasks=total_tasks,
-            completed_stage1=total_tasks,
-            failed_stage1=0,  # Historical data doesn't track this
-            completed_verifications=0,  # Historical data doesn't track this
-            completed_programmatic=0,  # Historical data doesn't track this
-            expected_verifications_per_task=0,
-            expected_programmatic_per_task=0,
-            target_url=target_url,
-            agent_commit_id=agent_commit_id,
-            metadata=metadata,
-            created_at=created_at,
-            fully_complete=True,
-            dry_run=dry_run,
-        )
-
-        if success:
-            inserted += 1
+                    success = insert_benchmark_run(
+                        conn=conn, dry_run=dry_run, **run_data
+                    )
+                    if success:
+                        inserted += 1
+                        logger.info(f"✅ Successfully inserted {run_id}")
+                    else:
+                        logger.warning(f"❌ Failed to insert {run_id}")
+            except Exception as e:
+                logger.error(f"Error processing {run_id}: {e}")
 
     return (processed, inserted)
+
+
+def process_single_longcut_run(
+    bucket, benchmark_id: str, timestamp: datetime
+) -> Optional[Dict]:
+    """Process a single longcut run and return data for insertion"""
+    try:
+        # Load metadata (optional - if missing, we'll continue without it)
+        metadata_path = f"benchmark_runs/{benchmark_id}/metadata.json"
+        metadata = load_json_from_gcs(bucket, metadata_path)
+
+        # Extract fields from metadata if available
+        if metadata:
+            api_url = metadata.get("api_url", "")
+            agent_commit_id = metadata.get("agent_commit_id", "")
+        else:
+            logger.info(f"No metadata found for {benchmark_id}, continuing without it")
+            api_url = ""
+            agent_commit_id = ""
+            metadata = {}
+
+        # Count actual task folders to get total_tasks
+        task_blobs = bucket.list_blobs(
+            prefix=f"benchmark_runs/{benchmark_id}/", delimiter="/"
+        )
+        list(task_blobs)  # Consume iterator
+
+        # Count subdirectories (each represents a task)
+        task_folders = []
+        for prefix in task_blobs.prefixes:
+            folder_name = prefix.rstrip("/").split("/")[-1]
+            if folder_name and folder_name not in ["metadata.json", "status.json"]:
+                task_folders.append(folder_name)
+
+        total_tasks = len(task_folders)
+
+        if total_tasks == 0:
+            logger.warning(f"No task folders found for {benchmark_id}, skipping")
+            return None
+
+        return {
+            "run_id": benchmark_id,
+            "benchmark_type": "longcut",
+            "total_tasks": total_tasks,
+            "completed_stage1": total_tasks,
+            "failed_stage1": 0,
+            "completed_verifications": 0,
+            "completed_programmatic": 0,
+            "expected_verifications_per_task": 0,
+            "expected_programmatic_per_task": 0,
+            "target_url": None,
+            "api_url": api_url,
+            "agent_commit_id": agent_commit_id,
+            "metadata": metadata,
+            "created_at": timestamp,
+            "fully_complete": True,
+        }
+    except Exception as e:
+        logger.error(f"Failed to process longcut run {benchmark_id}: {e}")
+        return None
 
 
 def backfill_longcut_runs(
@@ -293,6 +403,7 @@ def backfill_longcut_runs(
     hours: int = None,
     dry_run: bool = False,
     max_runs: int = None,
+    batch_size: int = 20,
 ) -> Tuple[int, int]:
     """
     Backfill longcut benchmark runs from GCS bucket.
@@ -349,76 +460,55 @@ def backfill_longcut_runs(
     if max_runs:
         valid_benchmarks = valid_benchmarks[:max_runs]
 
-    logger.info(f"Processing {len(valid_benchmarks)} longcut runs")
+    # Filter out already existing runs
+    runs_to_process = []
+    for timestamp, benchmark_id in valid_benchmarks:
+        if not dry_run and run_exists_in_db(conn, benchmark_id):
+            logger.info(f"⏭️  Skipping {benchmark_id} (already exists)")
+        else:
+            runs_to_process.append((timestamp, benchmark_id))
+
+    logger.info(
+        f"Processing {len(runs_to_process)} longcut runs in parallel (batch size: {batch_size})..."
+    )
 
     processed = 0
     inserted = 0
 
-    for timestamp, benchmark_id in valid_benchmarks:
-        processed += 1
+    # Process in parallel batches
+    with ThreadPoolExecutor(max_workers=batch_size) as executor:
+        future_to_run = {
+            executor.submit(
+                process_single_longcut_run, bucket, benchmark_id, timestamp
+            ): (benchmark_id, timestamp)
+            for timestamp, benchmark_id in runs_to_process
+        }
 
-        # Check if already exists
-        if not dry_run and run_exists_in_db(conn, benchmark_id):
-            logger.info(f"⏭️  Skipping {benchmark_id} (already exists)")
-            continue
+        for future in as_completed(future_to_run):
+            benchmark_id, timestamp = future_to_run[future]
+            processed += 1
 
-        # Load metadata
-        metadata_path = f"benchmark_runs/{benchmark_id}/metadata.json"
-        metadata = load_json_from_gcs(bucket, metadata_path)
+            try:
+                run_data = future.result()
+                if run_data:
+                    # Print the data being inserted
+                    logger.info(f"\n{'=' * 60}")
+                    logger.info(f"📝 Inserting longcut run: {benchmark_id}")
+                    logger.info(f"   Total tasks: {run_data['total_tasks']}")
+                    logger.info(f"   API URL: {run_data['api_url']}")
+                    logger.info(f"   Agent commit: {run_data['agent_commit_id']}")
+                    logger.info(f"   Created at: {run_data['created_at']}")
 
-        if not metadata:
-            logger.warning(f"No metadata found for {benchmark_id}, skipping")
-            continue
-
-        # Extract fields from metadata (only api_url, verify_only, agent_commit_id)
-        api_url = metadata.get("api_url", "")
-        agent_commit_id = metadata.get("agent_commit_id", "")
-
-        # Count actual task folders to get total_tasks
-        # Each task run creates a folder under benchmark_runs/{benchmark_id}/
-        task_blobs = bucket.list_blobs(
-            prefix=f"benchmark_runs/{benchmark_id}/", delimiter="/"
-        )
-        list(task_blobs)  # Consume iterator
-
-        # Count subdirectories (each represents a task)
-        task_folders = []
-        for prefix in task_blobs.prefixes:
-            folder_name = prefix.rstrip("/").split("/")[-1]
-            # Skip metadata/status files, only count task folders
-            if folder_name and folder_name not in ["metadata.json", "status.json"]:
-                task_folders.append(folder_name)
-
-        total_tasks = len(task_folders)
-        logger.info(f"  Found {total_tasks} task folders for {benchmark_id}")
-
-        if total_tasks == 0:
-            logger.warning(f"No task folders found for {benchmark_id}, skipping")
-            continue
-
-        # Insert into database
-        success = insert_benchmark_run(
-            conn=conn,
-            run_id=benchmark_id,
-            benchmark_type="longcut",
-            total_tasks=total_tasks,
-            completed_stage1=total_tasks,  # Assume all completed (historical data)
-            failed_stage1=0,  # Historical data doesn't track failures
-            completed_verifications=0,  # Historical data doesn't track this
-            completed_programmatic=0,  # Historical data doesn't track this
-            expected_verifications_per_task=0,  # Not tracked for historical
-            expected_programmatic_per_task=0,  # Not tracked for historical
-            target_url=None,  # Not tracked for historical
-            api_url=api_url,
-            agent_commit_id=agent_commit_id,
-            metadata=metadata,
-            created_at=timestamp,
-            fully_complete=True,  # Assume complete for historical data
-            dry_run=dry_run,
-        )
-
-        if success:
-            inserted += 1
+                    success = insert_benchmark_run(
+                        conn=conn, dry_run=dry_run, **run_data
+                    )
+                    if success:
+                        inserted += 1
+                        logger.info(f"✅ Successfully inserted {benchmark_id}")
+                    else:
+                        logger.warning(f"❌ Failed to insert {benchmark_id}")
+            except Exception as e:
+                logger.error(f"Error processing {benchmark_id}: {e}")
 
     return (processed, inserted)
 
@@ -450,13 +540,19 @@ def main():
     parser.add_argument(
         "--max-longcut-runs",
         type=int,
-        default=100,
-        help="Maximum number of longcut runs to process (default: 100)",
+        default=None,
+        help="Maximum number of longcut runs to process (default: all)",
     )
     parser.add_argument(
         "--database-url",
         type=str,
         help="PostgreSQL connection string (default: from DATABASE_URL env var)",
+    )
+    parser.add_argument(
+        "--batch-size",
+        type=int,
+        default=20,
+        help="Number of parallel workers for GCS operations (default: 20)",
     )
 
     args = parser.parse_args()
@@ -492,6 +588,7 @@ def main():
             conn=conn,
             hours=args.hours,
             dry_run=args.dry_run,
+            batch_size=args.batch_size,
         )
         logger.info(f"📊 Shortcut: Processed {processed}, Inserted {inserted}")
         total_processed += processed
@@ -507,6 +604,7 @@ def main():
             hours=args.hours,
             dry_run=args.dry_run,
             max_runs=args.max_longcut_runs,
+            batch_size=args.batch_size,
         )
         logger.info(f"📊 Longcut: Processed {processed}, Inserted {inserted}")
         total_processed += processed
