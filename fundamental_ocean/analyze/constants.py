@@ -471,7 +471,7 @@ Args:
 Returns:
     The file contents or an error message"""
 
-SAVE_TO_FILE_DESC = """Save content to a file in the research filesystem under fundamental_ocean/analyze/files/<benchmark_run_id>.
+SAVE_TO_FILE_DESC = """Save content to a file in the Modal volume under /data/benchmarks/<benchmark_run_id>/.
 
 This tool is CRUCIAL for saving ALL research findings. Information NOT saved using this tool will be LOST.
 Use this tool FREQUENTLY during your research process.

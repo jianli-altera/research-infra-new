@@ -13,24 +13,20 @@ console = Console()
 
 
 @app.command()
-def run(
+def summary(
     benchmark_run_id: Annotated[str, typer.Argument(help="Benchmark run ID")],
-    instruction: Annotated[
-        Optional[str],
-        typer.Option("--instruction", "-i", help="Analysis instruction or query"),
-    ] = None,
     model_name: Annotated[
         Optional[str], typer.Option("--model", help="Model name to use")
     ] = None,
     profile: ProfileOption = None,
     config: ConfigOption = None,
 ):
-    """Run the complete Ocean Agent analysis workflow (research + report)."""
+    """Generate a comprehensive summary analysis for a benchmark run."""
     try:
         console.print(
             Panel(
-                "Starting Ocean Agent analysis...",
-                title="Ocean Agent",
+                "Generating benchmark summary...",
+                title="Ocean Agent Summary",
                 border_style="blue",
             )
         )
@@ -44,17 +40,12 @@ def run(
             console.print(
                 "The analysis workflow needs a valid benchmark run ID to access research files."
             )
-            console.print(
-                "Usage: ocean analyze <benchmark_id> [--instruction 'your instruction']"
-            )
+            console.print("Usage: ocean analyze summary <benchmark_id>")
             raise typer.Exit(1)
 
-        # Set default instruction if not provided
-        if not instruction:
-            instruction = f"Analyze the benchmark run {benchmark_run_id}"
-            console.print(f"Using default instruction: {instruction}")
-        else:
-            console.print(f"Instruction: {instruction}")
+        # Set instruction for summary analysis
+        instruction = f"Analyze the benchmark run {benchmark_run_id}"
+        console.print(f"Instruction: {instruction}")
 
         if model_name:
             console.print(f"Model: {model_name}")
@@ -68,7 +59,7 @@ def run(
         agent = ModalOceanAgentClient(model_name=model_name)
 
         # Run the complete analysis workflow
-        console.print("\n[bold blue]Starting analysis workflow...[/bold blue]")
+        console.print("\n[bold blue]Starting summary analysis...[/bold blue]")
 
         # Execute the analysis using the deployed function
         result = agent.process(
@@ -76,8 +67,8 @@ def run(
         )
 
         # Display results
-        console.print("\n[bold green]Analysis completed![/bold green]")
-        console.print(Panel(result, title="Analysis Results", border_style="green"))
+        console.print("\n[bold green]Summary analysis completed![/bold green]")
+        console.print(Panel(result, title="Benchmark Summary", border_style="green"))
 
     except Exception as e:
         console.print(f"[bold red]Error running analysis: {e}[/bold red]")
