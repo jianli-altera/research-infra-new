@@ -710,39 +710,6 @@ async def get_vm_trace(hostname: str):
             status_code=500, detail=f"Failed to retrieve trace: {str(e)}"
         )
 
-
-@vm_router.get("/vm/session/{session_id}")
-async def get_vm_by_session(session_id: str):
-    """Get VM
-    import orjson hostname associated with a session."""
-    try:
-        hostname = session_to_vm_dict.get(session_id)
-
-        if not hostname:
-            raise HTTPException(
-                status_code=404, detail=f"No VM found for session {session_id}"
-            )
-
-        # Get derived VM status
-        vm_status = derive_vm_status(hostname)
-
-        return ORJSONResponse (
-            status_code=200,
-            content={
-                "session_id": session_id,
-                "hostname": hostname,
-                "vm_status": vm_status,
-            },
-        )
-
-    except HTTPException:
-        raise
-    except Exception as e:
-        logger.error(f"Error retrieving VM for session {session_id}: {e}")
-        raise HTTPException(
-            status_code=500, detail=f"Failed to retrieve VM for session: {str(e)}"
-        )
-
 @vm_router.get("/job/{job_id}/trace")
 async def get_job_trace(job_id: str):
     """Get the trace for a specific job."""

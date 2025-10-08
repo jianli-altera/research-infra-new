@@ -21,6 +21,7 @@ logger = logging.getLogger(__name__)
 
 from longcut_proxy.db import BenchmarkDatabase
 from longcut_proxy.utils import pop_or_none 
+from longcut_proxy.vm_routes import derive_vm_status
 
 db = BenchmarkDatabase()
 
@@ -75,6 +76,7 @@ proxy_router = APIRouter()
 
 # Initialize Modal Dicts for distributed state
 session_dict = Dict.from_name("longcut-sessions", create_if_missing=True)
+session_to_vm_dict = Dict.from_name("longcut-session-to-vm", create_if_missing=True)
 checkpoint_dict = Dict.from_name("longcut-checkpoints", create_if_missing=True)
 session_initial_checkpoint_dict = Dict.from_name("longcut-session-initial-checkpoint", create_if_missing=True)
 confirmation_codes_dict = Dict.from_name(
@@ -480,8 +482,7 @@ PROTECTED_SESSION_IDS = [
 @proxy_router.post("/register_session")
 async def register_session(request: RegisterSessionRequest):
     """Register a new session. Must be called before sending messages."""
-    return await register_session(request.session_id, request.task_id, request.api_url, request.experiment)
-
+    return await post_session(request)
 
 @proxy_router.post("/session")
 async def post_session(request: RegisterSessionRequest):
@@ -547,11 +548,9 @@ async def post_session(request: RegisterSessionRequest):
         },
     )
 
-
-
 @proxy_router.get("/get_session")
 async def get_session(session_id: str):
-    return await get_session_new(session_id)
+    return await get_session_id(session_id)
 
 
 @proxy_router.get("/session/{session_id}")
@@ -859,11 +858,11 @@ async def delete_all_sessions(request: DeleteSessionsRequest):
 
 @proxy_router.post("/end_session")
 async def end_session(request: EndSessionRequest):
-    return await end_session(request.session_id)
+    return await end_session_id(request.session_id)
 
 
 @proxy_router.post("/session/{session_id}/end")
-async def end_session(session_id: str):
+async def end_session_id(session_id: str):
     """
     End a session by notifying the VM and waiting for acknowledgment.
     Sends an agent-status event with status="done" and waits for the VM to confirm.
@@ -1069,6 +1068,38 @@ async def task_definition(task_id: str):
 async def get_task(task_id: str):
     logger.info(f"Getting task definition for {task_id}")
     return ORJSONResponse(status_code=200, content=db.get_test_case(task_id))
+
+@proxy_router.get("/vm/session/{session_id}")
+async def get_vm_by_session(session_id: str):
+    """Get VM
+    import orjson hostname associated with a session."""
+    try:
+        hostname = session_to_vm_dict.get(session_id)
+
+        if not hostname:
+            raise HTTPException(
+                status_code=404, detail=f"No VM found for session {session_id}"
+            )
+
+        # Get derived VM status
+        vm_status = derive_vm_status(hostname)
+
+        return ORJSONResponse (
+            status_code=200,
+            content={
+                "session_id": session_id,
+                "hostname": hostname,
+                "vm_status": vm_status,
+            },
+        )
+
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error(f"Error retrieving VM for session {session_id}: {e}")
+        raise HTTPException(
+            status_code=500, detail=f"Failed to retrieve VM for session: {str(e)}"
+        )
 
 """
 SSE endpoint for VMs to receive messages from the queue.
