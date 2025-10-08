@@ -1069,8 +1069,8 @@ async def get_task(task_id: str):
     logger.info(f"Getting task definition for {task_id}")
     return ORJSONResponse(status_code=200, content=db.get_test_case(task_id))
 
-@proxy_router.get("/vm/session/{session_id}")
-async def get_vm_by_session(session_id: str):
+@proxy_router.get("/session/{session_id}/vm")
+async def get_session_vm(session_id: str):
     """Get VM
     import orjson hostname associated with a session."""
     try:
