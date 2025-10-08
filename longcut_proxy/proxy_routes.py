@@ -469,6 +469,10 @@ async def wait_for_response(
             await asyncio.sleep(0.5)  # Brief pause on error
 
 
+PROTECTED_SESSION_IDS = [
+    "all"
+]
+
 # ============================================================================
 # ROUTE HANDLERS
 # ============================================================================
@@ -476,6 +480,18 @@ async def wait_for_response(
 @proxy_router.post("/register_session")
 async def register_session(request: RegisterSessionRequest):
     """Register a new session. Must be called before sending messages."""
+    return await register_session(request.session_id, request.task_id, request.api_url, request.experiment)
+
+
+@proxy_router.post("/session")
+async def post_session(request: RegisterSessionRequest):
+    """Register a new session. Must be called before sending messages."""
+
+    # check protected session id names
+    if request.session_id in PROTECTED_SESSION_IDS:
+        raise HTTPException(
+            status_code=403, detail=f"Session ID {request.session_id} is protected"
+        )
 
     # Check if session already exists
     if request.session_id in session_dict:
@@ -532,8 +548,14 @@ async def register_session(request: RegisterSessionRequest):
     )
 
 
+
 @proxy_router.get("/get_session")
 async def get_session(session_id: str):
+    return await get_session_new(session_id)
+
+
+@proxy_router.get("/session/{session_id}")
+async def get_session_id(session_id: str):
     """Get a session by id."""
     try:
         session = get_session_with_validation(session_id)
@@ -544,6 +566,10 @@ async def get_session(session_id: str):
 
 @proxy_router.get("/get_sessions")
 async def get_sessions():
+    return await get_all_sessions()
+
+@proxy_router.get("/session/all")
+async def get_all_sessions():
     """Get all session statuses."""
     sessions = list(session_dict.values())
 
@@ -554,9 +580,13 @@ async def get_sessions():
         status_code=200, content={"sessions": sessions, "total": len(sessions)}
     )
 
-
+    
 @proxy_router.post("/cleanup_sessions")
 async def cleanup_sessions():
+    return await cleanup_all_sessions()
+
+@proxy_router.post("/session/all/cleanup")
+async def cleanup_all_sessions():
     """
     Clean up disconnected, stale, and pending sessions.
     This is a maintenance endpoint to clean up any zombie sessions.
@@ -638,9 +668,12 @@ async def cleanup_sessions():
         },
     )
 
-
 @proxy_router.post("/delete_sessions")
 async def delete_sessions(request: DeleteSessionsRequest):
+    return await delete_all_sessions(request)
+
+@proxy_router.delete("/session/all")
+async def delete_all_sessions(request: DeleteSessionsRequest):
     """
     Two-phase deletion for safety with regex filtering:
     1. First call (with regex, no confirmation_code): generates a temporary confirmation code
@@ -826,36 +859,41 @@ async def delete_sessions(request: DeleteSessionsRequest):
 
 @proxy_router.post("/end_session")
 async def end_session(request: EndSessionRequest):
+    return await end_session(request.session_id)
+
+
+@proxy_router.post("/session/{session_id}/end")
+async def end_session(session_id: str):
     """
     End a session by notifying the VM and waiting for acknowledgment.
     Sends an agent-status event with status="done" and waits for the VM to confirm.
     """
     try:
         # Validate session exists and is connected
-        session = get_session_with_validation(request.session_id)
+        session = get_session_with_validation(session_id)
 
         if session.get("status") != SessionStatus.CONNECTED.value:
             # Clean up non-connected session immediately
-            cleanup_session(request.session_id, "not_connected")
+            cleanup_session(session_id, "not_connected")
             return ORJSONResponse(
                 status_code=200,
                 content={
                     "message": f"Session ended (was {session.get('status')})",
-                    "session_id": request.session_id,
+                    "session_id": session_id,
                 },
             )
 
         # Attempt graceful shutdown
-        result = await gracefully_end_session(request.session_id, session, timeout=30)
+        result = await gracefully_end_session(session_id, session, timeout=30)
 
         # Clean up the session
-        cleanup_session(request.session_id, "ended_by_request")
+        cleanup_session(session_id, "ended_by_request")
 
         return ORJSONResponse(
             status_code=200,
             content={
                 "message": "Session ended successfully",
-                "session_id": request.session_id,
+                "session_id": session_id,
                 "output_file": result.get("output_file"),
                 "shutdown_method": result.get("shutdown_method"),
             },
@@ -867,22 +905,27 @@ async def end_session(request: EndSessionRequest):
         logger.error(f"Error ending session: {e}")
 
         # Force cleanup on error
-        cleanup_session(request.session_id, f"error: {str(e)}")
+        cleanup_session(session_id, f"error: {str(e)}")
 
         raise HTTPException(status_code=500, detail=f"Error ending session: {str(e)}")
 
 
 @proxy_router.post("/reset_session")
 async def reset_session(request: ResetSessionRequest):
+    return await reset_session(request.session_id)
+
+
+@proxy_router.post("/session/{session_id}/reset")
+async def reset_session_id(session_id: str):
     """
     Reset a session to its initial checkpoint.
     Sends a restore event to the VM with the initial checkpoint ID.
     """
 
-    session = get_session_with_validation(request.session_id, SessionStatus.CONNECTED)
+    session = get_session_with_validation(session_id, SessionStatus.CONNECTED)
 
     # Validate session exists and is connected
-    initial_checkpoint_id = session_initial_checkpoint_dict.get(request.session_id)
+    initial_checkpoint_id = session_initial_checkpoint_dict.get(session_id)
     if not initial_checkpoint_id:
         raise HTTPException(
             status_code=400, detail="Session has no initial checkpoint to restore to"
@@ -897,32 +940,32 @@ async def reset_session(request: ResetSessionRequest):
         )
 
     # Create tool call for tracking
-    tool_call_id = create_tool_call_mapping(request.session_id)
+    tool_call_id = create_tool_call_mapping(session_id)
 
     # Create the restore message
     restore_message = {
         "type": "restore",
         "tool_call_id": tool_call_id,
         "checkpoint_id": initial_checkpoint_id,
-        "session_id": request.session_id,
+        "session_id": session_id,
     }
 
     # Add message to session queue
     session["messages"].append(restore_message)
-    session_dict[request.session_id] = session
+    session_dict[session_id] = session
 
     logger.info(
-        f"Sending restore command for session {request.session_id} to checkpoint {initial_checkpoint_id}"
+        f"Sending restore command for session {session_id} to checkpoint {initial_checkpoint_id}"
     )
 
     try:
         # Wait for the restore operation to complete
         result = await wait_for_response(
-            request.session_id, tool_call_id, timeout_seconds=30
+            session_id, tool_call_id, timeout_seconds=30
         )
 
         logger.info(
-            f"Session {request.session_id} successfully reset to initial checkpoint"
+            f"Session {session_id} successfully reset to initial checkpoint"
         )
 
         # Clean up mapping
@@ -932,7 +975,7 @@ async def reset_session(request: ResetSessionRequest):
             status_code=200,
             content={
                 "message": "Session reset to initial checkpoint",
-                "session_id": request.session_id,
+                "session_id": session_id,
                 "checkpoint_id": initial_checkpoint_id,
                 "result": result,
             },
@@ -940,7 +983,7 @@ async def reset_session(request: ResetSessionRequest):
 
     except asyncio.TimeoutError:
         logger.warning(
-            f"Timeout waiting for restore confirmation for session {request.session_id}"
+            f"Timeout waiting for restore confirmation for session {session_id}"
         )
         pop_or_none(tool_session_map, tool_call_id)
 
@@ -955,37 +998,41 @@ async def reset_session(request: ResetSessionRequest):
             status_code=500, detail=f"Error resetting session: {str(e)}"
         )
 
-
 @proxy_router.post("/send_message")
 async def send_message(request: SendMessageRequest):
+    return await session_send(request.session_id, request)
+
+
+@proxy_router.post("/session/{session_id}/message")
+async def session_send(session_id: str, request: SendMessageRequest):
     """Send a message to the VM and wait for the response."""
 
     # Validate session exists and is connected
-    session = get_session_with_validation(request.session_id, SessionStatus.CONNECTED)
+    session = get_session_with_validation(session_id, SessionStatus.CONNECTED)
 
     # Create tool call for tracking
-    tool_call_id = create_tool_call_mapping(request.session_id)
+    tool_call_id = create_tool_call_mapping(session_id)
 
     # Add tool_call_id to the message for tracking
     message_with_id = {
         **request.message,
         "tool_call_id": tool_call_id,
-        "session_id": request.session_id,
+        "session_id": session_id,
     }
 
     # Add message to session queue for SSE delivery
     session["messages"].append(message_with_id)
     session["last_message_received_at"] = datetime.utcnow().isoformat()
-    session_dict[request.session_id] = session
+    session_dict[session_id] = session
 
     logger.info(
-        f"Message queued for session {request.session_id} with tool_call_id {tool_call_id}"
+        f"Message queued for session {session_id} with tool_call_id {tool_call_id}"
     )
 
     try:
         # Wait for response
         result = await wait_for_response(
-            request.session_id, tool_call_id, request.timeout_seconds
+            session_id, tool_call_id, request.timeout_seconds
         )
 
         logger.info(f"Received result for tool_call_id {tool_call_id}")
@@ -1013,18 +1060,19 @@ async def send_message(request: SendMessageRequest):
             status_code=500, detail=f"Error processing message: {str(e)}"
         )
 
-
 @proxy_router.get("/task_definition")
 async def task_definition(task_id: str):
+    return await get_task()
+
+
+@proxy_router.get("/task/{task_id}")
+async def get_task(task_id: str):
     logger.info(f"Getting task definition for {task_id}")
     return ORJSONResponse(status_code=200, content=db.get_test_case(task_id))
-
 
 """
 SSE endpoint for VMs to receive messages from the queue.
 """
-
-
 @proxy_router.get("/{session_id}/events")
 async def events(session_id: str):
     """
@@ -1227,8 +1275,6 @@ async def events(session_id: str):
 VM posts the result of a tool execution here.
 Now uses Modal Queue instead of futures.
 """
-
-
 @proxy_router.post("/{tool_call_id}/exec")
 async def exec(tool_call_id: str, result: ClientToolResult):
     logger.info(f"Received result for tool_call_id {tool_call_id}")
