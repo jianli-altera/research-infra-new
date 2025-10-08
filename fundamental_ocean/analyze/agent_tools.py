@@ -30,148 +30,67 @@ def ensure_modal_volume_directory(benchmark_run_id: str) -> str:
 
 # ===== TOOL IMPLEMENTATIONS =====
 
-def write_file(content: str, filename: str, benchmark_run_id: str = None, directory: str = None) -> str:
-    """Write content to a file. Saves to Modal volume"""
-    try:
-        # Check if we're running on Modal
-        if not os.path.exists("/data"):
-            error_msg = "ERROR: Not running on Modal. File operations are only supported on Modal platform."
-            logger.error(error_msg)
-            return error_msg
+def write_file(content: str, directory: str, file_type: str = "report", task_id: str = None) -> str:
+    """Write content to a file with simplified directory organization."""
+    base_path = ensure_modal_volume_directory(directory)
+    
+    if file_type == "data" and task_id:
+        file_path = Path(base_path) / "data" / "tasks" / f"{task_id}_data" / "data.md"
+    elif file_type == "data":
+        file_path = Path(base_path) / "data" / "summary_data" / "data.md"
+    else:  # report
+        file_path = Path(base_path) / "report" / "final_report" / "report.md"
+    
+    file_path.parent.mkdir(parents=True, exist_ok=True)
+    
+    with open(file_path, 'w', encoding='utf-8') as f:
+        f.write(content)
         
-        if benchmark_run_id:
-            # Use Modal volume path: /data/benchmarks/<benchmark_run_id>/
-            volume_path = ensure_modal_volume_directory(benchmark_run_id)
-            file_path = Path(volume_path) / filename
-            logger.info(f"Writing to Modal volume: {file_path} ({len(content)} characters)")
-        elif directory:
-            # Handle directory parameter - Modal only
-            if not directory.startswith("/data"):
-                # Extract benchmark_run_id from directory path or use as-is
-                if "/" in directory:
-                    # Extract benchmark_run_id from path like "fundamental_ocean/analyze/files/benchmark_id"
-                    benchmark_run_id = directory.split("/")[-1]
-                else:
-                    benchmark_run_id = directory
-                
-                volume_path = get_modal_volume_path(benchmark_run_id)
-                directory = volume_path
-                logger.info(f"Writing to Modal volume path: {directory}")
-            else:
-                logger.info(f"Writing to provided Modal path: {directory}")
-            
-            file_path = Path(directory) / filename
-        else:
-            error_msg = "ERROR: No benchmark_run_id or directory provided"
-            logger.error(error_msg)
-            return error_msg
-        
-        with open(file_path, 'w', encoding='utf-8') as f:
-            f.write(content)
-            
-        return f"Successfully wrote {len(content)} characters to {file_path}"
-            
-    except Exception as e:
-        error_msg = f"ERROR: Failed to write file {filename}: {str(e)}"
-        if benchmark_run_id:
-            try:
-                volume_path = get_modal_volume_path(benchmark_run_id)
-                error_msg += f"\nVolume path: {volume_path}\nVolume exists: {os.path.exists(volume_path)}"
-            except:
-                pass
-        logger.error(error_msg)
-        return error_msg
+    return f"Successfully wrote {len(content)} characters to {file_path}"
 
-def list_files(directory: str = ".") -> str:
-    """List all files in the specified directory. Only works on Modal volume - no local filesystem fallback."""
-    try:
-        # Check if we're running on Modal
-        if not os.path.exists("/data"):
-            error_msg = "ERROR: Not running on Modal. File operations are only supported on Modal platform."
-            logger.error(error_msg)
-            return error_msg
-        
-        # Running on Modal - use Modal volume path
-        if not directory.startswith("/data"):
-            # Extract benchmark_run_id from directory path or use as-is
-            if "/" in directory:
-                # Extract benchmark_run_id from path like "fundamental_ocean/analyze/files/benchmark_id"
-                benchmark_run_id = directory.split("/")[-1]
-            else:
-                benchmark_run_id = directory
-            
-            volume_path = get_modal_volume_path(benchmark_run_id)
-            directory = volume_path
-            logger.info(f"Using Modal volume path: {directory}")
-        else:
-            logger.info(f"Using provided Modal path: {directory}")
-        
-        files = []
-        for root, dirs, filenames in os.walk(directory):
-            level = root.replace(directory, '').count(os.sep)
-            indent = ' ' * 4 * level
+def list_files(directory: str, file_type: str = None, task_id: str = None) -> str:
+    """List files in simplified directory organization."""
+    base_path = get_modal_volume_path(directory)
+    
+    if file_type == "data" and task_id:
+        search_path = Path(base_path) / "data" / "tasks" / f"{task_id}_data"
+    elif file_type == "data":
+        search_path = Path(base_path) / "data"
+    elif file_type == "report":
+        search_path = Path(base_path) / "report"
+    else:
+        search_path = Path(base_path)
+    
+    if not search_path.exists():
+        return f"No files found in {search_path}"
+    
+    files = []
+    for root, dirs, filenames in os.walk(search_path):
+        level = root.replace(str(search_path), '').count(os.sep)
+        indent = ' ' * 4 * level
+        if level > 0:
             files.append(f"{indent}{os.path.basename(root)}/")
-            subindent = ' ' * 4 * (level + 1)
-            for filename in filenames:
-                files.append(f"{subindent}{filename}")
-        
-        if not files:
-            return f"No files found in {directory}"
-            
-        return "\n".join(files)
-        
-    except Exception as e:
-        return f"Error listing files in {directory}: {str(e)}"
+        subindent = ' ' * 4 * (level + 1)
+        for filename in filenames:
+            files.append(f"{subindent}{filename}")
+    
+    return f"Files in {search_path}:\n" + "\n".join(files) if files else f"No files found in {search_path}"
 
-def read_file(filename: str, directory: str = ".") -> str:
-    """Read content from a file. Only reads from Modal volume - no local filesystem fallback."""
-    try:
-        # Check if we're running on Modal
-        if not os.path.exists("/data"):
-            error_msg = "ERROR: Not running on Modal. File operations are only supported on Modal platform."
-            logger.error(error_msg)
-            return error_msg
+def read_file(directory: str, file_type: str = "report", task_id: str = None) -> str:
+    """Read content from a file with simplified directory organization."""
+    base_path = get_modal_volume_path(directory)
+    
+    if file_type == "data" and task_id:
+        file_path = Path(base_path) / "data" / "tasks" / f"{task_id}_data" / "data.md"
+    elif file_type == "data":
+        file_path = Path(base_path) / "data" / "summary_data" / "data.md"
+    else:  # report
+        file_path = Path(base_path) / "report" / "final_report" / "report.md"
+    
+    with open(file_path, 'r', encoding='utf-8') as f:
+        content = f.read()
         
-        # Running on Modal - use Modal volume path
-        if not directory.startswith("/data"):
-            # Extract benchmark_run_id from directory path or use as-is
-            if "/" in directory:
-                # Extract benchmark_run_id from path like "fundamental_ocean/analyze/files/benchmark_id"
-                benchmark_run_id = directory.split("/")[-1]
-            else:
-                benchmark_run_id = directory
-            
-            volume_path = get_modal_volume_path(benchmark_run_id)
-            directory = volume_path
-            logger.info(f"Reading from Modal volume path: {directory}")
-        else:
-            logger.info(f"Reading from provided Modal path: {directory}")
-        
-        file_path = Path(directory) / filename
-        
-        if not file_path.exists():
-            # Try to list available files for debugging
-            try:
-                available_files = []
-                for root, dirs, files in os.walk(directory):
-                    for file in files:
-                        available_files.append(os.path.join(root, file))
-                if available_files:
-                    return f"File not found: {file_path}\nAvailable files in {directory}:\n" + "\n".join(available_files)
-                else:
-                    return f"File not found: {file_path}\nNo files found in {directory}"
-            except:
-                return f"File not found: {file_path}"
-            
-        with open(file_path, 'r', encoding='utf-8') as f:
-            content = f.read()
-            
-        logger.info(f"Successfully read file: {file_path} ({len(content)} characters)")
-        return f"File Contents:\n```\n{content}\n```"
-        
-    except Exception as e:
-        logger.error(f"Error reading file {filename} from {directory}: {str(e)}")
-        return f"Error reading file {filename}: {str(e)}"
+    return f"File Contents:\n```\n{content}\n```"
 
 # Global persistent Python process
 _persistent_python_process = None
@@ -236,166 +155,134 @@ def run_code(code: str) -> str:
         logger.error(f"Error in persistent Python process: {e}")
         return f"Error executing code: {str(e)}"
 
-def grep(pattern: str, filename: str, directory: str = ".") -> str:
+def grep(pattern: str, directory: str, file_type: str = "data", task_id: str = None) -> str:
     """Search for a pattern in a file using grep-like functionality."""
+    # Import Ocean models for proper object handling
+    from fundamental_ocean.models import BenchmarkExecutionResponse, AgentTrace, VerificationResultResponse
+    
+    base_path = get_modal_volume_path(directory)
+    
+    if file_type == "data" and task_id:
+        file_path = Path(base_path) / "data" / "tasks" / f"{task_id}_data" / "data.md"
+    elif file_type == "data":
+        file_path = Path(base_path) / "data" / "summary_data" / "data.md"
+    else:  # report
+        file_path = Path(base_path) / "report" / "final_report" / "report.md"
+    
+    if not file_path.exists():
+        return f"ERROR: File not found: {file_path}"
+    
+    # Read file and search for pattern with JSON parsing support
+    matches = []
     try:
-        # Check if we're running on Modal
-        if not os.path.exists("/data"):
-            error_msg = "ERROR: Not running on Modal. File operations are only supported on Modal platform."
-            logger.error(error_msg)
-            return error_msg
-        
-        # Running on Modal - use Modal volume path
-        if not directory.startswith("/data"):
-            # Extract benchmark_run_id from directory path or use as-is
-            if "/" in directory:
-                # Extract benchmark_run_id from path like "fundamental_ocean/analyze/files/benchmark_id"
-                benchmark_run_id = directory.split("/")[-1]
-            else:
-                benchmark_run_id = directory
+        with open(file_path, 'r', encoding='utf-8') as f:
+            content = f.read()
             
-            volume_path = get_modal_volume_path(benchmark_run_id)
-            directory = volume_path
-            logger.info(f"Searching in Modal volume path: {directory}")
-        else:
-            logger.info(f"Searching in provided Modal path: {directory}")
-        
-        file_path = Path(directory) / filename
-        
-        if not file_path.exists():
-            return f"ERROR: File not found: {file_path}"
-        
-        # Read file and search for pattern with special handling for programmatic_details
-        matches = []
-        try:
-            with open(file_path, 'r', encoding='utf-8') as f:
-                content = f.read()
-            
-            # Special handling for task analysis files - extract entire bracket/object containing the pattern
-            if filename.startswith("task_analysis"):
-                import re
-                
-                # Special handling for programmatic_details - extract just the value string
-                if pattern == "programmatic_details":
-                    # Look for programmatic_details field and extract its value
-                    patterns_to_try = [
-                        r"'programmatic_details':\s*'([^']*)'",  # 'programmatic_details': 'value'
-                        r'"programmatic_details":\s*"([^"]*)"',   # "programmatic_details": "value"
-                        r"'programmatic_details':\s*\"([^\"]*)\"",  # 'programmatic_details': "value"
-                        r'"programmatic_details":\s*\'([^\']*)\'',   # "programmatic_details": 'value'
-                    ]
-                    
-                    for regex_pattern in patterns_to_try:
-                        match = re.search(regex_pattern, content)
-                        if match:
-                            value = match.group(1)
-                            return f"Found programmatic_details field with value: {value}"
-                    
-                    # If no structured field found, fall back to regular search
-                    lines = content.split('\n')
-                    for line_num, line in enumerate(lines, 1):
-                        if "programmatic_details" in line:
-                            matches.append(f"{line_num}: {line.rstrip()}")
-                else:
-                    # For other patterns, find the closest enclosing structure containing the pattern
-                    # Support various enclosing structures: {}, [], (), '', ""
-                    
-                    # Find all enclosing structures and search for the pattern within them
-                    enclosing_blocks = []
-                    
-                    # Define opening and closing pairs
-                    pairs = [
-                        ('{', '}'),  # Curly braces
-                        ('[', ']'),  # Square brackets
-                        ('(', ')'),  # Parentheses
-                        ("'", "'"),  # Single quotes
-                        ('"', '"')   # Double quotes
-                    ]
-                    
-                    # Find the innermost/smallest enclosing structure containing the pattern
-                    # We'll search for the pattern first, then find the smallest enclosing structure
-                    pattern_positions = []
-                    content_lower = content.lower()
-                    pattern_lower = pattern.lower()
-                    
-                    # Find all positions where the pattern occurs
-                    start = 0
-                    while True:
-                        pos = content_lower.find(pattern_lower, start)
-                        if pos == -1:
-                            break
-                        pattern_positions.append(pos)
-                        start = pos + 1
-                    
-                    if not pattern_positions:
-                        # Pattern not found, do regular search
+            # Check if content contains BenchmarkExecutionResponse
+            if "BenchmarkExecutionResponse" in content:
+                try:
+                    # Find the BenchmarkExecutionResponse object in the content
+                    response_start = content.find("BenchmarkExecutionResponse(")
+                    if response_start != -1:
+                        # Find the end of the response object
+                        paren_count = 0
+                        start_pos = response_start + len("BenchmarkExecutionResponse(")
+                        end_pos = start_pos
+                        
+                        for i, char in enumerate(content[start_pos:], start_pos):
+                            if char == '(':
+                                paren_count += 1
+                            elif char == ')':
+                                paren_count -= 1
+                                if paren_count == -1:
+                                    end_pos = i
+                                    break
+                        
+                        # Extract the response object string
+                        response_str = content[response_start:end_pos+1]
+                        
+                        # Create a safe namespace with the required classes
+                        namespace = {
+                            'BenchmarkExecutionResponse': BenchmarkExecutionResponse,
+                            'AgentTrace': AgentTrace,
+                            'VerificationResultResponse': VerificationResultResponse,
+                            '__builtins__': {}
+                        }
+                        
+                        # Evaluate the object to get the actual Pydantic instance
+                        benchmark_response = eval(response_str, namespace)
+                        
+                        # Search using the actual Pydantic object
+                        def search_pydantic_object(obj, pattern, path=""):
+                            results = []
+                            
+                            if hasattr(obj, 'model_dump'):
+                                # It's a Pydantic model
+                                data = obj.model_dump()
+                                for field_name, field_value in data.items():
+                                    current_path = f"{path}.{field_name}" if path else field_name
+                                    
+                                    # Check field name
+                                    if pattern.lower() in field_name.lower():
+                                        results.append(f"{current_path}: {field_value}")
+                                    
+                                    # Check field value
+                                    if isinstance(field_value, str) and pattern.lower() in field_value.lower():
+                                        results.append(f"{current_path}: {field_value}")
+                                    
+                                    # Recursively search nested objects
+                                    if isinstance(field_value, dict):
+                                        results.extend(search_pydantic_object(field_value, pattern, current_path))
+                                    elif isinstance(field_value, list):
+                                        for i, item in enumerate(field_value):
+                                            if hasattr(item, 'model_dump') or isinstance(item, dict):
+                                                results.extend(search_pydantic_object(item, pattern, f"{current_path}[{i}]"))
+                            elif isinstance(obj, dict):
+                                # Regular dict
+                                for key, value in obj.items():
+                                    current_path = f"{path}.{key}" if path else key
+                                    if pattern.lower() in key.lower():
+                                        results.append(f"{current_path}: {value}")
+                                    if isinstance(value, str) and pattern.lower() in value.lower():
+                                        results.append(f"{current_path}: {value}")
+                                    if isinstance(value, (dict, list)):
+                                        results.extend(search_pydantic_object(value, pattern, current_path))
+                            elif isinstance(obj, list):
+                                for i, item in enumerate(obj):
+                                    current_path = f"{path}[{i}]"
+                                    if hasattr(item, 'model_dump') or isinstance(item, (dict, list)):
+                                        results.extend(search_pydantic_object(item, pattern, current_path))
+                            
+                            return results
+                        
+                        pydantic_matches = search_pydantic_object(benchmark_response, pattern)
+                        if pydantic_matches:
+                            return f"Found {len(pydantic_matches)} matches in BenchmarkExecutionResponse object:\n" + "\n".join(pydantic_matches)
+                                
+                except (NameError, SyntaxError, ValueError, IndexError, Exception) as e:
+                    # If object evaluation fails, fall back to text search
+                    if pattern.lower() in content.lower():
                         lines = content.split('\n')
+                        matching_lines = []
                         for line_num, line in enumerate(lines, 1):
                             if pattern.lower() in line.lower():
-                                matches.append(f"{line_num}: {line.rstrip()}")
-                    else:
-                        # For each pattern position, find the smallest enclosing structure
-                        best_block = None
-                        best_size = float('inf')
+                                matching_lines.append(f"{line_num}: {line.strip()}")
                         
-                        for pattern_pos in pattern_positions:
-                            for open_char, close_char in pairs:
-                                # Find the smallest enclosing structure for this pattern position
-                                depth = 0
-                                start_pos = -1
-                                
-                                # Look backwards to find the opening character
-                                for i in range(pattern_pos, -1, -1):
-                                    if content[i] == close_char:
-                                        depth += 1
-                                    elif content[i] == open_char:
-                                        if depth == 0:
-                                            start_pos = i
-                                            break
-                                        else:
-                                            depth -= 1
-                                
-                                if start_pos != -1:
-                                    # Look forwards to find the matching closing character
-                                    depth = 0
-                                    for i in range(start_pos, len(content)):
-                                        if content[i] == open_char:
-                                            depth += 1
-                                        elif content[i] == close_char:
-                                            depth -= 1
-                                            if depth == 0:
-                                                # Found complete block
-                                                block = content[start_pos:i+1]
-                                                if len(block) < best_size:
-                                                    best_block = (block, open_char, close_char)
-                                                    best_size = len(block)
-                                                break
-                        
-                        if best_block:
-                            block, open_char, close_char = best_block
-                            return f"Found '{pattern}' in smallest {open_char}{close_char} block:\n{block}"
-                    
-                    # If no enclosing structures found or pattern not in them, do regular search
-                    lines = content.split('\n')
-                    for line_num, line in enumerate(lines, 1):
-                        if pattern.lower() in line.lower():
-                            matches.append(f"{line_num}: {line.rstrip()}")
-            else:
-                # Regular pattern search for non-task-analysis files
-                lines = content.split('\n')
-                for line_num, line in enumerate(lines, 1):
-                    if pattern.lower() in line.lower():
-                        matches.append(f"{line_num}: {line.rstrip()}")
+                        if matching_lines:
+                            return f"Found {len(matching_lines)} matches (text fallback):\n" + "\n".join(matching_lines)
+            
+            # Simple text search for patterns
+            lines = content.split('\n')
+            for line_num, line in enumerate(lines, 1):
+                if pattern.lower() in line.lower():
+                    matches.append(f"{line_num}: {line.rstrip()}")
             
             if matches:
-                result = f"Found {len(matches)} matches for pattern '{pattern}' in {filename}:\n\n"
+                result = f"Found {len(matches)} matches for pattern '{pattern}':\n\n"
                 result += "\n".join(matches)
                 return result
             else:
-                return f"No matches found for pattern '{pattern}' in {filename}"
-                
-        except Exception as e:
-            return f"ERROR: Failed to search file {filename}: {str(e)}"
+                return f"No matches found for pattern '{pattern}'"
             
     except Exception as e:
         logger.error(f"Error in grep tool: {str(e)}")

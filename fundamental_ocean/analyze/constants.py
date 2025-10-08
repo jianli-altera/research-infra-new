@@ -10,7 +10,7 @@ You are equipped with a grep tool that you should use strategically to analyze t
 Your process:
 1. Review the user's original query to understand their core information need.
 2. Use the benchmark_run_id from the state context to examine available research files.
-3. Use the list_files tool with the directory path "fundamental_ocean/analyze/files/{benchmark_run_id}".
+3. Use the list_files tool with directory parameter.
 4. **USE GREP TO COMPILE RELEVANT DATA**: For each relevant file, use grep strategically to extract key information:
    - Use grep to search for patterns relevant to the user's query
    - Extract focused content using targeted grep searches
