@@ -620,7 +620,12 @@ class GCSToCloudSQLMigrator:
 
     def migrate_all_tasks(self, folder_prefix: str = "task/"):
         """Migrate all tasks from GCS to CloudSQL."""
-        task_folders = list_request_folders(folder_prefix)
+        task_folders = list_request_folders(
+            self.bucket_name,
+            folder_prefix,
+            cutoff_date=self.cutoff_date,
+            storage_client=self.storage_client,
+        )
         print(f"Found {len(task_folders)} task folders to migrate")
 
         successful = 0
@@ -694,8 +699,10 @@ def main():
         print("\nStarting migration from GCS...")
         migrator.migrate_all_tasks()
 
-    except Exception as e:
-        print(f"❌ Migration failed: {e}")
+    except Exception:
+        import traceback
+
+        print(f"❌ Migration failed: {traceback.format_exc()}")
     finally:
         migrator.disconnect_db()
 
