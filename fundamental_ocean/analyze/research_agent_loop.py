@@ -32,7 +32,9 @@ logger = logging.getLogger(__name__)
 class ResearchContext(TypedDict):
     """Context for the research agent loop."""
     instruction: str
+    command: str
     benchmark_run_id: str
+    task_id: str
     old_plan: Optional[str]
     research_files: List[str]
     current_findings: List[str]
@@ -57,26 +59,26 @@ class ResearchAgentLoop:
         self.llm = ChatAnthropic(
             model=model_name,
             temperature=0,
-            max_tokens=4000
+            max_tokens=64000  # Increased for comprehensive research
         )
         # Create the research workflow graph
         self.graph = self._build_graph()
 
     
     def _build_graph(self) -> StateGraph:
-        """Build the research agent workflow graph using proper multi-agent pattern."""
+        """Build the research agent workflow graph with conditional routing."""
         workflow = StateGraph(ResearchAgentState)
         
-        # Add agent nodes (these will be simple functions, not create_react_agent)
+        # Add agent nodes
         workflow.add_node("initial_plan_agent", self._initial_plan_agent)
         workflow.add_node("actor_agent", self._actor_agent)
         workflow.add_node("coding_agent", self._coding_agent)
         workflow.add_node("update_plan_agent", self._update_plan_agent)
         
-        # Define the workflow with handoffs
+        # Define the workflow with conditional routing
         workflow.set_entry_point("initial_plan_agent")
         
-        # Initial plan agent can handoff to actor agent
+        # Initial plan agent always goes to actor agent
         workflow.add_edge("initial_plan_agent", "actor_agent")
         
         # Actor agent can handoff to coding agent or update plan agent
@@ -114,118 +116,11 @@ Create a detailed plan that includes:
 4. Expected deliverables
 
 Format your plan clearly and provide actionable steps."""
-
-    def _get_actor_agent_prompt(self) -> str:
-        """Get the system prompt for the actor agent."""
-        prompt = dynamic_actor_agent_system_prompt("", "")
-        return prompt
-
-    def _get_coding_agent_prompt(self) -> str:
-        """Get the system prompt for the coding agent."""
-        prompt = f"""{RECOMMENDED_PROMPT_PREFIX}
-
-You are a coding specialist who can execute code and analyze results.
-
-Your capabilities:
-- Execute Python code using the run_code tool
-- Use the reason_tool for complex reasoning problems
-- Analyze code outputs and provide insights
-- Debug and fix code issues
-
-When you receive a coding task:
-1. Analyze the requirements
-2. Write appropriate code
-3. Execute the code using run_code
-4. Analyze the results
-5. Provide insights and recommendations
-
-Always use the available tools to execute code and reason through problems."""
-        return prompt
-
-    def _get_update_plan_prompt(self) -> str:
-        """Get the system prompt for the update plan agent."""
-        prompt = dynamic_update_plan_system_prompt("", "", list(TOOLS.keys()))
-        return prompt
-    
-    def _run_sql_templates(self, state: ResearchAgentState) -> None:
-        """Run SQL templates deterministically and save results."""
-        try:
-            from fundamental_ocean.analyze.constants import SQL_TEMPLATES
-            
-            instruction = state["context"]["instruction"]
-            benchmark_run_id = state["context"].get("benchmark_run_id", "unknown_benchmark")
-            all_results = []
-            
-            import_result = TOOLS["run_code"].invoke({
-                "code": "from fundamental_ocean.core.ocean import Ocean",
-                "language": "python"
-            })
-                
-            # Create Ocean instance
-            ocean_result = TOOLS["run_code"].invoke({
-                "code": "ocean = Ocean()",
-                "language": "python"
-            })
-
-            for template_name, template_query in SQL_TEMPLATES.items():
-                # Format the query with benchmark_run_id
-                formatted_query = template_query.format(benchmark_run_id=benchmark_run_id)
-                
-                # Execute the SQL query
-                sql_result = TOOLS["run_code"].invoke({
-                    "code": f"ocean.db.execute({formatted_query.replace(chr(10), ' ')!r})",
-                    "language": "python"
-                })
-                
-                # Store result for this template
-                template_result = {
-                    "template_name": template_name,
-                    "query": formatted_query,
-                    "result": sql_result
-                }
-                all_results.append(template_result)
-                
-            # Create comprehensive content with all results
-            content = f"""
-
-**Benchmark Run ID:** `{benchmark_run_id}`
-**Analysis Timestamp:** {__import__('datetime').datetime.now().isoformat()}
-**Total Templates Executed:** {len(SQL_TEMPLATES)}
-
-"""
-            
-            for i, result in enumerate(all_results, 1):
-                content += f"""## {i}. {result['template_name'].replace('_', ' ').title()}
-
-**Results:**
-```
-{result['result']}
-```
-
----
-
-"""
-            
-            save_result = TOOLS["save_to_file"].invoke({
-                "content": content,
-                "filename": "database_analysis_results.md",
-                "benchmark_run_id": benchmark_run_id
-            })
-            
-            state["findings"].append(f"Database analysis completed with {len(SQL_TEMPLATES)} templates: {save_result}")
-            
-        except Exception as e:
-            state["findings"].append(f"Error running SQL templates: {str(e)}")
     
     def _initial_plan_agent(self, state: ResearchAgentState) -> ResearchAgentState:
-        """Initial plan agent - runs SQL templates and creates a research plan."""
+        """Initial plan agent - creates research plan."""
         
         instruction = state["context"]["instruction"]
-        
-        # First, run SQL templates deterministically
-        self._run_sql_templates(state)
-        
-        # Then create the research plan
         prompt = self._get_initial_plan_prompt()
         
         messages = [
@@ -236,6 +131,7 @@ Always use the available tools to execute code and reason through problems."""
         response = self.llm.invoke(messages)
         state["research_plan"] = response.content
         state["messages"].append(response)
+        state["findings"].append("Research plan created")
         
         return state
     
@@ -306,7 +202,25 @@ Always use the available tools to execute code and reason through problems."""
         else:
             return "end"
     
-    def process(self, instruction: str, research_files: List[str] = None, benchmark_run_id: str = "unknown_benchmark") -> Dict[str, Any]:
+    def _get_coding_agent_prompt(self) -> str:
+        """Get the system prompt for the coding agent."""
+        prompt = f"""{RECOMMENDED_PROMPT_PREFIX}
+
+You are a coding specialist who can execute code and analyze results.
+
+Your capabilities:
+- Execute Python code using the run_code tool
+- Debug and fix code issues
+
+When you receive a coding task:
+1. Analyze the requirements
+2. Execute the code using run_code
+3. Return the results
+
+Always use the available tools to execute code."""
+        return prompt
+    
+    def process(self, instruction: str, command: str = "analyze", research_files: List[str] = None, benchmark_run_id: str = "unknown_benchmark", task_id: str = "unknown_task") -> Dict[str, Any]:
         """
         Process a research instruction through the research agent loop.
         
@@ -314,6 +228,7 @@ Always use the available tools to execute code and reason through problems."""
             instruction: The research instruction or query
             research_files: List of files to analyze (optional)
             benchmark_run_id: The benchmark run ID for organizing files
+            task_id: The task ID for task-specific analysis
         
         Returns:
             Dictionary containing research findings and metadata
@@ -325,6 +240,7 @@ Always use the available tools to execute code and reason through problems."""
                 "context": {
                     "instruction": instruction,
                     "benchmark_run_id": benchmark_run_id,
+                    "task_id": task_id,
                     "old_plan": None,
                     "research_files": research_files or [],
                     "current_findings": [],
