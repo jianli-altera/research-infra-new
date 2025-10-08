@@ -10,7 +10,7 @@ import modal
 from service.constants import SHORTCUT_RUNNER_APP_NAME
 from service.database import BenchmarkDatabase
 from fastapi import APIRouter, File, Form, UploadFile
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 from type.event import TaskDefinition, ScoreDataPoint
 
@@ -214,8 +214,13 @@ def run_verification(
     # Convert to 0-10 scale
     score = score * 10
 
-    # Get annotated file path
-    annotated_output_path = os.path.join(work_dir, "output_colored_accuracy.xlsx")
+    # Get annotated file path based on verification type
+    if verification_type == "spreadsheet_benchmark_verification":
+        colored_filename = "output_colored_spreadsheetbench.xlsx"
+    else:
+        colored_filename = "output_colored_accuracy.xlsx"
+
+    annotated_output_path = os.path.join(work_dir, colored_filename)
     if not os.path.exists(annotated_output_path):
         raise FileNotFoundError("Annotated output file was not created by verifier")
 
