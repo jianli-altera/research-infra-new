@@ -170,6 +170,8 @@ async def submit_benchmark_job(
                 "agent_mode": "spreadsheetbench-agent",
                 "target_url": "https://dev.tryshortcut.ai",
                 "model": "claude-sonnet-4-5-20250929",
+                "pr_link": "",
+                "num_verification_runs": 1,
             },
         )
 
