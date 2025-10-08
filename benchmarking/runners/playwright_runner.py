@@ -102,7 +102,7 @@ class ShortcutRunner(PlaywrightHandlers):
 
         # Import queue management functions from main.py
         try:
-            from service.main import (
+            from cli.shortcut_runner.main import (
                 acquire_playwright_slot,
                 release_playwright_slot,
             )
@@ -451,7 +451,7 @@ class ShortcutRunner(PlaywrightHandlers):
         logging.info(f"Query params: {self.query_params}")
 
         # Navigate to preview page first to ensure authentication
-        await page.goto(f"{self.test_url}/preview", timeout=300000)
+        await page.goto(f"{self.test_url}/shortcut", timeout=300000)
 
         await wait_for_loading(page)
         await asyncio.sleep(3)
@@ -467,12 +467,12 @@ class ShortcutRunner(PlaywrightHandlers):
 
         # Check authentication
         current_url = page.url
-        if "/preview" in current_url:
+        if "/home" in current_url:
             logging.error(
-                "Authentication failed - redirected to preview page. Please ensure your session cookie is valid and not expired."
+                "Authentication failed - redirected to home page. Please ensure your session cookie is valid and not expired."
             )
             raise Exception(
-                "Authentication failed - redirected to preview page. Please ensure your session cookie is valid and not expired."
+                "Authentication failed - redirected to home page. Please ensure your session cookie is valid and not expired."
             )
 
         # Wait for benchmark page to load

@@ -1,17 +1,20 @@
 """Verify benchmark run outputs from Modal API against golden reference files.
 
 Usage:
-  uv run -m bg_agent.programmatic_verification.tests.verify_benchmark_run <RUN_ID>
+  uv run -m bg_agent.programmatic_verification.tests.verify_benchmark_run <run_id>
 
 Examples:
   # Basic verification
-  uv run -m bg_agent.programmatic_verification.tests.verify_benchmark_run benchmark_20251003_074333_4ad00e77
+  uv run -m bg_agent.programmatic_verification.tests.verify_benchmark_run benchmark_20251006_215542_98e944ac --color-spreadsheetbench
 
   # With colored output for all verifiers
   uv run -m bg_agent.programmatic_verification.tests.verify_benchmark_run benchmark_20251002_190734_fb73ee9f --color-accuracy --color-hardcodes --color-overwrite --color-placement
 
   # Verify single task
   uv run -m bg_agent.programmatic_verification.tests.verify_benchmark_run benchmark_20251002_190734_fb73ee9f --run-id Simple_AccDil_Classroom_run_1
+
+  # Verify initial files (sanity check for SpreadsheetBench)
+  uv run -m bg_agent.programmatic_verification.tests.verify_benchmark_run benchmark_20251002_190734_fb73ee9f --verify-initial
 """
 
 import argparse
@@ -19,6 +22,7 @@ import asyncio
 import json
 import logging
 import os
+import statistics
 import time
 import traceback
 from pathlib import Path
@@ -41,6 +45,9 @@ from programmatic_verification.verifier_definitions.verifier_overwriting import 
 from programmatic_verification.verifier_definitions.verifier_placement import (
     verify as verify_placement,
 )
+from programmatic_verification.verifier_definitions.verifier_pure_signage import (
+    verify as verify_pure_signage,
+)
 from programmatic_verification.verifier_definitions.verifier_root_cause import (
     verify as verify_root_cause,
 )
@@ -58,6 +65,7 @@ STANDARD_VERIFIERS = {
 
 DEBUG_VERIFIERS = {
     "root_cause": verify_root_cause,
+    "pure_signage": verify_pure_signage,
 }
 
 SPREADSHEET_BENCH_VERIFIER = {
@@ -88,7 +96,7 @@ def get_filtered_debug_verifiers(args):
     filtered_verifiers = {}
 
     for verifier_name, verify_fn in DEBUG_VERIFIERS.items():
-        color_arg = f"color_{verifier_name}"
+        color_arg = f"debug_{verifier_name}"
         if getattr(args, color_arg, False):
             # Special check for root_cause verifier - require run_id since it's slow
             if verifier_name == "root_cause" and not args.run_id:
@@ -127,6 +135,15 @@ def create_parser():
             action="store_true",
             help=f"Enable colored output for {verifier_name} verification results (output_colored_{verifier_name}.xlsx)",
         )
+
+    # Add debug output argument for each debug verifier
+    for verifier_name in DEBUG_VERIFIERS.keys():
+        parser.add_argument(
+            f"--debug-{verifier_name}",
+            action="store_true",
+            help=f"Enable debug output for {verifier_name} verification results",
+        )
+
     parser.add_argument(
         "--task-repo",
         help="Path to task repository containing initial and reference files (defaults to output_dir/all_tasks)",
@@ -141,6 +158,11 @@ def create_parser():
         "--run-id",
         help="Process only a single run with this ID (requires both benchmark ID and run ID)",
         default=None,
+    )
+    parser.add_argument(
+        "--verify-initial",
+        action="store_true",
+        help="Verify initial files as output (sanity check for SpreadsheetBench tasks)",
     )
     return parser
 
@@ -260,12 +282,6 @@ async def main_async():
     if args.quiet:
         suppress_verification_logging()
 
-    # Download benchmark run tasks
-    if args.run_id:
-        logger.info(f"Processing single run: {args.run_id} from benchmark: {args.id}")
-    else:
-        logger.info(f"Processing benchmark: {args.id}")
-
     # Determine task repo path
     if args.task_repo:
         task_repo_path = args.task_repo
@@ -277,28 +293,62 @@ async def main_async():
 
     filtered_debug_verifiers = get_filtered_debug_verifiers(args)
 
-    await download_benchmark_run_tasks(
-        run_id=args.id,
-        output_dir=args.output_dir,
-        quiet=args.quiet,
-        task_repo_path=task_repo_path,
-        single_task_id=args.run_id,
-    )
+    if not args.verify_initial:
+        await download_benchmark_run_tasks(
+            run_id=args.id,
+            output_dir=args.output_dir,
+            quiet=args.quiet,
+            task_repo_path=task_repo_path,
+            single_task_id=args.run_id,
+        )
 
-    # Load download stats from JSON
+    # Scan the run directory to discover tasks
     run_dir = os.path.join(args.output_dir, args.id)
-    stats_file = os.path.join(run_dir, "_DOWNLOAD_STATS.json")
 
-    if not os.path.exists(stats_file):
-        logger.error(f"No download stats found at {stats_file}")
+    if not os.path.exists(run_dir):
+        logger.error(f"Run directory not found: {run_dir}")
         return
 
-    with open(stats_file, "r") as f:
-        download_stats = json.load(f)
+    # Discover all task directories and build file paths
+    task_files = {}
 
-    if not download_stats.get("task_files"):
+    # Iterate through benchmark directory to find all task runs
+    for task_name in os.listdir(run_dir):
+        # Skip if run_id is specified and this isn't the matching task
+        if args.run_id and task_name != args.run_id:
+            continue
+
+        task_path = os.path.join(run_dir, task_name)
+
+        # Skip non-directories and metadata files
+        if not os.path.isdir(task_path) or task_name.startswith("_"):
+            continue
+
+        # Check if this is a direct task directory (has output.xlsx)
+        output_file = os.path.join(task_path, "output.xlsx")
+        if os.path.exists(output_file):
+            # This is a shortcut run task directory
+            task_id = task_name
+            base_task_id = task_id.split("_run")[0]
+
+            # Look for initial and golden files in task repo
+            initial_file = os.path.join(task_repo_path, base_task_id, "initial.xlsx")
+            reference_file = os.path.join(task_repo_path, base_task_id, "golden.xlsx")
+
+            if os.path.exists(initial_file) and os.path.exists(reference_file):
+                task_files[task_id] = {
+                    "output_file": output_file,
+                    "initial_file": initial_file,
+                    "reference_file": reference_file,
+                }
+        else:
+            logger.warning(f"No output.xlsx file found for {task_name}")
+
+    if not task_files:
         logger.info("No tasks found to verify")
         return
+
+    logger.info(f"Found {len(task_files)} tasks to verify")
 
     logger.info(f"Running verifications ({MAX_CONCURRENT_TASKS} concurrent tasks)")
     start_time = time.time()
@@ -315,7 +365,7 @@ async def main_async():
 
     # Create atomic verification tasks for each verifier
     tasks = []
-    for task_id, file_paths in download_stats["task_files"].items():
+    for task_id, file_paths in task_files.items():
         # Extract base task ID (remove _run_X suffix)
         base_task_id = task_id.split("_run")[0]
 
@@ -341,6 +391,11 @@ async def main_async():
             task_metadata = None
             verifiers_to_run = {**STANDARD_VERIFIERS, **filtered_debug_verifiers}
 
+        # If --verify-initial is set, use initial file as output for verification
+        verification_file_paths = file_paths.copy()
+        if args.verify_initial and is_spreadsheet_bench_task:
+            verification_file_paths["output_file"] = file_paths["initial_file"]
+
         # Create verification tasks for each applicable verifier
         for verifier_name, verify_fn in verifiers_to_run.items():
             color_arg = f"color_{verifier_name}"
@@ -351,7 +406,7 @@ async def main_async():
                     verify_fn,
                     verifier_name,
                     task_id,
-                    file_paths,
+                    verification_file_paths,
                     semaphore,
                     color_output=color_output,
                     task_metadata=task_metadata,
@@ -425,6 +480,7 @@ async def main_async():
         total_tasks = len(included_scores)
         total_score = sum(included_scores)
         average_score = total_score / total_tasks if total_tasks > 0 else 0
+        median_score = statistics.median(included_scores) if included_scores else 0
 
         total_tasks_with_excluded = len(all_scores)
         total_score_with_excluded = sum(all_scores)
@@ -446,6 +502,7 @@ async def main_async():
             "total_score": round(total_score, 2),
             "total_tasks": total_tasks,
             "average_score": round(average_score, 2),
+            "median_score": round(median_score, 2),
             "total_score_with_excluded": round(total_score_with_excluded, 2),
             "total_tasks_with_excluded": total_tasks_with_excluded,
             "average_score_with_excluded": round(average_score_with_excluded, 2),
@@ -460,7 +517,7 @@ async def main_async():
 
     # Build per-task results combining all verifiers
     task_results = {}
-    for task_id in download_stats["task_files"].keys():
+    for task_id in task_files.keys():
         # Determine which verifiers apply to this task
         is_sb_task = "spreadsheet_bench" in task_id.lower()
         applicable_verifiers = (
@@ -496,6 +553,7 @@ async def main_async():
             "output_directory": args.output_dir,
             "task_repository": task_repo_path,
             "verification_duration_seconds": round(verification_duration, 2),
+            "verify_initial": args.verify_initial,
         },
     }
 
@@ -513,6 +571,7 @@ async def main_async():
         logger.info(f"  Total Score: {verifier_stats['total_score']:.2f}")
         logger.info(f"  Total Tasks: {verifier_stats['total_tasks']}")
         logger.info(f"  Average Score: {verifier_stats['average_score']:.2f}")
+        logger.info(f"  Median Score: {verifier_stats['median_score']:.2f}")
         logger.info(
             f"  Average Score (with excluded): {verifier_stats['average_score_with_excluded']:.2f}"
         )
