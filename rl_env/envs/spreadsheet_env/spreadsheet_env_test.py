@@ -44,6 +44,7 @@ async def test_spreadsheet_env():
         user_query=user_query,
         file_uploads=file_uploads,
         initial_file_path=initial_file_path,
+        task_id="Task_3",
     )
     success = await spreadsheet_env.setup(timeout_seconds=120)
     assert success

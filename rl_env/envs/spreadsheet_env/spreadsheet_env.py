@@ -16,8 +16,7 @@ DATA_URL = "https://shortcut-longdev--shortcut-runner-benchmark-api.modal.run"
 async def get_task_definition(task_id: str) -> tuple[str, list[str], str]:
     async with httpx.AsyncClient(timeout=30) as client:
         resp = await client.get(
-            f"{DATA_URL}/task_definition",
-            params={"task_id": task_id},
+            f"{DATA_URL}/tests/{task_id}",
         )
     if resp.status_code != 200:
         resp.raise_for_status()
