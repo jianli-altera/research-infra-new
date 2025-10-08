@@ -22,7 +22,6 @@ logger = logging.getLogger(__name__)
 
 from longcut_proxy.db import BenchmarkDatabase
 from longcut_proxy.utils import pop_or_none 
-from longcut_proxy.vm_routes import derive_vm_status
 
 db = BenchmarkDatabase()
 
@@ -37,6 +36,7 @@ class RegisterSessionRequest(BaseModel):
     session_id: str
     task_id: str
     api_url: Optional[str] = None
+    agent_url: Optional[str] = None
     experiment: Optional[str] = None
 
 class SendMessageRequest(BaseModel):
@@ -50,6 +50,7 @@ class DeleteSessionsRequest(BaseModel):
 
 
 class EndSessionRequest(BaseModel):
+    session_id: str
     timeout_seconds: Optional[int] = 300
 
 
@@ -347,14 +348,6 @@ async def post_session(request: RegisterSessionRequest):
 
     # Create session
     current_time = datetime.utcnow().isoformat()
-    session_dict[request.session_id] = {
-        "session_id": request.session_id,
-        "task_id": request.task_id,
-        "experiment": experiment,
-        "status": SessionStatus.PENDING.value,
-        "created_at": current_time,
-        "last_message_received_at": current_time,
-    }
 
     # Set up AWS resources
     await send_sqs_job(
@@ -363,10 +356,19 @@ async def post_session(request: RegisterSessionRequest):
         experiment=experiment,
         api_url=api_url,
         initial_file=task_info["initial_file"],
-        prompt=task_info["prompt"],
-        file_names=task_info["file_names"],
+        prompt=task_info["user_query"],
+        file_names=task_info["supplementary_files"],
         agent_url=request.agent_url,
     )
+
+    session_dict[request.session_id] = {
+        "session_id": request.session_id,
+        "task_id": request.task_id,
+        "experiment": experiment,
+        "status": SessionStatus.PENDING.value,
+        "created_at": current_time,
+        "last_message_received_at": current_time,
+    }
 
     logger.info(f"Session {request.session_id} registered successfully")
 
@@ -417,8 +419,14 @@ async def cleanup_sessions():
 
 @proxy_router.post("/session/all/cleanup")
 async def cleanup_all_sessions():
-    # TODO: rewrite
-    pass
+
+    statuses = {}
+
+    for session_id, session in session_dict.items():
+        cleanup_session(session_id, f"cleanup_all_sessions call for session {session_id}")
+        statuses[session.get("status")] = statuses.get(session.get("status"), 0) + 1
+
+    return ORJSONResponse(status_code=200, content={"statuses": statuses, "message": f"Cleaned up {len(statuses)} sessions"})
 
 @proxy_router.post("/delete_sessions")
 async def delete_sessions(request: DeleteSessionsRequest):
@@ -426,8 +434,176 @@ async def delete_sessions(request: DeleteSessionsRequest):
 
 @proxy_router.delete("/session/all")
 async def delete_all_sessions(request: DeleteSessionsRequest):
-    # TODO: rewrite
-    pass
+    import re
+    
+    current_time = datetime.utcnow()
+    
+    # Convert "*" to ".*" for "match all" convenience
+    regex_pattern = request.regex if request.regex != "*" else ".*"
+    
+    # Compile regex to validate it and use for matching
+    try:
+        pattern = re.compile(regex_pattern)
+    except re.error as e:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Invalid regex pattern: {str(e)}"
+        )
+
+    if not request.confirmation_code:
+        # Phase 1: Generate confirmation code and show matching sessions
+        # Clean up expired confirmation codes first
+        expired_codes = [
+            code
+            for code, data in confirmation_codes_dict.items()
+            if data.get("expires_at")
+            and datetime.fromisoformat(data["expires_at"]) < current_time
+        ]
+        for code in expired_codes:
+            pop_or_none(confirmation_codes_dict, code)
+
+        # Find sessions matching the regex pattern
+        matching_sessions = []
+        for session_id, session_data in session_dict.items():
+            if pattern.search(session_id):
+                matching_sessions.append({
+                    "session_id": session_id,
+                    "status": session_data.get("status", "unknown"),
+                    "created_at": session_data.get("created_at", "unknown")
+                })
+        
+        session_count = len(matching_sessions)
+        
+        if session_count == 0:
+            return ORJSONResponse(
+                status_code=200,
+                content={
+                    "status": "no_matches",
+                    "message": f"No sessions match the regex pattern: {request.regex}",
+                    "regex": request.regex,
+                    "matching_sessions": []
+                }
+            )
+
+        # Generate new confirmation code
+        confirmation_code = secrets.token_urlsafe(16)
+        expiry_time = current_time + timedelta(minutes=5)
+
+        # Store the confirmation code with expiration AND the regex pattern
+        confirmation_codes_dict[confirmation_code] = {
+            "created_at": current_time.isoformat(),
+            "expires_at": expiry_time.isoformat(),
+            "action": "delete_sessions_regex",
+            "regex": request.regex,  # Store the original regex pattern
+            "requestor": "api_user",
+        }
+
+        logger.warning(
+            f"Delete sessions confirmation requested. {session_count} sessions matching regex '{request.regex}' will be affected."
+        )
+
+        return ORJSONResponse(
+            status_code=200,
+            content={
+                "status": "confirmation_required",
+                "message": f"⚠️ WARNING: This will delete {session_count} sessions matching regex '{request.regex}'! To confirm, call this endpoint again with the confirmation code and the SAME regex.",
+                "confirmation_code": confirmation_code,
+                "expires_at": expiry_time.isoformat(),
+                "regex": request.regex,
+                "sessions_to_delete": session_count,
+                "matching_sessions": [s["session_id"] for s in matching_sessions],
+                "session_details": matching_sessions
+            },
+        )
+
+    else:
+        # Phase 2: Validate confirmation code and delete sessions
+        code_data = confirmation_codes_dict.get(request.confirmation_code)
+
+        if not code_data:
+            logger.error(
+                f"Invalid confirmation code attempted: {request.confirmation_code}"
+            )
+            raise HTTPException(
+                status_code=403,
+                detail="Invalid confirmation code. Please request a new one.",
+            )
+
+        # Check if code has expired
+        expires_at = datetime.fromisoformat(code_data["expires_at"])
+        if current_time > expires_at:
+            pop_or_none(confirmation_codes_dict, request.confirmation_code)
+            logger.warning(
+                f"Expired confirmation code used: {request.confirmation_code}"
+            )
+            raise HTTPException(
+                status_code=403,
+                detail="Confirmation code has expired. Please request a new one.",
+            )
+        
+        # Validate that the regex matches the one stored in the confirmation code
+        stored_regex = code_data.get("regex")
+        if stored_regex != request.regex:
+            logger.error(
+                f"Regex mismatch: confirmation code expects '{stored_regex}' but got '{request.regex}'"
+            )
+            raise HTTPException(
+                status_code=403,
+                detail=f"Regex pattern mismatch. The confirmation code was generated for regex '{stored_regex}'. Please use the same regex pattern or request a new confirmation code.",
+            )
+
+        # Code is valid and regex matches - proceed with deletion
+        # Filter sessions based on the regex pattern
+        matching_session_items = []
+        for session_id, session_data in session_dict.items():
+            if pattern.search(session_id):
+                matching_session_items.append((session_id, session_data))
+
+        if matching_session_items:
+            logger.info(
+                f"Attempting graceful shutdown of {len(matching_session_items)} sessions matching regex '{request.regex}'..."
+            )
+
+            # Run all graceful shutdowns in parallel
+            shutdown_tasks = [
+                end_session_id(session_id)
+                for session_id in matching_session_items
+            ]
+
+            # Wait for all shutdowns to complete (or timeout)
+            deleted_sessions = await asyncio.gather(*shutdown_tasks)
+        else:
+            deleted_sessions = []
+
+        # Now forcefully clear matching sessions from memory
+        for session_id, _ in matching_session_items:
+            cleanup_session(session_id, "bulk_delete_regex")
+
+        # Remove the used confirmation code
+        pop_or_none(confirmation_codes_dict, request.confirmation_code)
+
+        # Count graceful vs forced shutdowns
+        graceful_count = sum(
+            1 for s in deleted_sessions if s.get("shutdown_method") == "graceful"
+        )
+        forced_count = len(deleted_sessions) - graceful_count
+
+        logger.warning(
+            f"🔥 DELETED {len(deleted_sessions)} sessions matching regex '{request.regex}' (💚 {graceful_count} graceful, ⚠️ {forced_count} forced)"
+        )
+
+        return ORJSONResponse(
+            status_code=200,
+            content={
+                "status": "success",
+                "message": f"Successfully deleted {len(deleted_sessions)} sessions matching regex '{request.regex}' ({graceful_count} graceful, {forced_count} forced)",
+                "regex": request.regex,
+                "deleted_sessions": deleted_sessions,
+                "graceful_shutdowns": graceful_count,
+                "forced_shutdowns": forced_count,
+                "timestamp": current_time.isoformat(),
+            },
+        )
 
 @proxy_router.post("/end_session")
 async def end_session(request: EndSessionRequest):
@@ -435,7 +611,7 @@ async def end_session(request: EndSessionRequest):
 
 
 @proxy_router.post("/session/{session_id}/end")
-async def end_session_id(session_id: str, request: EndSessionRequest):
+async def end_session_id(session_id: str):
     """
     End a session by notifying the VM and waiting for acknowledgment.
     Sends an agent-status event with status="done" and waits for the VM to confirm.
@@ -446,7 +622,7 @@ async def end_session_id(session_id: str, request: EndSessionRequest):
         raise HTTPException(status_code=404, detail=f"Session {session_id} not found")
 
     if session.get("status") != SessionStatus.CONNECTED.value:
-        cleanup_session(session_id)
+        cleanup_session(session_id, f"Cleaning up {session.get("status")} session")
         return ORJSONResponse(status_code=200, content={"message": f"Session wasn't connected (it was {session.get('status')}), so it was deleted instead"})
 
     logger.info(f"Gracefully ending session {session_id}")
@@ -458,10 +634,10 @@ async def end_session_id(session_id: str, request: EndSessionRequest):
         logger.info(f"Sending graceful shutdown signal to session {session_id}")
 
         # Wait for acknowledgment
-        result = await wait_for_queue(result_queue, session_id, request.timeout_seconds)
+        result = await wait_for_queue(result_queue, session_id, 300)
 
         # Successfully ended
-        cleanup_session(session_id, "end_session call")
+        cleanup_session(session_id, "Cleaning up connected session")
         logger.info(f"Session {session_id} gracefully ended")
         return ORJSONResponse(
             status_code=200, 
@@ -547,6 +723,19 @@ async def reset_session_id(session_id: str):
         )
     finally:
         pop_or_none(tool_session_map, tool_call_id)
+
+class SessionCallbackRequest(BaseModel):
+    status: str
+    job: dict
+    perf: dict
+    logs: dict
+
+@proxy_router.post("/session/{session_id}/callback")
+async def session_callback(session_id: str, request: SessionCallbackRequest):
+    await result_queue.put.aio({
+        **request,
+        "session_id": session_id,
+    })
 
 @proxy_router.post("/send_message")
 async def send_message(request: SendMessageRequest):

@@ -14,7 +14,7 @@ from zoneinfo import ZoneInfo
 
 import requests
 
-BASE_URL = "https://fairies-training2--longcut-proxy-longcut-proxy-api.modal.run"
+BASE_URL = "https://fairies-dev--longcut-proxy-longcut-proxy-api.modal.run"
 
 class LongcutProxyClient:
     """Client for interacting with the Longcut Proxy API."""
@@ -883,9 +883,6 @@ class LongcutProxyClient:
 
 def main():
     """Main CLI interface."""
-
-    # You can change this to your actual Modal URL
-    BASE_URL = "https://fairies-training2--longcut-proxy-longcut-proxy-api.modal.run"
 
     if len(sys.argv) < 2:
         print("Basic Usage:")
