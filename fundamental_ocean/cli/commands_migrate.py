@@ -115,7 +115,6 @@ def shortcut(
         call = migrate_fn.spawn(
             hours=hours,
             bucket=bucket,
-            max_workers=max_workers,
             dry_run=dry_run,
         )
         _print_job_launched("Shortcut migration", call)
