@@ -24,7 +24,7 @@ from fundamental_ocean.analyze.constants import (
     REPORT_WRITER_PROMPT,
     REPORT_FINALIZER_PROMPT,
 )
-from fundamental_ocean.analyze.agent_tools import TOOLS
+from fundamental_ocean.analyze.agent_tools import TOOLS, FileType
 
 logger = logging.getLogger(__name__)
 
@@ -111,7 +111,7 @@ class ReportGenerationAgentLoop:
             
             # Get task_id from context to search for exact task analysis file
             task_id = state["context"].get("task_id", "unknown_task")
-            task_analysis_file = f"data/tasks/{task_id}/data.md"
+            task_analysis_file = f"data/tasks/{task_id}/data.json"
             
             if task_analysis_file:
                 try:
@@ -122,62 +122,11 @@ class ReportGenerationAgentLoop:
                     programmatic_results = TOOLS["grep"].invoke({
                         "pattern": "programmatic_details",
                         "benchmark_run_id": benchmark_run_id,
-                        "file_type": "data",
+                        "file_type": FileType.DATA,
                         "task_id": task_id
                     })
                     grep_results.append(f"Programmatic Details: {programmatic_results}\n")
-                    
-                    # Use LLM to analyze programmatic_details and find relevant words to grep for
-                    if "Found programmatic_details field with value:" in programmatic_results:
-                        try:
-                            # Extract the programmatic_details value
-                            programmatic_value = programmatic_results.split("Found programmatic_details field with value: ")[1]
-                            
-                            # Use LLM to analyze the programmatic_details and suggest relevant grep patterns
-                            analysis_prompt = f"""Analyze this programmatic_details content and suggest 3-5 specific words or phrases that would be most relevant to grep for in the same file to understand the failure better:
-
-                            Programmatic Details: {programmatic_value}
-
-                            Focus on:
-                            - Error types or failure modes mentioned
-                            - Specific technical terms or concepts
-                            - Data types, formats, or structures mentioned
-                            - Comparison terms (expected vs actual)
-
-                            Return only a comma-separated list of words/phrases, no explanations."""
-
-                            from langchain_anthropic import ChatAnthropic
-                            llm = ChatAnthropic(model="claude-sonnet-4-5-20250929", temperature=0, max_tokens=200)
-                            
-                            analysis_response = llm.invoke([{"role": "user", "content": analysis_prompt}])
-                            suggested_patterns = analysis_response.content.strip().split(',')
-                            
-                            # Clean up the patterns
-                            suggested_patterns = [pattern.strip() for pattern in suggested_patterns if pattern.strip()]
-                            
-                            grep_results.append(f"LLM suggested patterns: {', '.join(suggested_patterns)}\n")
-                            
-                            # Grep for the LLM-suggested patterns
-                            for pattern in suggested_patterns:
-                                try:
-                                    pattern_results = TOOLS["grep"].invoke({
-                                        "pattern": pattern,
-                                        "benchmark_run_id": benchmark_run_id,
-                                        "file_type": "data",
-                                        "task_id": task_id
-                                    })
-                                    if "No matches found" not in pattern_results:
-                                        grep_results.append(f"Pattern '{pattern}': {pattern_results}\n")
-                                except Exception as e:
-                                    grep_results.append(f"Error searching for '{pattern}': {str(e)}\n")
                                     
-                        except Exception as e:
-                            grep_results.append(f"Error in LLM analysis: {str(e)}\n")
-                    
-                    # Let the agent determine other relevant patterns based on the user query
-                    grep_results.append(f"Task analysis file available for analysis: {task_analysis_file}\n")
-                    grep_results.append(f"Additional grep patterns can be used based on user query: {instruction}\n\n")
-                    
                 except Exception as e:
                     grep_results.append(f"Error in grep for {task_analysis_file}: {str(e)}\n\n")
             else:
@@ -280,7 +229,7 @@ Original instruction: {instruction}""")
             save_result = TOOLS["write_file"].invoke({
                 "content": report_content,
                 "directory": benchmark_run_id,
-                "file_type": "report"
+                "file_type": FileType.REPORT
             })
             state["messages"].append(AIMessage(content=f"Report saved: {save_result}"))
         except Exception as e:

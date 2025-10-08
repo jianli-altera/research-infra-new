@@ -48,7 +48,7 @@ Focus on creating high-quality, informative content that addresses the user's qu
 
 REPORT_FINALIZER_PROMPT = """You are a report finalizer. Your task is to review and polish the complete report to ensure it meets professional standards.
 
-Output a complete, professional report ready for delivery.
+Output a complete, professional report ready for delivery. Include 1-2 Key Findings.
 
 1. Executive Summary
 2. Key Findings 
