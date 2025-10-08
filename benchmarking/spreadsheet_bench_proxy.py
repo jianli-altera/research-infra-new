@@ -2,155 +2,305 @@
 modal deploy benchmarking/spreadsheet_bench_proxy.py --env longdev
 """
 
-from typing import Any, Dict, List, Optional
+import io
+import json
+import zipfile
+from datetime import datetime, timezone
+from typing import List, Optional
 
 import modal
 import requests
 from deployment.image import image
-from fastapi import APIRouter, FastAPI, File, Form, UploadFile
+from fastapi import APIRouter, FastAPI, File, HTTPException, UploadFile
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 
-app = modal.App(name="spreadsheet-bench-proxy")
-MAIN_API = "https://shortcut-longdev--shortcut-runner-benchmark-api.modal.run"
+app = modal.App(name="external-benchmark-api")
+MAIN_API = "https://shortcut-longdev--benchmark-service-benchmark-api.modal.run"
 
 
-class StartJobRequest(BaseModel):
-    tags: List[str]
-    repeat_count: int = 1
+# API Models
+class TaskDefinitionInput(BaseModel):
+    task_id: str
+    query: str
+    input_file: Optional[str] = None  # references file in same request
 
 
-class StartJobResponse(BaseModel):
+class JobSubmitResponse(BaseModel):
     job_id: str
-    spawned: List[str]
-    failed: List[Dict[str, Any]]
-    total_runs: int
+    status: str
+    created_at: str
 
 
 class JobStatusResponse(BaseModel):
     job_id: str
+    status: str  # queued | running | completed | failed
+    created_at: str
+    completed_at: Optional[str] = None
     total_tasks: int
     completed_tasks: int
-
-
-class TaskResult(BaseModel):
-    task_id: str
-    status: str
-    success: bool
-    output_file: str
-    total_time_ms: int
-
-
-class JobResultsResponse(BaseModel):
-    job_id: str
-    results: List[TaskResult]
-    count: int
-
-
-class RegisterTaskResponse(BaseModel):
-    success: bool
-    test_case: Dict[str, Any]
-    message: str
 
 
 @app.function(image=image, min_containers=1, timeout=1800)
 @modal.asgi_app()
 def shortcut_proxy_api():
-    web_app = FastAPI(title="Shortcut Proxy API")
-    web_app.include_router(benchmark_router)
+    web_app = FastAPI(title="Spreadsheet Benchmark Proxy API")
+    web_app.include_router(v1_router)
     return web_app
 
 
-benchmark_router = APIRouter()
+# v1 API Router
+v1_router = APIRouter(prefix="/v1/benchmark")
 
 
-@benchmark_router.post(
-    "/jobs/start-job", tags=["jobs"], response_model=StartJobResponse
-)
-async def start_job(request: StartJobRequest) -> StartJobResponse:
-    resp = requests.post(
-        f"{MAIN_API}/start-benchmark",
-        json={
-            "tags": request.tags,
-            "repeat_count": request.repeat_count,
+# ============================================================================
+# API ENDPOINTS
+# ============================================================================
+
+
+@v1_router.post("/jobs", tags=["v1"], response_model=JobSubmitResponse, status_code=202)
+async def submit_benchmark_job(
+    tasks_json: UploadFile = File(..., description="JSON file with task definitions"),
+    files: List[UploadFile] = File(default=[], description="Excel input files"),
+) -> JobSubmitResponse:
+    """
+    Submit a benchmark job with task definitions and input files.
+
+    The tasks.json should contain an array of task definitions:
+    [
+        {
+            "task_id": "task_001",
+            "query": "Calculate Q3 revenue by region",
+            "input_file": "input_001.xlsx"  // optional, references file in this request
         },
-    )
-    data = resp.json()
-    return StartJobResponse(
-        job_id=data["request_id"],
-        spawned=data["spawned"],
-        failed=data["failed"],
-        total_runs=data["total_runs"],
-    )
+        ...
+    ]
 
+    Note: Task IDs will automatically have timestamps appended.
+    All tasks are automatically tagged with "external_benchmark_api".
+    """
+    try:
+        # Parse tasks.json
+        tasks_content = await tasks_json.read()
+        tasks = json.loads(tasks_content)
 
-@benchmark_router.get(
-    "/jobs/{job_id}/status", tags=["jobs"], response_model=JobStatusResponse
-)
-async def get_job_status(job_id: str) -> JobStatusResponse:
-    resp = requests.get(f"{MAIN_API}/runs/{job_id}/status")
-    data = resp.json()
-    completed_tasks = data.get("completed_stage1", 0) + data.get(
-        "completed_programmatic", 0
-    )
-    return JobStatusResponse(
-        job_id=data["run_id"],
-        total_tasks=data["total_tasks"],
-        completed_tasks=completed_tasks,
-    )
-
-
-@benchmark_router.get(
-    "/jobs/{job_id}/results", tags=["jobs"], response_model=JobResultsResponse
-)
-async def get_job_results(job_id: str) -> JobResultsResponse:
-    resp = requests.get(f"{MAIN_API}/runs/{job_id}/programmatic-scores")
-    data = resp.json()
-    results = []
-    for score in data.get("programmatic_scores", []):
-        metadata = score.get("metadata", {})
-        results.append(
-            TaskResult(
-                task_id=score.get("task_id", ""),
-                status="completed" if score.get("score") is not None else "failed",
-                success=score.get("score", 0) >= 5.0,
-                output_file=metadata.get("output_file", ""),
-                total_time_ms=metadata.get("execution_time_ms", 0),
+        if not isinstance(tasks, list):
+            raise HTTPException(
+                status_code=400,
+                detail="tasks.json must contain an array of task definitions",
             )
+
+        # Create a mapping of filename -> file content
+        file_map = {}
+        for file in files:
+            content = await file.read()
+            file_map[file.filename] = content
+
+        # Generate timestamp for this batch
+        timestamp = datetime.now(timezone.utc).strftime("%Y%m%d_%H%M%S")
+
+        # Create test cases for each task
+        created_task_ids = []
+        failed_tasks = []
+
+        for task in tasks:
+            task_id_base = task.get("task_id")
+            query = task.get("query")
+            input_file_ref = task.get("input_file")
+
+            if not task_id_base or not query:
+                failed_tasks.append({"task": task, "error": "Missing task_id or query"})
+                continue
+
+            # Append timestamp to task_id
+            task_id = f"{task_id_base}_{timestamp}"
+
+            # Prepare multipart form data for create-test endpoint
+            form_data = {
+                "task_id": task_id,
+                "user_query": query,
+                "tags": ["external_benchmark_api"],  # Automatically add tag
+            }
+
+            files_to_upload = {}
+
+            # Add input file if referenced
+            if input_file_ref and input_file_ref in file_map:
+                files_to_upload["initial_file"] = (
+                    input_file_ref,
+                    io.BytesIO(file_map[input_file_ref]),
+                )
+
+            # Create test case
+            try:
+                resp = requests.post(
+                    f"{MAIN_API}/create-test",
+                    data=form_data,
+                    files=files_to_upload if files_to_upload else None,
+                )
+
+                if resp.status_code == 200:
+                    created_task_ids.append(task_id)
+                else:
+                    failed_tasks.append({"task_id": task_id_base, "error": resp.json()})
+            except Exception as e:
+                failed_tasks.append({"task_id": task_id_base, "error": str(e)})
+
+        if not created_task_ids:
+            raise HTTPException(
+                status_code=400,
+                detail=f"Failed to create any test cases: {failed_tasks}",
+            )
+
+        # Start benchmark with created task IDs
+        benchmark_resp = requests.post(
+            f"{MAIN_API}/start-benchmark",
+            json={
+                "tests": {task_id: 1 for task_id in created_task_ids},
+                "programmatic_only": True,  # Default to programmatic-only for external API
+            },
         )
-    return JobResultsResponse(
-        job_id=data["run_id"], results=results, count=len(results)
-    )
+
+        if benchmark_resp.status_code != 200:
+            raise HTTPException(
+                status_code=500,
+                detail=f"Failed to start benchmark: {benchmark_resp.text}",
+            )
+
+        benchmark_data = benchmark_resp.json()
+        job_id = benchmark_data["request_id"]
+
+        return JobSubmitResponse(
+            job_id=job_id,
+            status="queued",
+            created_at=datetime.now(timezone.utc).isoformat(),
+        )
+
+    except json.JSONDecodeError as e:
+        raise HTTPException(
+            status_code=400, detail=f"Invalid JSON in tasks.json: {str(e)}"
+        )
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Internal error: {str(e)}")
 
 
-@benchmark_router.post(
-    "/register-task", tags=["util"], response_model=RegisterTaskResponse
-)
-async def register_task(
-    task_id: str = Form(...),
-    user_query: str = Form(...),
-    tags: List[str] = Form(default=[]),
-    initial_file: Optional[UploadFile] = File(None),
-    golden_file: Optional[UploadFile] = File(None),
-) -> RegisterTaskResponse:
-    files = {}
-    if initial_file:
-        files["initial_file"] = (initial_file.filename, initial_file.file)
-    if golden_file:
-        files["golden_file"] = (golden_file.filename, golden_file.file)
+@v1_router.get("/jobs/{job_id}", tags=["v1"], response_model=JobStatusResponse)
+async def get_job_status_v1(job_id: str) -> JobStatusResponse:
+    """Get the status of a benchmark job."""
+    try:
+        resp = requests.get(f"{MAIN_API}/runs/{job_id}/status")
 
-    resp = requests.post(
-        f"{MAIN_API}/create-test",
-        data={"task_id": task_id, "user_query": user_query, "tags": tags},
-        files=files if files else None,
-    )
-    return RegisterTaskResponse(**resp.json())
+        if resp.status_code == 404:
+            raise HTTPException(status_code=404, detail=f"Job {job_id} not found")
+
+        resp.raise_for_status()
+        data = resp.json()
+
+        # Determine overall status
+        total_tasks = data.get("total_tasks", 0)
+        completed_programmatic = data.get("completed_programmatic", 0)
+
+        # For programmatic-only jobs, we only care about programmatic completion
+        completed_tasks = completed_programmatic
+
+        if completed_tasks == 0:
+            status = "queued"
+        elif completed_tasks < total_tasks:
+            status = "running"
+        elif completed_tasks >= total_tasks:
+            status = "completed"
+        else:
+            status = "running"
+
+        # Parse timestamps if available
+        created_at = data.get("created_at", datetime.now(timezone.utc).isoformat())
+        completed_at = None
+        if status == "completed":
+            completed_at = data.get(
+                "completed_at", datetime.now(timezone.utc).isoformat()
+            )
+
+        return JobStatusResponse(
+            job_id=job_id,
+            status=status,
+            created_at=created_at,
+            completed_at=completed_at,
+            total_tasks=total_tasks,
+            completed_tasks=completed_tasks,
+        )
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(
+            status_code=500, detail=f"Failed to get job status: {str(e)}"
+        )
 
 
-@benchmark_router.get("/files/{file_path:path}", tags=["util"])
-async def get_file(file_path: str):
-    resp = requests.get(f"{MAIN_API}/files/{file_path}", stream=True)
-    return StreamingResponse(
-        resp.iter_content(chunk_size=8192),
-        media_type=resp.headers.get("content-type", "application/octet-stream"),
-    )
+@v1_router.get("/jobs/{job_id}/results", tags=["v1"])
+async def download_job_results(job_id: str):
+    """
+    Download available output files as a zip file.
+    Returns all files that have been completed so far.
+    """
+    try:
+        # Check if job exists
+        status_resp = requests.get(f"{MAIN_API}/runs/{job_id}/status")
+        if status_resp.status_code == 404:
+            raise HTTPException(status_code=404, detail=f"Job {job_id} not found")
+
+        # Get programmatic scores (will include all completed tasks)
+        scores_resp = requests.get(f"{MAIN_API}/runs/{job_id}/programmatic-scores")
+        if scores_resp.status_code != 200:
+            # If no scores yet, return empty zip
+            zip_buffer = io.BytesIO()
+            with zipfile.ZipFile(zip_buffer, "w", zipfile.ZIP_DEFLATED) as zip_file:
+                pass  # Empty zip
+            zip_buffer.seek(0)
+            return StreamingResponse(
+                io.BytesIO(zip_buffer.getvalue()),
+                media_type="application/zip",
+                headers={
+                    "Content-Disposition": f"attachment; filename={job_id}_results.zip"
+                },
+            )
+
+        scores_data = scores_resp.json()
+
+        # Create in-memory zip file
+        zip_buffer = io.BytesIO()
+
+        with zipfile.ZipFile(zip_buffer, "w", zipfile.ZIP_DEFLATED) as zip_file:
+            # Download each output file and add to zip
+            for score in scores_data.get("programmatic_scores", []):
+                task_id = score.get("task_id", "")
+                metadata = score.get("metadata", {})
+                output_file_path = metadata.get("output_file", "")
+
+                # Download output file if available
+                if output_file_path:
+                    try:
+                        file_resp = requests.get(f"{MAIN_API}/files/{output_file_path}")
+                        if file_resp.status_code == 200:
+                            zip_file.writestr(
+                                f"output_{task_id}.xlsx", file_resp.content
+                            )
+                    except Exception as e:
+                        print(f"Failed to download output file for {task_id}: {e}")
+
+        # Prepare response
+        zip_buffer.seek(0)
+
+        return StreamingResponse(
+            io.BytesIO(zip_buffer.getvalue()),
+            media_type="application/zip",
+            headers={
+                "Content-Disposition": f"attachment; filename={job_id}_results.zip"
+            },
+        )
+
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(
+            status_code=500, detail=f"Failed to generate results: {str(e)}"
+        )
