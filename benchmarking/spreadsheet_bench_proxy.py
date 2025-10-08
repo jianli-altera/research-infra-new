@@ -10,7 +10,6 @@ from typing import List, Optional
 
 import modal
 import requests
-from deployment.image import image
 from fastapi import APIRouter, FastAPI, File, HTTPException, UploadFile
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
@@ -41,9 +40,19 @@ class JobStatusResponse(BaseModel):
     completed_tasks: int
 
 
-@app.function(image=image, min_containers=1, timeout=1800)
+@app.function(
+    image=modal.Image.debian_slim(python_version="3.12")
+    .pip_install_from_pyproject("pyproject.toml")
+    .pip_install(
+        "websockets>=11.0.0",
+        "python-multipart",  # Required for FastAPI multipart/form-data
+        "fastapi>=0.116.0",
+    ),
+    min_containers=1,
+    timeout=1800,
+)
 @modal.asgi_app()
-def shortcut_proxy_api():
+def main():
     web_app = FastAPI(title="Spreadsheet Benchmark Proxy API")
     web_app.include_router(v1_router)
     return web_app
