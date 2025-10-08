@@ -212,10 +212,10 @@ async def get_job_status_v1(job_id: str) -> JobStatusResponse:
 
         # Determine overall status
         total_tasks = data.get("total_tasks", 0)
-        completed_programmatic = data.get("completed_programmatic", 0)
+        completed_stage1 = data.get("completed_stage1", 0)
 
-        # For programmatic-only jobs, we only care about programmatic completion
-        completed_tasks = completed_programmatic
+        # For programmatic-only jobs, we only care about stage1 completion
+        completed_tasks = completed_stage1
 
         if completed_tasks == 0:
             status = "queued"
