@@ -147,7 +147,6 @@ def programmatic(
         )
         call = migrate_fn.spawn(
             hours=hours,
-            max_workers=max_workers,
             dry_run=dry_run,
         )
         _print_job_launched("Programmatic verification migration", call)
