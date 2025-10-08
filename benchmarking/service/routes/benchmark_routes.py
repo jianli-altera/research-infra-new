@@ -17,7 +17,6 @@ from service.database import BenchmarkDatabase
 from service.utils import (
     StartBenchmarkRequest,
     StartLongcutBenchmarkRequest,
-    get_git_commit_id,
     load_run_metadata,
     load_run_tasks,
     parse_run_timestamp,
@@ -623,7 +622,9 @@ async def list_benchmark_runs_light(hours: int = 48):
         List of benchmark runs compatible with BenchmarkRun and LongcutBenchmarkRunHttp types
     """
     try:
-        logging.info(f"Listing benchmark runs (lightweight) from the last {hours} hours")
+        logging.info(
+            f"Listing benchmark runs (lightweight) from the last {hours} hours"
+        )
 
         # Fetch all runs from database
         db_runs = db.get_all_benchmark_runs(hours=hours)
@@ -632,7 +633,9 @@ async def list_benchmark_runs_light(hours: int = 48):
         transformed_runs = []
         for db_run in db_runs:
             benchmark_type = db_run.get("benchmark_type")
-            logging.info(f"Processing run {db_run.get('run_id')} with benchmark_type: {benchmark_type}")
+            logging.info(
+                f"Processing run {db_run.get('run_id')} with benchmark_type: {benchmark_type}"
+            )
 
             if benchmark_type == "shortcut":
                 # Transform to BenchmarkRun format
@@ -675,7 +678,9 @@ async def list_benchmark_runs_light(hours: int = 48):
                     "verifying_tasks": 0,
                     "tasks": [],
                 }
-                logging.info(f"External run {db_run.get('run_id')}: {completed_programmatic}/{total_tasks} tasks complete")
+                logging.info(
+                    f"External run {db_run.get('run_id')}: {completed_programmatic}/{total_tasks} tasks complete"
+                )
             else:  # longcut
                 # Transform to LongcutBenchmarkRunHttp format
                 transformed_run = {
@@ -1136,7 +1141,9 @@ async def get_benchmark_run(
                     "total_time_ms": score.get("execution_time_ms", 0),
                     "error": None,
                     "video_file": None,
-                    "share_link": score.get("metadata", {}).get("details_share_link", ""),
+                    "share_link": score.get("metadata", {}).get(
+                        "details_share_link", ""
+                    ),
                     "modal_url": None,
                     "result_json_path": None,
                     "console_errors": [],
@@ -1161,7 +1168,9 @@ async def get_benchmark_run(
             "run_id": run_id,
             "type": "external",  # Add type field for frontend
             "benchmark_type": "external",
-            "benchmark_name": status.get("metadata", {}).get("benchmark_name", "External Benchmark"),
+            "benchmark_name": status.get("metadata", {}).get(
+                "benchmark_name", "External Benchmark"
+            ),
             "target_url": status.get("target_url", ""),
             "pr_link": "",
             "agent_commit_id": status.get("agent_commit_id", ""),
@@ -1402,7 +1411,6 @@ async def start_longcut(request: StartLongcutBenchmarkRequest):
 
     # Save metadata with git commit ID
     metadata = request.model_dump()
-    metadata["agent_commit_id"] = get_git_commit_id() or "unknown"
 
     with open(f"{benchmark_dir}/metadata.json", "w") as f:
         json.dump(metadata, f, indent=2, default=str)
@@ -1591,9 +1599,6 @@ async def start_benchmark(request: StartBenchmarkRequest):
 
     # Save metadata with correct num_verification_runs and git commit ID
     metadata = request.model_dump()
-    metadata["agent_commit_id"] = (
-        request.agent_commit_id or get_git_commit_id() or "unknown"
-    )
 
     with open(f"{run_dir}/metadata.json", "w") as f:
         json.dump(metadata, f, indent=2, default=str)
