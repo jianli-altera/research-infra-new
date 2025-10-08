@@ -49,19 +49,10 @@ ocean analyze summary <benchmark_id> --model claude-sonnet-4-5-20250929
 #### Task Analysis
 ```bash
 # Analyze specific task and failure cases
-ocean analyze benchmark_task <benchmark_id> <task_id>
+ocean analyze benchmark-task <benchmark_id> <task_id>
 
 # With specific model
-ocean analyze benchmark_task <benchmark_id> <task_id> --model claude-sonnet-4-5-20250929
-```
-
-#### General Analysis
-```bash
-# Run custom analysis with any instruction
-ocean analyze process "<instruction>" <benchmark_id>
-
-# Example: Custom performance analysis
-ocean analyze process "Analyze performance patterns and identify optimization opportunities" <benchmark_id>
+ocean analyze benchmark-task <benchmark_id> <task_id> --model claude-sonnet-4-5-20250929
 ```
 
 ## Examples
@@ -75,13 +66,7 @@ ocean analyze summary 8c59d4a7_longcut_20251001_203653
 ### Task-Specific Analysis
 ```bash
 # Analyze a specific task for failure patterns
-ocean analyze benchmark_task 8c59d4a7_longcut_20251001_203653 task_123
-```
-
-### Custom Analysis
-```bash
-# Run custom analysis with specific focus
-ocean analyze process "Focus on error patterns and success factors" 8c59d4a7_longcut_20251001_203653
+ocean analyze benchmark-task 8c59d4a7_longcut_20251001_203653 task_123
 ```
 
 ### Analysis Output
@@ -129,9 +114,10 @@ The Kraken Agent generates:
 - **ReportAgentLoop**: Multi-agent system for professional report generation
 
 ### Modal Cloud Deployment
-- **Persistent Deployment**: Kraken Agent runs on Modal's cloud infrastructure
+- **Pre-deployed App**: Kraken Agent runs on Modal's cloud infrastructure (already deployed)
 - **Volume Storage**: Persistent file storage with `kraken-data` volume
-- **Function Deployment**: `run_analysis` function deployed as `ocean-kraken` app
+- **Function Access**: `run_analysis` function available as `ocean-kraken` app
+- **Environment**: Set `MODAL_ENVIRONMENT=main` to connect to existing deployment
 - **LangSmith Integration**: Comprehensive tracing and observability
 
 ### Multi-Agent Workflow
@@ -144,66 +130,53 @@ The Kraken Agent generates:
 
 ### Prerequisites
 
-1. **Modal Setup**: Ensure Modal is installed and authenticated
+1. **Modal Setup**: Install Modal using uv and authenticate
    ```bash
-   pip install modal
+   # Install Modal with uv
+   uv add modal
+   
+   # Authenticate with Modal
    modal token new
+   
+   # Set environment to main (connects to existing deployed app)
+   export MODAL_ENVIRONMENT=main
    ```
 
-2. **Database Access**: Verify your database connection
+2. **Database Access**: [Optional] Verify your database connection
    ```bash
    ocean db raw "SELECT COUNT(*) FROM benchmark_runs"
    ```
 
-3. **Secrets**: Ensure Modal secrets are configured:
-   - `anthropic`: Contains `ANTHROPIC_API_KEY`
-   - `langsmith-secret`: Contains `LANGCHAIN_API_KEY`
+3. **Using Existing App**: The system connects to the pre-deployed Modal app, so no deployment is required
 
 ## Troubleshooting
 
 ### Common Issues
 
-1. **Function Not Deployed**: Run `ocean analyze deploy` first
+1. **Modal Connection Issues**: Ensure `MODAL_ENVIRONMENT=main` is set to connect to existing app
 2. **Volume Not Found**: The system will create the `kraken-data` volume automatically
 3. **File Reading Issues**: Check Modal volume permissions and file paths
 4. **LangSmith Traces Missing**: Verify `langsmith-secret` is configured in Modal
+5. **Authentication Issues**: Run `modal token new` to refresh authentication
 
 ### Getting Help
 
 ```bash
-# Show all available commands
-ocean --help
+# Run summary analysis for a benchmark
+ocean analyze summary <benchmark_id>
 
-# Show analyze command help
-ocean analyze --help
+# Run task-specific analysis
+ocean analyze benchmark-task <benchmark_id> <task_id>
 
-# Deploy the Ocean Agent
-ocean analyze deploy
-
-# Test analysis
-ocean analyze run <benchmark_id>
 ```
 
 ## Advanced Usage
-
-### Custom Analysis Instructions
-
-```bash
-# Focus on specific aspects
-ocean analyze process "Analyze error patterns and success factors" <benchmark_id>
-
-# Performance analysis
-ocean analyze process "Focus on performance metrics and optimization opportunities" <benchmark_id>
-
-# Detailed investigation
-ocean analyze process "Provide detailed analysis of task failures and recommendations" <benchmark_id>
-```
 
 ### File Management
 
 All analysis artifacts are automatically saved to the Modal volume:
 - Location: `/data/benchmarks/<benchmark_id>/`
-- Files: `benchmark_summary_analysis.md`, `task_analysis_<task_id>.md`, `final_report.md`
+- Files: `data/summary/data.md`, `data/tasks/<task_id>/data.md`, `report/summary/report.md`, `report/tasks/<task_id>/report.md`
 - Persistence: Files persist across analysis runs
 - Modal-Only: All file operations restricted to Modal cloud environment
 

@@ -137,7 +137,7 @@ class KrakenAgent:
 
             # Define output mode for summary generation - specific sections only
             output_mode = {
-                "description": "Analyze the benchmark run {benchmark_run_id} and provide a report with ONLY these sections: 1) Executive Summary, 2) Key Findings (Finding 1: issue, impact, technical details; Finding 2), 3) Task Context (test ID, benchmark run, model, timestamp, category, verification status). Do not include any other sections.",
+                "description": """Analyze the benchmark run {benchmark_run_id}""",
                 "format": "markdown",
                 "sections": ["executive_summary", "key_findings", "task_context"],
                 "max_length": 2000,
@@ -154,8 +154,11 @@ class KrakenAgent:
                 research_files=[]
             )
 
-            # Update state with report content
-            state["report_content"] = report_result.get("report_content", "Report generation failed")
+            # Update state with report content - extract from state object
+            if isinstance(report_result, dict) and "report_content" in report_result:
+                state["report_content"] = report_result["report_content"]
+            else:
+                state["report_content"] = str(report_result)
             state["current_phase"] = "report"
 
             logger.info("Report generation phase completed")
@@ -270,44 +273,6 @@ class KrakenAgent:
         except Exception as e:
             return f"Error running task analysis templates: {str(e)}"
 
-    @traceable(name="Analysis Report Generation Workflow", run_type="chain")
-    def _generate_analysis_report(self, instruction: str, benchmark_run_id: str, analysis_type: str, analysis_result: str, task_id: str = None) -> str:
-        """Generate a report using the report agent after analysis is complete."""
-        try:
-            # Define output mode for analysis report generation - specific sections only
-            output_mode = {
-                "description": f"Generate a report for {analysis_type} analysis of benchmark run {benchmark_run_id} with ONLY these sections: 1) Executive Summary, 2) Key Findings (Finding 1: issue, impact, technical details; Finding 2), 3) Task Context (test ID, benchmark run, model, timestamp, category, verification status). Do not include any other sections.",
-                "format": "markdown",
-                "sections": ["executive_summary", "key_findings", "task_context"],
-                "max_length": 2000,
-                "focus": "concise",
-                "strict_sections": True
-            }
-            
-            # Create research files list (the analysis files that were generated)
-            research_files = []
-            if analysis_type == "summary":
-                # For summary analysis, use the summary file
-                research_files = ["benchmark_summary_analysis.md"]
-            elif analysis_type == "task" and task_id:
-                # For task analysis, prioritize the task file
-                research_files = [f"task_analysis_{task_id}.md"]
-            
-            
-            # Execute the report generation loop
-            report_result = self.report_loop.process(
-                instruction=instruction,
-                benchmark_run_id=benchmark_run_id,
-                task_id=task_id,
-                output_mode=output_mode,
-                research_files=research_files
-            )
-            
-            return report_result
-            
-        except Exception as e:
-            logger.error(f"Error generating analysis report: {e}")
-            return f"Error generating report: {str(e)}"
 
     @traceable(name="Kraken Command Processing", run_type="chain")
     def process_with_command(self, instruction: str, command: str = "research", benchmark_run_id: str = "unknown_benchmark", task_id: str = "unknown_task") -> str:
@@ -317,24 +282,40 @@ class KrakenAgent:
         """
         try:
             if command == "analyze":
-                # Run summary analysis directly, then go to report
+                # Run summary analysis directly, then go to report phase
                 logger.info("Running summary analysis - SQL_TEMPLATES")
                 analysis_result = self._run_summary_analysis(benchmark_run_id)
                 
-                # After analysis, generate report
+                # After analysis, go to report phase
                 logger.info("Generating report for summary analysis")
-                report_result = self._generate_analysis_report(instruction, benchmark_run_id, "summary", analysis_result, task_id)
-                return report_result
+                state = {
+                    "instruction": instruction,
+                    "benchmark_run_id": benchmark_run_id,
+                    "task_id": task_id,
+                    "research_findings": [],
+                    "report_content": "",
+                    "current_phase": "research"
+                }
+                result_state = self._report_phase(state)
+                return result_state.get("report_content", "Report generation failed")
                 
             elif command == "benchmark-task":
-                # Run task-specific analysis directly, then go to report
+                # Run task-specific analysis directly, then go to report phase
                 logger.info("Running task analysis - task-specific analysis")
                 analysis_result = self._run_per_task_analysis(benchmark_run_id, task_id)
                 
-                # After analysis, generate report
+                # After analysis, go to report phase
                 logger.info("Generating report for task analysis")
-                report_result = self._generate_analysis_report(instruction, benchmark_run_id, "task", analysis_result, task_id)
-                return report_result
+                state = {
+                    "instruction": instruction,
+                    "benchmark_run_id": benchmark_run_id,
+                    "task_id": task_id,
+                    "research_findings": [],
+                    "report_content": "",
+                    "current_phase": "research"
+                }
+                result_state = self._report_phase(state)
+                return result_state.get("report_content", "Report generation failed")
                 
             else:
                 # Route to unified LangGraph workflow for research commands

@@ -35,11 +35,13 @@ def write_file(content: str, directory: str, file_type: str = "report", task_id:
     base_path = ensure_modal_volume_directory(directory)
     
     if file_type == "data" and task_id:
-        file_path = Path(base_path) / "data" / "tasks" / f"{task_id}_data" / "data.md"
+        file_path = Path(base_path) / "data" / "tasks" / task_id / "data.md"
     elif file_type == "data":
-        file_path = Path(base_path) / "data" / "summary_data" / "data.md"
-    else:  # report
-        file_path = Path(base_path) / "report" / "final_report" / "report.md"
+        file_path = Path(base_path) / "data" / "summary" / "data.md"
+    elif file_type == "report" and task_id:
+        file_path = Path(base_path) / "report" / "tasks" / task_id / "report.md"
+    else:  # report summary
+        file_path = Path(base_path) / "report" / "summary" / "report.md"
     
     file_path.parent.mkdir(parents=True, exist_ok=True)
     
@@ -53,9 +55,11 @@ def list_files(directory: str, file_type: str = None, task_id: str = None) -> st
     base_path = get_modal_volume_path(directory)
     
     if file_type == "data" and task_id:
-        search_path = Path(base_path) / "data" / "tasks" / f"{task_id}_data"
+        search_path = Path(base_path) / "data" / "tasks" / task_id
     elif file_type == "data":
         search_path = Path(base_path) / "data"
+    elif file_type == "report" and task_id:
+        search_path = Path(base_path) / "report" / "tasks" / task_id
     elif file_type == "report":
         search_path = Path(base_path) / "report"
     else:
@@ -81,11 +85,13 @@ def read_file(directory: str, file_type: str = "report", task_id: str = None) ->
     base_path = get_modal_volume_path(directory)
     
     if file_type == "data" and task_id:
-        file_path = Path(base_path) / "data" / "tasks" / f"{task_id}_data" / "data.md"
+        file_path = Path(base_path) / "data" / "tasks" / task_id / "data.md"
     elif file_type == "data":
-        file_path = Path(base_path) / "data" / "summary_data" / "data.md"
-    else:  # report
-        file_path = Path(base_path) / "report" / "final_report" / "report.md"
+        file_path = Path(base_path) / "data" / "summary" / "data.md"
+    elif file_type == "report" and task_id:
+        file_path = Path(base_path) / "report" / "tasks" / task_id / "report.md"
+    else:  # report summary
+        file_path = Path(base_path) / "report" / "summary" / "report.md"
     
     with open(file_path, 'r', encoding='utf-8') as f:
         content = f.read()
@@ -163,11 +169,13 @@ def grep(pattern: str, directory: str, file_type: str = "data", task_id: str = N
     base_path = get_modal_volume_path(directory)
     
     if file_type == "data" and task_id:
-        file_path = Path(base_path) / "data" / "tasks" / f"{task_id}_data" / "data.md"
+        file_path = Path(base_path) / "data" / "tasks" / task_id / "data.md"
     elif file_type == "data":
-        file_path = Path(base_path) / "data" / "summary_data" / "data.md"
-    else:  # report
-        file_path = Path(base_path) / "report" / "final_report" / "report.md"
+        file_path = Path(base_path) / "data" / "summary" / "data.md"
+    elif file_type == "report" and task_id:
+        file_path = Path(base_path) / "report" / "tasks" / task_id / "report.md"
+    else:  # report summary
+        file_path = Path(base_path) / "report" / "summary" / "report.md"
     
     if not file_path.exists():
         return f"ERROR: File not found: {file_path}"
