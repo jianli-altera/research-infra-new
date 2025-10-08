@@ -9,12 +9,65 @@ implemented using LangChain StructuredTool for proper integration with LangGraph
 import logging
 import os
 import subprocess
+from enum import Enum
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
 from langchain_core.tools import StructuredTool
 
 logger = logging.getLogger(__name__)
+
+
+class FileType(Enum):
+    """Enum for file types to ensure type safety."""
+    DATA = "data"
+    REPORT = "report"
+
+
+def get_file_path(base_path: str, file_type: FileType, task_id: Optional[str] = None) -> Path:
+    """
+    Helper function to construct file paths based on file type and task ID.
+    
+    Args:
+        base_path: Base directory path
+        file_type: Type of file (data or report)
+        task_id: Optional task ID for task-specific files
+        
+    Returns:
+        Path object for the target file
+    """
+    # Data files are always .json, report files are always .md
+    if file_type == FileType.DATA and task_id:
+        return Path(base_path) / "data" / "tasks" / task_id / "data.json"
+    elif file_type == FileType.DATA:
+        return Path(base_path) / "data" / "summary" / "data.json"
+    elif file_type == FileType.REPORT and task_id:
+        return Path(base_path) / "report" / "tasks" / task_id / "report.md"
+    else:  # report summary
+        return Path(base_path) / "report" / "summary" / "report.md"
+
+
+def get_search_path(base_path: str, file_type: FileType, task_id: Optional[str] = None) -> Path:
+    """
+    Helper function to construct search paths for listing files.
+    
+    Args:
+        base_path: Base directory path
+        file_type: Type of file (data or report)
+        task_id: Optional task ID for task-specific directories
+        
+    Returns:
+        Path object for the search directory
+    """
+    if file_type == FileType.DATA and task_id:
+        return Path(base_path) / "data" / "tasks" / task_id
+    elif file_type == FileType.DATA:
+        return Path(base_path) / "data"
+    elif file_type == FileType.REPORT and task_id:
+        return Path(base_path) / "report" / "tasks" / task_id
+    else:  # report summary
+        return Path(base_path) / "report"
+
 
 def get_modal_volume_path(benchmark_run_id: str) -> str:
     """Get the Modal volume path for a benchmark run, organized by benchmark/run."""
@@ -34,34 +87,93 @@ def write_file(content: str, directory: str, file_type: str = "report", task_id:
     """Write content to a file with simplified directory organization."""
     base_path = ensure_modal_volume_directory(directory)
     
-    if file_type == "data" and task_id:
-        file_path = Path(base_path) / "data" / "tasks" / task_id / "data.md"
-    elif file_type == "data":
-        file_path = Path(base_path) / "data" / "summary" / "data.md"
-    elif file_type == "report" and task_id:
-        file_path = Path(base_path) / "report" / "tasks" / task_id / "report.md"
-    else:  # report summary
-        file_path = Path(base_path) / "report" / "summary" / "report.md"
+    # Convert string to enum for type safety
+    file_type_enum = FileType(file_type) if isinstance(file_type, str) else file_type
+    file_path = get_file_path(base_path, file_type_enum, task_id)
     
     file_path.parent.mkdir(parents=True, exist_ok=True)
     
-    with open(file_path, 'w', encoding='utf-8') as f:
-        f.write(content)
+    # Handle data files (always JSON)
+    if file_type_enum == FileType.DATA:
+        # Check if content contains BenchmarkExecutionResponse and convert to JSON
+        if "BenchmarkExecutionResponse" in content and content.startswith("Stdout:"):
+            try:
+                # Import Ocean models for proper object handling
+                from fundamental_ocean.models import BenchmarkExecutionResponse, AgentTrace, VerificationResultResponse
+                import json
+                
+                # Find the BenchmarkExecutionResponse object in the content
+                response_start = content.find("BenchmarkExecutionResponse(")
+                if response_start != -1:
+                    # Find the end of the response object
+                    paren_count = 0
+                    start_pos = response_start + len("BenchmarkExecutionResponse(")
+                    end_pos = start_pos
+                    
+                    for i, char in enumerate(content[start_pos:], start_pos):
+                        if char == '(':
+                            paren_count += 1
+                        elif char == ')':
+                            paren_count -= 1
+                            if paren_count == -1:
+                                end_pos = i
+                                break
+                    
+                    # Extract the response object string
+                    response_str = content[response_start:end_pos+1]
+                    
+                    # Create a safe namespace with the required classes
+                    namespace = {
+                        'BenchmarkExecutionResponse': BenchmarkExecutionResponse,
+                        'AgentTrace': AgentTrace,
+                        'VerificationResultResponse': VerificationResultResponse,
+                        '__builtins__': {}
+                    }
+                    
+                    # Evaluate the object to get the actual Pydantic instance
+                    benchmark_response = eval(response_str, namespace)
+                    
+                    # Convert to JSON and save
+                    json_content = json.dumps(benchmark_response.model_dump(), indent=2)
+                    
+                    with open(file_path, 'w', encoding='utf-8') as f:
+                        f.write(json_content)
+                        
+                    return f"Successfully wrote {len(json_content)} characters (JSON) to {file_path}"
+            except (NameError, SyntaxError, ValueError, IndexError, Exception) as e:
+                # If conversion fails, write original content as JSON
+                pass
         
-    return f"Successfully wrote {len(content)} characters to {file_path}"
+        # For data files, ensure content is valid JSON
+        try:
+            import json
+            # Try to parse as JSON to validate
+            json.loads(content)
+            # If valid JSON, write as-is
+            with open(file_path, 'w', encoding='utf-8') as f:
+                f.write(content)
+            return f"Successfully wrote {len(content)} characters (JSON) to {file_path}"
+        except json.JSONDecodeError:
+            # If not valid JSON, wrap in a JSON object
+            json_content = json.dumps({"content": content}, indent=2)
+            with open(file_path, 'w', encoding='utf-8') as f:
+                f.write(json_content)
+            return f"Successfully wrote {len(json_content)} characters (JSON) to {file_path}"
+    
+    # Handle report files (always markdown)
+    else:
+        with open(file_path, 'w', encoding='utf-8') as f:
+            f.write(content)
+        return f"Successfully wrote {len(content)} characters (Markdown) to {file_path}"
 
 def list_files(directory: str, file_type: str = None, task_id: str = None) -> str:
     """List files in simplified directory organization."""
     base_path = get_modal_volume_path(directory)
     
-    if file_type == "data" and task_id:
-        search_path = Path(base_path) / "data" / "tasks" / task_id
-    elif file_type == "data":
-        search_path = Path(base_path) / "data"
-    elif file_type == "report" and task_id:
-        search_path = Path(base_path) / "report" / "tasks" / task_id
-    elif file_type == "report":
-        search_path = Path(base_path) / "report"
+    if file_type:
+        # Convert string to enum for type safety
+        file_type_enum = FileType(file_type) if isinstance(file_type, str) else file_type
+        search_path = get_search_path(base_path, file_type_enum, task_id)
     else:
         search_path = Path(base_path)
     
@@ -84,14 +196,12 @@ def read_file(directory: str, file_type: str = "report", task_id: str = None) ->
     """Read content from a file with simplified directory organization."""
     base_path = get_modal_volume_path(directory)
     
-    if file_type == "data" and task_id:
-        file_path = Path(base_path) / "data" / "tasks" / task_id / "data.md"
-    elif file_type == "data":
-        file_path = Path(base_path) / "data" / "summary" / "data.md"
-    elif file_type == "report" and task_id:
-        file_path = Path(base_path) / "report" / "tasks" / task_id / "report.md"
-    else:  # report summary
-        file_path = Path(base_path) / "report" / "summary" / "report.md"
+    # Convert string to enum for type safety
+    file_type_enum = FileType(file_type) if isinstance(file_type, str) else file_type
+    file_path = get_file_path(base_path, file_type_enum, task_id)
+    
+    if not file_path.exists():
+        return f"ERROR: File not found: {file_path}"
     
     with open(file_path, 'r', encoding='utf-8') as f:
         content = f.read()
@@ -161,140 +271,84 @@ def run_code(code: str) -> str:
         logger.error(f"Error in persistent Python process: {e}")
         return f"Error executing code: {str(e)}"
 
-def grep(pattern: str, directory: str, file_type: str = "data", task_id: str = None) -> str:
+def grep(pattern: str, benchmark_run_id: str, file_type: str = "data", task_id: str = None) -> str:
     """Search for a pattern in a file using grep-like functionality."""
-    # Import Ocean models for proper object handling
-    from fundamental_ocean.models import BenchmarkExecutionResponse, AgentTrace, VerificationResultResponse
+    import json
     
-    base_path = get_modal_volume_path(directory)
+    base_path = get_modal_volume_path(benchmark_run_id)
     
-    if file_type == "data" and task_id:
-        file_path = Path(base_path) / "data" / "tasks" / task_id / "data.md"
-    elif file_type == "data":
-        file_path = Path(base_path) / "data" / "summary" / "data.md"
-    elif file_type == "report" and task_id:
-        file_path = Path(base_path) / "report" / "tasks" / task_id / "report.md"
-    else:  # report summary
-        file_path = Path(base_path) / "report" / "summary" / "report.md"
+    # Convert string to enum for type safety
+    file_type_enum = FileType(file_type) if isinstance(file_type, str) else file_type
+    file_path = get_file_path(base_path, file_type_enum, task_id)
     
     if not file_path.exists():
         return f"ERROR: File not found: {file_path}"
     
-    # Read file and search for pattern with JSON parsing support
-    matches = []
     try:
         with open(file_path, 'r', encoding='utf-8') as f:
             content = f.read()
             
-            # Check if content contains BenchmarkExecutionResponse
-            if "BenchmarkExecutionResponse" in content:
+            # Handle data files (JSON)
+            if file_type_enum == FileType.DATA:
                 try:
-                    # Find the BenchmarkExecutionResponse object in the content
-                    response_start = content.find("BenchmarkExecutionResponse(")
-                    if response_start != -1:
-                        # Find the end of the response object
-                        paren_count = 0
-                        start_pos = response_start + len("BenchmarkExecutionResponse(")
-                        end_pos = start_pos
-                        
-                        for i, char in enumerate(content[start_pos:], start_pos):
-                            if char == '(':
-                                paren_count += 1
-                            elif char == ')':
-                                paren_count -= 1
-                                if paren_count == -1:
-                                    end_pos = i
-                                    break
-                        
-                        # Extract the response object string
-                        response_str = content[response_start:end_pos+1]
-                        
-                        # Create a safe namespace with the required classes
-                        namespace = {
-                            'BenchmarkExecutionResponse': BenchmarkExecutionResponse,
-                            'AgentTrace': AgentTrace,
-                            'VerificationResultResponse': VerificationResultResponse,
-                            '__builtins__': {}
-                        }
-                        
-                        # Evaluate the object to get the actual Pydantic instance
-                        benchmark_response = eval(response_str, namespace)
-                        
-                        # Search using the actual Pydantic object
-                        def search_pydantic_object(obj, pattern, path=""):
-                            results = []
-                            
-                            if hasattr(obj, 'model_dump'):
-                                # It's a Pydantic model
-                                data = obj.model_dump()
-                                for field_name, field_value in data.items():
-                                    current_path = f"{path}.{field_name}" if path else field_name
-                                    
-                                    # Check field name
-                                    if pattern.lower() in field_name.lower():
-                                        results.append(f"{current_path}: {field_value}")
-                                    
-                                    # Check field value
-                                    if isinstance(field_value, str) and pattern.lower() in field_value.lower():
-                                        results.append(f"{current_path}: {field_value}")
-                                    
-                                    # Recursively search nested objects
-                                    if isinstance(field_value, dict):
-                                        results.extend(search_pydantic_object(field_value, pattern, current_path))
-                                    elif isinstance(field_value, list):
-                                        for i, item in enumerate(field_value):
-                                            if hasattr(item, 'model_dump') or isinstance(item, dict):
-                                                results.extend(search_pydantic_object(item, pattern, f"{current_path}[{i}]"))
-                            elif isinstance(obj, dict):
-                                # Regular dict
-                                for key, value in obj.items():
-                                    current_path = f"{path}.{key}" if path else key
-                                    if pattern.lower() in key.lower():
-                                        results.append(f"{current_path}: {value}")
-                                    if isinstance(value, str) and pattern.lower() in value.lower():
-                                        results.append(f"{current_path}: {value}")
-                                    if isinstance(value, (dict, list)):
-                                        results.extend(search_pydantic_object(value, pattern, current_path))
-                            elif isinstance(obj, list):
-                                for i, item in enumerate(obj):
-                                    current_path = f"{path}[{i}]"
-                                    if hasattr(item, 'model_dump') or isinstance(item, (dict, list)):
-                                        results.extend(search_pydantic_object(item, pattern, current_path))
-                            
-                            return results
-                        
-                        pydantic_matches = search_pydantic_object(benchmark_response, pattern)
-                        if pydantic_matches:
-                            return f"Found {len(pydantic_matches)} matches in BenchmarkExecutionResponse object:\n" + "\n".join(pydantic_matches)
-                                
-                except (NameError, SyntaxError, ValueError, IndexError, Exception) as e:
-                    # If object evaluation fails, fall back to text search
-                    if pattern.lower() in content.lower():
-                        lines = content.split('\n')
-                        matching_lines = []
-                        for line_num, line in enumerate(lines, 1):
-                            if pattern.lower() in line.lower():
-                                matching_lines.append(f"{line_num}: {line.strip()}")
-                        
-                        if matching_lines:
-                            return f"Found {len(matching_lines)} matches (text fallback):\n" + "\n".join(matching_lines)
+                    data = json.loads(content)
+                    matches = search_json_object(data, pattern)
+                    if matches:
+                        return f"Found {len(matches)} matches in JSON data:\n" + "\n".join(matches)
+                    else:
+                        return f"No matches found for pattern '{pattern}' in JSON data"
+                except json.JSONDecodeError:
+                    return f"ERROR: File is not valid JSON: {file_path}"
             
-            # Simple text search for patterns
-            lines = content.split('\n')
-            for line_num, line in enumerate(lines, 1):
-                if pattern.lower() in line.lower():
-                    matches.append(f"{line_num}: {line.rstrip()}")
-            
-            if matches:
-                result = f"Found {len(matches)} matches for pattern '{pattern}':\n\n"
-                result += "\n".join(matches)
-                return result
+            # Handle report files (Markdown)
             else:
-                return f"No matches found for pattern '{pattern}'"
+                lines = content.split('\n')
+                matches = []
+                for line_num, line in enumerate(lines, 1):
+                    if pattern.lower() in line.lower():
+                        matches.append(f"{line_num}: {line.rstrip()}")
+                
+                if matches:
+                    result = f"Found {len(matches)} matches for pattern '{pattern}':\n\n"
+                    result += "\n".join(matches)
+                    return result
+                else:
+                    return f"No matches found for pattern '{pattern}'"
             
     except Exception as e:
         logger.error(f"Error in grep tool: {str(e)}")
         return f"Error in grep tool: {str(e)}"
+
+
+def search_json_object(obj, pattern, path=""):
+    """Recursively search for a pattern in a JSON object."""
+    results = []
+    
+    if isinstance(obj, dict):
+        for key, value in obj.items():
+            current_path = f"{path}.{key}" if path else key
+            
+            # Check key
+            if pattern.lower() in key.lower():
+                results.append(f"{current_path}: {value}")
+            
+            # Check value
+            if isinstance(value, str) and pattern.lower() in value.lower():
+                results.append(f"{current_path}: {value}")
+            
+            # Recursively search nested objects
+            if isinstance(value, (dict, list)):
+                results.extend(search_json_object(value, pattern, current_path))
+                
+    elif isinstance(obj, list):
+        for i, item in enumerate(obj):
+            current_path = f"{path}[{i}]"
+            if isinstance(item, (dict, list)):
+                results.extend(search_json_object(item, pattern, current_path))
+            elif isinstance(item, str) and pattern.lower() in item.lower():
+                results.append(f"{current_path}: {item}")
+    
+    return results
 
 # ===== TOOL REGISTRY =====
 
