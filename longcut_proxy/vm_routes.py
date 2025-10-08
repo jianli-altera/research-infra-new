@@ -118,10 +118,10 @@ async def post_vm_heartbeat(hostname: str, heartbeat: VMHeartbeatRequest):
             "instance": heartbeat.instance,
         }
 
-        vm_heartbeat_dict[hostname] = heartbeat_data
+        await vm_heartbeat_dict.put.aio(hostname, heartbeat_data)
 
         # Check for pending one-shot control commands
-        control = vm_control_dict.get(hostname, {})
+        control = await vm_control_dict.get.aio(hostname, {})
         should_sync = bool(control.get("should_sync", False))
         should_reboot = bool(control.get("should_reboot", False))
         force_reboot = bool(control.get("force_reboot", False))
@@ -159,7 +159,7 @@ async def post_vm_heartbeat(hostname: str, heartbeat: VMHeartbeatRequest):
 async def get_vm_heartbeat(hostname: str):
     """Get the most recent hartbeat from a VM."""
     try:
-        heartbeat_entry = vm_heartbeat_dict.get(hostname)
+        heartbeat_entry = await vm_heartbeat_dict.get.aio(hostname)
         
         if not heartbeat_entry:
             raise HTTPException(
@@ -180,7 +180,7 @@ async def get_all_vm_stats():
     """Get statistics about all VMs derived from latest data."""
     try:
         # Get all VM hostnames from latest heartbeat dict
-        hostnames = list(vm_heartbeat_dict.keys())
+        hostnames = list(await vm_heartbeat_dict.keys.aio())
         
         # Initialize counters
         state_counts = {"idle": 0, "running": 0, "draining": 0, "syncing": 0, "stopping": 0, "dead": 0}
@@ -190,7 +190,7 @@ async def get_all_vm_stats():
 
         # Process each VM
         for hostname in hostnames:
-            vm_status = vm_status_dict.get(hostname)
+            vm_status = await vm_status_dict.get.aio(hostname)
             if not vm_status:
                 continue
             
@@ -262,7 +262,7 @@ class VMControlResponse(BaseModel):
     issued_at: str
 
 
-def _set_vm_control(hostname: str, action: str) -> None:
+async def _set_vm_control(hostname: str, action: str) -> None:
     """Set one-shot control command for a single VM."""
     payload = {"should_sync": False, "should_reboot": False, "force_reboot": False}
     if action == "sync":
@@ -273,12 +273,12 @@ def _set_vm_control(hostname: str, action: str) -> None:
         payload["force_reboot"] = True
     else:
         raise ValueError("Invalid action")
-    vm_control_dict[hostname] = {**payload, "issued_at": datetime.now().isoformat()}
+    await vm_control_dict.put.aio(hostname, {**payload, "issued_at": datetime.now().isoformat()})
 
 @vm_router.get("/vm/{hostname}/link")
 async def get_vm_link(hostname: str):
     """Get the link for a VM."""
-    vm_status = vm_status_dict.get(hostname)
+    vm_status = await vm_status_dict.get.aio(hostname)
     if not vm_status:
         raise HTTPException(status_code=404, detail=f"VM {hostname} not found")
     instance_id = vm_status.get("instance_id")
@@ -291,7 +291,7 @@ async def get_vm_link(hostname: str):
 
 @vm_router.post("/vm/{hostname}/sync")
 async def sync_vm(hostname: str):
-    _set_vm_control(hostname, "sync")
+    await _set_vm_control(hostname, "sync")
     return ORJSONResponse(
         status_code=200,
         content=VMControlResponse(
@@ -305,7 +305,7 @@ async def sync_vm(hostname: str):
 
 @vm_router.post("/vm/{hostname}/reboot")
 async def reboot_vm(hostname: str):
-    _set_vm_control(hostname, "reboot")
+    await _set_vm_control(hostname, "reboot")
     return ORJSONResponse(
         status_code=200,
         content=VMControlResponse(
@@ -319,7 +319,7 @@ async def reboot_vm(hostname: str):
 
 @vm_router.post("/vm/{hostname}/force_reboot")
 async def force_reboot_vm(hostname: str):
-    _set_vm_control(hostname, "force_reboot")
+    await _set_vm_control(hostname, "force_reboot")
     return ORJSONResponse(
         status_code=200,
         content=VMControlResponse(
@@ -339,16 +339,16 @@ class BulkControlRequest(BaseModel):
     confirmation_code: Optional[str] = None
 
 
-def _list_all_known_vms() -> list[str]:
+async def _list_all_known_vms() -> list[str]:
     try:
-        return list(vm_heartbeat_dict.keys())
+        return list(await vm_heartbeat_dict.keys.aio())
     except Exception:
         return []
 
 
-def _generate_bulk_confirmation(action: str) -> dict:
+async def _generate_bulk_confirmation(action: str) -> dict:
     current_time = datetime.utcnow()
-    hostnames = _list_all_known_vms()
+    hostnames = await _list_all_known_vms()
     count = len(hostnames)
     if count == 0:
         return {
@@ -361,12 +361,12 @@ def _generate_bulk_confirmation(action: str) -> dict:
 
     code = secrets.token_urlsafe(16)
     expires_at = current_time + timedelta(minutes=5)
-    vm_confirmation_codes_dict[code] = {
+    await vm_confirmation_codes_dict.put.aio(code, {
         "created_at": current_time.isoformat(),
         "expires_at": expires_at.isoformat(),
         "action": action,
         "hostnames": hostnames,
-    }
+    })
     logger.warning(f"{action.upper()} confirmation requested for {count} VMs")
     return {
         "status": "confirmation_required",
@@ -379,9 +379,9 @@ def _generate_bulk_confirmation(action: str) -> dict:
     }
 
 
-def _validate_and_apply_bulk(code: str, action: str) -> dict:
+async def _validate_and_apply_bulk(code: str, action: str) -> dict:
     current_time = datetime.utcnow()
-    data = vm_confirmation_codes_dict.get(code)
+    data = await vm_confirmation_codes_dict.get.aio(code)
     if not data:
         raise HTTPException(status_code=403, detail="Invalid confirmation code")
 
@@ -396,19 +396,19 @@ def _validate_and_apply_bulk(code: str, action: str) -> dict:
     except Exception:
         expires_at = current_time
     if current_time > expires_at:
-        pop_or_none(vm_confirmation_codes_dict, code)
+        await pop_or_none(vm_confirmation_codes_dict, code)
         raise HTTPException(status_code=403, detail="Confirmation code expired")
 
     hostnames: list[str] = data.get("hostnames", [])  # type: ignore[assignment]
     for hn in hostnames:
         if action == "sync_all":
-            _set_vm_control(hn, "sync")
+            await _set_vm_control(hn, "sync")
         elif action == "reboot_all":
-            _set_vm_control(hn, "reboot")
+            await _set_vm_control(hn, "reboot")
         elif action == "force_reboot_all":
-            _set_vm_control(hn, "force_reboot")
+            await _set_vm_control(hn, "force_reboot")
 
-    pop_or_none(vm_confirmation_codes_dict, code)
+    await pop_or_none(vm_confirmation_codes_dict, code)
     return {"affected": len(hostnames), "hostnames": hostnames}
 
 
@@ -416,8 +416,8 @@ def _validate_and_apply_bulk(code: str, action: str) -> dict:
 async def sync_all_vms(request: BulkControlRequest):
     action = "sync_all"
     if not request.confirmation_code:
-        return ORJSONResponse(status_code=200, content=_generate_bulk_confirmation(action))
-    result = _validate_and_apply_bulk(request.confirmation_code, action)
+        return ORJSONResponse(status_code=200, content=await _generate_bulk_confirmation(action))
+    result = await _validate_and_apply_bulk(request.confirmation_code, action)
     return ORJSONResponse(
         status_code=200,
         content={
@@ -434,7 +434,7 @@ async def reboot_all_vms(request: BulkControlRequest):
     action = "reboot_all"
     if not request.confirmation_code:
         return ORJSONResponse(status_code=200, content=_generate_bulk_confirmation(action))
-    result = _validate_and_apply_bulk(request.confirmation_code, action)
+    result = await _validate_and_apply_bulk(request.confirmation_code, action)
     return ORJSONResponse(
         status_code=200,
         content={
@@ -452,7 +452,7 @@ async def force_reboot_all_vms(request: BulkControlRequest):
     action = "force_reboot_all"
     if not request.confirmation_code:
         return ORJSONResponse(status_code=200, content=_generate_bulk_confirmation(action))
-    result = _validate_and_apply_bulk(request.confirmation_code, action)
+    result = await _validate_and_apply_bulk(request.confirmation_code, action)
     return ORJSONResponse(
         status_code=200,
         content={
