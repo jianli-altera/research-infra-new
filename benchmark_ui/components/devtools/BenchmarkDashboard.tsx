@@ -509,11 +509,9 @@ export function BenchmarkDashboard({
           </div>
         ) : (
           <div className="flex gap-2 items-center">
-            <span className="text-sm text-gray-500">View-only access</span>
-            <Button onClick={() => setShowNewRunDialog(true)} className="flex items-center gap-2">
-              <Play className="w-4 h-4" />
-              New Benchmark Run
-            </Button>
+            <span className="text-sm text-gray-500 px-3 py-2 bg-gray-100 rounded-md">
+              View-only access • Only @altera.al users can create tests or run benchmarks
+            </span>
           </div>
         )}
       </div>
