@@ -73,69 +73,6 @@ vm_confirmation_codes_dict = Dict.from_name(
 )
 logger.info("VM Modal Dicts initialized successfully")
 
-# def clear_session_and_checkpoint_data(session_id: str) -> None:
-#     """
-#     Clear session and associated checkpoint data.
-
-#     Args:
-#         session_id: The session ID to clear data for
-#     """
-#     if not session_id:
-#         return
-#     # Clear session from dict
-#     pop_or_none(session_dict, session_id)
-#     # Clear associated checkpoint if it exists
-#     pop_or_none(checkpoint_dict, session_id)
-
-
-# def clear_vm_session_mappings(hostname: str) -> Optional[str]:
-#     """
-#     Clear all session mappings for a VM.
-
-#     Args:
-#         hostname: The VM hostname to clear mappings for
-
-#     Returns:
-#         The session_id that was cleared, or None if no mapping existed
-#     """
-#     old_session = pop_or_none(vm_to_session_dict, hostname)
-#     if old_session:
-#         pop_or_none(session_to_vm_dict, old_session)
-#         logger.info(
-#             f"Cleared session mappings for VM {hostname} (was in session {old_session})"
-#         )
-
-#         # Clean up session and checkpoint data
-#         clear_session_and_checkpoint_data(old_session)
-
-#     return old_session
-
-
-# def update_vm_session_mappings(hostname: str, session_id: str) -> None:
-#     """
-#     Update bidirectional VM-session mappings, clearing any old mappings first.
-
-#     Args:
-#         hostname: The VM hostname
-#         session_id: The new session ID to map
-#     """
-#     if not session_id:
-#         return
-
-#     # Clear any previous session mapping for this VM
-#     old_session = vm_to_session_dict.get(hostname)
-#     if old_session and old_session != session_id:
-#         # Remove old mapping from session_to_vm
-#         pop_or_none(session_to_vm_dict, old_session)
-#         logger.info(
-#             f"Cleared old session mapping: VM {hostname} was in session {old_session}"
-#         )
-
-#     # Set new bidirectional mappings
-#     vm_to_session_dict[hostname] = session_id
-#     session_to_vm_dict[session_id] = hostname
-#     logger.info(f"VM {hostname} mapped to session {session_id}")
-
 @vm_router.get("/vm/{hostname}")
 async def get_vm_status(hostname: str):
     """

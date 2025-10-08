@@ -293,6 +293,7 @@ async def wait_for_tool_call(
         logger.info(f"Received response for tool_call_id {tool_call_id}")
         return message.get("payload", {})
     else:
+        print(message)
         raise HTTPException(status_code=400, detail=f"Received response for tool_call_id {tool_call_id} but it was not the expected response")
 
 async def wait_for_result(session_id: str, timeout_seconds = 300) -> dict:
