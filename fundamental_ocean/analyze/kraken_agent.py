@@ -197,37 +197,25 @@ class KrakenAgent:
                     "code": f"ocean.db.execute({formatted_query.replace(chr(10), ' ')!r})"
                 })
                 
+                # Clean up the result - remove "Stdout:" prefix if present
+                cleaned_result = sql_result
+                if sql_result.startswith("Stdout:"):
+                    cleaned_result = sql_result[7:].strip()
+                
                 # Store result for this template
                 template_result = {
                     "template_name": template_name,
                     "query": formatted_query,
-                    "result": sql_result
+                    "result": cleaned_result
                 }
                 all_results.append(template_result)
                 
-            # Create comprehensive content with all results
-            content = f"""
-
-            **Benchmark Run ID:** `{benchmark_run_id}`
-            **Analysis Timestamp:** {__import__('datetime').datetime.now().isoformat()}
-            **Total Templates Executed:** {len(SQL_TEMPLATES)}
-
-            """
-            
-            for i, result in enumerate(all_results, 1):
-                content += f"""## {i}. {result['template_name'].replace('_', ' ').title()}
-
-            **Results:**
-            ```
-            {result['result']}
-            ```
-
-            ---
-
-            """
+            # Create JSON content with all results
+            import json
+            json_content = json.dumps(all_results, indent=2)
                 
             save_result = TOOLS["write_file"].invoke({
-                "content": content,
+                "content": json_content,
                 "directory": benchmark_run_id,
                 "file_type": "data"
             })

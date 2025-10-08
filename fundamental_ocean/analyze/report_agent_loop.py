@@ -121,7 +121,7 @@ class ReportGenerationAgentLoop:
                     # The grep tool now handles extraction automatically
                     programmatic_results = TOOLS["grep"].invoke({
                         "pattern": "programmatic_details",
-                        "directory": benchmark_run_id,
+                        "benchmark_run_id": benchmark_run_id,
                         "file_type": "data",
                         "task_id": task_id
                     })
@@ -162,7 +162,7 @@ class ReportGenerationAgentLoop:
                                 try:
                                     pattern_results = TOOLS["grep"].invoke({
                                         "pattern": pattern,
-                                        "directory": benchmark_run_id,
+                                        "benchmark_run_id": benchmark_run_id,
                                         "file_type": "data",
                                         "task_id": task_id
                                     })
