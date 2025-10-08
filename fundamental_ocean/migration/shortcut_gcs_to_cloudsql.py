@@ -22,6 +22,7 @@ import psycopg2
 from typing import Dict, List, Optional
 from datetime import datetime, timedelta, timezone
 import argparse
+import hashlib
 from fundamental_ocean.models.models import (
     VerificationResult,
     AgentTrace,
@@ -41,6 +42,24 @@ GCS_BUCKET = get_gcs_bucket() or "shortcut-bg-task"
 
 print(f"CLOUDSQL_CONNECTION_STRING: {CLOUDSQL_CONNECTION_STRING}")
 print(f"GCS_BUCKET: {GCS_BUCKET}")
+
+
+def generate_trace_hash(task_def: Dict, task_result: Dict) -> str:
+    """Generate a short hash to ensure unique trace IDs for multiple runs."""
+    # Create a unique string from task definition and result
+    unique_content = json.dumps(
+        {
+            "task_id": task_def.get("task_id", ""),
+            "original_task_id": task_def.get("original_task_id", ""),
+            "trial_number": task_def.get("trial_number", ""),
+            "timestamp": task_result.get("timestamp", ""),
+            "total_time_ms": task_result.get("total_time_ms", ""),
+        },
+        sort_keys=True,
+    )
+
+    # Generate a short hash (first 8 characters)
+    return hashlib.md5(unique_content.encode()).hexdigest()[:8]
 
 
 class GCSToCloudSQLMigrator:
@@ -274,9 +293,24 @@ class GCSToCloudSQLMigrator:
                 score = summary_data["scores"][i]
 
             # Create verifier AgentTrace
+            # Include task_id and hash to make trace_id unique across different tasks and runs
+            task_id_for_trace = task_def.get("original_task_id", "") or task_id
+            # Use the verification result data to generate a unique hash
+            ver_hash = hashlib.md5(
+                json.dumps(
+                    {
+                        "task_id": task_id_for_trace,
+                        "ver_name": ver_name,
+                        "score": score,
+                        "total_time_ms": result_data.get("total_time_ms", ""),
+                    },
+                    sort_keys=True,
+                ).encode()
+            ).hexdigest()[:8]
+
             verifier_trace = AgentTrace(
                 agent_name="verifier",
-                trace_id=f"{task_def.get('request_id', '')}_{ver_name}",
+                trace_id=f"{task_def.get('request_id', '')}_{task_id_for_trace}_{ver_name}_{ver_hash}",
                 message_history=result_data.get("conversation_parts", []),
                 model="claude-sonnet-4-20250514",
             )
@@ -323,9 +357,23 @@ class GCSToCloudSQLMigrator:
             raise ValueError("task_result cannot be empty")
 
         # Create AgentTrace with proper defaults
+        # The trace_id needs to be unique per task, not per benchmark run
+        task_id = (
+            task_def.get("original_task_id", "") or task_def.get("task_id", "") or ""
+        )
+        request_id = task_def.get("request_id", "") or ""
+
+        # Add a hash to ensure uniqueness for multiple runs of the same task
+        trace_hash = generate_trace_hash(task_def, task_result)
+        unique_trace_id = (
+            f"{request_id}_{task_id}_{trace_hash}"
+            if task_id
+            else f"{request_id}_{trace_hash}"
+        )
+
         agent_trace = AgentTrace(
             agent_name="shortcut",
-            trace_id=task_def.get("request_id", "") or "",
+            trace_id=unique_trace_id,
             message_history=task_result.get("conversation_parts", []) or [],
             tools=task_def.get("tools", {}) or {},
             model=task_def.get("model", "claude-sonnet-4-20250514")
