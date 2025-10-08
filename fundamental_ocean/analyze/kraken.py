@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Kraken Agent - Multi-agent system that runs on Modal for research and report generation.
+Kraken Agent - Multi-agent system that runs on Modal for observability analysis and report generation.
 
 This module implements a research and report generation system using LangGraph's
 multi-agent workflow with proper handoffs between agents, running on Modal.
