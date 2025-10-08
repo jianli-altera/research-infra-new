@@ -1455,6 +1455,7 @@ def get_cookie(cookie_file: str, url: str) -> str | None:
         parsed_url.hostname.endswith("fundamental.vercel.app")
         or parsed_url.hostname.endswith("jeremy-benchmark.vercel.app")
         or parsed_url.hostname.endswith("dev.tryshortcut.ai")
+        or parsed_url.hostname.endswith("shortcut.ai")
     ):
         # Use staging cookie for preview deployments
         cookie = cookie_data.get("https://staging.tryshortcut.ai")
