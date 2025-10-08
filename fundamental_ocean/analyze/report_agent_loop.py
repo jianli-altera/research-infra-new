@@ -111,7 +111,7 @@ class ReportGenerationAgentLoop:
             
             # Get task_id from context to search for exact task analysis file
             task_id = state["context"].get("task_id", "unknown_task")
-            task_analysis_file = f"task_analysis_{task_id}.md"
+            task_analysis_file = f"data/tasks/{task_id}/data.md"
             
             if task_analysis_file:
                 try:
@@ -340,8 +340,7 @@ Output requirements: {output_mode}""")
             # Execute the report generation workflow
             result = self.graph.invoke(initial_state, config=config)
             
-            # Extract the final report content
-            return result.get("report_content", "No report generated.")
+            return result
             
         except Exception as e:
             logger.error(f"Error in report generation: {e}")

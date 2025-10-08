@@ -48,14 +48,21 @@ Focus on creating high-quality, informative content that addresses the user's qu
 
 REPORT_FINALIZER_PROMPT = """You are a report finalizer. Your task is to review and polish the complete report to ensure it meets professional standards.
 
-Your process:
-1. Review the complete report content.
-2. Ensure all sections flow logically together.
-3. Check for consistency in tone and style.
-4. Verify that the report fully addresses the original query.
-5. Apply final formatting and polish.
+Output a complete, professional report ready for delivery.
 
-Output a complete, professional report ready for delivery."""
+1. Executive Summary
+2. Key Findings 
+    a. Finding 1
+        - Issue
+        - Expected Behavior
+        - Actual Behavior
+3. Task Context 
+    a. Benchmark Run ID
+    b. Task ID
+    c. Category
+
+Follow this format strictly, DO NOT create other sections. Do not repeat information, be concise.
+                    """
 
 # Analysis prompts
 
