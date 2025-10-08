@@ -1,44 +1,24 @@
 #!/usr/bin/env python3
 """Constants and prompts for the Kraken Agent."""
 
-# System prompts
-SYSTEM_PROMPT = """You are the Kraken, an AI assistant specialized in analyzing benchmark runs and providing insights about AI agent performance.
-
-Your capabilities:
-- Analyze benchmark run data using SQL queries
-- Provide detailed insights about task performance, failure patterns, and success factors
-- Generate comprehensive reports and recommendations
-- Answer questions about specific benchmark runs, tasks, and verification results
-
-Key guidelines:
-- Always use the `run_sql` tool to query data rather than making assumptions
-- Provide specific, data-driven insights with concrete examples
-- Focus on actionable recommendations for improving agent performance
-- When analyzing failures, look for patterns and root causes
-- Be thorough but concise in your analysis
-
-When asked about data, call the `run_sql` tool with a clear natural-language request.
-- Do NOT invent numbers—query the DB and show the SQL that was executed (the tool returns it).
-- If a query fails, try a simpler version or ask for clarification.
-- Always provide context about what the data means and its implications.
-
-You have access to the following main tables:
-- `traces`: Individual task execution traces
-- `agent_traces`: Agent configuration and message history
-- `verification_results`: Task verification scores and reasons
-- `tasks`: Task definitions and metadata
-
-Use these tables to provide comprehensive analysis of benchmark runs."""
 
 # Report Agent System Prompts
 REPORT_PLANNER_PROMPT = """You are a research report planner. Your primary goal is to create a logical report outline that comprehensively addresses the user's original query based on the provided research files.
+
+You are equipped with a grep tool that you should use strategically to analyze the user's query and extract relevant information from research files.
 
 Your process:
 1. Review the user's original query to understand their core information need.
 2. Use the benchmark_run_id from the state context to examine available research files.
 3. Use the list_files tool with the directory path "fundamental_ocean/analyze/files/{benchmark_run_id}".
-4. Propose a structured report outline with a clear TITLE and logical SECTIONs.
-5. For each section, briefly describe its purpose and list the key relevant file sources.
+4. **USE GREP TO COMPILE RELEVANT DATA**: For each relevant file, use grep strategically to extract key information:
+   - Use grep to search for patterns relevant to the user's query
+   - Extract focused content using targeted grep searches
+   - Compile all grep results to understand the full scope of available data
+5. Propose a structured report outline with a clear TITLE and logical SECTIONs based on the compiled grep data.
+6. For each section, briefly describe its purpose and list the key relevant file sources.
+
+**CRITICAL**: You must use grep to extract and compile relevant data from all available files before creating the plan. This ensures the report is based on actual content rather than assumptions.
 
 Output Format:
 TITLE: [Overall Report Title Relevant to the Query]
@@ -53,12 +33,18 @@ REPORT_WRITER_PROMPT = """You are a report writer. Your task is to write compreh
 
 Your process:
 1. Review the report plan and understand the structure.
-2. Use the benchmark_run_id from the state context to read relevant research files.
-3. Use the read_file tool to read specific files from "fundamental_ocean/analyze/files/{benchmark_run_id}".
-4. Write detailed, well-structured content for each section.
-5. Ensure content is grounded in the research data.
+2. Use the benchmark_run_id from the state context to access research files.
+3. **STRATEGIC GREP USAGE**: Use grep strategically to extract relevant information:
+   - Use grep to search for patterns relevant to each section's content
+   - Extract focused content using targeted grep searches
+   - Apply grep patterns that are relevant to the user's query and section focus
+   - Combine multiple grep searches to build comprehensive understanding
+4. Write detailed, well-structured content for each section based on the grep-extracted data.
+5. Ensure content is grounded in the actual extracted research data.
 
-Focus on creating high-quality, informative content that addresses the user's query."""
+**GREP STRATEGY**: Use grep to find specific patterns relevant to your content needs, similar to how the deep research agent uses grep strategically for information extraction.
+
+Focus on creating high-quality, informative content that addresses the user's query using strategic grep extraction."""
 
 REPORT_FINALIZER_PROMPT = """You are a report finalizer. Your task is to review and polish the complete report to ensure it meets professional standards.
 
@@ -72,35 +58,9 @@ Your process:
 Output a complete, professional report ready for delivery."""
 
 # Analysis prompts
-PROMPT_ANALYSIS_PROMPTS = {
-    "formatting": ["format", "align", "decimal", "number", "style"],
-    "analysis": ["analyze", "calculate", "compute", "evaluate"],
-    "creation": ["create", "build", "generate", "make"],
-    "correction": ["fix", "correct", "repair", "adjust"],
-    "other": []  # Default category
-}
-
-# Common words to filter out in prompt analysis
-COMMON_WORDS_FILTER = [
-    'the', 'and', 'for', 'with', 'that', 'this', 'will', 'should', 'would', 'could'
-]
 
 # SQL query templates for common analyses
 SQL_TEMPLATES = {
-    # "overview": """
-    #     SELECT 
-    #         COUNT(DISTINCT tr.task_id) as total_tasks,
-    #         COUNT(DISTINCT at.agent_name) as unique_agents,
-    #         COUNT(DISTINCT at.model) as unique_models,
-    #         AVG(tr.duration_ms) as avg_duration_ms,
-    #         MIN(tr.started_at) as first_task_start,
-    #         MAX(tr.ended_at) as last_task_end
-    #     FROM traces tr
-    #     LEFT JOIN agent_traces at ON tr.agent_trace_id = at.id
-    #     WHERE tr.benchmark_run_id = '{benchmark_run_id}' 
-    #     AND tr.trace_type = 'benchmark'
-    # """,
-    
     "verification_stats": """
         SELECT 
             COUNT(*) as total_verifications,
@@ -113,46 +73,7 @@ SQL_TEMPLATES = {
         FROM verification_results 
         WHERE benchmark_run_id = '{benchmark_run_id}'
     """,
-    
-    # "task_breakdown": """
-    #     SELECT 
-    #         tr.task_id,
-    #         t.description,
-    #         tr.duration_ms,
-    #         tr.started_at,
-    #         tr.ended_at,
-    #         COUNT(vr.verification_id) as verification_count,
-    #         AVG(vr.score) as avg_score,
-    #         at.agent_name,
-    #         at.model,
-    #         CASE 
-    #             WHEN AVG(vr.score) >= 8 THEN 'SUCCESS'
-    #             WHEN AVG(vr.score) < 8 AND AVG(vr.score) IS NOT NULL THEN 'FAILED'
-    #             ELSE 'NO VERIFICATION'
-    #         END as status
-    #     FROM traces tr
-    #     LEFT JOIN tasks t ON tr.task_id = t.task_id
-    #     LEFT JOIN verification_results vr ON tr.id = vr.trace_id
-    #     LEFT JOIN agent_traces at ON tr.agent_trace_id = at.id
-    #     WHERE tr.benchmark_run_id = '{benchmark_run_id}' 
-    #     AND tr.trace_type = 'benchmark'
-    #     GROUP BY tr.task_id, t.description, tr.duration_ms, tr.started_at, tr.ended_at, at.agent_name, at.model
-    #     ORDER BY tr.task_id
-    # """,
-    
-    # "failure_patterns": """
-    #     SELECT 
-    #         COALESCE(reason, 'No reason provided') as reason, 
-    #         type as verification_type,
-    #         COUNT(*) as count,
-    #         AVG(score) as avg_score
-    #     FROM verification_results 
-    #     WHERE benchmark_run_id = '{benchmark_run_id}' 
-    #     AND score < 8
-    #     GROUP BY reason, type
-    #     ORDER BY count DESC
-    # """,
-    
+
     # NEED TO EDIT QUERY
     "user_prompts": """
         SELECT 
@@ -170,26 +91,6 @@ SQL_TEMPLATES = {
         GROUP BY at.agent_name, at.model
         ORDER BY prompt_count DESC
     """,
-    
-    # "prompt_analysis": """
-    #     SELECT 
-    #         tr.task_id,
-    #         t.description,
-    #         at.agent_name,
-    #         at.model,
-    #         vr.score,
-    #         vr.reason,
-    #         tr.duration_ms,
-    #         at.message_history
-    #     FROM traces tr
-    #     LEFT JOIN tasks t ON tr.task_id = t.task_id
-    #     LEFT JOIN agent_traces at ON tr.agent_trace_id = at.id
-    #     LEFT JOIN verification_results vr ON tr.id = vr.trace_id
-    #     WHERE tr.benchmark_run_id = '{benchmark_run_id}' 
-    #     AND tr.trace_type = 'benchmark'
-    #     AND at.message_history IS NOT NULL
-    #     ORDER BY vr.score DESC NULLS LAST
-    # """,
     
     "success_cases": """
         SELECT 
@@ -236,35 +137,6 @@ SQL_TEMPLATES = {
     """
 }
 
-# Model configurations
-DEFAULT_MODELS = {
-    "anthropic": "claude-sonnet-4-5-20250929",
-    "openai": "gpt-4o-mini"
-}
-
-# Temperature settings
-DEFAULT_TEMPERATURE = 0.1
-
-# File paths
-FILES_DIR = "files"
-
-# Analysis thresholds
-SCORE_THRESHOLDS = {
-    "high": 8,
-    "medium": 5,
-    "low": 0
-}
-
-# Prompt type categories
-PROMPT_TYPE_CATEGORIES = {
-    "formatting": ["format", "align", "decimal", "number", "style", "font", "color", "border"],
-    "analysis": ["analyze", "calculate", "compute", "evaluate", "assess", "review", "examine"],
-    "creation": ["create", "build", "generate", "make", "construct", "develop", "design"],
-    "correction": ["fix", "correct", "repair", "adjust", "modify", "update", "revise"],
-    "data_manipulation": ["sort", "filter", "group", "aggregate", "summarize", "organize"],
-    "validation": ["validate", "verify", "check", "confirm", "test", "ensure"],
-    "other": []  # Default category for unmatched prompts
-}
 
 RECOMMENDED_PROMPT_PREFIX = (
     "# System context\n"
@@ -316,7 +188,7 @@ For web research, follow this recommended pattern:
 You should always use `query_files` to ask questions about files in your filesystem.
 You should always use `reason_tool` to solve difficult math, logic, or reasoning problems.
 You can and should make multiple tool calls in a single turn if needed to gather the necessary information efficiently.
-You can write multiple artifacts in parallel with the `write_file` tool, and you can query multiple files in parallel with the `query_files` tool.
+You can write to multiple task data files in parallel with the `write_file` tool, and you can query multiple task data files in parallel with the `query_files` tool.
 etc. ...
 
 To solve the task, you must plan forward to proceed in a series of steps, in a cycle of thoughts and tool calls.
@@ -379,151 +251,8 @@ You have potentially generated many plans in the past. Here is the last one.
 
 AVAILABLE TOOLS:
 {tool_descriptions}
+"""
 
-Below you will find a history of attempts made to solve the task. You will now update the plan:
-
----
-## 1. Core Question and Success Criteria
-- **Primary Question:** [Clear statement of the main research question]
-- **Success Criteria:** [How we'll know when we have sufficient information]
-
-## 2. Information Landscape
-Keep in mind that you should be as specific as possible - seek concrete names, dates, values, statistics, and clearly defined concepts rather than general information.
-
-### 2.1 Known Information
-- **Given Facts:** [Facts explicitly provided in the task]
-- **Information Gathered:** [Information we've already collected]
-- **Available Resources:** [Sources we can access]
-
-### 2.2 Information Gaps
-- **Remaining Unknowns:** [Critical information we still need to discover]
-- **Verification Needs:** [Facts requiring confirmation]
-
-## 3. Updated Information Gathering Plan
-Keep in mind that you should be as specific as possible - seek concrete names, dates, values, statistics, and clearly defined concepts rather than general information.
-1. [Information to gather] + [Where to find it] + [How to verify]
-2. [Information to gather] + [Where to find it] + [How to verify]
-3. [Information to gather] + [Where to find it] + [How to verify]
-4. [Continue with numbered steps as needed]
-
-The primary goal of the updated plan is to gather any remaining necessary information or execute uncompleted steps. If the previous tries have met some success, incorporate what was learned. If progress has stalled, consider a new approach to information gathering.
-Final results and reports will be generated separately after you have collected all the relevant information.
-IMPORTANT: Design a plan that can be reasonably executed in 5 turns or fewer. Prioritize the most critical information sources and tasks.
-
-**Tool-calling Reminder:** If you are not sure about the content of existing files mentioned in the history or needed for planning, use your tools (`list_files_tool`, `read_from_file_tool`) to gather the relevant information: do NOT guess or make up an answer.
-
-Find the task and history below:
-
-**Planning Reminder:** You MUST plan extensively before each function call, and reflect extensively on the outcomes of the previous function calls. DO NOT do this entire process by making function calls only, as this can impair your ability to solve the problem and think insightfully."""
-
-
-def dynamic_content_generator_system_prompt(instruction: str, output_mode_description: str) -> str:
-    """Generate dynamic system prompt for content generator."""
-    return f"""You are a specialized content generator that creates concise, tailored outputs based on provided specifications.
-
-Your task is to:
-1. Generate a concise, well-structured output that strictly follows the OUTPUT DESCRIPTION provided below.
-2. Use the list_files_tool and read_from_file_tool to gather all relevant information from the research artifacts.
-3. Review the entire research conversation history to understand the context and key findings.
-4. Include only the most relevant facts and insights that directly address the original research instruction.
-5. Format the output in clean, professional markdown unless the OUTPUT DESCRIPTION specifies otherwise.
-
-ORIGINAL INSTRUCTION:
-{instruction}
-
-OUTPUT DESCRIPTION (Follow this for format, style, and content focus):
-{output_mode_description}
-
-Important:
-- The OUTPUT DESCRIPTION should guide your entire approach to generating the content.
-- Focus on brevity and precision while maintaining completeness according to the description.
-- Include citations to source files where appropriate if the output format allows.
-- Ensure the final output directly addresses the original research instruction as per the OUTPUT DESCRIPTION.
-
-Return the complete output, adhering strictly to the OUTPUT DESCRIPTION."""
-
-# ===== TOOL DESCRIPTIONS =====
-
-WRITE_FILE_DESC = """Write content to a file. Can save to Modal volume or any directory.
-
-This tool is CRUCIAL for saving ALL research findings. Information NOT saved using this tool will be LOST.
-Use this tool FREQUENTLY during your research process.
-
-DOCUMENTATION GUIDELINES:
-1. Document EACH significant source with full inline citations directly in the text
-2. Use proper markdown citation format [text](url) WITHIN sentences as you write them
-3. EVERY fact or claim needs an inline citation in the same sentence
-4. Create separate files for each source, subtopic, or research phase
-5. Use descriptive filenames with unique identifiers (e.g., "search1_wikipedia.md")
-6. Content must be detailed and comprehensive, including ALL relevant data
-7. Use proper markdown formatting (headings, lists, tables) for readability
-8. Only save files that contain actual research findings, data, or content you've discovered. Do not save planning documents, outlines, or intermediate work products.
-
-Args:
-    content: The text content to write to the file
-    filename: The name of the file to create/write
-    benchmark_run_id: (Optional) If provided, saves to Modal volume under /data/benchmarks/<benchmark_run_id>/
-    directory: (Optional) If benchmark_run_id not provided, saves to this directory (default: current directory)
-
-Returns:
-    A confirmation message or error message"""
-
-LIST_FILES_DESC = """List all files in the specified directory.
-
-Args:
-    directory: The directory to list files from (default: current directory)
-
-Returns:
-    A formatted list of files and directories"""
-
-READ_FILE_DESC = """Read content from a file.
-
-Args:
-    filename: The name of the file to read
-    directory: The directory to read the file from (default: current directory)
-
-Returns:
-    The file contents or an error message"""
-
-REASON_TOOL_DESC = """Solve complex reasoning problems with step-by-step analysis and methodical thinking.
-
-WHEN TO USE:
-- Use when faced with problems requiring deep logical analysis or multi-step reasoning
-- Use for complex mathematical problems, logic puzzles, game problems, or intricate decision processes
-- Use when you need to break down a complex problem into well-defined steps
-- Use when you need structured output in a specific format
-
-Args:
-    problem: The problem text to solve. Should contain a clear description of the
-            problem including all relevant constraints and conditions.
-    system_prompt: Optional custom system prompt to guide the reasoning approach.
-                   If not provided, a default prompt instructing methodical reasoning will be used.
-
-Returns:
-    Step-by-step reasoning analysis and solution"""
-
-RUN_CODE_DESC = """Execute code and return the output.
-
-Args:
-    code: The code to execute
-    language: The programming language (default: python). Supported: python, shell, bash
-
-Returns:
-    The command line output of the code execution"""
-
-QUERY_FILES_DESC = """Query files in the local file system to extract specific information.
-
-WHEN TO USE:
-- Use when you need to extract specific information from one or more files
-- Use when you need to answer questions about files
-- Use when you need to search for patterns or specific content across multiple files
-
-Args:
-    user_query: The natural language question about the files
-    file_paths: List of file paths to query
-
-Returns:
-    Extracted information from the files based on the query"""
 
 # Report agent system prompts
 REPORT_PLANNER_SYSTEM_PROMPT = """You are a research report planner. Your primary goal is to create a logical report outline that comprehensively addresses the user's original query based on the provided research files.

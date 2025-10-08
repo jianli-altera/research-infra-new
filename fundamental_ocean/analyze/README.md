@@ -8,7 +8,7 @@ The Kraken Agent is an advanced AI-powered tool for comprehensive benchmark anal
 - LangGraph-based multi-agent system with research and report phases
 - Real-time database querying with Ocean SDK integration
 - Comprehensive benchmark summaries with statistical analysis
-- Claude 3.5 Sonnet for advanced reasoning and analysis
+- Claude Sonnet 4 for advanced reasoning and analysis (64k token limit)
 
 ☁️ **Modal Cloud Deployment**
 - Persistent cloud deployment for fast, reliable analysis
@@ -17,9 +17,10 @@ The Kraken Agent is an advanced AI-powered tool for comprehensive benchmark anal
 - LangSmith tracing for observability and debugging
 
 📊 **Comprehensive Analysis Workflow**
-- Research phase: Database analysis and data collection
+- Research phase: Benchmark summary analysis and data collection
 - Report phase: Professional report generation and formatting
 - File management: Automatic saving and organization of analysis artifacts
+- Enhanced grep tool for pattern searching and content extraction
 
 ## Installation
 
@@ -86,22 +87,16 @@ ocean analyze process "Focus on error patterns and success factors" 8c59d4a7_lon
 ### Analysis Output
 
 The Kraken Agent generates:
-- **Database Analysis Results**: SQL template execution and data insights
+- **Benchmark Summary Analysis Results**: SQL template execution and data insights
+- **Task Analysis Results**: Detailed failure pattern analysis with programmatic details
 - **Final Report**: Professional analysis report with executive summary
 - **File Organization**: All artifacts saved to Modal volume `/data/benchmarks/<benchmark_id>/`
-
-## Verified Benchmark IDs
-
-The Kraken Agent has been tested with these benchmark IDs:
-
-- **High-Volume**: `3f612998_longcut_20251001_062401` (827 tasks)
-- **Medium-Volume**: `8c59d4a7_longcut_20251001_203653` (56 tasks)  
-- **Standard**: `46b6cbae_longcut_20250930_050106` (25 tasks)
 
 ## Analysis Features
 
 ### Research Phase
-- **Database Analysis**: Automated SQL template execution for comprehensive data collection
+- **Benchmark Summary Analysis**: Automated SQL template execution for comprehensive data collection
+- **Task-Specific Analysis**: Deep-dive analysis of individual tasks with programmatic details extraction
 - **Instruction Detection**: Automatically detects analysis type and runs appropriate SQL templates
 - **Ocean SDK Integration**: Direct database queries using Ocean's structured API
 - **Data Collection**: Systematic gathering of benchmark metrics and statistics
@@ -109,17 +104,18 @@ The Kraken Agent has been tested with these benchmark IDs:
 
 ### Analysis Types
 - **Summary Analysis**: Runs deterministic SQL templates for comprehensive benchmark overview
-- **Task Analysis**: Runs task-specific analysis for detailed failure pattern investigation
+- **Task Analysis**: Runs task-specific analysis for detailed failure pattern investigation with programmatic details
 - **Custom Analysis**: Flexible analysis with any custom instruction
 
 ### Report Phase
 - **Professional Report Generation**: Structured analysis reports with executive summaries
 - **Multi-Agent Workflow**: Specialized agents for planning, writing, and finalizing reports
+- **Enhanced Grep Tool**: Advanced pattern searching with smallest enclosing block detection
 - **Content Organization**: Clear sections for findings, analysis, and recommendations
 - **File Integration**: Seamless reading and processing of research artifacts
 
 ### File Management
-- **Unified File Tool**: Single `write_file` tool for both Modal volume and local directory writing
+- **Modal-Only Operations**: All file operations restricted to Modal cloud environment
 - **Persistent Storage**: All files saved to Modal volume for cross-session persistence
 - **Organized Structure**: Files organized by benchmark ID in `/data/benchmarks/<benchmark_id>/`
 - **Automatic Cleanup**: Proper file organization and management
@@ -129,10 +125,8 @@ The Kraken Agent has been tested with these benchmark IDs:
 ### Core Components
 - **KrakenAgent**: Main orchestrator with research and report phases
 - **KrakenAgentClient**: Local client interface for calling Modal functions
-- **ResearchAgentLoop**: Multi-agent system for database analysis and data collection
+- **ResearchAgentLoop**: Multi-agent system for benchmark summary analysis and data collection
 - **ReportAgentLoop**: Multi-agent system for professional report generation
-- **AgentTools**: File management, database queries, and code execution tools
-- **Constants**: SQL templates and system prompts
 
 ### Modal Cloud Deployment
 - **Persistent Deployment**: Kraken Agent runs on Modal's cloud infrastructure
@@ -141,7 +135,7 @@ The Kraken Agent has been tested with these benchmark IDs:
 - **LangSmith Integration**: Comprehensive tracing and observability
 
 ### Multi-Agent Workflow
-- **Research Phase**: Database analysis, data collection, and file generation
+- **Research Phase**: Benchmark summary analysis, data collection, and file generation
 - **Report Phase**: Planning, writing, and finalizing professional reports
 - **State Management**: LangGraph state management across agent transitions
 - **Tool Integration**: Seamless tool usage across all agents
@@ -209,8 +203,9 @@ ocean analyze process "Provide detailed analysis of task failures and recommenda
 
 All analysis artifacts are automatically saved to the Modal volume:
 - Location: `/data/benchmarks/<benchmark_id>/`
-- Files: `database_analysis_results.md`, `final_report.md`
+- Files: `benchmark_summary_analysis.md`, `task_analysis_<task_id>.md`, `final_report.md`
 - Persistence: Files persist across analysis runs
+- Modal-Only: All file operations restricted to Modal cloud environment
 
 ## Development
 
@@ -224,8 +219,11 @@ The Kraken Agent is built with:
 
 ### Key Files
 
-- `kraken.py`: Main Modal deployment and orchestration
+- `kraken_agent.py`: Main Modal deployment and orchestration
+- `kraken_client.py`: Local client interface for Modal functions
 - `research_agent_loop.py`: Research phase multi-agent system
 - `report_agent_loop.py`: Report phase multi-agent system
-- `agent_tools.py`: File management and database tools
+- `agent_tools.py`: 5 core tools (write_file, list_files, read_file, run_code, grep)
+- `constants.py`: SQL templates and system prompts (optimized)
 - `commands_analyze.py`: CLI command interface
+- `modal_app.py`: Modal deployment configuration

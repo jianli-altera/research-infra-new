@@ -4,10 +4,11 @@ import os
 import traceback
 from fundamental_ocean.utils.modal_utils import base_image
 import modal
-from fundamental_ocean.analyze.kraken import KrakenAgent
+from langsmith import traceable
+from fundamental_ocean.analyze.kraken_agent import KrakenAgent
 
 # Modal app configuration
-app = modal.App("ocean-kraken")
+app = modal.App("ocean-kraken-testing")
 
 # Modal volume for persistent storage
 vol = modal.Volume.from_name("kraken-data", create_if_missing=True)
@@ -19,17 +20,20 @@ vol = modal.Volume.from_name("kraken-data", create_if_missing=True)
     volumes={"/data": vol},
     secrets=[modal.Secret.from_name("anthropic-api-key"), modal.Secret.from_name("langsmith-secret")],
 )
+@traceable(name="LangGraph", run_type="chain")
 def run_analysis(
     instruction: str,
+    command: str,
     benchmark_run_id: str,
     task_id: str = None,
     model_name: str = "claude-sonnet-4-5-20250929",
 ) -> str:
     """
-    Run the Kraken Agent analysis on Modal.
+    Run the Kraken Agent analysis with command routing on Modal.
 
     Args:
         instruction: The analysis instruction
+        command: The command type (analyze, benchmark-task, research)
         benchmark_run_id: The benchmark run ID
         task_id: The task ID for task-specific analysis (optional)
         model_name: The model name to use
@@ -54,11 +58,14 @@ def run_analysis(
         print(f"Initializing KrakenAgent with model: {model_name}")
         agent = KrakenAgent(model_name)
 
-        # Run the analysis
-        print(f"Running analysis for benchmark: {benchmark_run_id}")
+        # Run the analysis with command routing
+        print(f"Running analysis for benchmark: {benchmark_run_id} with command: {command}")
         print(f"Instruction: {instruction[:100]}...")  # Show first 100 chars
-        result = agent.process(
-            instruction=instruction, benchmark_run_id=benchmark_run_id, task_id=task_id
+        result = agent.process_with_command(
+            instruction=instruction, 
+            command=command,
+            benchmark_run_id=benchmark_run_id, 
+            task_id=task_id
         )
 
         print("Kraken Agent analysis completed successfully on Modal")

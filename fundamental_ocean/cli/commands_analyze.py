@@ -5,7 +5,7 @@ import typer  # type: ignore
 from typing_extensions import Annotated
 from rich.console import Console  # type: ignore
 from rich.panel import Panel  # type: ignore
-from fundamental_ocean.analyze.kraken import KrakenAgentClient
+from fundamental_ocean.analyze.kraken_client import KrakenAgentClient
 from fundamental_ocean.cli.types import ProfileOption, ConfigOption
 
 app = typer.Typer(help="Run Kraken analysis workflow", no_args_is_help=True)
@@ -41,8 +41,9 @@ def benchmark_task(
             console.print("Usage: ocean analyze benchmark-task <benchmark_id> <task_id>")
             raise typer.Exit(1)
 
-        # Set instruction for summary analysis
-        instruction = f"Analyze the task {task_id} for benchmark run {benchmark_run_id}"
+        # Set instruction for task analysis with focus on programmatic_details and failure analysis
+        instruction = f"""Analyze the task {task_id} for benchmark run {benchmark_run_id}."""
+        
         console.print(f"Instruction: {instruction}")
 
         if model_name:
