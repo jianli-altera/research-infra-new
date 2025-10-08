@@ -36,15 +36,17 @@ def get_file_path(base_path: str, file_type: FileType, task_id: Optional[str] = 
     Returns:
         Path object for the target file
     """
+    # Get the search path and add the appropriate filename
+    search_path = get_search_path(base_path, file_type, task_id)
+    
     # Data files are always .json, report files are always .md
-    if file_type == FileType.DATA and task_id:
-        return Path(base_path) / "data" / "tasks" / task_id / "data.json"
-    elif file_type == FileType.DATA:
-        return Path(base_path) / "data" / "summary" / "data.json"
-    elif file_type == FileType.REPORT and task_id:
-        return Path(base_path) / "report" / "tasks" / task_id / "report.md"
-    else:  # report summary
-        return Path(base_path) / "report" / "summary" / "report.md"
+    filename = "data.json" if file_type == FileType.DATA else "report.md"
+    
+    # For summary files, add the summary subdirectory
+    if not task_id:
+        return search_path / "summary" / filename
+    else:
+        return search_path / filename
 
 
 def get_search_path(base_path: str, file_type: FileType, task_id: Optional[str] = None) -> Path:
@@ -83,18 +85,16 @@ def ensure_modal_volume_directory(benchmark_run_id: str) -> str:
 
 # ===== TOOL IMPLEMENTATIONS =====
 
-def write_file(content: str, directory: str, file_type: str = "report", task_id: str = None) -> str:
+def write_file(content: str, directory: str, file_type: FileType = FileType.REPORT, task_id: str = None) -> str:
     """Write content to a file with simplified directory organization."""
     base_path = ensure_modal_volume_directory(directory)
     
-    # Convert string to enum for type safety
-    file_type_enum = FileType(file_type) if isinstance(file_type, str) else file_type
-    file_path = get_file_path(base_path, file_type_enum, task_id)
+    file_path = get_file_path(base_path, file_type, task_id)
     
     file_path.parent.mkdir(parents=True, exist_ok=True)
     
     # Handle data files (always JSON)
-    if file_type_enum == FileType.DATA:
+    if file_type == FileType.DATA:
         # Check if content contains BenchmarkExecutionResponse and convert to JSON
         if "BenchmarkExecutionResponse" in content and content.startswith("Stdout:"):
             try:
@@ -166,14 +166,12 @@ def write_file(content: str, directory: str, file_type: str = "report", task_id:
             f.write(content)
         return f"Successfully wrote {len(content)} characters (Markdown) to {file_path}"
 
-def list_files(directory: str, file_type: str = None, task_id: str = None) -> str:
+def list_files(directory: str, file_type: FileType = None, task_id: str = None) -> str:
     """List files in simplified directory organization."""
     base_path = get_modal_volume_path(directory)
     
     if file_type:
-        # Convert string to enum for type safety
-        file_type_enum = FileType(file_type) if isinstance(file_type, str) else file_type
-        search_path = get_search_path(base_path, file_type_enum, task_id)
+        search_path = get_search_path(base_path, file_type, task_id)
     else:
         search_path = Path(base_path)
     
@@ -192,13 +190,11 @@ def list_files(directory: str, file_type: str = None, task_id: str = None) -> st
     
     return f"Files in {search_path}:\n" + "\n".join(files) if files else f"No files found in {search_path}"
 
-def read_file(directory: str, file_type: str = "report", task_id: str = None) -> str:
+def read_file(directory: str, file_type: FileType = FileType.REPORT, task_id: str = None) -> str:
     """Read content from a file with simplified directory organization."""
     base_path = get_modal_volume_path(directory)
     
-    # Convert string to enum for type safety
-    file_type_enum = FileType(file_type) if isinstance(file_type, str) else file_type
-    file_path = get_file_path(base_path, file_type_enum, task_id)
+    file_path = get_file_path(base_path, file_type, task_id)
     
     if not file_path.exists():
         return f"ERROR: File not found: {file_path}"
@@ -271,15 +267,13 @@ def run_code(code: str) -> str:
         logger.error(f"Error in persistent Python process: {e}")
         return f"Error executing code: {str(e)}"
 
-def grep(pattern: str, benchmark_run_id: str, file_type: str = "data", task_id: str = None) -> str:
+def grep(pattern: str, benchmark_run_id: str, file_type: FileType = FileType.DATA, task_id: str = None) -> str:
     """Search for a pattern in a file using grep-like functionality."""
     import json
     
     base_path = get_modal_volume_path(benchmark_run_id)
     
-    # Convert string to enum for type safety
-    file_type_enum = FileType(file_type) if isinstance(file_type, str) else file_type
-    file_path = get_file_path(base_path, file_type_enum, task_id)
+    file_path = get_file_path(base_path, file_type, task_id)
     
     if not file_path.exists():
         return f"ERROR: File not found: {file_path}"
@@ -289,7 +283,7 @@ def grep(pattern: str, benchmark_run_id: str, file_type: str = "data", task_id: 
             content = f.read()
             
             # Handle data files (JSON)
-            if file_type_enum == FileType.DATA:
+            if file_type == FileType.DATA:
                 try:
                     data = json.loads(content)
                     matches = search_json_object(data, pattern)

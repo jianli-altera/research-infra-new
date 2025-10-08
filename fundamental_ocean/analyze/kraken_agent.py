@@ -21,6 +21,7 @@ from langsmith import traceable
 # Import the agent loops
 from fundamental_ocean.analyze.research_agent_loop import ResearchAgentLoop
 from fundamental_ocean.analyze.report_agent_loop import ReportGenerationAgentLoop
+from fundamental_ocean.analyze.agent_tools import FileType
 
 logger = logging.getLogger(__name__)
 
@@ -217,7 +218,7 @@ class KrakenAgent:
             save_result = TOOLS["write_file"].invoke({
                 "content": json_content,
                 "directory": benchmark_run_id,
-                "file_type": "data"
+                "file_type": FileType.DATA
             })
             
             return f"Benchmark summary analysis completed with {len(SQL_TEMPLATES)} templates: {save_result}"
@@ -252,7 +253,7 @@ class KrakenAgent:
             save_result = TOOLS["write_file"].invoke({
                 "content": executions,
                 "directory": benchmark_run_id,
-                "file_type": "data",
+                "file_type": FileType.DATA,
                 "task_id": task_id
             })
 
