@@ -262,10 +262,13 @@ async def download_job_results(job_id: str):
         if status_resp.status_code == 404:
             raise HTTPException(status_code=404, detail=f"Job {job_id} not found")
 
-        # Get programmatic scores (will include all completed tasks)
-        scores_resp = requests.get(f"{MAIN_API}/runs/{job_id}/programmatic-scores")
-        if scores_resp.status_code != 200:
-            # If no scores yet, return empty zip
+        # Get run details (will include all completed tasks)
+        run_resp = requests.get(
+            f"{MAIN_API}/runs/{job_id}",
+            params={"include_metadata": False, "bypass_cache": False},
+        )
+        if run_resp.status_code != 200:
+            # If run not found or error, return empty zip
             zip_buffer = io.BytesIO()
             with zipfile.ZipFile(zip_buffer, "w", zipfile.ZIP_DEFLATED) as zip_file:
                 pass  # Empty zip
@@ -278,17 +281,16 @@ async def download_job_results(job_id: str):
                 },
             )
 
-        scores_data = scores_resp.json()
+        run_data = run_resp.json()
 
         # Create in-memory zip file
         zip_buffer = io.BytesIO()
 
         with zipfile.ZipFile(zip_buffer, "w", zipfile.ZIP_DEFLATED) as zip_file:
             # Download each output file and add to zip
-            for score in scores_data.get("programmatic_scores", []):
-                task_id = score.get("task_id", "")
-                metadata = score.get("metadata", {})
-                output_file_path = metadata.get("output_file", "")
+            for task in run_data.get("tasks", []):
+                task_id = task.get("task_id", "")
+                output_file_path = task.get("output_file", "")
 
                 # Download output file if available
                 if output_file_path:
