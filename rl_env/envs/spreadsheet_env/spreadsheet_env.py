@@ -10,7 +10,7 @@ DEFAULT_BASE_URL = (
     "https://fairies-training2--longcut-proxy-longcut-proxy-api.modal.run"
 )
 
-DATA_URL = "https://shortcut-longdev--shortcut-runner-benchmark-api.modal.run"
+DATA_URL = "https://shortcut-longdev--benchmark-service-benchmark-api.modal.run"
 
 
 async def get_task_definition(task_id: str) -> tuple[str, list[str], str]:
