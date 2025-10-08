@@ -138,9 +138,13 @@ def create_execution_trace(trace_id: str, thread_runs: List[Dict]) -> BaseExecut
 
     # Extract metadata
     metadata = {}
+    commit_id = None
+
     for run in thread_runs:
         if run.get("metadata"):
             metadata.update(run["metadata"])
+            if run["metadata"].get("commit_id"):
+                commit_id = run["metadata"]["commit_id"]
 
     # Look for session_id in thread runs
     for run in thread_runs:
@@ -160,6 +164,7 @@ def create_execution_trace(trace_id: str, thread_runs: List[Dict]) -> BaseExecut
 
     # Sanitize metadata to handle any UUID objects
     execution.metadata = sanitize_for_json(metadata)
+    execution.execution_context = {"commit_id": commit_id}
 
     return execution
 
