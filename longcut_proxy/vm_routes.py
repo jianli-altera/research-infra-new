@@ -129,7 +129,7 @@ async def post_vm_heartbeat(hostname: str, heartbeat: VMHeartbeatRequest):
         # Clear one-shot commands after they're read so the VM acts once
         if should_sync or should_reboot or force_reboot:
             try:
-                pop_or_none(vm_control_dict, hostname)
+                await pop_or_none(vm_control_dict, hostname)
             except Exception:
                 pass
 
