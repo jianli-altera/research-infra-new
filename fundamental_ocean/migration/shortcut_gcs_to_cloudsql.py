@@ -32,8 +32,8 @@ from fundamental_ocean.config import get_database_url, get_gcs_bucket
 from fundamental_ocean.migration.utils.db_utils import model_to_dict
 from fundamental_ocean.migration.utils.gcs_utils import (
     read_json_from_gcs,
-    list_request_folders,
     create_gcs_client,
+    list_request_folders,
 )
 
 CLOUDSQL_CONNECTION_STRING = get_database_url() or ""
@@ -88,19 +88,9 @@ class GCSToCloudSQLMigrator:
             self.conn.close()
             print("Disconnected from CloudSQL")
 
-    def list_task_folders(self, folder_prefix: str = "task/") -> List[str]:
-        """List all task folders in the GCS bucket, optionally filtered by creation time."""
-        return list_request_folders(
-            bucket_name=self.bucket_name,
-            folder_prefix=folder_prefix,
-            cutoff_date=self.cutoff_date,
-            storage_client=self.storage_client,
-            verbose=True,
-        )
-
-    def get_trace_data_from_gcs(self, request_folder: str) -> Optional[Dict]:
-        """Get trace data from GCS for a single request folder."""
-        print(f"Processing: {request_folder}")
+    def get_all_trace_data_from_gcs(self, request_folder: str) -> List[Dict]:
+        """Get trace data from GCS for all tasks in a request folder."""
+        all_traces = []
 
         try:
             # List all files in the request folder to find task files
@@ -129,15 +119,35 @@ class GCSToCloudSQLMigrator:
                 print(
                     f"   Files found: {all_files[:10]}..."
                 )  # Show first 10 files for debugging
-                return None
+                return []
 
-            # Process the first task (could be extended to handle multiple tasks per request)
-            task_id, task_paths = next(iter(task_files.items()))
-            print(f"  📋 Processing task: {task_id}")
+            print(f"  📋 Found {len(task_files)} tasks to process")
+
+            # Read metadata once for all tasks
+            metadata_path = f"{request_folder}/metadata.json"
+            metadata = (
+                read_json_from_gcs(self.bucket_name, metadata_path, self.storage_client)
+                or {}
+            )
+
+            # Process each task
+            for task_id, task_paths in task_files.items():
+                trace_data = self.get_single_task_trace_data(
+                    request_folder, task_id, task_paths, metadata
+                )
+                if trace_data:
+                    all_traces.append(trace_data)
 
         except Exception as e:
             print(f"❌ Error scanning request folder '{request_folder}': {e}")
-            return None
+
+        return all_traces
+
+    def get_single_task_trace_data(
+        self, request_folder: str, task_id: str, task_paths: Dict, metadata: Dict
+    ) -> Optional[Dict]:
+        """Get trace data for a single task."""
+        print(f"    Processing task: {task_id}")
 
         # Task definition and result files
         task_def_path = task_paths["definition"]
@@ -151,40 +161,33 @@ class GCSToCloudSQLMigrator:
         )
 
         if not task_def or not task_result:
-            print("  ❌ Missing task definition or result files")
+            print(f"      ❌ Missing task definition or result files for {task_id}")
             return None
 
         # Check if the dictionaries have required fields
         if not task_def.get("request_id"):
             print(
-                f"  ❌ Task definition missing request_id. Keys found: {list(task_def.keys())}"
+                f"      ❌ Task definition missing request_id. Keys found: {list(task_def.keys())}"
             )
             return None
 
         # Check for task_id - it could be either 'original_task_id' or 'task_id'
         if not (task_def.get("original_task_id") or task_def.get("task_id")):
             print(
-                f"  ❌ Task definition missing task_id or original_task_id. Keys found: {list(task_def.keys())}"
+                f"      ❌ Task definition missing task_id or original_task_id. Keys found: {list(task_def.keys())}"
             )
             return None
 
         if "conversation_parts" not in task_result:
             print(
-                f"  ❌ Task result missing conversation_parts. Keys found: {list(task_result.keys())}"
+                f"      ❌ Task result missing conversation_parts. Keys found: {list(task_result.keys())}"
             )
             return None
 
         # Skip failed tasks
         if not task_result.get("success", True) or task_result.get("error"):
-            print("  ⚠️ Skipping failed task")
+            print(f"      ⚠️ Skipping failed task {task_id}")
             return None
-
-        # Read metadata from GCS
-        metadata_path = f"{request_folder}/metadata.json"
-        metadata = (
-            read_json_from_gcs(self.bucket_name, metadata_path, self.storage_client)
-            or {}
-        )
 
         # Read verification results from GCS
         verification_results = self.extract_verifications_from_gcs(
@@ -488,62 +491,88 @@ class GCSToCloudSQLMigrator:
             return count > 0
 
     def migrate_task_to_cloudsql(self, request_folder: str):
-        """Migrate a single task directly from GCS to CloudSQL."""
+        """Migrate all tasks from a request folder to CloudSQL."""
+        print(f"Processing request folder: {request_folder}")
+
         try:
-            # Get trace data from GCS first to extract task_id
-            trace_data = self.get_trace_data_from_gcs(request_folder)
-            if not trace_data:
-                return False
+            # Get all trace data from GCS
+            all_traces = self.get_all_trace_data_from_gcs(request_folder)
+            if not all_traces:
+                print(f"  ⚠️  No valid tasks found in {request_folder}")
+                return True  # Not an error, just no tasks to process
 
-            # Extract benchmark run ID and task ID
-            benchmark_run_id = trace_data["trace"].benchmark_run_id
-            task_id = trace_data["trace"].task_id
+            successful_tasks = 0
+            skipped_tasks = 0
+            failed_tasks = 0
 
-            # Check if this specific task already exists
-            if self.task_already_exists(benchmark_run_id, task_id):
-                print(
-                    f"  ⏭️  Task {task_id} in benchmark {benchmark_run_id} already exists, skipping"
-                )
-                return True  # Consider this a success since it's already migrated
+            # Process each task
+            for trace_data in all_traces:
+                try:
+                    # Extract benchmark run ID and task ID
+                    benchmark_run_id = trace_data["trace"].benchmark_run_id
+                    task_id = trace_data["trace"].task_id
 
-            # Insert agent trace
-            agent_trace_uuid = self.insert_agent_trace(trace_data["agent_trace"])
-            print("  ✅ Inserted agent trace")
+                    # Check if this specific task already exists
+                    if self.task_already_exists(benchmark_run_id, task_id):
+                        print(
+                            f"    ⏭️  Task {task_id} in benchmark {benchmark_run_id} already exists, skipping"
+                        )
+                        skipped_tasks += 1
+                        continue
 
-            # Insert main trace
-            trace_uuid = self.insert_trace(trace_data["trace"], agent_trace_uuid)
-            print("  ✅ Inserted benchmark trace")
+                    # Insert agent trace
+                    agent_trace_uuid = self.insert_agent_trace(
+                        trace_data["agent_trace"]
+                    )
 
-            # Insert verification results
-            for verification in trace_data["verification_results"]:
-                # Set the trace_id now that we have the UUID
-                verification.trace_id = trace_uuid
+                    # Insert main trace
+                    trace_uuid = self.insert_trace(
+                        trace_data["trace"], agent_trace_uuid
+                    )
 
-                # Insert verifier trace
-                verifier_trace_uuid = self.insert_agent_trace(
-                    verification.verifier_trace
-                )
+                    # Insert verification results
+                    for verification in trace_data["verification_results"]:
+                        # Set the trace_id now that we have the UUID
+                        verification.trace_id = trace_uuid
 
-                # Insert verification result
-                self.insert_verification_result(
-                    verification, trace_uuid, verifier_trace_uuid
-                )
+                        # Insert verifier trace
+                        verifier_trace_uuid = self.insert_agent_trace(
+                            verification.verifier_trace
+                        )
 
+                        # Insert verification result
+                        self.insert_verification_result(
+                            verification, trace_uuid, verifier_trace_uuid
+                        )
+
+                    self.conn.commit()
+                    successful_tasks += 1
+                    print(
+                        f"    ✅ Migrated task {task_id} with {len(trace_data['verification_results'])} verifications"
+                    )
+
+                except Exception as e:
+                    self.conn.rollback()
+                    failed_tasks += 1
+                    print(f"    ❌ Error migrating task: {e}")
+
+            # Summary for this request folder
+            total_tasks = len(all_traces)
             print(
-                f"  ✅ Inserted {len(trace_data['verification_results'])} verification results"
+                f"  📊 Request folder summary: {successful_tasks}/{total_tasks} successful, {skipped_tasks} skipped, {failed_tasks} failed"
             )
 
-            self.conn.commit()
-            return True
+            # Consider it successful if at least one task was migrated or all were skipped
+            return failed_tasks == 0 or successful_tasks > 0
 
         except Exception as e:
             self.conn.rollback()
-            print(f"  ❌ Error migrating {request_folder}: {e}")
+            print(f"  ❌ Error processing request folder {request_folder}: {e}")
             return False
 
     def migrate_all_tasks(self, folder_prefix: str = "task/"):
         """Migrate all tasks from GCS to CloudSQL."""
-        task_folders = self.list_task_folders(folder_prefix)
+        task_folders = list_request_folders(folder_prefix)
         print(f"Found {len(task_folders)} task folders to migrate")
 
         successful = 0
