@@ -135,11 +135,14 @@ class KrakenAgent:
         try:
             logger.info("Starting report generation phase...")
 
-            # Define output mode for summary generation
+            # Define output mode for summary generation - specific sections only
             output_mode = {
-                "description": "Analyze the benchmark run {benchmark_run_id}",
+                "description": "Analyze the benchmark run {benchmark_run_id} and provide a report with ONLY these sections: 1) Executive Summary, 2) Key Findings (Finding 1: issue, impact, technical details; Finding 2), 3) Task Context (test ID, benchmark run, model, timestamp, category, verification status). Do not include any other sections.",
                 "format": "markdown",
-                "sections": ["executive_summary", "analysis_results", "key_findings", "recommendations"]
+                "sections": ["executive_summary", "key_findings", "task_context"],
+                "max_length": 2000,
+                "focus": "concise",
+                "strict_sections": True
             }
 
             # Execute the report generation loop
@@ -222,8 +225,8 @@ class KrakenAgent:
                 
             save_result = TOOLS["write_file"].invoke({
                 "content": content,
-                "filename": "benchmark_summary_analysis.md",
-                "directory": benchmark_run_id
+                "directory": benchmark_run_id,
+                "file_type": "data"
             })
             
             return f"Benchmark summary analysis completed with {len(SQL_TEMPLATES)} templates: {save_result}"
@@ -257,8 +260,9 @@ class KrakenAgent:
             
             save_result = TOOLS["write_file"].invoke({
                 "content": executions,
-                "filename": f"task_analysis_{task_id}.md",
-                "directory": benchmark_run_id
+                "directory": benchmark_run_id,
+                "file_type": "data",
+                "task_id": task_id
             })
 
             return f"Task analysis completed for task {task_id}: {save_result}"
@@ -270,11 +274,14 @@ class KrakenAgent:
     def _generate_analysis_report(self, instruction: str, benchmark_run_id: str, analysis_type: str, analysis_result: str, task_id: str = None) -> str:
         """Generate a report using the report agent after analysis is complete."""
         try:
-            # Define output mode for analysis report generation
+            # Define output mode for analysis report generation - specific sections only
             output_mode = {
-                "description": f"Generate a comprehensive report for {analysis_type} analysis of benchmark run {benchmark_run_id}",
+                "description": f"Generate a report for {analysis_type} analysis of benchmark run {benchmark_run_id} with ONLY these sections: 1) Executive Summary, 2) Key Findings (Finding 1: issue, impact, technical details; Finding 2), 3) Task Context (test ID, benchmark run, model, timestamp, category, verification status). Do not include any other sections.",
                 "format": "markdown",
-                "sections": ["executive_summary", "analysis_results", "key_findings", "recommendations"]
+                "sections": ["executive_summary", "key_findings", "task_context"],
+                "max_length": 2000,
+                "focus": "concise",
+                "strict_sections": True
             }
             
             # Create research files list (the analysis files that were generated)

@@ -102,7 +102,7 @@ class ReportGenerationAgentLoop:
         compiled_grep_data = ""
         try:
             # List files in the benchmark directory
-            files_list = TOOLS["list_files"].invoke({"directory": f"fundamental_ocean/analyze/files/{benchmark_run_id}"})
+            files_list = TOOLS["list_files"].invoke({"directory": benchmark_run_id})
             files_info = f"\n\nAvailable research files:\n{files_list}"
         
             
@@ -121,8 +121,9 @@ class ReportGenerationAgentLoop:
                     # The grep tool now handles extraction automatically
                     programmatic_results = TOOLS["grep"].invoke({
                         "pattern": "programmatic_details",
-                        "filename": task_analysis_file,
-                        "directory": f"fundamental_ocean/analyze/files/{benchmark_run_id}"
+                        "directory": benchmark_run_id,
+                        "file_type": "data",
+                        "task_id": task_id
                     })
                     grep_results.append(f"Programmatic Details: {programmatic_results}\n")
                     
@@ -161,8 +162,9 @@ class ReportGenerationAgentLoop:
                                 try:
                                     pattern_results = TOOLS["grep"].invoke({
                                         "pattern": pattern,
-                                        "filename": task_analysis_file,
-                                        "directory": f"fundamental_ocean/analyze/files/{benchmark_run_id}"
+                                        "directory": benchmark_run_id,
+                                        "file_type": "data",
+                                        "task_id": task_id
                                     })
                                     if "No matches found" not in pattern_results:
                                         grep_results.append(f"Pattern '{pattern}': {pattern_results}\n")
@@ -218,7 +220,7 @@ The planner agent has already performed comprehensive grep searches on the task 
         
         try:
             # List files available for grep analysis
-            files_list = TOOLS["list_files"].invoke({"directory": f"fundamental_ocean/analyze/files/{benchmark_run_id}"})
+            files_list = TOOLS["list_files"].invoke({"directory": benchmark_run_id})
             research_content = f"\n\nAvailable files for grep analysis:\n{files_list}\n\n"
             research_content += f"Use grep strategically to extract relevant content based on the report plan and user query: {instruction}\n\n"
             
@@ -277,8 +279,8 @@ Original instruction: {instruction}""")
             # Save the report to a file using the write_file tool
             save_result = TOOLS["write_file"].invoke({
                 "content": report_content,
-                "filename": "final_report.md",
-                "benchmark_run_id": benchmark_run_id
+                "directory": benchmark_run_id,
+                "file_type": "report"
             })
             state["messages"].append(AIMessage(content=f"Report saved: {save_result}"))
         except Exception as e:
