@@ -14,7 +14,8 @@ import type {
   TestCase
 } from '@/components/devtools/benchmark-types';
 import { MODAL_API_BASE_URL } from '@/components/devtools/benchmark-types';
-import { signIn, signOut, useSession } from '@/lib/auth-client';
+import SignInModal from '@/components/sign-in/sign-in-modal';
+import { signOut, useSession } from '@/lib/auth-client';
 import { Suspense, useEffect, useState } from 'react';
 
 function DevToolsPage() {
@@ -132,23 +133,7 @@ function DevToolsPage() {
 
   // Show login screen if not authenticated
   if (!session.data?.user) {
-    return (
-      <div className="h-screen flex items-center justify-center bg-gray-50">
-        <div className="bg-white p-8 rounded-lg shadow-lg max-w-md w-full">
-          <h1 className="text-2xl font-bold text-gray-900 mb-2">Benchmark Dashboard</h1>
-          <p className="text-gray-600 mb-6">Sign in to continue</p>
-          <button
-            onClick={() => signIn.social({ provider: 'google', callbackURL: '/' })}
-            className="w-full bg-excelgreen hover:bg-excelgreen/80 text-white font-medium py-3 px-4 rounded-lg transition-colors flex items-center justify-center gap-2 cursor-pointer"
-          >
-            Sign in with Google
-          </button>
-          <p className="text-xs text-gray-500 mt-4 text-center">
-            Only @altera.al email addresses can create and run benchmarks
-          </p>
-        </div>
-      </div>
-    );
+    return <SignInModal open={true} onOpenChange={() => {}} />;
   }
 
   return (

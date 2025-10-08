@@ -173,6 +173,7 @@ def benchmark_api():
             "https://staging.tryshortcut.ai",
             "https://www.tryshortcut.ai",
             "https://dev.tryshortcut.ai",
+            "https://benchmark.shortcut.ai",
         ],
         allow_origin_regex="https://shortcut-full.*\\.vercel\\.app$",  # Only allows shortcut-full Vercel previews
         allow_credentials=True,
