@@ -17,6 +17,8 @@ from modal import Dict
 from pydantic import BaseModel
 import secrets
 
+from longcut_proxy.utils import pop_or_none
+
 vm_router = APIRouter()
 logger = logging.getLogger(__name__)
 
@@ -84,26 +86,6 @@ vm_confirmation_codes_dict = Dict.from_name(
 logger.info("VM Modal Dicts initialized successfully")
 is_using_modal = True
 
-def safe_dict_pop(dict_obj, key: str, default=None):
-    """Safely remove key from dict, handling both Modal Dict and regular dict."""
-    if is_using_modal:
-        # Modal Dict pop() doesn't accept default parameter
-        return dict_obj.pop(key) if key in dict_obj else default
-    else:
-        # Regular dict with default
-        return dict_obj.pop(key, default)
-
-
-def safe_dict_len(dict_obj) -> int:
-    """Safely get length of dict, handling both Modal Dict and regular dict."""
-    if is_using_modal:
-        return dict_obj.len()
-    else:
-        return len(dict_obj)
-
-
-
-
 def clear_session_and_checkpoint_data(session_id: str) -> None:
     """
     Clear session and associated checkpoint data.
@@ -119,14 +101,14 @@ def clear_session_and_checkpoint_data(session_id: str) -> None:
 
     # Clear session from dict
     if session_id in session_dict:
-        session_dict.pop(session_id)
+        pop_or_none(session_dict, session_id)
         logger.info(f"Cleared session data for {session_id}")
 
     # Clear associated checkpoint if it exists
     if session_data and "initial_checkpoint_id" in session_data:
         checkpoint_id = session_data["initial_checkpoint_id"]
         if checkpoint_id and checkpoint_id in checkpoint_dict:
-            checkpoint_dict.pop(checkpoint_id)
+            pop_or_none(checkpoint_dict, checkpoint_id)
             logger.info(f"Cleared checkpoint {checkpoint_id} for session {session_id}")
 
 
@@ -140,9 +122,9 @@ def clear_vm_session_mappings(hostname: str) -> Optional[str]:
     Returns:
         The session_id that was cleared, or None if no mapping existed
     """
-    old_session = safe_dict_pop(vm_to_session_dict, hostname)
+    old_session = pop_or_none(vm_to_session_dict, hostname)
     if old_session:
-        safe_dict_pop(session_to_vm_dict, old_session)
+        pop_or_none(session_to_vm_dict, old_session)
         logger.info(
             f"Cleared session mappings for VM {hostname} (was in session {old_session})"
         )
@@ -168,7 +150,7 @@ def update_vm_session_mappings(hostname: str, session_id: str) -> None:
     old_session = vm_to_session_dict.get(hostname)
     if old_session and old_session != session_id:
         # Remove old mapping from session_to_vm
-        safe_dict_pop(session_to_vm_dict, old_session)
+        pop_or_none(session_to_vm_dict, old_session)
         logger.info(
             f"Cleared old session mapping: VM {hostname} was in session {old_session}"
         )
@@ -308,6 +290,7 @@ def add_to_job_trace(job_id: str, entry_type: str, data: dict, timestamp: str) -
     }
     
     job_trace["entries"].append(entry)
+    pop_or_none(job_trace_dict, job_id)
     job_trace_dict[job_id] = job_trace
 
 
@@ -364,7 +347,7 @@ def serialize_job_trace_to_gcs(job_id: str) -> None:
         logger.info(f"Serialized job trace for {job_id} to {gcs_path}")
         
         # Clean up job trace from memory
-        job_trace_dict.pop(job_id)
+        pop_or_none(job_trace_dict, job_id)
         
     except Exception as e:
         logger.error(f"Failed to serialize job trace for {job_id}: {e}")
@@ -442,7 +425,7 @@ async def post_vm_heartbeat(hostname: str, heartbeat: VMHeartbeatRequest):
         # Clear one-shot commands after they're read so the VM acts once
         if should_sync or should_reboot or force_reboot:
             try:
-                vm_control_dict.pop(hostname)
+                pop_or_none(vm_control_dict, hostname)
             except Exception:
                 pass
 
@@ -519,6 +502,7 @@ async def post_vm_log(hostname: str, log_entry: VMLogRequest):
                         result_info = log_entry.metadata.get("result", {})
                         job_trace["ended_at"] = received_at
                         job_trace["result"] = result_info.get("result", "unknown")
+                        pop_or_none(job_trace_dict, job_id)
                         job_trace_dict[job_id] = job_trace
                         
                     # Serialize to GCS
@@ -895,12 +879,14 @@ async def get_all_vm_stats():
 
         # Sort by last heartbeat
         vm_details.sort(key=lambda x: x.get("last_heartbeat", ""), reverse=True)
+        total = state_counts["idle"] + state_counts["running"] + state_counts["draining"] + state_counts["syncing"] + state_counts["stopping"] + state_counts["dead"]
+        active = state_counts["idle"] + state_counts["running"] + state_counts["draining"]
 
         return ORJSONResponse(
             status_code=200,
             content={
-                "total_vms": len(hostnames),
-                "active_sessions": safe_dict_len(vm_to_session_dict),
+                "total_vms": total,
+                "active_vms": active,
                 "state_breakdown": state_counts,
                 "job_type_breakdown": job_type_counts,
                 "temp_breakdown": temp_counts,
@@ -1060,7 +1046,7 @@ def _validate_and_apply_bulk(code: str, action: str) -> dict:
     except Exception:
         expires_at = current_time
     if current_time > expires_at:
-        vm_confirmation_codes_dict.pop(code)
+        pop_or_none(vm_confirmation_codes_dict, code)
         raise HTTPException(status_code=403, detail="Confirmation code expired")
 
     hostnames: list[str] = data.get("hostnames", [])  # type: ignore[assignment]
@@ -1072,7 +1058,7 @@ def _validate_and_apply_bulk(code: str, action: str) -> dict:
         elif action == "force_reboot_all":
             _set_vm_control(hn, "force_reboot")
 
-    vm_confirmation_codes_dict.pop(code)
+    pop_or_none(vm_confirmation_codes_dict, code)
     return {"affected": len(hostnames), "hostnames": hostnames}
 
 

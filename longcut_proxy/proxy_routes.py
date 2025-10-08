@@ -20,6 +20,7 @@ from pydantic import BaseModel
 logger = logging.getLogger(__name__)
 
 from longcut_proxy.db import BenchmarkDatabase
+from longcut_proxy.utils import pop_or_none 
 
 db = BenchmarkDatabase()
 
@@ -95,13 +96,6 @@ logger.info("Modal Dicts and Queue initialized successfully")
 # ============================================================================
 # HELPER FUNCTIONS
 # ============================================================================
-
-
-def safe_pop_tool_session(tool_call_id: str) -> None:
-    """Remove tool_call_id from tool_session_map. Modal Dict pop() doesn't throw KeyError."""
-    tool_session_map.pop(tool_call_id)
-
-
 def cleanup_all_tool_mappings_for_session(session_id: str) -> int:
     """
     Remove ALL tool_call_id mappings that point to a given session_id.
@@ -128,7 +122,7 @@ def cleanup_all_tool_mappings_for_session(session_id: str) -> int:
 
     # Remove all found mappings
     for tool_id in tool_ids_to_remove:
-        safe_pop_tool_session(tool_id)
+        pop_or_none(tool_session_map, tool_id)
         removed_count += 1
 
     if removed_count > 0:
@@ -198,17 +192,13 @@ def cleanup_session(session_id: str, reason: str = "unknown") -> None:
     mappings_removed = cleanup_all_tool_mappings_for_session(session_id)
 
     # Remove the session initial checkpoint mapping
-    try:
-        session_initial_checkpoint_dict.pop(session_id)
-    except Exception as e:
-        pass
+    pop_or_none(session_initial_checkpoint_dict, session_id)
 
     # Remove the session
-    if session_id in session_dict:
-        session_dict.pop(session_id)
-        logger.info(
-            f"Session {session_id} cleaned up (reason: {reason}, mappings removed: {mappings_removed})"
-        )
+    pop_or_none(session_dict, session_id)
+    logger.info(
+        f"Session {session_id} cleaned up (reason: {reason}, mappings removed: {mappings_removed})"
+    )
 
 
 def format_sse_message(event_type: str, data: Any) -> str:
@@ -336,7 +326,7 @@ async def gracefully_end_session(
         logger.info(f"Session {session_id} gracefully ended")
 
         # Clean up mappings
-        safe_pop_tool_session(tool_call_id)
+        pop_or_none(tool_session_map, tool_call_id)
 
     except asyncio.TimeoutError:
         logger.warning(f"Session {session_id} did not acknowledge shutdown in time")
@@ -688,7 +678,7 @@ async def delete_sessions(request: DeleteSessionsRequest):
             and datetime.fromisoformat(data["expires_at"]) < current_time
         ]
         for code in expired_codes:
-            confirmation_codes_dict.pop(code)
+            pop_or_none(confirmation_codes_dict, code)
 
         # Find sessions matching the regex pattern
         matching_sessions = []
@@ -760,7 +750,7 @@ async def delete_sessions(request: DeleteSessionsRequest):
         # Check if code has expired
         expires_at = datetime.fromisoformat(code_data["expires_at"])
         if current_time > expires_at:
-            confirmation_codes_dict.pop(request.confirmation_code)
+            pop_or_none(confirmation_codes_dict, request.confirmation_code)
             logger.warning(
                 f"Expired confirmation code used: {request.confirmation_code}"
             )
@@ -808,7 +798,7 @@ async def delete_sessions(request: DeleteSessionsRequest):
             cleanup_session(session_id, "bulk_delete_regex")
 
         # Remove the used confirmation code
-        confirmation_codes_dict.pop(request.confirmation_code)
+        pop_or_none(confirmation_codes_dict, request.confirmation_code)
 
         # Count graceful vs forced shutdowns
         graceful_count = sum(
@@ -936,7 +926,7 @@ async def reset_session(request: ResetSessionRequest):
         )
 
         # Clean up mapping
-        safe_pop_tool_session(tool_call_id)
+        pop_or_none(tool_session_map, tool_call_id)
 
         return ORJSONResponse(
             status_code=200,
@@ -952,14 +942,14 @@ async def reset_session(request: ResetSessionRequest):
         logger.warning(
             f"Timeout waiting for restore confirmation for session {request.session_id}"
         )
-        safe_pop_tool_session(tool_call_id)
+        pop_or_none(tool_session_map, tool_call_id)
 
         raise HTTPException(
             status_code=408, detail="Timeout waiting for restore confirmation"
         )
     except Exception as e:
         logger.error(f"Error resetting session: {e}")
-        safe_pop_tool_session(tool_call_id)
+        pop_or_none(tool_session_map, tool_call_id)
 
         raise HTTPException(
             status_code=500, detail=f"Error resetting session: {str(e)}"
@@ -1001,7 +991,7 @@ async def send_message(request: SendMessageRequest):
         logger.info(f"Received result for tool_call_id {tool_call_id}")
 
         # Clean up mapping
-        safe_pop_tool_session(tool_call_id)
+        pop_or_none(tool_session_map, tool_call_id)
 
         return ORJSONResponse(
             status_code=200, content={"tool_call_id": tool_call_id, "result": result}
@@ -1009,7 +999,7 @@ async def send_message(request: SendMessageRequest):
 
     except asyncio.TimeoutError:
         logger.warning(f"Timeout waiting for result for tool_call_id {tool_call_id}")
-        safe_pop_tool_session(tool_call_id)
+        pop_or_none(tool_session_map, tool_call_id)
 
         raise HTTPException(
             status_code=408,
@@ -1017,7 +1007,7 @@ async def send_message(request: SendMessageRequest):
         )
     except Exception as e:
         logger.error(f"Error processing message: {e}")
-        safe_pop_tool_session(tool_call_id)
+        pop_or_none(tool_session_map, tool_call_id)
 
         raise HTTPException(
             status_code=500, detail=f"Error processing message: {str(e)}"
@@ -1202,7 +1192,7 @@ async def events(session_id: str):
                 cleanup_all_tool_mappings_for_session(session_id)
 
                 # Remove the session entirely - disconnected sessions can't reconnect anyway
-                session_dict.pop(session_id)
+                pop_or_none(session_dict, session_id)
                 logger.warning(
                     f"VM disconnected from session {session_id}, session removed"
                 )
@@ -1217,7 +1207,7 @@ async def events(session_id: str):
                 cleanup_all_tool_mappings_for_session(session_id)
 
                 # Remove the session - errored connections can't recover
-                session_dict.pop(session_id)
+                pop_or_none(session_dict, session_id)
                 logger.error(f"Session {session_id} terminated due to SSE error")
 
             yield f"event: error\ndata: {json.dumps({'message': str(e)})}\n\n"
@@ -1260,7 +1250,7 @@ async def exec(tool_call_id: str, result: ClientToolResult):
         logger.info(
             f"Initial checkpoint confirmed for session {session_id}, cleaning up mapping"
         )
-        safe_pop_tool_session(tool_call_id)
+        pop_or_none(tool_session_map, tool_call_id)
 
     # Create response message
     response_message = {
