@@ -76,14 +76,41 @@ logger.info("VM Modal Dicts initialized successfully")
 @vm_router.get("/vm/{hostname}")
 async def get_vm_status(hostname: str):
     """
-    Retrieve VM status derived from latest heartbeat and logs.
+    Retrieve VM status derived from latest heartbeat with TTL check.
     """
-    status = vm_status_dict.get(hostname)
+    from datetime import datetime, timedelta, timezone
     
-    if not status:
+    heartbeat_data = await vm_heartbeat_dict.get.aio(hostname)
+    
+    if not heartbeat_data:
         raise HTTPException(
-            status_code=404, detail=f"No data found for VM {hostname}"
+            status_code=404, detail=f"No heartbeat data found for VM {hostname}"
         )
+    
+    # Parse timestamp and check if stale
+    current_time = datetime.now(timezone.utc)
+    ttl_threshold = timedelta(seconds=VM_HEARTBEAT_TTL)
+    
+    try:
+        heartbeat_time = datetime.fromisoformat(heartbeat_data["timestamp"].replace("Z", "+00:00"))
+        is_stale = (current_time - heartbeat_time) > ttl_threshold
+    except (ValueError, KeyError):
+        is_stale = True
+        heartbeat_time = None
+    
+    # Derive state from heartbeat
+    state = heartbeat_data.get("state", "dead")
+    if is_stale:
+        state = "dead"  # Override state if heartbeat is stale
+    
+    status = {
+        "hostname": hostname,
+        "state": state,
+        "is_stale": is_stale,
+        "last_heartbeat": heartbeat_data.get("timestamp"),
+        "instance": heartbeat_data.get("instance"),
+        "metadata": heartbeat_data.get("metadata", {}),
+    }
 
     return ORJSONResponse(status_code=200, content=status)
 
@@ -121,17 +148,11 @@ async def post_vm_heartbeat(hostname: str, heartbeat: VMHeartbeatRequest):
         await vm_heartbeat_dict.put.aio(hostname, heartbeat_data)
 
         # Check for pending one-shot control commands
-        control = await vm_control_dict.get.aio(hostname, {})
+        # Use atomic pop to avoid race conditions - only one heartbeat gets the command
+        control = await pop_or_none(vm_control_dict, hostname) or {}
         should_sync = bool(control.get("should_sync", False))
         should_reboot = bool(control.get("should_reboot", False))
         force_reboot = bool(control.get("force_reboot", False))
-
-        # Clear one-shot commands after they're read so the VM acts once
-        if should_sync or should_reboot or force_reboot:
-            try:
-                await pop_or_none(vm_control_dict, hostname)
-            except Exception:
-                pass
 
         payload = {
             "message": "Heartbeat received with new state " + heartbeat.state,
@@ -156,11 +177,13 @@ async def post_vm_heartbeat(hostname: str, heartbeat: VMHeartbeatRequest):
         )
 
 @vm_router.get("/vm/{hostname}/heartbeat")
-async def get_vm_heartbeat(hostname: str):
+async def get_vm_heartbeat(hostname: str, running_count: int = 0):
     """Get the most recent hartbeat from a VM."""
     try:
         heartbeat_entry = await vm_heartbeat_dict.get.aio(hostname)
         
+        logger.info(f"Heartbeat entry for {hostname}: {heartbeat_entry}")
+
         if not heartbeat_entry:
             raise HTTPException(
                 status_code=404, detail=f"No heartbeat found for VM {hostname}"
@@ -177,69 +200,66 @@ async def get_vm_heartbeat(hostname: str):
 
 @vm_router.get("/vm/all/stats")
 async def get_all_vm_stats():
-    """Get statistics about all VMs derived from latest data."""
+    """Get statistics about all VMs derived from heartbeat data with TTL."""
     try:
-        # Get all VM hostnames from latest heartbeat dict
-        hostnames = list(await vm_heartbeat_dict.keys.aio())
+        from datetime import datetime, timedelta, timezone
         
         # Initialize counters
         state_counts = {"idle": 0, "running": 0, "draining": 0, "syncing": 0, "stopping": 0, "dead": 0}
-        job_type_counts = {"session": 0, "benchmark": 0, "idle": 0}
-        temp_counts = {"temp": 0, "permanent": 0}
         vm_details = []
+        current_time = datetime.now(timezone.utc)
+        ttl_threshold = timedelta(seconds=VM_HEARTBEAT_TTL)
 
-        # Process each VM
-        for hostname in hostnames:
-            vm_status = await vm_status_dict.get.aio(hostname)
-            if not vm_status:
+        # Process each VM - get both keys and values at once
+        async for hostname, heartbeat_data in vm_heartbeat_dict.items.aio():
+            if not heartbeat_data:
                 continue
             
-            # Extract fields
-            state = vm_status.get("state", "dead")
-            current_job = vm_status.get("current_job")
+            # Parse timestamp and check if stale
+            try:
+                heartbeat_time = datetime.fromisoformat(heartbeat_data["timestamp"].replace("Z", "+00:00"))
+                is_stale = (current_time - heartbeat_time) > ttl_threshold
+            except (ValueError, KeyError):
+                is_stale = True
+                heartbeat_time = None
+            
+            # Derive state from heartbeat
+            state = heartbeat_data.get("state", "dead")
+            if is_stale:
+                state = "dead"  # Override state if heartbeat is stale
             
             # Count states
             if state in state_counts:
                 state_counts[state] += 1
             
-            # Count job types
-            if not current_job or not current_job.get("job_id"):
-                job_type_counts["idle"] += 1
-            elif current_job.get("is_session"):
-                job_type_counts["session"] += 1
-            else:
-                job_type_counts["benchmark"] += 1
-            
-            # Count temp vs permanent
-            if current_job and current_job.get("job_id"):
-                if current_job.get("is_temp"):
-                    temp_counts["temp"] += 1
-                else:
-                    temp_counts["permanent"] += 1
+            # Extract metadata
+            metadata = heartbeat_data.get("metadata", {})
             
             # Build VM detail
             vm_details.append({
                 "hostname": hostname,
                 "state": state,
-                "is_stale": vm_status.get("is_stale", False),
-                "last_heartbeat": vm_status.get("last_heartbeat"),
-                "session_id": vm_status.get("session_id") or None,
-                "job": current_job if current_job and current_job.get("job_id") else None,
+                "is_stale": is_stale,
+                "last_heartbeat": heartbeat_data.get("timestamp"),
+                "instance": heartbeat_data.get("instance"),
+                "metadata": metadata,
             })
 
-        # Sort by last heartbeat
+        # Sort by last heartbeat (most recent first)
         vm_details.sort(key=lambda x: x.get("last_heartbeat", ""), reverse=True)
-        total = state_counts["idle"] + state_counts["running"] + state_counts["draining"] + state_counts["syncing"] + state_counts["stopping"] + state_counts["dead"]
+        
+        # Calculate totals
+        total = len(vm_details)
         active = state_counts["idle"] + state_counts["running"] + state_counts["draining"]
+        stale = sum(1 for vm in vm_details if vm["is_stale"])
 
         return ORJSONResponse(
             status_code=200,
             content={
                 "total_vms": total,
                 "active_vms": active,
+                "stale_vms": stale,
                 "state_breakdown": state_counts,
-                "job_type_breakdown": job_type_counts,
-                "temp_breakdown": temp_counts,
                 "vms": vm_details,
             },
         )
@@ -277,11 +297,11 @@ async def _set_vm_control(hostname: str, action: str) -> None:
 
 @vm_router.get("/vm/{hostname}/link")
 async def get_vm_link(hostname: str):
-    """Get the link for a VM."""
-    vm_status = await vm_status_dict.get.aio(hostname)
-    if not vm_status:
+    """Get the AWS console link for a VM."""
+    heartbeat_data = await vm_heartbeat_dict.get.aio(hostname)
+    if not heartbeat_data:
         raise HTTPException(status_code=404, detail=f"VM {hostname} not found")
-    instance_id = vm_status.get("instance_id")
+    instance_id = heartbeat_data.get("instance")
 
     return ORJSONResponse(
         status_code=200,
@@ -341,7 +361,7 @@ class BulkControlRequest(BaseModel):
 
 async def _list_all_known_vms() -> list[str]:
     try:
-        return list(await vm_heartbeat_dict.keys.aio())
+        return [hostname async for hostname in vm_heartbeat_dict.keys.aio()]
     except Exception:
         return []
 
@@ -433,7 +453,7 @@ async def sync_all_vms(request: BulkControlRequest):
 async def reboot_all_vms(request: BulkControlRequest):
     action = "reboot_all"
     if not request.confirmation_code:
-        return ORJSONResponse(status_code=200, content=_generate_bulk_confirmation(action))
+        return ORJSONResponse(status_code=200, content=await _generate_bulk_confirmation(action))
     result = await _validate_and_apply_bulk(request.confirmation_code, action)
     return ORJSONResponse(
         status_code=200,
@@ -451,7 +471,7 @@ async def reboot_all_vms(request: BulkControlRequest):
 async def force_reboot_all_vms(request: BulkControlRequest):
     action = "force_reboot_all"
     if not request.confirmation_code:
-        return ORJSONResponse(status_code=200, content=_generate_bulk_confirmation(action))
+        return ORJSONResponse(status_code=200, content=await _generate_bulk_confirmation(action))
     result = await _validate_and_apply_bulk(request.confirmation_code, action)
     return ORJSONResponse(
         status_code=200,

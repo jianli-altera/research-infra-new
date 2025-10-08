@@ -244,9 +244,13 @@ class LongcutProxyClient:
                     
                     # Format last receipt time in local timezone
                     last_receipt = session.get('last_message_received_at', session.get('created_at', 'N/A'))
-                    formatted_time = datetime.fromisoformat(last_receipt).replace(tzinfo=ZoneInfo('UTC'))
+                    if not last_receipt or last_receipt == 'N/A' or last_receipt == 'None':
+                        formatted_time = 'N/A'
+                    else:   
+                        print(last_receipt)
+                        formatted_time = datetime.fromisoformat(str(last_receipt)).replace(tzinfo=ZoneInfo('UTC'))
 
-                    print(f"   {display_id:40s} | {status:12s} | Last: {formatted_time.astimezone().strftime('%m/%d %-I:%M %p %Z')}")
+                    print(f"   {display_id:40s} | {status:12s} | Last: {formatted_time}")
             return {"success": True, "sessions": sessions}
         else:
             if print_all:
@@ -530,7 +534,7 @@ class LongcutProxyClient:
             return {"success": False, "error": response.text}
 
     def get_all_vm_stats(self, print_all: bool = True) -> dict:
-        response = self.session.get(f"{self.base_url}/vm/stats/all")
+        response = self.session.get(f"{self.base_url}/vm/all/stats")
         if response.status_code == 200:
             if print_all:
                 print(f"✅ All VM stats found: {response.json()}")
@@ -735,7 +739,7 @@ class LongcutProxyClient:
             return active
 
         # Fetch overall VM stats
-        response = self.session.get(f"{self.base_url}/vm/stats/all")
+        response = self.session.get(f"{self.base_url}/vm/all/stats")
         if response.status_code != 200:
             print(f"❌ Failed to get VM stats: {response.status_code}")
             print(f"   Response: {response.text}")

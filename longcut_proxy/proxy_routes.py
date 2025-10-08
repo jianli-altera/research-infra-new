@@ -6,6 +6,7 @@ import queue
 import secrets
 import time
 import traceback
+import httpx
 import uuid
 from datetime import datetime, timedelta, timezone
 from enum import Enum
@@ -405,7 +406,9 @@ async def get_sessions():
 @proxy_router.get("/session/all")
 async def get_all_sessions():
     """Get all session statuses."""
-    sessions = list(await session_dict.values.aio())
+    sessions = [session async for session in session_dict.values.aio()]
+    for session in sessions:
+        session["last_message_received_at"] = await session_heartbeat_dict.get.aio(session.get("session_id"))
 
     # Sort by creation time (newest first)
     sessions.sort(key=lambda x: x.get("created_at", ""), reverse=True)
@@ -636,7 +639,7 @@ async def end_session_id(session_id: str):
         logger.info(f"Sending graceful shutdown signal to session {session_id}")
 
         # Wait for acknowledgment
-        result = await wait_for_queue(result_queue, session_id, 15)
+        result = await wait_for_queue(result_queue, session_id, 30)
 
         # Successfully ended
         await cleanup_session(session_id, "Cleaning up connected session")
@@ -727,6 +730,7 @@ class SessionCallbackRequest(BaseModel):
     job: dict
     perf: dict
     logs: dict
+    output_file: str
 
 @proxy_router.post("/session/{session_id}/callback")
 async def session_callback(session_id: str, request: SessionCallbackRequest):
@@ -737,6 +741,24 @@ async def session_callback(session_id: str, request: SessionCallbackRequest):
     }
 
     await result_queue.put.aio(payload, block=True, partition=session_id)
+
+    logger.info(f"Session callback for {session_id}")
+    logger.info(payload)
+
+    # we do a double layer callback actually
+    # modal ALWAYS needs to know who ended it
+    # but we allow for someone else to also get the result if that makes sense
+
+    callback_url = request.job.get("callback_url", "")
+    logger.info(f"Callback url for {session_id}: {callback_url}")
+
+    if callback_url and callback_url != "":
+        try:
+            async with httpx.AsyncClient(timeout=10.0) as client:
+                await client.post(f"{callback_url}/session/{session_id}/callback", json=payload)
+        except Exception as e:
+            logger.error(f"Error calling callback url {callback_url}: {e}")
+            pass # not a big deal if this fails
 
 @proxy_router.post("/send_message")
 async def send_message(request: SendMessageRequest):
@@ -928,7 +950,7 @@ async def exec(tool_call_id: str, result: ClientToolResult):
             content={"message": f"No session found for tool_call_id {tool_call_id}"},
         )
 
-    pop_or_none(tool_session_map, tool_call_id)
+    await pop_or_none(tool_session_map, tool_call_id)
 
     # Check if this is an initial checkpoint response
     if await session_initial_checkpoint_dict.get.aio(session_id) == tool_call_id:
