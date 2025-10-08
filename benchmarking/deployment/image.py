@@ -25,7 +25,6 @@ def build_base_image(
         modal.Image.debian_slim(python_version=python_version)
         .workdir(workdir)
         .pip_install_from_pyproject("pyproject.toml")
-        .pip_install("python-multipart")  # Required for FastAPI multipart/form-data
     )
     if install_playwright:
         base_image = base_image.run_commands(
@@ -47,7 +46,6 @@ def build_proxy_image() -> modal.Image:
         .pip_install_from_pyproject("pyproject.toml")
         .pip_install(
             "websockets>=11.0.0",
-            "python-multipart",  # Required for FastAPI multipart/form-data
         )
         .add_local_dir(
             root_dir,
