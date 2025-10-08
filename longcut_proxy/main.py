@@ -31,7 +31,6 @@ proxy = modal.Proxy.from_name("longcut-proxy", environment_name="training2")
     proxy=proxy,
     timeout=9000,  # god has forsaken us
 )
-@modal.concurrent(max_inputs=4)
 @modal.asgi_app()
 def longcut_proxy_api():
     """
