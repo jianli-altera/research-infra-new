@@ -8,7 +8,7 @@ from langsmith import traceable
 from fundamental_ocean.analyze.kraken_agent import KrakenAgent
 
 # Modal app configuration
-app = modal.App("ocean-kraken-testing")
+app = modal.App("ocean-kraken")
 
 # Modal volume for persistent storage
 vol = modal.Volume.from_name("kraken-data", create_if_missing=True)

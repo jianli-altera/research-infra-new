@@ -57,7 +57,7 @@ class KrakenAgentClient:
         try:
             # Reference the deployed function using Modal's proper method
             # This connects to the deployed ocean-kraken app
-            deployed_function = modal.Function.from_name("ocean-kraken-testing", "run_analysis")
+            deployed_function = modal.Function.from_name("ocean-kraken", "run_analysis")
 
             # Call the deployed function with command routing
             call_args = {
