@@ -12,7 +12,7 @@ from typing import Dict, List
 def save_threads_to_files(threads: Dict[str, List[Dict]], project: str) -> str:
     """Save conversation threads to individual JSON files."""
     timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
-    output_dir = f"threads_{project}_{timestamp}"
+    output_dir = f"data/threads_{project}_{timestamp}"
 
     os.makedirs(output_dir, exist_ok=True)
     print(f"📁 Created directory: {output_dir}")
