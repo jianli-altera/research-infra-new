@@ -16,7 +16,6 @@ from service.constants import (
     SHORTCUT_RUNNER_APP_NAME,
 )
 from service.database import BenchmarkDatabase, safe_track_benchmark
-from service.utils import get_git_commit_id
 from deployment.image import image, image_with_playwright
 from deployment.secret import (
     anthropic_secret,
@@ -290,82 +289,6 @@ async def run_shortcut(
     # Import dependencies
     from service.runners.playwright_runner import ShortcutRunner
 
-    # Variable to store the actual commit ID being used
-    agent_commit_id = None
-
-    # Checkout the specified git commit if provided
-    if task_definition.agent_commit_id:
-        print(f"🔵 CHECKING OUT COMMIT: {task_definition.agent_commit_id}")
-        try:
-            import subprocess
-
-            # Check if we're in a git repository
-            git_check = subprocess.run(
-                ["git", "rev-parse", "--git-dir"], capture_output=True, text=True
-            )
-
-            if git_check.returncode != 0:
-                print("⚠️  Not in a git repository. Running with current code version.")
-                agent_commit_id = "unknown"
-            else:
-                # Get current commit for logging
-                try:
-                    current_commit_result = subprocess.run(
-                        ["git", "rev-parse", "HEAD"],
-                        capture_output=True,
-                        text=True,
-                        check=True,
-                    )
-                    current_commit = current_commit_result.stdout.strip()[:8]
-                    print(f"   Current commit: {current_commit}")
-                except subprocess.CalledProcessError:
-                    print("   Could not determine current commit")
-                    current_commit = "unknown"
-
-                # First, fetch the latest commits
-                subprocess.run(
-                    ["git", "fetch", "origin"], check=True, capture_output=True
-                )
-
-                # Then checkout the specific commit
-                result = subprocess.run(
-                    ["git", "checkout", task_definition.agent_commit_id],
-                    check=True,
-                    capture_output=True,
-                    text=True,
-                )
-                print(
-                    f"✅ Successfully checked out commit: {task_definition.agent_commit_id}"
-                )
-
-                # Get the actual commit ID after checkout
-                agent_commit_id = subprocess.run(
-                    ["git", "rev-parse", "HEAD"],
-                    capture_output=True,
-                    check=True,
-                    text=True,
-                ).stdout.strip()
-                print(f"   Now at commit: {agent_commit_id[:8]}")
-
-        except subprocess.CalledProcessError as e:
-            print(
-                f"❌ Failed to checkout commit {task_definition.agent_commit_id}: {e}"
-            )
-            print(f"   stdout: {e.stdout}")
-            print(f"   stderr: {e.stderr}")
-            # Continue anyway - the agent will run with whatever code is available
-            agent_commit_id = get_git_commit_id() or "unknown"
-        except Exception as e:
-            print(f"❌ Unexpected error during git checkout: {e}")
-            # Continue anyway
-            agent_commit_id = get_git_commit_id() or "unknown"
-    else:
-        print("🔵 No agent_commit_id specified, using current code")
-        # Use the existing get_git_commit_id function
-        agent_commit_id = get_git_commit_id() or "unknown"
-        if agent_commit_id != "unknown":
-            print(f"   Current commit: {agent_commit_id[:8]} (full: {agent_commit_id})")
-
     cookie = get_cookie(cookie_file, url)
     if not cookie:
         cookie = await renew_cookie.local(url)
@@ -388,7 +311,6 @@ async def run_shortcut(
     # Add Modal URL and actual commit ID to the task definition
     task_data = task_definition.model_dump()
     task_data["modal_url"] = modal_url
-    task_data["agent_commit_id"] = agent_commit_id
 
     with open(
         f"{REQUEST_BASE_DIR}/task_{task_definition.task_id}.json",
@@ -650,7 +572,6 @@ async def run_longcut(
 ):
     run_info = run_definition.model_dump()
     run_info["modal_url"] = get_modal_url()
-    run_info["agent_commit_id"] = get_git_commit_id() or "unknown"
 
     """Shallow run a longcut task through AWS."""
 

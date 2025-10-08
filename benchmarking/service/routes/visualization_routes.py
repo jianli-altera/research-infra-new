@@ -166,7 +166,7 @@ async def get_task_details_csv(
     benchmark_id: str,
     api_url: str = Query(
         ...,
-        description="Base API URL for file links (must match MODAL_API_BASE_URL from frontend)"
+        description="Base API URL for file links (must match MODAL_API_BASE_URL from frontend)",
     ),
 ):
     """

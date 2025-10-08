@@ -3,7 +3,6 @@ import glob
 import json
 import logging
 import os
-import subprocess
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 from typing import Dict, List, Literal, Optional
@@ -13,40 +12,6 @@ from pydantic import BaseModel, Field, model_validator
 from type.event import ShortcutRunnerResult
 
 from .database import BenchmarkDatabase
-
-
-def get_git_commit_id() -> Optional[str]:
-    """
-    Get git commit ID for the current repository.
-
-    Returns:
-        Git commit hash or None if not in a git repository
-    """
-    try:
-        # Get the git root directory first
-        git_root = subprocess.run(
-            ["git", "rev-parse", "--show-toplevel"],
-            capture_output=True,
-            text=True,
-            check=True,
-        ).stdout.strip()
-
-        logging.info(f"Git root directory: {git_root}")
-
-        # Get the commit ID
-        result = subprocess.run(
-            ["git", "rev-parse", "HEAD"],
-            cwd=git_root,
-            capture_output=True,
-            text=True,
-            check=True,
-        )
-        agent_commit_id = result.stdout.strip()
-        logging.info(f"Git commit ID: {agent_commit_id}")
-        return agent_commit_id
-    except (subprocess.CalledProcessError, FileNotFoundError) as e:
-        logging.warning(f"Failed to get git commit ID: {e}")
-        return None
 
 
 # Pydantic types for the API
