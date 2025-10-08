@@ -25,7 +25,7 @@ import requests
 
 # API Configuration
 API_BASE_URL = "https://shortcut-longdev--external-benchmark-api-main.modal.run"
-TEST_FILE_PATH = "/Users/shuyingluo/Downloads/1_168-17_answer.xlsx"
+TEST_FILE_PATH = "/Users/shuyingluo/GitHub/fundamental-ocean/benchmarking/service/routes/1_37-23_answer.xlsx"
 
 
 def test_submit_job():
@@ -39,7 +39,7 @@ def test_submit_job():
         {
             "task_id": "test_task_001",
             "query": "Analyze the data in this spreadsheet and create a summary",
-            "input_file": "1_168-17_answer.xlsx",
+            "input_file": "1_37-23_answer.xlsx",
         }
     ]
 
@@ -54,7 +54,7 @@ def test_submit_job():
             "application/json",
         ),
         "files": (
-            "1_168-17_answer.xlsx",
+            "1_37-23_answer.xlsx",
             open(TEST_FILE_PATH, "rb"),
             "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
         ),

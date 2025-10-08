@@ -167,6 +167,9 @@ async def submit_benchmark_job(
             json={
                 "tests": {task_id: 1 for task_id in created_task_ids},
                 "programmatic_only": True,  # Default to programmatic-only for external API
+                "agent_mode": "spreadsheetbench-agent",
+                "target_url": "https://dev.tryshortcut.ai",
+                "model": "claude-sonnet-4-5-20250929",
             },
         )
 
