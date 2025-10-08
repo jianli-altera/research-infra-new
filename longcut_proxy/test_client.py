@@ -255,7 +255,7 @@ class LongcutProxyClient:
             return {"success": False, "error": response.text}
 
     def cleanup_sessions(self, print_all: bool = True) -> dict:
-        response = self.session.post(f"{self.base_url}/cleanup_sessions")
+        response = self.session.post(f"{self.base_url}/session/all/cleanup")
         if response.status_code == 200:
             result_json = response.json()
             if print_all:
