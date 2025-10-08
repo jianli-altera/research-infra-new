@@ -104,7 +104,7 @@ logger.info("Modal Dicts and Queue initialized successfully")
 # ============================================================================
 # HELPER FUNCTIONS
 # ============================================================================
-def create_tool_call_mapping(session_id: str) -> str:
+async def create_tool_call_mapping(session_id: str) -> str:
     """
     Create a new tool_call_id and map it to a session.
 
@@ -115,12 +115,12 @@ def create_tool_call_mapping(session_id: str) -> str:
         The generated tool_call_id
     """
     tool_call_id = str(uuid.uuid4())
-    tool_session_map[tool_call_id] = session_id
+    await tool_session_map.put.aio(tool_call_id, session_id)
     logger.debug(f"Created tool mapping: {tool_call_id} -> {session_id}")
     return tool_call_id
 
 
-def cleanup_session(session_id: str, reason: str = "unknown") -> None:
+async def cleanup_session(session_id: str, reason: str = "unknown") -> None:
     """
     Completely clean up a session and all its mappings.
 
@@ -130,11 +130,11 @@ def cleanup_session(session_id: str, reason: str = "unknown") -> None:
     """
     logger.info(f"Cleaning up session {session_id} with reason: {reason}")
 
-    pop_or_none(session_initial_checkpoint_dict, session_id)
-    pop_or_none(session_heartbeat_dict, session_id)
-    pop_or_none(session_dict, session_id)
-    pop_or_none(session_to_vm_dict, session_id)
-    pop_or_none(checkpoint_dict, session_id)
+    await pop_or_none(session_initial_checkpoint_dict, session_id)
+    await pop_or_none(session_heartbeat_dict, session_id)
+    await pop_or_none(session_dict, session_id)
+    await pop_or_none(session_to_vm_dict, session_id)
+    await pop_or_none(checkpoint_dict, session_id)
 
     logger.info(f"Removed session {session_id} from session_dict")
     logger.info(
@@ -163,8 +163,8 @@ def format_sse(event_type: str, data: Any) -> str:
 
 async def create_shutdown_sse(
     session_id: str, reason: str = "Session terminated"
-) -> str:
-    tool_call_id = create_tool_call_mapping(session_id)
+):
+    tool_call_id = await create_tool_call_mapping(session_id)
     shutdown_event = {"tool_call_id": tool_call_id, "status": "done", "reason": reason}
     logger.info(f"Sending shutdown signal for session {session_id}: {reason}")
 
@@ -174,7 +174,7 @@ async def create_restore_sse(
     session_id: str,
     initial_checkpoint_id: str,
 ) -> str:
-    tool_call_id = create_tool_call_mapping(session_id)
+    tool_call_id = await create_tool_call_mapping(session_id)
     restore_event = {"tool_call_id": tool_call_id, "status": "restore", "initial_checkpoint_id": initial_checkpoint_id}
     logger.info(f"Sending restore signal for session {session_id}: {initial_checkpoint_id}")
     return tool_call_id, format_sse("restore", restore_event)
@@ -221,7 +221,7 @@ async def send_sqs_job(
         "task_id": {"DataType": "String", "StringValue": task_id},
         "agent_url": {
             "DataType": "String",
-            "StringValue": "https://fairies-training2--longcut-proxy-longcut-proxy-api.modal.run",
+            "StringValue": "https://fairies-dev--longcut-proxy-longcut-proxy-api.modal.run",
         },
         "session": {"DataType": "String", "StringValue": "true"},
     }
@@ -258,26 +258,27 @@ async def send_sqs_job(
 
     logger.info(f"AWS resources set up for session {session_id} (SQS and DDB updated)")
 
-async def wait_for_queue(queue: Queue, session_id: str,  timeout_seconds = 300) -> dict:
+async def wait_for_queue(q: Queue, session_id: str,  timeout_seconds = 300) -> dict:
     """
     Generically waits for a message in a queue.
     """
+    message = ""
     try:
-        message = await queue.get.aio(
+        message = await q.get.aio(
             partition=session_id, 
             timeout=timeout_seconds,
             block=True
         )
     except queue.Empty:
-        return HTTPException(status_code=408, detail=f"Timeout waiting for message for {timeout_seconds} in queue {queue.name}")
+        raise asyncio.TimeoutError(f"Timeout waiting for message for {timeout_seconds} in queue {q.name}")
     except Exception as e:
-        logger.exception(f"Error getting message from queue {queue.name}: {e}")
+        logger.exception(f"Error getting message from queue {q.name}: {e}")
         raise 
 
-    if message and isinstance(message, dict):
+    if message:
         return message
     else:
-        return {}
+        return ""
 
 async def wait_for_tool_call(
     session_id: str, tool_call_id: str, timeout_seconds = 300
@@ -285,7 +286,7 @@ async def wait_for_tool_call(
     """
     Wait for a response queue message from VM for tool call.
     """
-    message = await wait_for_queue(message_queue, session_id, timeout_seconds)
+    message = await wait_for_queue(response_queue, session_id, timeout_seconds)
     if (
         message.get("message_type") == "response"
         and message.get("tool_call_id") == tool_call_id
@@ -293,7 +294,7 @@ async def wait_for_tool_call(
         logger.info(f"Received response for tool_call_id {tool_call_id}")
         return message.get("payload", {})
     else:
-        print(message)
+        logger.error(f"Received response for tool_call_id {tool_call_id} but it was not the expected response: {message}")
         raise HTTPException(status_code=400, detail=f"Received response for tool_call_id {tool_call_id} but it was not the expected response")
 
 async def wait_for_result(session_id: str, timeout_seconds = 300) -> dict:
@@ -327,8 +328,8 @@ async def post_session(request: RegisterSessionRequest):
         )
 
     # Check if session already exists
-    if request.session_id in session_dict:
-        existing_status = session_dict[request.session_id].get("status", "unknown")
+    if await session_dict.get.aio(request.session_id):
+        existing_status = (await session_dict.get.aio(request.session_id)).get("status", "unknown")
         return ORJSONResponse(
             status_code=400,
             content={
@@ -362,14 +363,14 @@ async def post_session(request: RegisterSessionRequest):
         agent_url=request.agent_url,
     )
 
-    session_dict[request.session_id] = {
+    await session_dict.put.aio(request.session_id, {
         "session_id": request.session_id,
         "task_id": request.task_id,
         "experiment": experiment,
         "status": SessionStatus.PENDING.value,
         "created_at": current_time,
         "last_message_received_at": current_time,
-    }
+    })
 
     logger.info(f"Session {request.session_id} registered successfully")
 
@@ -390,8 +391,8 @@ async def get_session(session_id: str):
 @proxy_router.get("/session/{session_id}")
 async def get_session_id(session_id: str):
     """Get a session by id."""
-    session = session_dict.get(session_id)
-    session_heartbeat = session_heartbeat_dict.get(session_id)
+    session = await session_dict.get.aio(session_id)
+    session_heartbeat = await session_heartbeat_dict.get.aio(session_id)
     if not session:
         raise HTTPException(status_code=404, detail=f"Session {session_id} not found")
     return ORJSONResponse(status_code=200, content={"session": session, "session_heartbeat": session_heartbeat})
@@ -404,7 +405,7 @@ async def get_sessions():
 @proxy_router.get("/session/all")
 async def get_all_sessions():
     """Get all session statuses."""
-    sessions = list(session_dict.values())
+    sessions = list(await session_dict.values.aio())
 
     # Sort by creation time (newest first)
     sessions.sort(key=lambda x: x.get("created_at", ""), reverse=True)
@@ -423,8 +424,8 @@ async def cleanup_all_sessions():
 
     statuses = {}
 
-    for session_id, session in session_dict.items():
-        cleanup_session(session_id, f"cleanup_all_sessions call for session {session_id}")
+    async for session_id, session in session_dict.items.aio():
+        await cleanup_session(session_id, f"cleanup_all_sessions call for session {session_id}")
         statuses[session.get("status")] = statuses.get(session.get("status"), 0) + 1
 
     return ORJSONResponse(status_code=200, content={"statuses": statuses, "message": f"Cleaned up {len(statuses)} sessions"})
@@ -456,16 +457,16 @@ async def delete_all_sessions(request: DeleteSessionsRequest):
         # Clean up expired confirmation codes first
         expired_codes = [
             code
-            for code, data in confirmation_codes_dict.items()
+            async for code, data in confirmation_codes_dict.items.aio()
             if data.get("expires_at")
             and datetime.fromisoformat(data["expires_at"]) < current_time
         ]
         for code in expired_codes:
-            pop_or_none(confirmation_codes_dict, code)
+            await pop_or_none(confirmation_codes_dict, code)
 
         # Find sessions matching the regex pattern
         matching_sessions = []
-        for session_id, session_data in session_dict.items():
+        async for session_id, session_data in session_dict.items.aio():
             if pattern.search(session_id):
                 matching_sessions.append({
                     "session_id": session_id,
@@ -491,13 +492,13 @@ async def delete_all_sessions(request: DeleteSessionsRequest):
         expiry_time = current_time + timedelta(minutes=5)
 
         # Store the confirmation code with expiration AND the regex pattern
-        confirmation_codes_dict[confirmation_code] = {
+        await confirmation_codes_dict.put.aio(confirmation_code, {
             "created_at": current_time.isoformat(),
             "expires_at": expiry_time.isoformat(),
             "action": "delete_sessions_regex",
             "regex": request.regex,  # Store the original regex pattern
             "requestor": "api_user",
-        }
+        })
 
         logger.warning(
             f"Delete sessions confirmation requested. {session_count} sessions matching regex '{request.regex}' will be affected."
@@ -519,7 +520,7 @@ async def delete_all_sessions(request: DeleteSessionsRequest):
 
     else:
         # Phase 2: Validate confirmation code and delete sessions
-        code_data = confirmation_codes_dict.get(request.confirmation_code)
+        code_data = await confirmation_codes_dict.get.aio(request.confirmation_code)
 
         if not code_data:
             logger.error(
@@ -533,7 +534,7 @@ async def delete_all_sessions(request: DeleteSessionsRequest):
         # Check if code has expired
         expires_at = datetime.fromisoformat(code_data["expires_at"])
         if current_time > expires_at:
-            pop_or_none(confirmation_codes_dict, request.confirmation_code)
+            await pop_or_none(confirmation_codes_dict, request.confirmation_code)
             logger.warning(
                 f"Expired confirmation code used: {request.confirmation_code}"
             )
@@ -556,7 +557,7 @@ async def delete_all_sessions(request: DeleteSessionsRequest):
         # Code is valid and regex matches - proceed with deletion
         # Filter sessions based on the regex pattern
         matching_session_items = []
-        for session_id, session_data in session_dict.items():
+        async for session_id, session_data in session_dict.items.aio():
             if pattern.search(session_id):
                 matching_session_items.append((session_id, session_data))
 
@@ -578,10 +579,10 @@ async def delete_all_sessions(request: DeleteSessionsRequest):
 
         # Now forcefully clear matching sessions from memory
         for session_id, _ in matching_session_items:
-            cleanup_session(session_id, "bulk_delete_regex")
+            await cleanup_session(session_id, "bulk_delete_regex")
 
         # Remove the used confirmation code
-        pop_or_none(confirmation_codes_dict, request.confirmation_code)
+        await pop_or_none(confirmation_codes_dict, request.confirmation_code)
 
         # Count graceful vs forced shutdowns
         graceful_count = sum(
@@ -618,27 +619,27 @@ async def end_session_id(session_id: str):
     Sends an agent-status event with status="done" and waits for the VM to confirm.
     """
 
-    session = session_dict.get(session_id)
+    session = await session_dict.get.aio(session_id)
     if not session:
         raise HTTPException(status_code=404, detail=f"Session {session_id} not found")
 
     if session.get("status") != SessionStatus.CONNECTED.value:
-        cleanup_session(session_id, f"Cleaning up {session.get("status")} session")
+        await cleanup_session(session_id, f"Cleaning up {session.get("status")} session")
         return ORJSONResponse(status_code=200, content={"message": f"Session wasn't connected (it was {session.get('status')}), so it was deleted instead"})
 
     logger.info(f"Gracefully ending session {session_id}")
 
     try:
-        tool_call_id, sse = create_shutdown_sse(session_id)
-        message_queue.put(sse, block=False, partition=session_id)
+        tool_call_id, sse = await create_shutdown_sse(session_id)
+        await message_queue.put.aio(sse, block=False, partition=session_id)
 
         logger.info(f"Sending graceful shutdown signal to session {session_id}")
 
         # Wait for acknowledgment
-        result = await wait_for_queue(result_queue, session_id, 300)
+        result = await wait_for_queue(result_queue, session_id, 15)
 
         # Successfully ended
-        cleanup_session(session_id, "Cleaning up connected session")
+        await cleanup_session(session_id, "Cleaning up connected session")
         logger.info(f"Session {session_id} gracefully ended")
         return ORJSONResponse(
             status_code=200, 
@@ -655,10 +656,8 @@ async def end_session_id(session_id: str):
         logger.warning(f"Session {session_id} did not acknowledge shutdown in time")
         return ORJSONResponse(status_code=408, content={"message": f"Session {session_id} did not acknowledge shutdown in time"})
     except Exception as e:
-        logger.error(f"Error gracefully ending session {session_id}: {e}")
+        logger.error(f"Error gracefully ending session {session_id}: {traceback.format_exc()}")
         return ORJSONResponse(status_code=500, content={"message": f"Error gracefully ending session {session_id}: {e}"})
-    finally:
-        pop_or_none(tool_session_map, tool_call_id)
 
 @proxy_router.post("/reset_session")
 async def reset_session(request: ResetSessionRequest):
@@ -672,18 +671,18 @@ async def reset_session_id(session_id: str):
     Sends a restore event to the VM with the initial checkpoint ID.
     """
 
-    if session_id not in session_dict:
+    if not await session_dict.get.aio(session_id):
         raise HTTPException(status_code=404, detail=f"Session {session_id} not found")
 
-    initial_checkpoint_id = session_initial_checkpoint_dict.get(session_id)
+    initial_checkpoint_id = await session_initial_checkpoint_dict.get.aio(session_id)
     if not initial_checkpoint_id:
         raise HTTPException(
             status_code=400, detail="Session has no initial checkpoint to restore to"
         )
 
-    tool_call_id, sse = create_restore_sse(session_id, initial_checkpoint_id)
+    tool_call_id, sse = await create_restore_sse(session_id, initial_checkpoint_id)
     # Add message to session queue
-    message_queue.put(sse, block=False, partition=session_id)
+    await message_queue.put.aio(sse, block=False, partition=session_id)
 
     logger.info(
         f"Sending restore command for session {session_id} to checkpoint {initial_checkpoint_id}"
@@ -710,20 +709,18 @@ async def reset_session_id(session_id: str):
         logger.warning(
             f"Timeout waiting for restore confirmation for session {session_id}"
         )
-        pop_or_none(tool_session_map, tool_call_id)
+        await pop_or_none(await tool_session_map.get.aio(tool_call_id))
 
         raise HTTPException(
             status_code=408, detail=f"Timeout waiting for restore confirmation"
         )
     except Exception as e:
         logger.error(f"Error resetting session: {e}")
-        pop_or_none(tool_session_map, tool_call_id)
+        await pop_or_none(await tool_session_map.get.aio(tool_call_id))
 
         raise HTTPException(
             status_code=500, detail=f"Error resetting session: {str(e)}"
         )
-    finally:
-        pop_or_none(tool_session_map, tool_call_id)
 
 class SessionCallbackRequest(BaseModel):
     status: str
@@ -733,10 +730,13 @@ class SessionCallbackRequest(BaseModel):
 
 @proxy_router.post("/session/{session_id}/callback")
 async def session_callback(session_id: str, request: SessionCallbackRequest):
-    await result_queue.put.aio({
-        **request,
+
+    payload = {
+        **request.model_dump(),
         "session_id": session_id,
-    })
+    }
+
+    await result_queue.put.aio(payload, block=True, partition=session_id)
 
 @proxy_router.post("/send_message")
 async def send_message(request: SendMessageRequest):
@@ -748,11 +748,11 @@ async def session_send(session_id: str, request: SendMessageRequest):
     """Send a message to the VM and wait for the response."""
 
     # Validate session exists and is connected
-    if session_id not in session_dict:
+    if not await session_dict.get.aio(session_id):
         raise HTTPException(status_code=404, detail=f"Session {session_id} not found")
 
     # Create tool call for tracking
-    tool_call_id = create_tool_call_mapping(session_id)
+    tool_call_id = await create_tool_call_mapping(session_id)
     event_type = request.message.pop('type')
     payload = {
         **request.message,
@@ -762,8 +762,8 @@ async def session_send(session_id: str, request: SendMessageRequest):
 
     sse = format_sse(event_type, payload)
 
-    message_queue.put(sse, block=False, partition=session_id)
-    session_heartbeat_dict[session_id] = datetime.now(timezone.utc).isoformat()
+    await message_queue.put.aio(sse, block=False, partition=session_id)
+    await session_heartbeat_dict.put.aio(session_id, datetime.now(timezone.utc).isoformat())
     logger.info(
         f"Message queued for session {session_id} with tool_call_id {tool_call_id}"
     )
@@ -793,8 +793,6 @@ async def session_send(session_id: str, request: SendMessageRequest):
         raise HTTPException(
             status_code=500, detail=f"Error processing message: {str(e)}"
         )
-    finally:
-        pop_or_none(tool_session_map, tool_call_id)
 
 @proxy_router.get("/task_definition")
 async def task_definition(task_id: str):
@@ -805,38 +803,6 @@ async def task_definition(task_id: str):
 async def get_task(task_id: str):
     logger.info(f"Getting task definition for {task_id}")
     return ORJSONResponse(status_code=200, content=db.get_test_case(task_id))
-
-@proxy_router.get("/session/{session_id}/vm")
-async def get_session_vm(session_id: str):
-    """Get VM
-    import orjson hostname associated with a session."""
-    try:
-        hostname = session_to_vm_dict.get(session_id)
-
-        if not hostname:
-            raise HTTPException(
-                status_code=404, detail=f"No VM found for session {session_id}"
-            )
-
-        # Get derived VM status
-        vm_status = derive_vm_status(hostname)
-
-        return ORJSONResponse (
-            status_code=200,
-            content={
-                "session_id": session_id,
-                "hostname": hostname,
-                "vm_status": vm_status,
-            },
-        )
-
-    except HTTPException:
-        raise
-    except Exception as e:
-        logger.error(f"Error retrieving VM for session {session_id}: {e}")
-        raise HTTPException(
-            status_code=500, detail=f"Failed to retrieve VM for session: {str(e)}"
-        )
 
 """
 SSE endpoint for VMs to receive messages from the queue.
@@ -849,7 +815,7 @@ async def events(session_id: str):
 
     async def event_generator() -> AsyncGenerator[str, None]:
         # Check if session exists
-        session = session_dict.get(session_id)
+        session = await session_dict.get.aio(session_id)
 
         if not session:
             # Session doesn't exist - send shutdown signal to VM
@@ -858,7 +824,7 @@ async def events(session_id: str):
             )
 
             # Generate a tool_call_id for the shutdown signal
-            tool_call_id = create_tool_call_mapping(session_id)
+            tool_call_id = await create_tool_call_mapping(session_id)
             # Send agent-status done event to properly shutdown the VM
             shutdown_event = {"tool_call_id": tool_call_id, "status": "done"}
             yield format_sse("agent-status", shutdown_event)
@@ -874,11 +840,11 @@ async def events(session_id: str):
 
         # Update session status and prepare initial checkpoint
         session["status"] = "connected"
-        session_dict[session_id] = session
+        await session_dict.put.aio(session_id, session)
 
         # Generate initial checkpoint ID and map it
-        initial_checkpoint_id = create_tool_call_mapping(session_id)
-        session_initial_checkpoint_dict[session_id] = initial_checkpoint_id
+        initial_checkpoint_id = await create_tool_call_mapping(session_id)
+        await session_initial_checkpoint_dict.put.aio(session_id, initial_checkpoint_id)
 
         logger.info(
             f"Created initial checkpoint ID {initial_checkpoint_id} for session {session_id}"
@@ -893,23 +859,25 @@ async def events(session_id: str):
         heartbeat_count = 0
         try:
             while True:
+                message = ""
                 try: 
                     message = await wait_for_queue(message_queue, session_id, timeout_seconds=3)
-                except queue.Empty:
-                    pass # need to run the functions under it
+                except asyncio.TimeoutError:
+                    pass
                 except Exception as e:
                     logger.error(f"Error getting message from queue {message_queue.name}: {e}")
                     raise asyncio.CancelledError("error getting message from queue")
 
-                yield message 
-                logger.info(f"SSE message \"{message[:29]}...\" sent for session {session_id}")
+                if message:
+                    yield message 
+                    logger.info(f"SSE message \"{message[:29]}...\" sent for session {session_id}")
 
                 # Send heartbeat every 10 polls and check status
                 heartbeat_count += 1
                 if heartbeat_count % 10 == 0:
                     yield format_sse("heartbeat", {"timestamp": heartbeat_count})
 
-                    if not session_id in session_dict:
+                    if not await session_dict.get.aio(session_id):
                         raise AssertionError
         except AssertionError:
             logger.info(
@@ -917,7 +885,7 @@ async def events(session_id: str):
             )
 
             # Generate tool_call_id for tracking
-            tool_call_id = create_tool_call_mapping(session_id)
+            tool_call_id = await create_tool_call_mapping(session_id)
             # Send agent-status done event to properly shutdown the VM
             shutdown_event = {"tool_call_id": tool_call_id, "status": "done"}
             yield format_sse("agent-status", shutdown_event)
@@ -930,7 +898,7 @@ async def events(session_id: str):
             logger.error(f"SSE error for session {session_id}: {e}")
             yield format_sse("error", {"message": str(e)})
         finally:
-            cleanup_session(session_id)
+            await cleanup_session(session_id)
 
     return StreamingResponse(
         event_generator(),
@@ -951,7 +919,7 @@ async def exec(tool_call_id: str, result: ClientToolResult):
     logger.info(f"Received result for tool_call_id {tool_call_id}")
 
     # Look up session_id from mapping
-    session_id = tool_session_map.get(tool_call_id)
+    session_id = await tool_session_map.get.aio(tool_call_id)
 
     if not session_id:
         logger.warning(f"No session mapping for tool_call_id {tool_call_id}")
@@ -960,14 +928,23 @@ async def exec(tool_call_id: str, result: ClientToolResult):
             content={"message": f"No session found for tool_call_id {tool_call_id}"},
         )
 
+    pop_or_none(tool_session_map, tool_call_id)
+
     # Check if this is an initial checkpoint response
-    if session_initial_checkpoint_dict.get(session_id) == tool_call_id:
+    if await session_initial_checkpoint_dict.get.aio(session_id) == tool_call_id:
         # This is the initial checkpoint confirmation, clean up the mapping
         # We keep the checkpoint_id ourselves but remove from tool_session_map
         logger.info(
             f"Initial checkpoint confirmed for session {session_id}, cleaning up mapping"
         )
-        pop_or_none(tool_session_map, tool_call_id)
+        return ORJSONResponse(
+            status_code=200,
+            content={
+                "message": "Initial checkpoint acknowledged",
+                "tool_call_id": tool_call_id,
+                "session_id": session_id,
+            },
+        )
 
     # Create response message
     response_message = {
@@ -989,21 +966,21 @@ async def exec(tool_call_id: str, result: ClientToolResult):
         )
 
         logger.info(
-            f"Result queued for session {session_id}, tool_call_id {tool_call_id}"
+            f"Toolcall result for session {session_id}, tool_call_id {tool_call_id}"
         )
 
         return ORJSONResponse(
             status_code=200,
             content={
-                "message": "Result queued",
+                "message": "Toolcall result queued",
                 "tool_call_id": tool_call_id,
                 "session_id": session_id,
             },
         )
     except Exception as e:
-        logger.error(f"Error queueing result: {e}")
+        logger.error(f"Error fetching toolcall result: {e}")
         return ORJSONResponse(
-            status_code=500, content={"message": f"Failed to queue result: {str(e)}"}
+            status_code=500, content={"message": f"Failed to fetch toolcall result: {str(e)}"}
         )
 
 
@@ -1017,9 +994,9 @@ async def upload_checkpoint(tool_call_id: str, file: UploadFile = File(...)):
 
     # new - we only save if the tool_call_id is for the initial checkpoint
     # since checkpointing might be costly on the vm side of things and it's already quite long on the addin
-    session_id = tool_session_map.get(tool_call_id)
+    session_id = await tool_session_map.get.aio(tool_call_id)
 
-    if tool_call_id != session_initial_checkpoint_dict.get(session_id):
+    if tool_call_id != await session_initial_checkpoint_dict.get.aio(session_id):
         logger.warning(f"Tool_call_id {tool_call_id} is not the initial checkpoint")
         return ORJSONResponse(
             status_code=200,
@@ -1031,14 +1008,14 @@ async def upload_checkpoint(tool_call_id: str, file: UploadFile = File(...)):
         content = await file.read()
 
         # Store in Modal Dict with metadata
-        checkpoint_dict[tool_call_id] = {
+        await checkpoint_dict.put.aio(tool_call_id, {
             "data": content,  # Binary data
             "filename": file.filename or "checkpoint.xlsx",
             "content_type": file.content_type
             or "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
             "uploaded_at": datetime.now(timezone.utc).isoformat(),
             "size": len(content),
-        }
+        })
 
         logger.info(f"Checkpoint saved for {tool_call_id}, size: {len(content)} bytes")
 
@@ -1065,7 +1042,7 @@ async def get_checkpoint(tool_call_id: str):
 
     logger.info(f"Checkpoint retrieval requested for tool_call_id {tool_call_id}")
     # Retrieve from Modal Dict
-    checkpoint = checkpoint_dict.get(tool_call_id)
+    checkpoint = await checkpoint_dict.get.aio(tool_call_id)
 
     if not checkpoint:
         logger.warning(f"Checkpoint not found for {tool_call_id}")
