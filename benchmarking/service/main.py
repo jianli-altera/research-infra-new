@@ -146,6 +146,7 @@ def release_playwright_slot(token: int):
     volumes={"/data": gcp_test_bucket},
     secrets=[gcs_secret],  # For PostgreSQL access
     min_containers=1,
+    buffer_containers=1,
     proxy=proxy,
     timeout=1800,  # 30 minutes timeout to handle large golden diff generation
 )
