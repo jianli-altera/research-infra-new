@@ -14,8 +14,6 @@ import type {
   TestCase
 } from '@/components/devtools/benchmark-types';
 import { MODAL_API_BASE_URL } from '@/components/devtools/benchmark-types';
-import SignInModal from '@/components/sign-in/sign-in-modal';
-import { signOut, useSession } from '@/lib/auth-client';
 import { Suspense, useEffect, useState } from 'react';
 
 function DevToolsPage() {
@@ -28,9 +26,8 @@ function DevToolsPage() {
   const [includeLongcut, setIncludeLongcut] = useState(false);
   const [useLegacyLoading, setUseLegacyLoading] = useState(false);
 
-  // Check if user is @altera.al
-  const session = useSession();
-  const canEdit = session.data?.user?.email?.endsWith('@altera.al') || false;
+  // In dev, allow editing. In production, rely on Vercel deployment protection
+  const canEdit = process.env.NODE_ENV === 'development';
 
   // Fetch shared data on mount
   useEffect(() => {
@@ -131,11 +128,6 @@ function DevToolsPage() {
     }
   };
 
-  // Show login screen if not authenticated
-  if (!session.data?.user) {
-    return <SignInModal open={true} onOpenChange={() => {}} />;
-  }
-
   return (
     <div className="h-screen flex flex-col">
       {/* Combined Header with Tabs */}
@@ -177,22 +169,11 @@ function DevToolsPage() {
             </nav>
           </div>
           <div className="flex items-center gap-4">
-            {session.data?.user?.email && (
-              <span className="text-sm text-gray-600">
-                {session.data.user.email}
-                {canEdit && (
-                  <span className="ml-2 px-2 py-0.5 bg-green-100 text-green-700 rounded text-xs">
-                    Can Edit
-                  </span>
-                )}
+            {canEdit && (
+              <span className="ml-2 px-2 py-0.5 bg-green-100 text-green-700 rounded text-xs">
+                Can Edit
               </span>
             )}
-            <button
-              onClick={() => signOut()}
-              className="text-sm text-gray-600 hover:text-gray-900 underline"
-            >
-              Sign out
-            </button>
           </div>
         </div>
       </div>
@@ -223,7 +204,7 @@ function DevToolsPage() {
                 onIncludeLongcutChange={setIncludeLongcut}
                 useLegacyLoading={useLegacyLoading}
                 onUseLegacyLoadingChange={setUseLegacyLoading}
-                userEmail={session.data?.user?.email || ''}
+                userEmail={''}
               />
             </Suspense>
           </div>
