@@ -31,7 +31,7 @@ interface BenchmarkDashboardProps {
   testsLoading: boolean;
   runsLoading: boolean;
   onTestsUpdate: () => void;
-  onRunsUpdate: () => void;
+  onRunsUpdate: (hours?: number) => Promise<void>;
   onFetchSpecificRun: (runId: string) => Promise<BenchmarkRun | null>; // Add this
   canEdit?: boolean;
   hoursToFetch?: number;
@@ -440,23 +440,29 @@ export function BenchmarkDashboard({
         <div className="flex items-center gap-4">
           <h2 className="text-2xl font-bold">Benchmark Runs</h2>
           {/* Add hours selector */}
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <Button variant="outline" size="sm" className="w-[140px]">
-                Last {hoursToFetch} hours
-                <ChevronDown className="ml-2 h-4 w-4" />
-              </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent>
-              <DropdownMenuItem onClick={() => onHoursChange?.(6)}>Last 6 hours</DropdownMenuItem>
-              <DropdownMenuItem onClick={() => onHoursChange?.(12)}>Last 12 hours</DropdownMenuItem>
-              <DropdownMenuItem onClick={() => onHoursChange?.(24)}>Last 24 hours</DropdownMenuItem>
-              <DropdownMenuItem onClick={() => onHoursChange?.(48)}>Last 2 days</DropdownMenuItem>
-              <DropdownMenuItem onClick={() => onHoursChange?.(72)}>Last 3 days</DropdownMenuItem>
-              <DropdownMenuItem onClick={() => onHoursChange?.(168)}>Last week</DropdownMenuItem>
-              <DropdownMenuItem onClick={() => onHoursChange?.(336)}>Last 2 weeks</DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
+          <div className="flex items-center gap-2">
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button variant="outline" size="sm" className="w-[140px]">
+                  Last {hoursToFetch} hours
+                  <ChevronDown className="ml-2 h-4 w-4" />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent>
+                <DropdownMenuItem onClick={() => onHoursChange?.(6)}>Last 6 hours</DropdownMenuItem>
+                <DropdownMenuItem onClick={() => onHoursChange?.(12)}>Last 12 hours</DropdownMenuItem>
+                <DropdownMenuItem onClick={() => onHoursChange?.(24)}>Last 24 hours</DropdownMenuItem>
+                <DropdownMenuItem onClick={() => onHoursChange?.(48)}>Last 2 days</DropdownMenuItem>
+                <DropdownMenuItem onClick={() => onHoursChange?.(72)}>Last 3 days</DropdownMenuItem>
+                <DropdownMenuItem onClick={() => onHoursChange?.(168)}>Last week</DropdownMenuItem>
+                <DropdownMenuItem onClick={() => onHoursChange?.(336)}>Last 2 weeks</DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+            {/* Show small loading indicator when fetching */}
+            {initialRunsLoading && (
+              <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-blue-600"></div>
+            )}
+          </div>
           {/* Longcut runs toggle */}
           <div className="flex items-center gap-2">
             <Switch
@@ -539,20 +545,32 @@ export function BenchmarkDashboard({
       />
 
       {/* Runs List */}
-      <BenchmarkRunsList
-        runs={runs}
-        loading={loading || initialRunsLoading}
-        selectedRun={selectedRun}
-        onSelectRun={setSelectedRun}
-        onRefresh={loadBenchmarkRuns}
-        searchFilter={searchFilter}
-        onSearchChange={setSearchFilter}
-        onFetchSpecificRun={onFetchSpecificRun}
-        onReverifyRun={handleReverifyRun} // Add reverify handler
-        userEmail={userEmail}
-        availableTests={availableTests}
-        showLongcutRuns={showLongcutRuns}
-      />
+      <div className="relative">
+        {/* Loading overlay - shown on top of existing data */}
+        {(loading || initialRunsLoading) && runs.length > 0 && (
+          <div className="absolute inset-0 bg-white/50 backdrop-blur-sm z-10 flex items-start justify-center pt-8">
+            <div className="bg-white rounded-lg shadow-lg px-4 py-3 flex items-center gap-3">
+              <div className="animate-spin rounded-full h-5 w-5 border-b-2 border-blue-600"></div>
+              <span className="text-sm font-medium text-gray-700">Loading benchmark runs...</span>
+            </div>
+          </div>
+        )}
+        
+        <BenchmarkRunsList
+          runs={runs}
+          loading={loading || initialRunsLoading}
+          selectedRun={selectedRun}
+          onSelectRun={setSelectedRun}
+          onRefresh={loadBenchmarkRuns}
+          searchFilter={searchFilter}
+          onSearchChange={setSearchFilter}
+          onFetchSpecificRun={onFetchSpecificRun}
+          onReverifyRun={handleReverifyRun} // Add reverify handler
+          userEmail={userEmail}
+          availableTests={availableTests}
+          showLongcutRuns={showLongcutRuns}
+        />
+      </div>
     </div>
   );
 }

@@ -47,12 +47,13 @@ function DevToolsPage() {
     }
   };
 
-  const fetchSharedRuns = async () => {
+  const fetchSharedRuns = async (hours?: number) => {
+    const hoursParam = hours ?? hoursToFetch;
     try {
       setRunsLoading(true);
 
       // Choose endpoint based on useLegacyLoading
-      const url =`${MODAL_API_BASE_URL}/runs-light?hours=${hoursToFetch}`;
+      const url =`${MODAL_API_BASE_URL}/runs-light?hours=${hoursParam}`;
 
       const response = await fetch(url);
 
@@ -75,15 +76,14 @@ function DevToolsPage() {
           'Response was not valid JSON. The server might be returning an error message.'
         );
       }
+      throw error; // Re-throw to allow caller to handle
     } finally {
       setRunsLoading(false);
     }
   };
 
-  // Add effect to refetch when hours changes
-  useEffect(() => {
-    fetchSharedRuns();
-  }, [hoursToFetch]);
+  // Note: We don't need a useEffect for hoursToFetch changes because
+  // the onHoursChange handler in BenchmarkDashboard handles the fetch
 
   // Add new function to fetch a specific run by ID
   const fetchSpecificRun = async (runId: string): Promise<BenchmarkRun | null> => {
@@ -194,7 +194,14 @@ function DevToolsPage() {
                 onFetchSpecificRun={fetchSpecificRun}
                 canEdit={canEdit}
                 hoursToFetch={hoursToFetch}
-                onHoursChange={setHoursToFetch}
+                onHoursChange={(hours) => {
+                  // Fetch first with new hours, then update state
+                  fetchSharedRuns(hours).then(() => {
+                    setHoursToFetch(hours);
+                  }).catch((error) => {
+                    console.error('Failed to fetch with new hours:', error);
+                  });
+                }}
                 showLongcutRuns={showLongcutRuns}
                 onShowLongcutRunsChange={setShowLongcutRuns}
                 userEmail={''}
