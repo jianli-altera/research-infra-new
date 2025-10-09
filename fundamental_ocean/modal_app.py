@@ -9,7 +9,7 @@ This module provides:
 - Shared secrets configuration
 """
 
-from fundamental_ocean.utils.modal_utils import Secret, Volume, Image  # type: ignore
+from modal import Secret, Volume, Image  # type: ignore
 
 # Create base image with all common dependencies
 base_image = (
