@@ -37,10 +37,8 @@ interface BenchmarkDashboardProps {
   hoursToFetch?: number;
   onHoursChange?: (hours: number) => void;
   userEmail: string;
-  includeLongcut: boolean;
-  onIncludeLongcutChange: (value: boolean) => void;
-  useLegacyLoading: boolean;
-  onUseLegacyLoadingChange: (value: boolean) => void;
+  showLongcutRuns: boolean;
+  onShowLongcutRunsChange: (value: boolean) => void;
 }
 
 export function BenchmarkDashboard({
@@ -55,10 +53,8 @@ export function BenchmarkDashboard({
   hoursToFetch,
   onHoursChange,
   userEmail,
-  includeLongcut,
-  onIncludeLongcutChange,
-  useLegacyLoading,
-  onUseLegacyLoadingChange
+  showLongcutRuns,
+  onShowLongcutRunsChange,
 }: BenchmarkDashboardProps) {
   const searchParams = useSearchParams();
   const [runs, setRuns] = useState<(BenchmarkRun | LongcutBenchmarkRunHttp)[]>(initialRuns);
@@ -461,26 +457,12 @@ export function BenchmarkDashboard({
               <DropdownMenuItem onClick={() => onHoursChange?.(336)}>Last 2 weeks</DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
-          {/* Legacy loading toggle */}
-          <div className="flex items-center gap-2">
-            <Switch
-              id="legacy-loading"
-              checked={useLegacyLoading}
-              onCheckedChange={onUseLegacyLoadingChange}
-            />
-            <label
-              htmlFor="legacy-loading"
-              className="text-sm text-gray-600 cursor-pointer select-none"
-            >
-              Load Legacy Runs
-            </label>
-          </div>
           {/* Longcut runs toggle */}
           <div className="flex items-center gap-2">
             <Switch
               id="longcut-runs"
-              checked={includeLongcut}
-              onCheckedChange={onIncludeLongcutChange}
+              checked={showLongcutRuns}
+              onCheckedChange={onShowLongcutRunsChange}
             />
             <label
               htmlFor="longcut-runs"
@@ -569,7 +551,7 @@ export function BenchmarkDashboard({
         onReverifyRun={handleReverifyRun} // Add reverify handler
         userEmail={userEmail}
         availableTests={availableTests}
-        showLongcutRuns={includeLongcut}
+        showLongcutRuns={showLongcutRuns}
       />
     </div>
   );
