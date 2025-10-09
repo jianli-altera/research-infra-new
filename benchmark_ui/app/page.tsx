@@ -26,7 +26,7 @@ function DevToolsPage() {
   const [showLongcutRuns, setShowLongcutRuns] = useState(false);
 
   // In dev, allow editing. In production, rely on Vercel deployment protection
-  const canEdit = process.env.NODE_ENV === 'development';
+  const canEdit = process.env.NODE_ENV === 'development' || true;
 
   // Fetch shared data on mount
   useEffect(() => {
@@ -197,7 +197,7 @@ function DevToolsPage() {
                 onHoursChange={setHoursToFetch}
                 showLongcutRuns={showLongcutRuns}
                 onShowLongcutRunsChange={setShowLongcutRuns}
-                userEmail={session.data?.user?.email || ''}
+                userEmail={''}
               />
             </Suspense>
           </div>
