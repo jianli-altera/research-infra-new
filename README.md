@@ -11,6 +11,7 @@ A powerful SDK and CLI for querying databases, creating data manifests, and proc
 📊 **Export Formats** - JSON, CSV, or formatted tables
 
 ## Installation
+Chose one of these installation pathways:
 
 ```bash
 # From Google Cloud Artifact Registry (requires access)
@@ -23,6 +24,7 @@ uv pip install fundamental-ocean @ git+https://github.com/lyfegame/fundamental-o
 git clone https://github.com/altera-ai/fundamental-ocean.git
 cd fundamental-ocean
 uv pip install -e .
+uv venv && source .venv/bin/activate && uv sync
 ```
 
 ## Quick Start
