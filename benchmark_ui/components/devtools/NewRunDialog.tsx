@@ -720,179 +720,231 @@ export function NewRunDialog({
               </Label>
             </div>
 
-            {/* Filters Row */}
-            <div className="grid grid-cols-4 gap-4">
-              {/* Multi-Tag Filter */}
-              <div className="col-span-2">
-                <div className="flex items-center justify-between mb-1">
-                  <Label>Filter by Tags</Label>
-                  {selectedTagFilters.size > 0 && (
-                    <div className="flex items-center gap-2">
-                      <button
-                        onClick={() => setTagFilterMode(tagFilterMode === 'AND' ? 'OR' : 'AND')}
-                        className="text-xs px-2 py-0.5 rounded border border-gray-300 hover:bg-gray-100"
-                        title="Toggle between AND/OR mode"
-                      >
-                        {tagFilterMode}
-                      </button>
-                      <button
-                        onClick={() => setSelectedTagFilters(new Set())}
-                        className="text-xs text-red-600 hover:text-red-700"
-                      >
-                        Clear
-                      </button>
-                    </div>
-                  )}
-                </div>
-                {/* Tag search bar */}
-                <div className="relative mb-1">
-                  <Input
-                    type="text"
-                    value={tagSearchText}
-                    onChange={(e) => setTagSearchText(e.target.value)}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Escape') {
-                        setTagSearchText('');
-                      }
-                    }}
-                    placeholder="Search tags..."
-                    className="w-full h-7 text-xs pr-6"
-                  />
-                  {tagSearchText && (
-                    <button
-                      onClick={() => setTagSearchText('')}
-                      className="absolute right-1.5 top-1/2 transform -translate-y-1/2 text-gray-400 hover:text-gray-600"
-                    >
-                      <X className="w-3 h-3" />
-                    </button>
-                  )}
-                </div>
-                <div className="border rounded-md p-2 max-h-20 overflow-y-auto">
-                  <div className="flex flex-wrap gap-1">
-                    {filteredTags.length === 0 ? (
-                      <div className="text-xs text-gray-500 py-1">No tags found</div>
-                    ) : (
-                      filteredTags.map((tag) => {
-                        const isSelected = selectedTagFilters.has(tag);
-                        return (
-                          <button
-                            key={tag}
-                            onClick={() => {
-                              const newFilters = new Set(selectedTagFilters);
-                              if (isSelected) {
-                                newFilters.delete(tag);
-                              } else {
-                                newFilters.add(tag);
-                              }
-                              setSelectedTagFilters(newFilters);
-                            }}
-                            className={`text-xs px-2 py-1 rounded ${
-                              isSelected
-                                ? 'bg-blue-500 text-white'
-                                : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
-                            }`}
-                          >
-                            {tag} ({availableTests.filter((t) => t.tags?.includes(tag)).length})
-                          </button>
-                        );
-                      })
+            {/* Filters and Selected Tests - Side by Side */}
+            <div className="flex gap-4">
+              {/* Left Column - All Filters */}
+              <div className="w-1/2 flex flex-col gap-3">
+                {/* Filter by Tags */}
+                <div>
+                  <div className="flex items-center justify-between mb-1">
+                    <Label>Filter by Tags</Label>
+                    {selectedTagFilters.size > 0 && (
+                      <div className="flex items-center gap-2">
+                        <button
+                          onClick={() => setTagFilterMode(tagFilterMode === 'AND' ? 'OR' : 'AND')}
+                          className="text-xs px-2 py-0.5 rounded border border-gray-300 hover:bg-gray-100"
+                          title="Toggle between AND/OR mode"
+                        >
+                          {tagFilterMode}
+                        </button>
+                        <button
+                          onClick={() => setSelectedTagFilters(new Set())}
+                          className="text-xs text-red-600 hover:text-red-700"
+                        >
+                          Clear
+                        </button>
+                      </div>
                     )}
+                  </div>
+                  {/* Tag search bar */}
+                  <div className="relative mb-1">
+                    <Input
+                      type="text"
+                      value={tagSearchText}
+                      onChange={(e) => setTagSearchText(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Escape') {
+                          setTagSearchText('');
+                        }
+                      }}
+                      placeholder="Search tags..."
+                      className="w-full h-7 text-xs pr-6"
+                    />
+                    {tagSearchText && (
+                      <button
+                        onClick={() => setTagSearchText('')}
+                        className="absolute right-1.5 top-1/2 transform -translate-y-1/2 text-gray-400 hover:text-gray-600"
+                      >
+                        <X className="w-3 h-3" />
+                      </button>
+                    )}
+                  </div>
+                  <div className="border rounded-md p-2 max-h-20 overflow-y-auto">
+                    <div className="flex flex-wrap gap-1">
+                      {filteredTags.length === 0 ? (
+                        <div className="text-xs text-gray-500 py-1">No tags found</div>
+                      ) : (
+                        filteredTags.map((tag) => {
+                          const isSelected = selectedTagFilters.has(tag);
+                          return (
+                            <button
+                              key={tag}
+                              onClick={() => {
+                                const newFilters = new Set(selectedTagFilters);
+                                if (isSelected) {
+                                  newFilters.delete(tag);
+                                } else {
+                                  newFilters.add(tag);
+                                }
+                                setSelectedTagFilters(newFilters);
+                              }}
+                              className={`text-xs px-2 py-1 rounded ${
+                                isSelected
+                                  ? 'bg-blue-500 text-white'
+                                  : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
+                              }`}
+                            >
+                              {tag} ({availableTests.filter((t) => t.tags?.includes(tag)).length})
+                            </button>
+                          );
+                        })
+                      )}
+                    </div>
+                  </div>
+                </div>
+
+                {/* Three dropdowns in same row */}
+                <div className="grid grid-cols-3 gap-2">
+                  {/* Supplementary Files Filter */}
+                  <div>
+                    <Label htmlFor="supplementaryFilesFilter" className="text-xs">Supplementary Files</Label>
+                    <select
+                      id="supplementaryFilesFilter"
+                      value={supplementaryFilesFilter}
+                      onChange={(e) => setSupplementaryFilesFilter(e.target.value)}
+                      className="w-full rounded-md border border-gray-300 px-2 py-1 text-xs focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    >
+                      <option value="all">All tests</option>
+                      <option value="with">
+                        With files (
+                        {
+                          availableTests.filter(
+                            (t) => t.supplementary_files && t.supplementary_files.length > 0
+                          ).length
+                        }{' '}
+                        tests)
+                      </option>
+                      <option value="without">
+                        Without files (
+                        {
+                          availableTests.filter(
+                            (t) => !t.supplementary_files || t.supplementary_files.length === 0
+                          ).length
+                        }{' '}
+                        tests)
+                      </option>
+                    </select>
+                  </div>
+
+                  {/* Golden Queries Filter */}
+                  <div>
+                    <Label htmlFor="goldenQueriesFilter" className="text-xs">Golden Queries</Label>
+                    <select
+                      id="goldenQueriesFilter"
+                      value={goldenQueriesFilter}
+                      onChange={(e) => setGoldenQueriesFilter(e.target.value)}
+                      className="w-full rounded-md border border-gray-300 px-2 py-1 text-xs focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    >
+                      <option value="all">All tests</option>
+                      <option value="with">
+                        With queries ({availableTests.filter((t) => t.golden_query).length} tests)
+                      </option>
+                      <option value="without">
+                        Without queries ({availableTests.filter((t) => !t.golden_query).length} tests)
+                      </option>
+                    </select>
+                  </div>
+
+                  {/* Golden Diffs Filter */}
+                  <div>
+                    <Label htmlFor="goldenDiffsFilter" className="text-xs">Golden Diffs</Label>
+                    <select
+                      id="goldenDiffsFilter"
+                      value={goldenDiffsFilter}
+                      onChange={(e) => setGoldenDiffsFilter(e.target.value)}
+                      className="w-full rounded-md border border-gray-300 px-2 py-1 text-xs focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    >
+                      <option value="all">All tests</option>
+                      <option value="with">
+                        With diffs ({availableTests.filter((t) => t.golden_diff).length} tests)
+                      </option>
+                      <option value="without">
+                        Without diffs ({availableTests.filter((t) => !t.golden_diff).length} tests)
+                      </option>
+                    </select>
                   </div>
                 </div>
               </div>
 
-              {/* Supplementary Files Filter */}
-              <div>
-                <Label htmlFor="supplementaryFilesFilter">Supplementary Files</Label>
-                <select
-                  id="supplementaryFilesFilter"
-                  value={supplementaryFilesFilter}
-                  onChange={(e) => setSupplementaryFilesFilter(e.target.value)}
-                  className="w-full rounded-md border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
-                >
-                  <option value="all">All tests</option>
-                  <option value="with">
-                    With files (
-                    {
-                      availableTests.filter(
-                        (t) => t.supplementary_files && t.supplementary_files.length > 0
-                      ).length
-                    }{' '}
-                    tests)
-                  </option>
-                  <option value="without">
-                    Without files (
-                    {
-                      availableTests.filter(
-                        (t) => !t.supplementary_files || t.supplementary_files.length === 0
-                      ).length
-                    }{' '}
-                    tests)
-                  </option>
-                </select>
-              </div>
+              {/* Right Column - Selected Test Cases */}
+              <div className="w-1/2">
+                <div className="text-sm font-medium mb-2">
+                  Selected Test Cases {newRun.selectedTests.size > 0 && `(${newRun.selectedTests.size})`}
+                </div>
+                <div className="border rounded bg-white" style={{ overflowY: 'auto', height: '140px' }}>
+                  {newRun.selectedTests.size > 0 ? (
+                    <div className="flex flex-col">
+                      {Array.from(newRun.selectedTests).map((testId, index) => (
+                        <div key={testId} className="border-b border-gray-200">
+                          <div className="px-2 py-1.5 flex items-center justify-between hover:bg-gray-50">
+                            {/* Remove button */}
+                            <button
+                              onClick={() => {
+                                const newSelected = new Set(newRun.selectedTests);
+                                newSelected.delete(testId);
+                                setNewRun({
+                                  ...newRun,
+                                  selectedTests: newSelected
+                                });
+                              }}
+                              className="ml-1 mr-2 text-gray-400 hover:text-red-500 transition-colors cursor-pointer"
+                              title={`Remove ${testId}`}
+                            >
+                              <X className="w-4 h-4" />
+                            </button>
+                            <span
+                              className="text-xs text-gray-700 truncate flex-1 mr-2"
+                              title={testId}
+                            >
+                              {testId}
+                            </span>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  ) : (
+                    <div className="text-sm text-gray-500 py-4 text-center h-full flex items-center justify-center">
+                      No tests selected
+                    </div>
+                  )}
+                </div>
+                
+                {/* Filter Summary - right under selected test cases */}
+                <div className="text-xs text-gray-500 mt-2">
+                  {(() => {
+                    const filters = [];
+                    if (selectedTagFilters.size > 0) {
+                      const tagsList = Array.from(selectedTagFilters).join(', ');
+                      filters.push(`tags (${tagFilterMode}): ${tagsList}`);
+                    }
+                    if (supplementaryFilesFilter !== 'all')
+                      filters.push(`${supplementaryFilesFilter} supplementary files`);
+                    if (goldenQueriesFilter !== 'all')
+                      filters.push(`${goldenQueriesFilter} golden queries`);
+                    if (goldenDiffsFilter !== 'all') filters.push(`${goldenDiffsFilter} golden diffs`);
 
-              {/* Golden Queries Filter */}
-              <div>
-                <Label htmlFor="goldenQueriesFilter">Golden Queries</Label>
-                <select
-                  id="goldenQueriesFilter"
-                  value={goldenQueriesFilter}
-                  onChange={(e) => setGoldenQueriesFilter(e.target.value)}
-                  className="w-full rounded-md border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
-                >
-                  <option value="all">All tests</option>
-                  <option value="with">
-                    With queries ({availableTests.filter((t) => t.golden_query).length} tests)
-                  </option>
-                  <option value="without">
-                    Without queries ({availableTests.filter((t) => !t.golden_query).length} tests)
-                  </option>
-                </select>
-              </div>
-
-              {/* Golden Diffs Filter */}
-              <div>
-                <Label htmlFor="goldenDiffsFilter">Golden Diffs</Label>
-                <select
-                  id="goldenDiffsFilter"
-                  value={goldenDiffsFilter}
-                  onChange={(e) => setGoldenDiffsFilter(e.target.value)}
-                  className="w-full rounded-md border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
-                >
-                  <option value="all">All tests</option>
-                  <option value="with">
-                    With diffs ({availableTests.filter((t) => t.golden_diff).length} tests)
-                  </option>
-                  <option value="without">
-                    Without diffs ({availableTests.filter((t) => !t.golden_diff).length} tests)
-                  </option>
-                </select>
+                    if (filters.length === 0) {
+                      return `Showing all ${availableTests.length} tests`;
+                    } else {
+                      return `Showing ${filteredTests.length} tests with ${filters.join(', ')}`;
+                    }
+                  })()}
+                  {newRun.selectedTests.size > 0 && ` • ${newRun.selectedTests.size} selected`}
+                </div>
               </div>
             </div>
 
-            {/* Filter Summary */}
-            <div className="text-xs text-gray-500">
-              {(() => {
-                const filters = [];
-                if (selectedTagFilters.size > 0) {
-                  const tagsList = Array.from(selectedTagFilters).join(', ');
-                  filters.push(`tags (${tagFilterMode}): ${tagsList}`);
-                }
-                if (supplementaryFilesFilter !== 'all')
-                  filters.push(`${supplementaryFilesFilter} supplementary files`);
-                if (goldenQueriesFilter !== 'all')
-                  filters.push(`${goldenQueriesFilter} golden queries`);
-                if (goldenDiffsFilter !== 'all') filters.push(`${goldenDiffsFilter} golden diffs`);
 
-                if (filters.length === 0) {
-                  return `Showing all ${availableTests.length} tests`;
-                } else {
-                  return `Showing ${filteredTests.length} tests with ${filters.join(', ')}`;
-                }
-              })()}
-              {newRun.selectedTests.size > 0 && ` • ${newRun.selectedTests.size} selected`}
-            </div>
 
             <div>
               <Label>Test Cases</Label>
@@ -1235,225 +1287,182 @@ export function NewRunDialog({
                           className="h-8 text-xs flex-1"
                         />
                       </div>
-                      {/* Multi-Tag filter */}
-                      <div className="flex flex-col gap-1 mt-2">
-                        <div className="flex items-center justify-between">
-                          <label className="text-xs font-medium text-gray-700">
-                            Filter by tags
-                          </label>
-                          {selectedTagFilters.size > 0 && (
-                            <div className="flex items-center gap-1">
-                              <button
-                                onClick={() =>
-                                  setTagFilterMode(tagFilterMode === 'AND' ? 'OR' : 'AND')
-                                }
-                                className="text-xs px-1.5 py-0.5 rounded border border-gray-300 hover:bg-gray-100"
-                                title="Toggle between AND/OR mode"
-                              >
-                                {tagFilterMode}
-                              </button>
-                              <button
-                                onClick={() => setSelectedTagFilters(new Set())}
-                                className="text-xs text-red-600 hover:text-red-700"
-                              >
-                                Clear
-                              </button>
-                            </div>
-                          )}
-                        </div>
-                        {/* Tag search bar */}
-                        <div className="relative">
-                          <Input
-                            type="text"
-                            value={tagSearchText}
-                            onChange={(e) => setTagSearchText(e.target.value)}
-                            onKeyDown={(e) => {
-                              if (e.key === 'Escape') {
-                                setTagSearchText('');
-                              }
-                            }}
-                            placeholder="Search tags..."
-                            className="w-full h-6 text-xs pr-6"
-                          />
-                          {tagSearchText && (
-                            <button
-                              onClick={() => setTagSearchText('')}
-                              className="absolute right-1 top-1/2 transform -translate-y-1/2 text-gray-400 hover:text-gray-600"
-                            >
-                              <X className="w-3 h-3" />
-                            </button>
-                          )}
-                        </div>
-                        <div className="border rounded p-1.5 max-h-16 overflow-y-auto bg-white">
-                          <div className="flex flex-wrap gap-1">
-                            {filteredTags.length === 0 ? (
-                              <div className="text-xs text-gray-500 py-0.5">No tags found</div>
-                            ) : (
-                              filteredTags.map((tag) => {
-                                const isSelected = selectedTagFilters.has(tag);
-                                return (
-                                  <button
-                                    key={tag}
-                                    onClick={() => {
-                                      const newFilters = new Set(selectedTagFilters);
-                                      if (isSelected) {
-                                        newFilters.delete(tag);
-                                      } else {
-                                        newFilters.add(tag);
-                                      }
-                                      setSelectedTagFilters(newFilters);
-                                    }}
-                                    className={`text-xs px-1.5 py-0.5 rounded ${
-                                      isSelected
-                                        ? 'bg-blue-500 text-white'
-                                        : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
-                                    }`}
-                                  >
-                                    {tag}
-                                  </button>
-                                );
-                              })
+                      {/* Horizontal layout: Filter by tags on left, dropdowns on right */}
+                      <div className="flex gap-3 mt-2">
+                        {/* Multi-Tag filter - left side */}
+                        <div className="flex-1 flex flex-col gap-1">
+                          <div className="flex items-center justify-between">
+                            <label className="text-xs font-medium text-gray-700">
+                              Filter by tags
+                            </label>
+                            {selectedTagFilters.size > 0 && (
+                              <div className="flex items-center gap-1">
+                                <button
+                                  onClick={() =>
+                                    setTagFilterMode(tagFilterMode === 'AND' ? 'OR' : 'AND')
+                                  }
+                                  className="text-xs px-1.5 py-0.5 rounded border border-gray-300 hover:bg-gray-100"
+                                  title="Toggle between AND/OR mode"
+                                >
+                                  {tagFilterMode}
+                                </button>
+                                <button
+                                  onClick={() => setSelectedTagFilters(new Set())}
+                                  className="text-xs text-red-600 hover:text-red-700"
+                                >
+                                  Clear
+                                </button>
+                              </div>
                             )}
                           </div>
+                          {/* Tag search bar */}
+                          <div className="relative">
+                            <Input
+                              type="text"
+                              value={tagSearchText}
+                              onChange={(e) => setTagSearchText(e.target.value)}
+                              onKeyDown={(e) => {
+                                if (e.key === 'Escape') {
+                                  setTagSearchText('');
+                                }
+                              }}
+                              placeholder="Search tags..."
+                              className="w-full h-6 text-xs pr-6"
+                            />
+                            {tagSearchText && (
+                              <button
+                                onClick={() => setTagSearchText('')}
+                                className="absolute right-1 top-1/2 transform -translate-y-1/2 text-gray-400 hover:text-gray-600"
+                              >
+                                <X className="w-3 h-3" />
+                              </button>
+                            )}
+                          </div>
+                          <div className="border rounded p-1.5 max-h-16 overflow-y-auto bg-white">
+                            <div className="flex flex-wrap gap-1">
+                              {filteredTags.length === 0 ? (
+                                <div className="text-xs text-gray-500 py-0.5">No tags found</div>
+                              ) : (
+                                filteredTags.map((tag) => {
+                                  const isSelected = selectedTagFilters.has(tag);
+                                  return (
+                                    <button
+                                      key={tag}
+                                      onClick={() => {
+                                        const newFilters = new Set(selectedTagFilters);
+                                        if (isSelected) {
+                                          newFilters.delete(tag);
+                                        } else {
+                                          newFilters.add(tag);
+                                        }
+                                        setSelectedTagFilters(newFilters);
+                                      }}
+                                      className={`text-xs px-1.5 py-0.5 rounded ${
+                                        isSelected
+                                          ? 'bg-blue-500 text-white'
+                                          : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
+                                      }`}
+                                    >
+                                      {tag}
+                                    </button>
+                                  );
+                                })
+                              )}
+                            </div>
+                          </div>
                         </div>
-                      </div>
 
-                      {/* Three compact dropdowns in a grid */}
-                      <div className="grid grid-cols-3 gap-1">
-                        {/* Supplementary Files */}
-                        <div>
-                          <label className="text-xs font-medium text-gray-700">Has files</label>
-                          <select
-                            value={supplementaryFilesFilter}
-                            onChange={(e) => setSupplementaryFilesFilter(e.target.value)}
-                            className="w-full h-7 text-xs rounded border border-gray-300 px-1"
-                          >
-                            <option value="all">All</option>
-                            <option value="with">✓</option>
-                            <option value="without">✗</option>
-                          </select>
-                        </div>
+                        {/* Three compact dropdowns - right side */}
+                        <div className="flex flex-col gap-1">
+                          {/* Supplementary Files */}
+                          <div>
+                            <label className="text-xs font-medium text-gray-700">Has files</label>
+                            <select
+                              value={supplementaryFilesFilter}
+                              onChange={(e) => setSupplementaryFilesFilter(e.target.value)}
+                              className="w-full h-7 text-xs rounded border border-gray-300 px-1"
+                            >
+                              <option value="all">All</option>
+                              <option value="with">✓</option>
+                              <option value="without">✗</option>
+                            </select>
+                          </div>
 
-                        {/* Golden Query */}
-                        <div>
-                          <label className="text-xs font-medium text-gray-700">
-                            Has golden query
-                          </label>
-                          <select
-                            value={goldenQueriesFilter}
-                            onChange={(e) => setGoldenQueriesFilter(e.target.value)}
-                            className="w-full h-7 text-xs rounded border border-gray-300 px-1"
-                          >
-                            <option value="all">All</option>
-                            <option value="with">✓</option>
-                            <option value="without">✗</option>
-                          </select>
-                        </div>
+                          {/* Golden Query */}
+                          <div>
+                            <label className="text-xs font-medium text-gray-700">
+                              Has golden query
+                            </label>
+                            <select
+                              value={goldenQueriesFilter}
+                              onChange={(e) => setGoldenQueriesFilter(e.target.value)}
+                              className="w-full h-7 text-xs rounded border border-gray-300 px-1"
+                            >
+                              <option value="all">All</option>
+                              <option value="with">✓</option>
+                              <option value="without">✗</option>
+                            </select>
+                          </div>
 
-                        {/* Golden Diffs */}
-                        <div>
-                          <label className="text-xs font-medium text-gray-700">
-                            Has golden diff
-                          </label>
-                          <select
-                            value={goldenDiffsFilter}
-                            onChange={(e) => setGoldenDiffsFilter(e.target.value)}
-                            className="w-full h-7 text-xs rounded border border-gray-300 px-1"
-                          >
-                            <option value="all">All</option>
-                            <option value="with">✓</option>
-                            <option value="without">✗</option>
-                          </select>
+                          {/* Golden Diffs */}
+                          <div>
+                            <label className="text-xs font-medium text-gray-700">
+                              Has golden diff
+                            </label>
+                            <select
+                              value={goldenDiffsFilter}
+                              onChange={(e) => setGoldenDiffsFilter(e.target.value)}
+                              className="w-full h-7 text-xs rounded border border-gray-300 px-1"
+                            >
+                              <option value="all">All</option>
+                              <option value="with">✓</option>
+                              <option value="without">✗</option>
+                            </select>
+                          </div>
                         </div>
                       </div>
                     </div>
                   </div>
-                  {/* Filter summary */}
-                  <div className="text-xs text-gray-500">
-                    Showing {filteredTests.length} tests.
-                    {newRun.selectedTests.size === 0 ? (
-                      <> Selected tests appear below.</>
-                    ) : (
-                      <> Selected {newRun.selectedTests.size} test(s).</>
-                    )}
-                  </div>
-                  {/* Test presets for runs and validations */}
-                  <div className="border rounded bg-white">
-                    <div className="flex flex-col divide-y divide-gray-200">
-                      <div className="px-2 py-1.5 flex items-center gap-1 justify-between hover:bg-gray-50">
-                        {/* Remove button */}
-                        <button
-                          onClick={() => {
-                            const newTrialsPerTest = 1;
-                            const newNumVerificationRuns = 1;
-                            setNewRun({
-                              ...newRun,
-                              trialsPerTest: newTrialsPerTest,
-                              numVerificationRuns: newNumVerificationRuns
-                            });
-                          }}
-                          className="ml-1 mr-1 text-gray-400 hover:text-red-500 transition-colors cursor-pointer"
-                          title={`Remove default trials per run and validation runs`}
-                        >
-                          <X className="w-4 h-4" />
-                        </button>
-                        <span className="text-xs text-gray-700 truncate flex-1 mr-2">
-                          Default configurations
-                        </span>
-                        <input
-                          type="number"
-                          min="1"
-                          max="10"
-                          value={newRun.trialsPerTest}
-                          onChange={(e) => {
-                            const value = Math.max(1, Math.min(10, parseInt(e.target.value) || 1));
-                            setNewRun({
-                              ...newRun,
-                              trialsPerTest: value
-                            });
-                          }}
-                          className="w-10 h-6 text-xs text-center border rounded px-0.5"
-                          title="Number of runs"
-                        />
-                        <span className="text-xs text-gray-500">runs ×</span>
-                        <input
-                          type="number"
-                          min="0"
-                          max="10"
-                          value={newRun.numVerificationRuns}
-                          onChange={(e) => {
-                            const value = Math.max(0, Math.min(10, parseInt(e.target.value) || 0));
-                            setNewRun({
-                              ...newRun,
-                              numVerificationRuns: value
-                            });
-                          }}
-                          className="w-10 h-6 text-xs text-center border rounded px-0.5"
-                          title="Number of validations"
-                          disabled={newRun.programmaticOnly}
-                        />
-                        <span className="text-xs text-gray-400 ml-1">vals</span>
-                      </div>
-                      {/* Programmatic only checkbox for longcut tab */}
-                      {activeTab === 'longcut' && (
-                        <div className="px-2 py-1.5 flex items-center gap-2">
-                          <input
-                            type="checkbox"
-                            id="programmaticOnlyLongcut"
-                            checked={newRun.programmaticOnly}
-                            onChange={(e) => {
-                              setNewRun({ ...newRun, programmaticOnly: e.target.checked });
-                            }}
-                            className="h-3 w-3 rounded border-gray-300"
-                          />
-                          <label
-                            htmlFor="programmaticOnlyLongcut"
-                            className="text-xs text-gray-700"
-                          >
-                            Programmatic verification only (skip agentic)
-                          </label>
-                        </div>
-                      )}
+                  {/* Compact summary and controls */}
+                  <div className="flex items-center justify-between text-xs text-gray-500 px-1">
+                    <span>Showing {filteredTests.length} tests</span>
+                    <div className="flex items-center gap-2">
+                      <span>Default:</span>
+                      <input
+                        type="number"
+                        min="1"
+                        max="10"
+                        value={newRun.trialsPerTest}
+                        onChange={(e) => {
+                          const value = Math.max(1, Math.min(10, parseInt(e.target.value) || 1));
+                          setNewRun({ ...newRun, trialsPerTest: value });
+                        }}
+                        className="w-8 h-5 text-xs text-center border rounded px-0.5"
+                        title="Default runs per test"
+                      />
+                      <span>runs ×</span>
+                      <input
+                        type="number"
+                        min="0"
+                        max="10"
+                        value={newRun.numVerificationRuns}
+                        onChange={(e) => {
+                          const value = Math.max(0, Math.min(10, parseInt(e.target.value) || 0));
+                          setNewRun({ ...newRun, numVerificationRuns: value });
+                        }}
+                        className="w-8 h-5 text-xs text-center border rounded px-0.5"
+                        title="Default validations per run"
+                        disabled={newRun.programmaticOnly}
+                      />
+                      <span>vals</span>
+                      <input
+                        type="checkbox"
+                        id="programmaticOnlyLongcut"
+                        checked={newRun.programmaticOnly}
+                        onChange={(e) => setNewRun({ ...newRun, programmaticOnly: e.target.checked })}
+                        className="h-3 w-3 rounded border-gray-300"
+                        title="Programmatic verification only"
+                      />
                     </div>
                   </div>
                   {/* Selected tests */}

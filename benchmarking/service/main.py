@@ -176,7 +176,7 @@ def benchmark_api():
             "https://dev.tryshortcut.ai",
             "https://benchmark.shortcut.ai",
         ],
-        allow_origin_regex="https://shortcut-full.*\\.vercel\\.app$",  # Only allows shortcut-full Vercel previews
+        allow_origin_regex="https://(shortcut-full|fundamental-ocean-git-showtasks-fundamental)\\..*\\.vercel\\.app$",
         allow_credentials=True,
         allow_methods=["*"],
         allow_headers=["*"],
