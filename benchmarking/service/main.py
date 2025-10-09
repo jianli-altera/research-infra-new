@@ -288,7 +288,7 @@ async def run_shortcut(
     print(f"🔵 RUNNING SHORTCUT..., {url}")
     """Separate Modal function to handle the heavy Excel processing"""
     # Import dependencies
-    from service.runners.playwright_runner import ShortcutRunner
+    from runners.playwright_runner import ShortcutRunner
 
     cookie = get_cookie(cookie_file, url)
     if not cookie:
