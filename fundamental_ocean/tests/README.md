@@ -1,148 +1,178 @@
-# Migration Tests
+# Ocean SDK Write API Tests
 
-This directory contains tests for the database migration scripts, particularly focusing on the GCS to CloudSQL migration processes.
+## Overview
+
+This directory contains automated tests for the Ocean SDK Write API, implemented using pytest.
 
 ## Test Structure
 
-### Unit Tests (`test_migration_db_utils.py`)
-Tests individual database utility functions in isolation:
-- `find_trace_by_client_id` - Tests trace lookup with column name conflict resolution
-- `update_trace_as_benchmark` - Tests trace type updates and constraint validation
-- `insert_verifier_trace` - Tests verifier trace insertion
-- `insert_verification_result` - Tests verification result insertion
+```
+tests/
+├── conftest.py                     # Shared fixtures and pytest configuration
+├── test_write_operations.py        # Basic CRUD operations for write API
+├── test_atomic_operations.py       # Atomic operations with verifications
+├── test_sdk.py                     # Manual SDK test script (not pytest)
+├── test_cli.py                     # Manual CLI test script (not pytest)
+├── test_processing.py              # Manual processing test script (not pytest)
+└── README.md                       # This file
+```
 
-### Integration Tests (`test_longcut_migration_integration.py`)
-Tests the complete migration flow:
-- Full task run processing
-- Verification result processing
-- Statistics tracking
-- Error handling and edge cases
+## Test Coverage
 
-### Test Fixtures (`conftest.py`)
-Shared fixtures and utilities:
-- `db_transaction` - Database connection with automatic rollback
-- `sample_trace_data` - Generate test trace data
-- `insert_test_trace` - Helper to insert test data
-- `mock_gcs_client` - Mock GCS operations
+### test_write_operations.py 
+Tests basic write functionality:
+- ✅ Create simple executions
+- ✅ Get created executions
+- ✅ Delete executions
+- ✅ Transaction support (commit/rollback)
+- ✅ Query integration with write operations
+- ✅ Optional fields handling
+
+### test_atomic_operations.py 
+Tests atomic operations:
+- ✅ Create executions with verifications
+- ✅ Verification statistics calculation
+- ✅ CASCADE delete behavior
+- ✅ Transaction rollback on errors
+- ✅ Batch operations performance
+- ✅ Edge cases and error handling
 
 ## Running Tests
 
-### Prerequisites
-1. Set up a test database (separate from production)
-2. Set environment variables:
-   ```bash
-   export DATABASE_URL="postgresql://user:pass@localhost/test_db"
-   export GCS_CREDENTIALS_JSON='{"type": "service_account", ...}'
-   export GCS_BUCKET="test-bucket"
-   ```
-
-### Run All Tests
+### Quick Start
 ```bash
-# From project root
+# Run write API tests only
+pytest fundamental_ocean/tests/test_write_operations.py fundamental_ocean/tests/test_atomic_operations.py
+
+# Run all pytest tests (may include tests with missing dependencies)
+pytest fundamental_ocean/tests/
+
+# Run with verbose output
 pytest fundamental_ocean/tests/ -v
 
-# With coverage
-pytest fundamental_ocean/tests/ --cov=fundamental_ocean.migration --cov-report=html
+# Run specific test file
+pytest fundamental_ocean/tests/test_write_operations.py
+
+# Run specific test class
+pytest fundamental_ocean/tests/test_atomic_operations.py::TestCreateWithVerifications
+
+# Run specific test
+pytest fundamental_ocean/tests/test_write_operations.py::TestBasicWriteOperations::test_create_simple_execution
 ```
 
-### Run Specific Test Categories
+### With Coverage
 ```bash
-# Only unit tests
-pytest fundamental_ocean/tests/ -v -m unit
+# Run with coverage report (terminal output)
+pytest fundamental_ocean/tests/ --cov=fundamental_ocean --cov-report=term-missing
 
-# Only integration tests  
-pytest fundamental_ocean/tests/ -v -m integration
+# Generate HTML coverage report
+pytest fundamental_ocean/tests/ --cov=fundamental_ocean --cov-report=html
 
-# Only database tests
-pytest fundamental_ocean/tests/ -v -m database
+# Both terminal and HTML reports
+pytest fundamental_ocean/tests/ --cov=fundamental_ocean --cov-report=term-missing --cov-report=html
 
-# Skip database tests (useful in CI without database)
-pytest fundamental_ocean/tests/ -v -m "not database"
+# View HTML coverage report
+open htmlcov/index.html
 ```
 
-### Run Individual Test Files
+### Useful Options
 ```bash
-# Test db_utils functions
-pytest fundamental_ocean/tests/test_migration_db_utils.py -v
+# Stop on first failure
+pytest fundamental_ocean/tests/ -x
 
-# Test integration flow
-pytest fundamental_ocean/tests/test_longcut_migration_integration.py -v
+# Show local variables in tracebacks
+pytest fundamental_ocean/tests/ -l
+
+# Short traceback format
+pytest fundamental_ocean/tests/ --tb=short
+
+# Quiet mode (less output)
+pytest fundamental_ocean/tests/ -q
+
+# Show slowest tests
+pytest fundamental_ocean/tests/ --durations=10
+
+# Run tests matching a pattern
+pytest fundamental_ocean/tests/ -k "verification"
 ```
 
-## Test Database Setup
+## Test Fixtures
 
-The tests use transactions that are rolled back after each test, ensuring:
-- No test data persists in the database
-- Tests are isolated from each other
-- Tests can be run repeatedly without cleanup
+The `conftest.py` file provides reusable fixtures:
 
-However, you should still use a separate test database to avoid any risk to production data.
-
-### Create Test Database
-```sql
-CREATE DATABASE fundamental_ocean_test;
--- Apply the same schema as production
-```
+- `ocean`: Ocean SDK instance
+- `unique_id`: Unique identifier for test isolation
+- `test_execution_data`: Sample execution data with unique IDs
+- `test_verification_data`: Sample verification data
+- `cleanup_execution`: Automatic cleanup after tests
+- `test_db`: Direct database access for low-level tests
 
 ## Writing New Tests
 
-### Database Tests
+### Example Test Structure
 ```python
-def test_my_database_function(db_transaction):
-    """Test with automatic transaction rollback."""
-    # All database changes will be rolled back
-    with db_transaction.cursor() as cur:
-        cur.execute("INSERT INTO traces ...")
-    
-    # Test your function
-    result = my_function(db_transaction)
-    assert result == expected
+def test_new_feature(ocean, test_execution_data, cleanup_execution):
+    """Test description."""
+    # Arrange
+    execution = BenchmarkExecution(**test_execution_data)
+
+    # Act
+    result = ocean.executions.create(execution)
+    cleanup_execution(result.id)  # Ensures cleanup
+
+    # Assert
+    assert result is not None
+    assert hasattr(result, 'id')
 ```
 
-### Mock GCS Tests
-```python
-@patch('fundamental_ocean.migration.gcs_utils.read_json_from_gcs')
-def test_gcs_operation(mock_read_json):
-    """Test with mocked GCS operations."""
-    mock_read_json.return_value = {"test": "data"}
-    
-    # Test your GCS-dependent function
-    result = process_gcs_data("bucket", "path")
-    assert result == expected
-```
-
-## Common Issues
-
-### Column Name Conflicts
-The original bug where `SELECT t.*, at.*` caused `agent_traces.id` to overwrite `traces.id` is tested in:
-- `test_column_name_conflict_resolution`
-
-### Transaction Management
-Tests ensure proper transaction handling:
-- Autocommit is disabled for transaction control
-- Commits happen after successful updates
-- Rollbacks happen on errors
-
-### Constraint Violations
-Database constraints are tested:
-- `benchmark_trace_requirements` constraint
-- Required fields for benchmark traces
-
-## Debugging Failed Tests
-
-1. Check test output for SQL errors
-2. Verify test database connection
-3. Ensure schema matches production
-4. Check for leftover test data (shouldn't happen with rollback)
+### Best Practices
+1. Use fixtures for common setup
+2. Always cleanup created data
+3. Use unique IDs to avoid conflicts
+4. Test both success and failure cases
+5. Keep tests isolated and independent
+6. Use descriptive test names
 
 ## CI/CD Integration
 
-These tests should run in CI pipelines:
-```yaml
-# Example GitHub Actions
-- name: Run Tests
-  env:
-    DATABASE_URL: ${{ secrets.TEST_DATABASE_URL }}
-  run: |
-    pytest fundamental_ocean/tests/ -v --junit-xml=test-results.xml
-```
+Tests run automatically on:
+- Push to main branch
+- Pull requests to main branch
+
+GitHub Actions workflow: `.github/workflows/test.yml`
+
+## Current Test Status
+
+| Category | Tests | Status |
+|----------|-------|--------|
+| Basic Operations | 6 | ✅ All Passing |
+| Atomic Operations | 10 | ✅ All Passing |
+| Query Integration | 2 | ✅ All Passing |
+| **Total** | **18** | **✅ All Passing** |
+
+All tests are passing. Transaction behavior is tested through the actual API methods rather than low-level database operations.
+
+## Troubleshooting
+
+### Common Issues
+
+1. **Database Connection Errors**
+   - Ensure PostgreSQL is running
+   - Check DATABASE_URL environment variable
+   - Verify ocean.toml configuration
+
+2. **Import Errors**
+   - Install package: `pip install -e .`
+   - Install test deps: `pip install pytest pytest-cov`
+
+3. **Constraint Violations**
+   - Database has constraints on benchmark_run_id format
+   - User traces require different fields than benchmark traces
+
+## Future Improvements
+
+- [ ] Add performance benchmarks
+- [ ] Add stress tests for concurrent operations
+- [ ] Add integration tests with Modal import
+- [ ] Add tests for Google IAM authentication
+- [ ] Mock database for unit tests (currently all integration)

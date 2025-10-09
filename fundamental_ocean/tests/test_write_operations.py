@@ -10,6 +10,7 @@ test_get_returns_proper_model: Ensures get() returns complete model with all exp
 test_delete_execution: Validates delete() removes execution and returns True
 test_delete_nonexistent_execution: Ensures delete() handles missing IDs gracefully (returns False)
 test_create_with_optional_fields: Validates JSON serialization of metadata/complex fields
+test_create_with_verifications_parameter: Validates create() accepts optional verifications parameter
 test_created_execution_appears_in_query: Ensures created data is immediately queryable
 test_deleted_execution_not_in_query: Validates CASCADE delete removes all traces
 """
@@ -91,6 +92,22 @@ class TestBasicWriteOperations:
         # Assert creation succeeded
         assert result is not None
         assert hasattr(result, 'id')
+
+    def test_create_with_verifications_parameter(self, ocean, test_execution_data,
+                                                  test_verification_data, cleanup_execution):
+        """Test that verifications can be passed directly to create()."""
+        # Create execution with verifications using the optional parameter
+        execution = BenchmarkExecution(**test_execution_data)
+        result = ocean.executions.create(execution, test_verification_data)
+        cleanup_execution(result.id if result else None)
+
+        # Verify it worked
+        assert result is not None
+        assert hasattr(result, 'id')
+
+        # Fetch and verify verifications were created
+        fetched = ocean.executions.get(result.id)
+        assert fetched.verification_count == len(test_verification_data)
 
 
 

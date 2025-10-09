@@ -345,21 +345,38 @@ class ExecutionQueries:
         result = self.db.execute(query)
         return result[0]["count"] if result else 0
 
-    def create(self, execution: Union[BenchmarkExecution, UserExecution]) -> CreatedExecution:
-        """Create a new execution.
+    def create(
+        self,
+        execution: Union[BenchmarkExecution, UserExecution],
+        verifications: Optional[List[Dict[str, Any]]] = None
+    ) -> CreatedExecution:
+        """Create a new execution with optional verifications.
 
         Args:
             execution: BenchmarkExecution or UserExecution model instance
+            verifications: Optional list of verification dicts to create atomically
 
         Returns:
             CreatedExecution with database-generated ID and key fields
 
         Example:
+            # Create execution without verifications
             execution = BenchmarkExecution(
                 benchmark_run_id="benchmark_20250101_120000_abc12345",
                 task_id="Task_1"
             )
             result = ocean.executions.create(execution)
+
+            # Create execution with verifications atomically
+            verifications = [
+                {
+                    "verification_id": "v0",
+                    "type": "agent",
+                    "score": 9.5,
+                    "reason": "Correct implementation"
+                }
+            ]
+            result = ocean.executions.create(execution, verifications)
         """
         # Determine trace type based on model type
         # The database schema requires trace_type and source fields to distinguish between
@@ -404,16 +421,62 @@ class ExecutionQueries:
             RETURNING *
         """
 
-        # Execute the INSERT query with the prepared data
-        result = self.db.execute(query, data)
-        if result and len(result) > 0:
-            # Return a proper response object with the database-generated ID
-            return CreatedExecution(
-                id=result[0]['id'],
-                benchmark_run_id=getattr(execution, 'benchmark_run_id', None),
-                task_id=getattr(execution, 'task_id', None)
-            )
-        return None
+        # If verifications are provided, use a transaction for atomic operation
+        if verifications:
+            with self.db.transaction():
+                # Execute the INSERT query with the prepared data
+                result = self.db.execute(query, data)
+                if not result or len(result) == 0:
+                    raise Exception("Failed to create execution")
+
+                created_execution = CreatedExecution(
+                    id=result[0]['id'],
+                    benchmark_run_id=getattr(execution, 'benchmark_run_id', None),
+                    task_id=getattr(execution, 'task_id', None)
+                )
+
+                # Create all verifications linked to this execution
+                for verification in verifications:
+                    # Prepare verification data (already a dict)
+                    v_data = verification.copy() if isinstance(verification, dict) else verification.model_dump(exclude_unset=True)
+                    v_data['trace_id'] = created_execution.id
+
+                    # Ensure required fields are present
+                    if 'task_id' not in v_data and hasattr(execution, 'task_id'):
+                        v_data['task_id'] = execution.task_id
+                    if 'benchmark_run_id' not in v_data and hasattr(execution, 'benchmark_run_id'):
+                        v_data['benchmark_run_id'] = execution.benchmark_run_id
+
+                    v_query = """
+                        INSERT INTO verification_results (
+                            verification_id, trace_id, task_id, benchmark_run_id,
+                            type, score, reason, output_files, metadata
+                        )
+                        VALUES (
+                            %(verification_id)s, %(trace_id)s, %(task_id)s, %(benchmark_run_id)s,
+                            %(type)s, %(score)s, %(reason)s, %(output_files)s, %(metadata)s
+                        )
+                    """
+
+                    # Handle optional fields with defaults
+                    for field in ['output_files', 'metadata', 'reason']:
+                        if field not in v_data:
+                            v_data[field] = None
+
+                    self.db.execute(v_query, v_data)
+
+                return created_execution
+        else:
+            # No verifications - simple create without transaction
+            result = self.db.execute(query, data)
+            if result and len(result) > 0:
+                # Return a proper response object with the database-generated ID
+                return CreatedExecution(
+                    id=result[0]['id'],
+                    benchmark_run_id=getattr(execution, 'benchmark_run_id', None),
+                    task_id=getattr(execution, 'task_id', None)
+                )
+            return None
 
     def delete(self, id: str) -> bool:
         """Delete an execution by ID.
@@ -431,81 +494,6 @@ class ExecutionQueries:
         result = self.db.execute(query, (id,))
         return len(result) > 0
 
-    def create_with_verifications(
-        self,
-        execution: Union[BenchmarkExecution, UserExecution],
-        verifications: List[Dict[str, Any]]
-    ) -> CreatedExecution:
-        """Create an execution with verifications atomically.
-
-        This is the main method for imports - creates execution and all its
-        verifications in a single transaction.
-
-        Args:
-            execution: BenchmarkExecution or UserExecution model instance
-            verifications: List of verification dicts (trace_id will be added automatically)
-
-        Returns:
-            CreatedExecution with database-generated ID and key fields
-
-        Raises:
-            Exception: If any part of the creation fails, everything rolls back
-
-        Example:
-            execution = BenchmarkExecution(
-                benchmark_run_id="benchmark_20250101_120000_abc12345",
-                task_id="Task_1"
-            )
-            verifications = [
-                {
-                    "verification_id": "v0",
-                    "task_id": "Task_1",
-                    "benchmark_run_id": "benchmark_20250101_120000_abc12345",
-                    "type": "agent",
-                    "score": 9.5,
-                    "reason": "Correct implementation"
-                }
-            ]
-            result = ocean.executions.create_with_verifications(execution, verifications)
-        """
-        with self.db.transaction():
-            # Create the execution first
-            created_execution = self.create(execution)
-
-            if not created_execution or not hasattr(created_execution, 'id'):
-                raise Exception("Failed to create execution")
-
-            # Create all verifications linked to this execution
-            for verification in verifications:
-                # Prepare verification data (already a dict)
-                v_data = verification.copy() if isinstance(verification, dict) else verification.model_dump(exclude_unset=True)
-                v_data['trace_id'] = created_execution.id
-
-                # Ensure required fields are present
-                if 'task_id' not in v_data and hasattr(execution, 'task_id'):
-                    v_data['task_id'] = execution.task_id
-                if 'benchmark_run_id' not in v_data and hasattr(execution, 'benchmark_run_id'):
-                    v_data['benchmark_run_id'] = execution.benchmark_run_id
-
-                query = """
-                    INSERT INTO verification_results (
-                        verification_id, trace_id, task_id, benchmark_run_id,
-                        type, score, reason, output_files, metadata
-                    )
-                    VALUES (
-                        %(verification_id)s, %(trace_id)s, %(task_id)s, %(benchmark_run_id)s,
-                        %(type)s, %(score)s, %(reason)s, %(output_files)s, %(metadata)s
-                    )
-                """
-
-                # Handle optional fields with defaults
-                for field in ['output_files', 'metadata', 'reason']:
-                    if field not in v_data:
-                        v_data[field] = None
-
-                self.db.execute(query, v_data)
-
-            return created_execution
 
     def _convert_to_models(
         self, results: List[Dict[str, Any]]

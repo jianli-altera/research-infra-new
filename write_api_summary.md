@@ -119,6 +119,109 @@ verifications = [
 result = ocean.executions.create_with_verifications(execution, verifications)
 ```
 
+## Access Control with Google IAM
+
+Since the company uses Google Workspace, Ocean will use Cloud SQL with IAM authentication for access control.
+
+### Implementation Plan
+
+#### Phase 1: Basic Google IAM Support
+```python
+# Minimal change to Database class
+class Database:
+    def __init__(self, connection_string=None, use_iam=False):
+        if use_iam:
+            # Authenticate using logged-in Google account
+            from google.cloud.sql.connector import Connector
+            connector = Connector()
+
+            # Get current user's email from Google credentials
+            credentials, _ = google.auth.default()
+            email = self._get_email_from_credentials(credentials)
+
+            # Connect using IAM auth - no password needed!
+            self.conn = connector.connect(
+                "project:region:instance",
+                "pg8000",
+                user=email,  # e.g., "felix@company.com"
+                db="ocean",
+                enable_iam_auth=True
+            )
+        else:
+            # Fallback to traditional connection
+            self.conn = psycopg2.connect(connection_string)
+```
+
+#### Phase 2: Config Support
+```toml
+# ~/.ocean/config.toml
+[profiles.default]
+auth_method = "google_iam"  # Use Google identity
+instance = "project:us-central1:ocean-db"
+database = "ocean"
+
+[profiles.local]
+auth_method = "connection_string"  # For local development
+dsn = "postgresql://localhost/ocean"
+```
+
+### Database Setup (One-time by Admin)
+
+```sql
+-- Create roles matching Google groups
+CREATE ROLE "ocean-readers@company.com";
+CREATE ROLE "ocean-researchers@company.com";
+CREATE ROLE "ocean-admins@company.com";
+
+-- Grant permissions to roles
+GRANT SELECT ON ALL TABLES TO "ocean-readers@company.com";
+GRANT SELECT, INSERT, DELETE ON traces, verification_results TO "ocean-researchers@company.com";
+GRANT ALL PRIVILEGES ON ALL TABLES TO "ocean-admins@company.com";
+```
+
+### New Researcher Onboarding
+
+```bash
+# Simple script to add new researcher
+EMAIL="felix@company.com"
+
+# 1. Add to appropriate Google Group
+gcloud identity groups memberships add \
+    --group-email="ocean-researchers@company.com" \
+    --member-email="$EMAIL"
+
+# 2. Create IAM database user
+gcloud sql users create $EMAIL \
+    --instance=ocean-db \
+    --type=CLOUD_IAM_USER
+
+# Done! No passwords to manage
+```
+
+### Researcher Usage
+
+```python
+# 1. Login with Google (once per machine)
+$ gcloud auth application-default login
+# Browser opens → sign in with company Google account
+
+# 2. Use Ocean - automatically uses Google identity
+from fundamental_ocean import Ocean
+
+ocean = Ocean()  # No passwords needed!
+ocean.executions.query()  # Works
+ocean.executions.create(...)  # Works if in researchers group
+# If not authorized: "Permission denied for user felix@company.com"
+```
+
+### Benefits
+
+- **No passwords**: Researchers never see database passwords
+- **Single Sign-On**: Same Google account for everything
+- **Automatic offboarding**: Remove from Google Group = lose access
+- **Audit trail**: Cloud Audit Logs track all operations
+- **MFA included**: If Google account has 2FA, database inherits it
+
 ## Summary
 
 **Key decisions:**
@@ -126,3 +229,4 @@ result = ocean.executions.create_with_verifications(execution, verifications)
 - Model instances required (type safety)
 - Transactions hidden in methods
 - Same namespace for read/write
+- **Google IAM for access control** (no password management)

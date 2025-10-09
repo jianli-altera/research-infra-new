@@ -45,7 +45,7 @@ jobs:
         OCEAN__DEFAULT_PROFILE: test
         OCEAN__PROFILES__TEST__REGISTRY__DSN: postgresql://postgres:postgres@localhost:5432/ocean_test
       run: |
-        pytest tests/ -v --cov=fundamental_ocean --cov-report=xml
+        pytest fundamental_ocean/tests/ -v --cov=fundamental_ocean --cov-report=xml
 
     - name: Upload coverage
       uses: codecov/codecov-action@v3

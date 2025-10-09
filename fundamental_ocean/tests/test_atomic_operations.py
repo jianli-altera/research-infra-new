@@ -1,7 +1,7 @@
 """
 Integration tests for atomic write operations.
 
-Tests create_with_verifications method and transactional integrity.
+Tests create method with verifications parameter and transactional integrity.
 
 TEST JUSTIFICATION - Why each test is essential:
 =================================================
@@ -31,7 +31,7 @@ class TestCreateWithVerifications:
         execution = BenchmarkExecution(**test_execution_data)
 
         # Act
-        result = ocean.executions.create_with_verifications(
+        result = ocean.executions.create(
             execution, test_verification_data
         )
         cleanup_execution(result.id if result else None)
@@ -46,7 +46,7 @@ class TestCreateWithVerifications:
         """Test that verifications are properly created and linked."""
         # Create execution with verifications
         execution = BenchmarkExecution(**test_execution_data)
-        result = ocean.executions.create_with_verifications(
+        result = ocean.executions.create(
             execution, test_verification_data
         )
         created_id = cleanup_execution(result.id if result else None)
@@ -100,7 +100,7 @@ class TestCreateWithVerifications:
             }
         ]
 
-        result = ocean.executions.create_with_verifications(execution, verifications)
+        result = ocean.executions.create(execution, verifications)
         created_id = cleanup_execution(result.id if result else None)
 
         fetched = ocean.executions.get(created_id)
@@ -115,7 +115,7 @@ class TestCreateWithVerifications:
         """Test that deleting execution cascades to verifications."""
         # Create execution with verifications
         execution = BenchmarkExecution(**test_execution_data)
-        result = ocean.executions.create_with_verifications(
+        result = ocean.executions.create(
             execution, test_verification_data
         )
 
@@ -165,7 +165,7 @@ class TestTransactionIntegrity:
 
         # Try to create - might succeed or fail depending on DB constraints
         try:
-            result = ocean.executions.create_with_verifications(execution, verifications)
+            result = ocean.executions.create(execution, verifications)
             # If it succeeds (no constraints), clean up
             if result:
                 ocean.executions.delete(result.id)
@@ -184,7 +184,7 @@ class TestTransactionIntegrity:
         execution = BenchmarkExecution(**test_execution_data)
 
         # Should still work with empty list
-        result = ocean.executions.create_with_verifications(execution, [])
+        result = ocean.executions.create(execution, [])
         cleanup_execution(result.id if result else None)
 
         assert result is not None
@@ -221,7 +221,7 @@ class TestBatchOperations:
                     }
                 ]
 
-                result = ocean.executions.create_with_verifications(
+                result = ocean.executions.create(
                     execution, verifications
                 )
                 assert result is not None
@@ -255,7 +255,7 @@ class TestBatchOperations:
         ]
 
         # Create execution with multiple verifications
-        result = ocean.executions.create_with_verifications(
+        result = ocean.executions.create(
             execution, verifications
         )
         cleanup_execution(result.id if result else None)
@@ -294,7 +294,7 @@ class TestEdgeCases:
 
         # Should fail or handle gracefully
         try:
-            result = ocean.executions.create_with_verifications(
+            result = ocean.executions.create(
                 execution, verifications
             )
             # If it succeeds, clean up
@@ -326,7 +326,7 @@ class TestEdgeCases:
             }
         ]
 
-        result = ocean.executions.create_with_verifications(
+        result = ocean.executions.create(
             execution, verifications
         )
         cleanup_execution(result.id if result else None)
