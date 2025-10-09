@@ -946,7 +946,7 @@ export function NewRunDialog({
                               <div className="text-xs text-gray-500 mt-1">
                                 <span className="font-medium">Initial:</span>{' '}
                                 <a
-                                  href={`${MODAL_API_BASE_URL}/files/benchmarks${test.initial_file}`}
+                                  href={`${MODAL_API_BASE_URL}/files/${test.initial_file}`}
                                   className="text-blue-600 hover:underline"
                                   target="_blank"
                                   rel="noopener noreferrer"
@@ -963,7 +963,7 @@ export function NewRunDialog({
                                 {test.supplementary_files.map((file, idx) => (
                                   <span key={idx}>
                                     <a
-                                      href={`${MODAL_API_BASE_URL}/files/benchmarks${file}`}
+                                      href={`${MODAL_API_BASE_URL}/files/${file}`}
                                       className="text-blue-600 hover:underline"
                                       target="_blank"
                                       rel="noopener noreferrer"
@@ -981,7 +981,7 @@ export function NewRunDialog({
                               <div className="text-xs text-amber-600 mt-1">
                                 <span className="font-medium">Golden:</span>{' '}
                                 <a
-                                  href={`${MODAL_API_BASE_URL}/files/benchmarks${test.reference_file}`}
+                                  href={`${MODAL_API_BASE_URL}/files/${test.reference_file}`}
                                   className="text-amber-600 hover:underline"
                                   target="_blank"
                                   rel="noopener noreferrer"
