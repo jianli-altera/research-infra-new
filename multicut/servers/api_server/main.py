@@ -11,7 +11,6 @@ from fastapi.responses import ORJSONResponse
 
 from multicut.servers.api_server.vm_routes import vm_router
 from multicut.servers.api_server.session_routes import session_router
-from multicut.servers.api_server.agent_routes import agent_router
 from multicut.servers.api_server.internal_routes import internal_router
 from multicut.servers.scheduler.scheduler import Scheduler
 
@@ -51,7 +50,6 @@ app = FastAPI(
 # Include routers (they already have their own prefixes)
 app.include_router(vm_router, tags=["vm"])
 app.include_router(session_router, tags=["session"])
-app.include_router(agent_router, tags=["agent"])
 app.include_router(internal_router, tags=["internal"])
 
 
