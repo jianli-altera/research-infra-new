@@ -43,7 +43,7 @@ members = [
     "rl_data",
     "eval",
     "tools",
-    "longcut_proxy",
+    "longcut_proxy", "multicut",
 ]
 
 [tool.uv.sources]
