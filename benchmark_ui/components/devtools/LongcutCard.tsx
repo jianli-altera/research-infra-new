@@ -1,5 +1,4 @@
 import { Button } from '@/components/ui/button';
-import { useSession } from '@/lib/auth-client';
 import { ChevronDown, ChevronUp, Download, ExternalLink, FileEdit, RefreshCw } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import {
@@ -68,8 +67,8 @@ export default function LongcutCard({
   );
   const [downloadingCsv, setDownloadingCsv] = useState(false);
 
-  const session = useSession();
-  const userEmail = session.data?.user?.email || '';
+  // No email tracking needed anymore
+  const userEmail = '';
 
   // Handler for CSV download
   const handleDownloadCsv = async () => {
