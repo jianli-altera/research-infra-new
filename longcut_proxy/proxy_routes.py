@@ -639,7 +639,7 @@ async def end_session_id(session_id: str):
         logger.info(f"Sending graceful shutdown signal to session {session_id}")
 
         # Wait for acknowledgment
-        result = await wait_for_queue(result_queue, session_id, 30)
+        result = await wait_for_queue(result_queue, session_id, 60)
 
         # Successfully ended
         await cleanup_session(session_id, "Cleaning up connected session")
@@ -664,7 +664,7 @@ async def end_session_id(session_id: str):
 
 @proxy_router.post("/reset_session")
 async def reset_session(request: ResetSessionRequest):
-    return await reset_session(request.session_id)
+    return await reset_session(request)
 
 
 @proxy_router.post("/session/{session_id}/reset")
@@ -683,7 +683,8 @@ async def reset_session_id(session_id: str):
             status_code=400, detail="Session has no initial checkpoint to restore to"
         )
 
-    tool_call_id, sse = await create_restore_sse(session_id, initial_checkpoint_id)
+    tool_call_id = await create_tool_call_mapping(session_id)
+    sse = format_sse("restore", {"tool_call_id": tool_call_id, "checkpoint_id": initial_checkpoint_id})
     # Add message to session queue
     await message_queue.put.aio(sse, block=False, partition=session_id)
 

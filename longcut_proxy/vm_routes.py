@@ -3,7 +3,7 @@ import orjson
 import logging
 import os
 import time
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Dict as TypeDict
 from typing import Literal, Optional, Tuple
@@ -78,8 +78,6 @@ async def get_vm_status(hostname: str):
     """
     Retrieve VM status derived from latest heartbeat with TTL check.
     """
-    from datetime import datetime, timedelta, timezone
-    
     heartbeat_data = await vm_heartbeat_dict.get.aio(hostname)
     
     if not heartbeat_data:
@@ -92,7 +90,14 @@ async def get_vm_status(hostname: str):
     ttl_threshold = timedelta(seconds=VM_HEARTBEAT_TTL)
     
     try:
-        heartbeat_time = datetime.fromisoformat(heartbeat_data["timestamp"].replace("Z", "+00:00"))
+        timestamp_str = heartbeat_data["timestamp"]
+        # Handle both ISO format with/without timezone
+        if timestamp_str.endswith("Z"):
+            timestamp_str = timestamp_str.replace("Z", "+00:00")
+        heartbeat_time = datetime.fromisoformat(timestamp_str)
+        # Ensure timezone-aware comparison
+        if heartbeat_time.tzinfo is None:
+            heartbeat_time = heartbeat_time.replace(tzinfo=timezone.utc)
         is_stale = (current_time - heartbeat_time) > ttl_threshold
     except (ValueError, KeyError):
         is_stale = True
@@ -202,8 +207,6 @@ async def get_vm_heartbeat(hostname: str, running_count: int = 0):
 async def get_all_vm_stats():
     """Get statistics about all VMs derived from heartbeat data with TTL."""
     try:
-        from datetime import datetime, timedelta, timezone
-        
         # Initialize counters
         state_counts = {"idle": 0, "running": 0, "draining": 0, "syncing": 0, "stopping": 0, "dead": 0}
         vm_details = []
@@ -217,7 +220,14 @@ async def get_all_vm_stats():
             
             # Parse timestamp and check if stale
             try:
-                heartbeat_time = datetime.fromisoformat(heartbeat_data["timestamp"].replace("Z", "+00:00"))
+                timestamp_str = heartbeat_data["timestamp"]
+                # Handle both ISO format with/without timezone
+                if timestamp_str.endswith("Z"):
+                    timestamp_str = timestamp_str.replace("Z", "+00:00")
+                heartbeat_time = datetime.fromisoformat(timestamp_str)
+                # Ensure timezone-aware comparison
+                if heartbeat_time.tzinfo is None:
+                    heartbeat_time = heartbeat_time.replace(tzinfo=timezone.utc)
                 is_stale = (current_time - heartbeat_time) > ttl_threshold
             except (ValueError, KeyError):
                 is_stale = True
