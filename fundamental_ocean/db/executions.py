@@ -2,6 +2,8 @@
 
 from typing import List, Dict, Any, Optional, Union
 from datetime import datetime
+from dataclasses import dataclass
+import json
 
 from fundamental_ocean.db.database import Database
 from fundamental_ocean.models import (
@@ -9,7 +11,23 @@ from fundamental_ocean.models import (
     UserExecutionResponse,
     AgentTrace,
     VerificationResultResponse,
+    BenchmarkExecution,
+    UserExecution,
 )
+
+
+@dataclass
+class CreatedExecution:
+    """Response from create() containing database-generated ID and key fields.
+
+    This is returned instead of the original Pydantic model because:
+    1. The database generates the ID which doesn't exist in the input model
+    2. Pydantic models are immutable - we can't add the ID to them
+    3. create_with_verifications() needs both the ID and original fields
+    """
+    id: str  # Database-generated UUID
+    benchmark_run_id: Optional[str]  # From BenchmarkExecution
+    task_id: Optional[str]  # From both execution types
 
 
 class ExecutionQueries:
@@ -327,6 +345,168 @@ class ExecutionQueries:
         result = self.db.execute(query)
         return result[0]["count"] if result else 0
 
+    def create(self, execution: Union[BenchmarkExecution, UserExecution]) -> CreatedExecution:
+        """Create a new execution.
+
+        Args:
+            execution: BenchmarkExecution or UserExecution model instance
+
+        Returns:
+            CreatedExecution with database-generated ID and key fields
+
+        Example:
+            execution = BenchmarkExecution(
+                benchmark_run_id="benchmark_20250101_120000_abc12345",
+                task_id="Task_1"
+            )
+            result = ocean.executions.create(execution)
+        """
+        # Determine trace type based on model type
+        # The database schema requires trace_type and source fields to distinguish between
+        # benchmark executions (from automated testing) and user executions (from manual usage)
+        if isinstance(execution, BenchmarkExecution):
+            trace_type = "benchmark"  # Automated benchmark run
+            source = "benchmark"
+        else:
+            trace_type = "user"       # Manual user interaction
+            source = "user"
+
+        # Prepare data for insertion by converting the execution model to a dictionary
+        # exclude_unset=True means only fields that were explicitly set are included
+        data = execution.model_dump(exclude_unset=True)
+        data['trace_type'] = trace_type  # Add required database fields
+        data['source'] = source
+
+        # Handle optional fields - set defaults and convert dicts to JSON
+        # These fields are optional in the database schema but required for the INSERT query
+        for field in ['code_execution_environment', 'output_files', 'metadata', 'execution_context']:
+            if field not in data:
+                # Field is missing from the execution model - set to NULL for database
+                # This prevents KeyError when building the INSERT query
+                data[field] = None
+            elif field in ['metadata', 'execution_context'] and isinstance(data[field], dict):
+                # These fields are JSONB columns in PostgreSQL and require JSON strings, not Python dicts
+                # Convert Python dict to JSON string for database compatibility
+                data[field] = json.dumps(data[field])
+
+        # Build INSERT query with all required and optional fields
+        # The query uses parameterized placeholders (%(field_name)s) to prevent SQL injection
+        # RETURNING * gives us back the inserted row with generated ID and timestamps
+        query = """
+            INSERT INTO traces (
+                trace_type, source, benchmark_run_id, task_id,
+                code_execution_environment, output_files, metadata, execution_context
+            )
+            VALUES (
+                %(trace_type)s, %(source)s, %(benchmark_run_id)s, %(task_id)s,
+                %(code_execution_environment)s, %(output_files)s, %(metadata)s, %(execution_context)s
+            )
+            RETURNING *
+        """
+
+        # Execute the INSERT query with the prepared data
+        result = self.db.execute(query, data)
+        if result and len(result) > 0:
+            # Return a proper response object with the database-generated ID
+            return CreatedExecution(
+                id=result[0]['id'],
+                benchmark_run_id=getattr(execution, 'benchmark_run_id', None),
+                task_id=getattr(execution, 'task_id', None)
+            )
+        return None
+
+    def delete(self, id: str) -> bool:
+        """Delete an execution by ID.
+
+        Args:
+            id: The execution trace ID to delete
+
+        Returns:
+            True if deletion was successful, False if ID not found
+
+        Example:
+            success = ocean.executions.delete("uuid-here")
+        """
+        query = "DELETE FROM traces WHERE id = %s RETURNING id"
+        result = self.db.execute(query, (id,))
+        return len(result) > 0
+
+    def create_with_verifications(
+        self,
+        execution: Union[BenchmarkExecution, UserExecution],
+        verifications: List[Dict[str, Any]]
+    ) -> CreatedExecution:
+        """Create an execution with verifications atomically.
+
+        This is the main method for imports - creates execution and all its
+        verifications in a single transaction.
+
+        Args:
+            execution: BenchmarkExecution or UserExecution model instance
+            verifications: List of verification dicts (trace_id will be added automatically)
+
+        Returns:
+            CreatedExecution with database-generated ID and key fields
+
+        Raises:
+            Exception: If any part of the creation fails, everything rolls back
+
+        Example:
+            execution = BenchmarkExecution(
+                benchmark_run_id="benchmark_20250101_120000_abc12345",
+                task_id="Task_1"
+            )
+            verifications = [
+                {
+                    "verification_id": "v0",
+                    "task_id": "Task_1",
+                    "benchmark_run_id": "benchmark_20250101_120000_abc12345",
+                    "type": "agent",
+                    "score": 9.5,
+                    "reason": "Correct implementation"
+                }
+            ]
+            result = ocean.executions.create_with_verifications(execution, verifications)
+        """
+        with self.db.transaction():
+            # Create the execution first
+            created_execution = self.create(execution)
+
+            if not created_execution or not hasattr(created_execution, 'id'):
+                raise Exception("Failed to create execution")
+
+            # Create all verifications linked to this execution
+            for verification in verifications:
+                # Prepare verification data (already a dict)
+                v_data = verification.copy() if isinstance(verification, dict) else verification.model_dump(exclude_unset=True)
+                v_data['trace_id'] = created_execution.id
+
+                # Ensure required fields are present
+                if 'task_id' not in v_data and hasattr(execution, 'task_id'):
+                    v_data['task_id'] = execution.task_id
+                if 'benchmark_run_id' not in v_data and hasattr(execution, 'benchmark_run_id'):
+                    v_data['benchmark_run_id'] = execution.benchmark_run_id
+
+                query = """
+                    INSERT INTO verification_results (
+                        verification_id, trace_id, task_id, benchmark_run_id,
+                        type, score, reason, output_files, metadata
+                    )
+                    VALUES (
+                        %(verification_id)s, %(trace_id)s, %(task_id)s, %(benchmark_run_id)s,
+                        %(type)s, %(score)s, %(reason)s, %(output_files)s, %(metadata)s
+                    )
+                """
+
+                # Handle optional fields with defaults
+                for field in ['output_files', 'metadata', 'reason']:
+                    if field not in v_data:
+                        v_data[field] = None
+
+                self.db.execute(query, v_data)
+
+            return created_execution
+
     def _convert_to_models(
         self, results: List[Dict[str, Any]]
     ) -> List[Union[BenchmarkExecutionResponse, UserExecutionResponse]]:
@@ -341,9 +521,14 @@ class ExecutionQueries:
         model_instances = []
 
         for result in results:
-            # Convert agent_trace if present
+            # Convert agent_trace if present and contains actual data
+            # The LEFT JOIN with jsonb_build_object returns a JSON object even when no agent_trace exists,
+            # but all fields will be NULL. We check if 'id' is not NULL to determine if there's real data.
+            # Without this check, Pydantic validation fails because AgentTrace has required fields that
+            # cannot be None (agent_name, trace_id, message_history, model).
             agent_trace = None
-            if result.get("agent_trace"):
+            if result.get("agent_trace") and result["agent_trace"].get("id"):
+                # Only validate if we have a real agent_trace (id is not NULL)
                 agent_trace = AgentTrace.model_validate(result["agent_trace"])
 
             # Convert verifications if present

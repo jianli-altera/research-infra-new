@@ -3,6 +3,7 @@
 import psycopg2
 import psycopg2.extras
 from typing import List, Dict, Any, Optional, Tuple
+from contextlib import contextmanager
 
 
 class Database:
@@ -78,6 +79,30 @@ class Database:
 
         except psycopg2.Error as e:
             raise QueryError(f"Query execution failed: {e}")
+
+    @contextmanager
+    def transaction(self):
+        """Transaction context manager for atomic operations.
+
+        Example:
+            with db.transaction():
+                db.execute("INSERT INTO traces ...")
+                db.execute("INSERT INTO verification_results ...")
+                # Both commits or both rollback
+        """
+        if self.conn is None:
+            self.connect()
+
+        original_autocommit = self.conn.autocommit
+        try:
+            self.conn.autocommit = False
+            yield self
+            self.conn.commit()
+        except Exception:
+            self.conn.rollback()
+            raise
+        finally:
+            self.conn.autocommit = original_autocommit
 
     def __enter__(self):
         """Context manager entry."""
