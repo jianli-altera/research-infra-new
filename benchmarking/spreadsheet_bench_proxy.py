@@ -15,7 +15,7 @@ from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 
 app = modal.App(name="external-benchmark-api")
-MAIN_API = "https://shortcut-longdev--shortcut-runner-benchmark-api.modal.run/"
+MAIN_API = "https://shortcut-longdev--benchmark-service-benchmark-api.modal.run"
 
 
 # API Models
