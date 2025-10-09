@@ -23,8 +23,7 @@ function DevToolsPage() {
   const [testsLoading, setTestsLoading] = useState(true);
   const [runsLoading, setRunsLoading] = useState(true);
   const [hoursToFetch, setHoursToFetch] = useState(12);
-  const [includeLongcut, setIncludeLongcut] = useState(false);
-  const [useLegacyLoading, setUseLegacyLoading] = useState(false);
+  const [showLongcutRuns, setShowLongcutRuns] = useState(false);
 
   // In dev, allow editing. In production, rely on Vercel deployment protection
   const canEdit = process.env.NODE_ENV === 'development';
@@ -48,16 +47,12 @@ function DevToolsPage() {
     }
   };
 
-  // Update fetchSharedRuns to use the includeLongcut parameter and useLegacyLoading
   const fetchSharedRuns = async () => {
     try {
       setRunsLoading(true);
 
       // Choose endpoint based on useLegacyLoading
-      const endpoint = useLegacyLoading ? '/runs' : '/runs-light';
-      const url = useLegacyLoading
-        ? `${MODAL_API_BASE_URL}${endpoint}?hours=${hoursToFetch}&include_longcut=${includeLongcut}`
-        : `${MODAL_API_BASE_URL}${endpoint}?hours=${hoursToFetch}`;
+      const url =`${MODAL_API_BASE_URL}/runs-light?hours=${hoursToFetch}`;
 
       const response = await fetch(url);
 
@@ -85,10 +80,10 @@ function DevToolsPage() {
     }
   };
 
-  // Add effect to refetch when hours, includeLongcut, or useLegacyLoading changes
+  // Add effect to refetch when hours changes
   useEffect(() => {
     fetchSharedRuns();
-  }, [hoursToFetch, includeLongcut, useLegacyLoading]);
+  }, [hoursToFetch]);
 
   // Add new function to fetch a specific run by ID
   const fetchSpecificRun = async (runId: string): Promise<BenchmarkRun | null> => {
@@ -200,11 +195,9 @@ function DevToolsPage() {
                 canEdit={canEdit}
                 hoursToFetch={hoursToFetch}
                 onHoursChange={setHoursToFetch}
-                includeLongcut={includeLongcut}
-                onIncludeLongcutChange={setIncludeLongcut}
-                useLegacyLoading={useLegacyLoading}
-                onUseLegacyLoadingChange={setUseLegacyLoading}
-                userEmail={''}
+                showLongcutRuns={showLongcutRuns}
+                onShowLongcutRunsChange={setShowLongcutRuns}
+                userEmail={session.data?.user?.email || ''}
               />
             </Suspense>
           </div>
