@@ -410,7 +410,7 @@ export function NewRunDialog({
     }
   };
 
-  // Add function to handle deleting selected tests
+  // Add function to handle deleting selected tests using batch endpoint
   const handleDeleteSelected = async () => {
     if (newRun.selectedTests.size === 0) return;
 
@@ -430,38 +430,29 @@ export function NewRunDialog({
     setIsDeleting(true);
 
     try {
-      // Delete tests one by one (could be optimized with a batch endpoint if available)
-      let successCount = 0;
-      const failedTests = [];
+      // Use batch delete endpoint for much better performance
+      const response = await fetch(`${MODAL_API_BASE_URL}/delete-tests-batch`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({ task_ids: selectedTestsArray })
+      });
 
-      for (const testId of selectedTestsArray) {
-        try {
-          await onDeleteTest(testId, true); // Pass true for silent mode
-          successCount++;
-        } catch (error) {
-          console.error(`Failed to delete test ${testId}:`, error);
-          failedTests.push(testId);
-        }
-      }
+      const data = await response.json();
 
-      if (successCount > 0) {
+      if (response.ok && data.success) {
         // Clear selected tests after successful deletion
         setNewRun({ ...newRun, selectedTests: new Set() });
 
-        if (failedTests.length > 0) {
-          alert(
-            `Successfully deleted ${successCount} test(s).\nFailed to delete: ${failedTests.join(', ')}`
-          );
-        } else {
-          alert(`Successfully deleted ${successCount} test(s)`);
-        }
+        alert(`Successfully deleted ${data.deleted_count} test(s)`);
 
         // Refresh the test list
         if (onRefreshTests) {
           onRefreshTests();
         }
       } else {
-        throw new Error('Failed to delete any tests');
+        throw new Error(data.error || 'Failed to delete tests');
       }
     } catch (error) {
       console.error('Error deleting selected tests:', error);

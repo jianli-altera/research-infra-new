@@ -258,6 +258,55 @@ class BenchmarkDatabase:
         finally:
             conn.close()
 
+    def delete_test_cases_batch(self, task_ids: List[str]) -> Dict:
+        """
+        Delete multiple test cases in a single transaction.
+
+        Args:
+            task_ids: List of task IDs to delete
+
+        Returns:
+            Dict with 'success' (bool), 'deleted_count' (int), and 'deleted_ids' (list)
+        """
+        if not self.enabled:
+            return {"success": False, "deleted_count": 0, "deleted_ids": []}
+
+        if not task_ids:
+            return {"success": True, "deleted_count": 0, "deleted_ids": []}
+
+        conn = self._get_connection()
+        if not conn:
+            return {"success": False, "deleted_count": 0, "deleted_ids": []}
+
+        try:
+            with conn.cursor(cursor_factory=RealDictCursor) as cursor:
+                # Delete and return the deleted task_ids for verification
+                cursor.execute(
+                    """
+                    DELETE FROM benchmark_test_cases
+                    WHERE task_id = ANY(%s)
+                    RETURNING task_id
+                    """,
+                    (task_ids,)
+                )
+                deleted_rows = cursor.fetchall()
+                deleted_ids = [row["task_id"] for row in deleted_rows]
+                deleted_count = len(deleted_ids)
+
+                conn.commit()
+                logger.info(f"Batch deleted {deleted_count} test cases")
+                return {
+                    "success": True,
+                    "deleted_count": deleted_count,
+                    "deleted_ids": deleted_ids
+                }
+        except Exception as e:
+            logger.error(f"Failed to batch delete test cases: {e}")
+            conn.rollback()
+            return {"success": False, "deleted_count": 0, "deleted_ids": []}
+        finally:
+            conn.close()
+
     def set_test_tags(self, task_id: str, tags: List[str]) -> bool:
         """
         Set (replace) all tags for a test case.
