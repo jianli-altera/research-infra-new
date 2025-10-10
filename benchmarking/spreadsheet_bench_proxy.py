@@ -2,12 +2,14 @@
 modal deploy benchmarking/spreadsheet_bench_proxy.py --env longdev
 """
 
+import asyncio
 import io
 import json
 import zipfile
 from datetime import datetime, timezone
 from typing import List, Optional
 
+import httpx
 import modal
 import requests
 from fastapi import APIRouter, FastAPI, File, HTTPException, UploadFile
@@ -62,6 +64,7 @@ class BenchmarkStartRequest(BaseModel):
         "websockets>=11.0.0",
         "python-multipart",  # Required for FastAPI multipart/form-data
         "fastapi>=0.116.0",
+        "httpx>=0.24.0",
     ),
     min_containers=1,
     timeout=1800,
@@ -276,22 +279,38 @@ async def download_job_results(job_id: str):
         # Create in-memory zip file
         zip_buffer = io.BytesIO()
 
-        with zipfile.ZipFile(zip_buffer, "w", zipfile.ZIP_DEFLATED) as zip_file:
-            # Download each output file and add to zip
-            for task in run_data.get("tasks", []):
-                task_id = task.get("task_id", "")
-                output_file_path = task.get("output_file", "")
+        # Download files concurrently with semaphore
+        async def download_file(client, task_id, output_file_path, semaphore):
+            async with semaphore:
+                try:
+                    url = f"{MAIN_API}files/{output_file_path}"
+                    resp = await client.get(url)
+                    if resp.status_code == 200:
+                        return (task_id, resp.content)
+                except Exception as e:
+                    print(f"Failed to download output file for {task_id}: {e}")
+            return None
 
-                # Download output file if available
-                if output_file_path:
-                    try:
-                        file_resp = requests.get(f"{MAIN_API}/files/{output_file_path}")
-                        if file_resp.status_code == 200:
-                            zip_file.writestr(
-                                f"output_{task_id}.xlsx", file_resp.content
-                            )
-                    except Exception as e:
-                        print(f"Failed to download output file for {task_id}: {e}")
+        async def download_all_files():
+            semaphore = asyncio.Semaphore(20)
+            async with httpx.AsyncClient(timeout=60.0) as client:
+                tasks = []
+                for task in run_data.get("tasks", []):
+                    task_id = task.get("task_id", "")
+                    output_file_path = task.get("output_file", "")
+                    if output_file_path:
+                        tasks.append(
+                            download_file(client, task_id, output_file_path, semaphore)
+                        )
+                return await asyncio.gather(*tasks)
+
+        results = await download_all_files()
+
+        with zipfile.ZipFile(zip_buffer, "w", zipfile.ZIP_DEFLATED) as zip_file:
+            for result in results:
+                if result:
+                    task_id, content = result
+                    zip_file.writestr(f"output_{task_id}.xlsx", content)
 
         # Prepare response
         zip_buffer.seek(0)
@@ -400,16 +419,42 @@ async def delete_tasks_by_tag():
     Delete all tasks tagged with "external_benchmark_api".
     """
     try:
-        resp = requests.delete(
-            f"{MAIN_API}/delete-tests-by-tags",
+        # First, get all tasks with the tag
+        resp = requests.post(
+            f"{MAIN_API}/tests-by-tags",
             data={"tags": [EXTERNAL_API_TAG]},
         )
 
         if resp.status_code != 200:
             raise HTTPException(
                 status_code=500,
-                detail=f"Failed to delete tasks: {resp.text}",
+                detail=f"Failed to retrieve tasks: {resp.text}",
             )
+
+        tasks = resp.json()
+
+        # Delete each task concurrently with semaphore
+        async def delete_task(client, task_id, semaphore):
+            async with semaphore:
+                try:
+                    url = f"{MAIN_API}/delete-test/{task_id}"
+                    resp = await client.delete(url)
+                    if resp.status_code != 200:
+                        print(f"Failed to delete task {task_id}: {resp.text}")
+                except Exception as e:
+                    print(f"Error deleting task {task_id}: {e}")
+
+        async def delete_all_tasks():
+            semaphore = asyncio.Semaphore(20)
+            async with httpx.AsyncClient(timeout=60.0) as client:
+                delete_tasks = []
+                for task in tasks:
+                    task_id = task.get("task_id", "")
+                    if task_id:
+                        delete_tasks.append(delete_task(client, task_id, semaphore))
+                await asyncio.gather(*delete_tasks)
+
+        await delete_all_tasks()
 
         return None
 
