@@ -283,7 +283,7 @@ async def download_job_results(job_id: str):
         async def download_file(client, task_id, output_file_path, semaphore):
             async with semaphore:
                 try:
-                    url = f"{MAIN_API}files/{output_file_path}"
+                    url = f"{MAIN_API}/files/{output_file_path}"
                     resp = await client.get(url)
                     if resp.status_code == 200:
                         return (task_id, resp.content)
