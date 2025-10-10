@@ -1,24 +1,27 @@
 """Database query commands."""
 
+import json
 from typing import Optional
+
 import typer  # type: ignore
-from typing_extensions import Annotated
+from rich import box  # type: ignore
 from rich.console import Console  # type: ignore
 from rich.table import Table  # type: ignore
-from rich import box  # type: ignore
+from typing_extensions import Annotated
 
-from fundamental_ocean.core.ocean import Ocean
 from fundamental_ocean.cli.format import format_output
 from fundamental_ocean.cli.summary import (
+    print_analysis_summary,
     print_execution_summary,
     print_task_summary,
     print_verification_summary,
-    print_analysis_summary,
 )
-from fundamental_ocean.cli.types import ProfileOption, ConfigOption
+from fundamental_ocean.cli.types import ConfigOption, ProfileOption
+from fundamental_ocean.core.ocean import Ocean
 
 app = typer.Typer(help="Query database (display results)", no_args_is_help=True)
 console = Console()
+
 
 @app.command("executions")
 def executions(
@@ -70,6 +73,14 @@ def tasks(
     split: Annotated[Optional[str], typer.Option("--split")] = None,
     filter: Annotated[Optional[str], typer.Option("--filter", "-f")] = None,
     limit: Annotated[Optional[int], typer.Option("--limit", "-n")] = None,
+    download_files: Annotated[
+        bool,
+        typer.Option("--download-files", help="Download initial and reference files"),
+    ] = False,
+    output_dir: Annotated[
+        Optional[str],
+        typer.Option("--output-dir", "-o", help="Directory to save downloaded files"),
+    ] = None,
     format: Annotated[str, typer.Option("--format")] = "table",
     profile: ProfileOption = None,
     config: ConfigOption = None,
@@ -82,6 +93,8 @@ def tasks(
             split=split,
             filter=filter,
             limit=limit,
+            download_files=download_files,
+            output_dir=output_dir,
         )
 
         output = format_output(results, format)
@@ -97,10 +110,13 @@ def tasks(
         },
     )
 
+
 @app.command("analyses")
 def analyses(
     task_id: Annotated[Optional[str], typer.Option("--task")] = None,
-    benchmark_run_id: Annotated[Optional[str], typer.Option("--benchmark-run-id", "-r")] = None,
+    benchmark_run_id: Annotated[
+        Optional[str], typer.Option("--benchmark-run-id", "-r")
+    ] = None,
     trace_id: Annotated[Optional[str], typer.Option("--trace")] = None,
     format: Annotated[str, typer.Option("--format")] = "table",
     profile: ProfileOption = None,
@@ -204,10 +220,14 @@ def count(
 
 
 @app.command("benchmark-runs")
-def executions(
-    hours: Annotated[int, typer.Option("--hours", "-h", help="Number of hours to look back")] = 24,
+def benchmark_runs(
+    hours: Annotated[
+        int, typer.Option("--hours", "-h", help="Number of hours to look back")
+    ] = 24,
     format: Annotated[str, typer.Option("--format")] = "table",
-    benchmark_run_id: Annotated[Optional[str], typer.Option("--benchmark-run-id")] = None,
+    benchmark_run_id: Annotated[
+        Optional[str], typer.Option("--benchmark-run-id")
+    ] = None,
     task_id: Annotated[Optional[str], typer.Option("--task-id")] = None,
     limit: Annotated[Optional[int], typer.Option("--limit")] = None,
     profile: ProfileOption = None,
@@ -217,10 +237,7 @@ def executions(
     with Ocean(profile=profile, config_path=config) as ocean:
         # Use the optimized list_benchmarks method for better performance
         execution_list = ocean.executions.list_benchmark_runs(
-            hours=hours,
-            benchmark_run_id=benchmark_run_id,
-            task_id=task_id,
-            limit=limit
+            hours=hours, benchmark_run_id=benchmark_run_id, task_id=task_id, limit=limit
         )
 
         if format == "json":
@@ -228,7 +245,9 @@ def executions(
             for execution in execution_list:
                 execution_data = {
                     "benchmark_run_id": execution.get("benchmark_run_id"),
-                    "code_execution_environment": execution.get("code_execution_environment"),
+                    "code_execution_environment": execution.get(
+                        "code_execution_environment"
+                    ),
                     "task_count": execution.get("task_count"),
                     "avg_verification_score": execution.get("avg_verification_score"),
                 }
@@ -236,7 +255,9 @@ def executions(
             typer.echo(json.dumps(output, indent=2))
         else:
             if not execution_list:
-                typer.echo(f"No executions found in the last {hours} hour{'s' if hours != 1 else ''}")
+                typer.echo(
+                    f"No executions found in the last {hours} hour{'s' if hours != 1 else ''}"
+                )
                 return
 
             table = Table(
@@ -246,7 +267,9 @@ def executions(
                 box=box.SIMPLE,
             )
 
-            table.add_column("Benchmark Run", style="magenta", no_wrap=True, min_width=50)
+            table.add_column(
+                "Benchmark Run", style="magenta", no_wrap=True, min_width=50
+            )
             table.add_column("Environment", style="cyan")
             table.add_column("Task Count", style="green", justify="right")
             table.add_column("Avg Verification Score", style="blue", justify="right")

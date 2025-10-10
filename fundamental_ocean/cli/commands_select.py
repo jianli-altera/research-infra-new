@@ -1,11 +1,12 @@
 """Select commands for creating manifests."""
 
 from typing import Optional
+
 import typer  # type: ignore
 from typing_extensions import Annotated
 
+from fundamental_ocean.cli.types import ConfigOption, ProfileOption
 from fundamental_ocean.core.ocean import Ocean
-from fundamental_ocean.cli.types import ProfileOption, ConfigOption
 
 app = typer.Typer(
     help="Select data and create manifests for processing", no_args_is_help=True
@@ -66,99 +67,6 @@ def executions(
         except ValueError as e:
             typer.echo(f"❌ {e}", err=True)
             raise typer.Exit(1)
-
-
-@app.command("tasks")
-def tasks(
-    dataset: Annotated[str, typer.Option("--dataset", help="Dataset name")],
-    task_id: Annotated[Optional[str], typer.Option("--task")] = None,
-    source: Annotated[Optional[str], typer.Option("--source")] = None,
-    split: Annotated[str, typer.Option("--split")] = "train",
-    filter: Annotated[Optional[str], typer.Option("--filter", "-f")] = None,
-    limit: Annotated[Optional[int], typer.Option("--limit", "-n")] = None,
-    sample: Annotated[Optional[int], typer.Option("--sample")] = None,
-    seed: Annotated[Optional[int], typer.Option("--seed")] = None,
-    out_run_id: Annotated[Optional[str], typer.Option("--out-run-id")] = None,
-    out: Annotated[
-        Optional[str],
-        typer.Option("--out", help="Output path (default: auto-generated)"),
-    ] = None,
-    profile: ProfileOption = None,
-    config: ConfigOption = None,
-):
-    """Select tasks and create a manifest."""
-    with Ocean(profile=profile, config_path=config) as ocean:
-        results = ocean.tasks.query(
-            task_id=task_id,
-            source=source,
-            split=split,
-            filter=filter,
-            limit=limit,
-        )
-
-        if not results:
-            typer.echo("No results found matching criteria", err=True)
-            raise typer.Exit(1)
-
-        if sample and len(results) > sample:
-            if seed is not None:
-                random.seed(seed)
-            results = random.sample(results, sample)
-
-        # Convert results to manifest entries
-        entries = create_entries_from_tasks(results)
-
-        query_parts = []
-        if task_id:
-            query_parts.append(f"task_id={task_id}")
-        if source:
-            query_parts.append(f"source={source}")
-        if filter:
-            query_parts.append(f"filter={filter}")
-        query_desc = " AND ".join(query_parts) if query_parts else "all tasks"
-
-        manifest = Manifest.create(
-            entries=entries,
-            run_id=out_run_id,
-            query=query_desc,
-            sample_size=sample,
-            seed=seed,
-            dataset=dataset,
-            split=split,
-            metadata={
-                "selector": "tasks",
-                "total_results": len(results),
-                "query_params": {
-                    "task_id": task_id,
-                    "source": source,
-                    "split": split,
-                    "filter": filter,
-                    "limit": limit,
-                },
-            },
-        )
-
-        # Save manifest to default location
-        manifest_path = (
-            f"ocean://staging/{dataset}/{split}/manifests/{manifest.run_id}.jsonl"
-        )
-        manifest.save(manifest_path)
-
-        typer.echo("\n📦 Manifest Created Successfully!")
-        typer.echo(f"   URI: {manifest_path}")
-        typer.echo(f"   Dataset: {dataset}")
-        typer.echo(f"   Split: {split}")
-        typer.echo(f"   Entries: {len(results):,}")
-        typer.echo(f"   Run ID: {manifest.run_id}")
-        if sample:
-            typer.echo(f"   Sampled: {sample} from original query")
-        typer.echo("\n💡 Next steps:")
-        typer.echo(
-            f"   View details: ocean list manifest-details {manifest.run_id} --dataset {dataset}"
-        )
-        typer.echo(
-            f"   Process data: ocean process submit --manifest {manifest_path} --script <your_script.py>"
-        )
 
 
 @app.command("raw")

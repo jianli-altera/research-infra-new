@@ -1,10 +1,11 @@
 """Task queries (Layer 2) - Domain-specific query interface."""
 
+from pathlib import Path
 from typing import List, Optional
 
 from fundamental_ocean.db.database import Database
 from fundamental_ocean.models import TaskResponse
-from fundamental_ocean.db.analyses import ExecutionAnalysisQueries
+from fundamental_ocean.utils.file_downloader import download_task_files
 
 
 class TaskQueries:
@@ -30,6 +31,8 @@ class TaskQueries:
         split: Optional[str] = None,
         filter: Optional[str] = None,
         limit: Optional[int] = None,
+        download_files: bool = False,
+        output_dir: Optional[str] = None,
     ) -> List[TaskResponse]:
         """Query benchmark tasks.
 
@@ -39,6 +42,8 @@ class TaskQueries:
             split: Filter by data split ("train", "test", "val")
             filter: Raw SQL WHERE clause (escape hatch)
             limit: Maximum number of results
+            download_files: If True, download initial and reference files
+            output_dir: Directory to save downloaded files (default: ./task_files/)
 
         Returns:
             List of TaskResponse models
@@ -52,6 +57,13 @@ class TaskQueries:
             # Search by content using filter
             tasks = ocean.tasks.query(
                 filter="user_query ILIKE '%spreadsheet%'"
+            )
+
+            # Download files for tasks
+            tasks = ocean.tasks.query(
+                task_id="Task_35",
+                download_files=True,
+                output_dir="./downloads/"
             )
         """
         where_clauses = []
@@ -88,13 +100,59 @@ class TaskQueries:
         for result in results:
             processed_result = dict(result)
             # Convert datetime fields to ISO format strings
-            if processed_result.get('created_at') and hasattr(processed_result['created_at'], 'isoformat'):
-                processed_result['created_at'] = processed_result['created_at'].isoformat()
-            if processed_result.get('updated_at') and hasattr(processed_result['updated_at'], 'isoformat'):
-                processed_result['updated_at'] = processed_result['updated_at'].isoformat()
+            if processed_result.get("created_at") and hasattr(
+                processed_result["created_at"], "isoformat"
+            ):
+                processed_result["created_at"] = processed_result[
+                    "created_at"
+                ].isoformat()
+            if processed_result.get("updated_at") and hasattr(
+                processed_result["updated_at"], "isoformat"
+            ):
+                processed_result["updated_at"] = processed_result[
+                    "updated_at"
+                ].isoformat()
             processed_results.append(processed_result)
 
-        return [TaskResponse.model_validate(result) for result in processed_results]
+        task_responses = [
+            TaskResponse.model_validate(result) for result in processed_results
+        ]
+
+        # Download files if requested
+        if download_files:
+            base_output_dir = Path(output_dir) if output_dir else Path("./task_files")
+            base_output_dir.mkdir(parents=True, exist_ok=True)
+
+            print(
+                f"\n📥 Downloading files for {len(task_responses)} task(s) to {base_output_dir.absolute()}"
+            )
+
+            for i, task in enumerate(task_responses, 1):
+                print(f"\n[{i}/{len(task_responses)}] Task: {task.task_id}")
+
+                # Get initial_file and reference_file from raw results
+                # (These are the actual column names in the database)
+                raw_result = processed_results[i - 1]
+                initial_file = raw_result.get("initial_file")
+                reference_file = raw_result.get("reference_file")
+
+                if not initial_file and not reference_file:
+                    print("  ⚠️  No files to download for this task")
+                    continue
+
+                download_task_files(
+                    task_id=task.task_id,
+                    initial_file=initial_file,
+                    reference_file=reference_file,
+                    output_dir=base_output_dir,
+                    verbose=True,
+                )
+
+            print(
+                f"\n✅ Download complete! Files saved to {base_output_dir.absolute()}"
+            )
+
+        return task_responses
 
     def get(self, task_id: str) -> Optional[TaskResponse]:
         """Get a single task by ID.
