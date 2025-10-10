@@ -148,28 +148,125 @@ class BenchmarkDatabase:
         finally:
             conn.close()
 
-    def get_all_test_cases(self) -> List[Dict]:
-        """Get all test cases"""
+    def get_test_cases_paginated(
+        self,
+        page: int = 1,
+        page_size: int = 100,
+        tags: Optional[List[str]] = None,
+        search: Optional[str] = None,
+    ) -> Dict:
+        """
+        Get test cases with pagination and optional tag filtering and search
+
+        Args:
+            page: Page number (1-indexed)
+            page_size: Number of items per page
+            tags: Optional list of tags to filter by (OR mode - any tag matches)
+            search: Optional search string to filter by task_id, user_query, or tags
+
+        Returns:
+            Dict with 'tests', 'total_count', and pagination info
+        """
+        logger.info(
+            f"get_test_cases_paginated called with: page={page}, page_size={page_size}, tags={tags}, search={search}"
+        )
+
         if not self.enabled:
-            return []
+            logger.warning("Database not enabled, returning empty results")
+            return {"tests": [], "total_count": 0}
 
         conn = self._get_connection()
         if not conn:
-            return []
+            logger.error("Failed to get database connection")
+            return {"tests": [], "total_count": 0}
 
         try:
             with conn.cursor(cursor_factory=RealDictCursor) as cursor:
-                cursor.execute("""
-                    SELECT *,
-                    created_at::text as created_at,
-                    updated_at::text as updated_at
+                # Build WHERE clause for filtering
+                where_clauses = []
+                count_params = []
+                query_params = []
+
+                if tags and len(tags) > 0:
+                    logger.info(f"Building WHERE clause for tags: {tags}")
+                    # OR mode: must have ANY tag
+                    # Use EXISTS with jsonb_array_elements_text to check if any tag matches
+                    where_clauses.append("""EXISTS (
+                        SELECT 1 FROM jsonb_array_elements_text(tags) AS tag
+                        WHERE tag = ANY(%s)
+                    )""")
+                    count_params.append(tags)
+                    query_params.append(tags)
+                    logger.info("Added tags filter")
+
+                if search and search.strip():
+                    logger.info(f"Building WHERE clause for search: {search}")
+                    search_pattern = f"%{search.lower()}%"
+                    # Search in task_id, user_query, and tags (as text)
+                    where_clauses.append("""(
+                        LOWER(task_id) LIKE %s OR
+                        LOWER(user_query) LIKE %s OR
+                        EXISTS (
+                            SELECT 1 FROM jsonb_array_elements_text(tags) AS tag
+                            WHERE LOWER(tag) LIKE %s
+                        )
+                    )""")
+                    count_params.extend(
+                        [search_pattern, search_pattern, search_pattern]
+                    )
+                    query_params.extend(
+                        [search_pattern, search_pattern, search_pattern]
+                    )
+                    logger.info("Added search filter")
+
+                where_clause = ""
+                if where_clauses:
+                    where_clause = "WHERE " + " AND ".join(where_clauses)
+                    logger.info(f"Final WHERE clause: {where_clause}")
+                else:
+                    logger.info("No filters provided, fetching all tests")
+
+                # Get total count with filters
+                count_query = (
+                    f"SELECT COUNT(*) as total FROM benchmark_test_cases {where_clause}"
+                )
+                logger.info(f"Executing count query: {count_query}")
+                logger.info(f"Count params: {count_params}")
+                cursor.execute(count_query, count_params)
+                count_result = cursor.fetchone()
+                total_count = count_result["total"] if count_result else 0
+                logger.info(f"Total count with filters: {total_count}")
+
+                # Get paginated results with filters
+                offset = (page - 1) * page_size
+                query = f"""
+                    SELECT task_id, user_query, initial_file, reference_file, 
+                           golden_query, extracted_ranges, golden_query_hash,
+                           verifiers_dict, supplementary_files, tags, golden_diff,
+                           created_at::text as created_at,
+                           updated_at::text as updated_at
                     FROM benchmark_test_cases
-                """)
+                    {where_clause}
+                    ORDER BY benchmark_test_cases.created_at DESC
+                    LIMIT %s OFFSET %s
+                """
+                query_params.extend([page_size, offset])
+                logger.info(f"Executing main query with params: {query_params}")
+                cursor.execute(query, query_params)
+
                 results = cursor.fetchall()
-                return [dict(row) for row in results]
+                logger.info(f"Retrieved {len(results)} test cases")
+                if results and len(results) > 0:
+                    logger.info(f"First result tags: {results[0].get('tags', [])}")
+
+                return {
+                    "tests": [dict(row) for row in results],
+                    "total_count": total_count,
+                }
         except Exception as e:
-            logger.error(f"Failed to get all test cases: {e}")
-            return []
+            logger.error(f"Failed to get paginated test cases: {e}")
+            logger.exception(e)  # Log full traceback
+            return {"tests": [], "total_count": 0}
         finally:
             conn.close()
 
@@ -287,7 +384,7 @@ class BenchmarkDatabase:
                     WHERE task_id = ANY(%s)
                     RETURNING task_id
                     """,
-                    (task_ids,)
+                    (task_ids,),
                 )
                 deleted_rows = cursor.fetchall()
                 deleted_ids = [row["task_id"] for row in deleted_rows]
@@ -298,7 +395,7 @@ class BenchmarkDatabase:
                 return {
                     "success": True,
                     "deleted_count": deleted_count,
-                    "deleted_ids": deleted_ids
+                    "deleted_ids": deleted_ids,
                 }
         except Exception as e:
             logger.error(f"Failed to batch delete test cases: {e}")
@@ -380,62 +477,6 @@ class BenchmarkDatabase:
         except Exception as e:
             logger.error(f"Failed to get test cases by IDs: {e}")
             return {}
-        finally:
-            conn.close()
-
-    def get_test_cases_by_tags(
-        self, tags: List[str], require_all: bool = False
-    ) -> List[Dict]:
-        """
-        Get test cases that have specific tags
-
-        Args:
-            tags: List of tags to match
-            require_all: If True, get only cases that have ALL tags.
-                        If False, get cases that have ANY of the tags.
-
-        Returns:
-            List of test cases matching the tag criteria
-        """
-        if not self.enabled or not tags:
-            return []
-
-        conn = self._get_connection()
-        if not conn:
-            return []
-
-        try:
-            with conn.cursor(cursor_factory=RealDictCursor) as cursor:
-                if require_all:
-                    # Get cases that have ALL specified tags
-                    cursor.execute(
-                        """
-                        SELECT *,
-                        created_at::text as created_at,
-                        updated_at::text as updated_at
-                        FROM benchmark_test_cases
-                        WHERE tags @> %s
-                        """,
-                        (Json(tags),),
-                    )
-                else:
-                    # Get cases that have ANY of the specified tags
-                    cursor.execute(
-                        """
-                        SELECT *,
-                        created_at::text as created_at,
-                        updated_at::text as updated_at
-                        FROM benchmark_test_cases
-                        WHERE tags ?| %s
-                        """,
-                        (tags,),
-                    )
-
-                results = cursor.fetchall()
-                return [dict(row) for row in results]
-        except Exception as e:
-            logger.error(f"Failed to get test cases by tags: {e}")
-            return []
         finally:
             conn.close()
 

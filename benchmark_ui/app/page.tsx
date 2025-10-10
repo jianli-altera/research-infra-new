@@ -24,22 +24,73 @@ function DevToolsPage() {
   const [runsLoading, setRunsLoading] = useState(true);
   const [hoursToFetch, setHoursToFetch] = useState(12);
   const [showLongcutRuns, setShowLongcutRuns] = useState(false);
+  // Pagination state for tests
+  const [testsPagination, setTestsPagination] = useState({
+    currentPage: 1,
+    totalPages: 1,
+    totalCount: 0,
+    pageSize: 100
+  });
+  // All available tags
+  const [allTags, setAllTags] = useState<string[]>([]);
 
   // In dev, allow editing. In production, rely on Vercel deployment protection
   const canEdit = process.env.NODE_ENV === 'development' || true;
 
   // Fetch shared data on mount
   useEffect(() => {
-    fetchSharedTests();
+    fetchSharedTests(1);
     fetchSharedRuns();
+    fetchAllTags();
   }, []);
 
-  const fetchSharedTests = async () => {
+  const fetchAllTags = async () => {
+    try {
+      const response = await fetch(`${MODAL_API_BASE_URL}/tags`, { cache: 'no-store' });
+      const tags = await response.json();
+      setAllTags(tags || []);
+    } catch (error) {
+      console.error('Error loading tags:', error);
+      setAllTags([]);
+    }
+  };
+
+  const fetchSharedTests = async (page: number = 1, tags?: string[], search?: string) => {
     try {
       setTestsLoading(true);
-      const response = await fetch(`${MODAL_API_BASE_URL}/tests`, { cache: 'no-store' });
-      const tests = await response.json();
-      setSharedTests(tests);
+      // Build query params
+      let url = `${MODAL_API_BASE_URL}/benchmark/tasks?page=${page}&page_size=100`;
+      if (tags && tags.length > 0) {
+        tags.forEach(tag => {
+          url += `&tags=${encodeURIComponent(tag)}`;
+        });
+      }
+      if (search && search.trim()) {
+        url += `&search=${encodeURIComponent(search.trim())}`;
+      }
+      
+      const response = await fetch(url, { cache: 'no-store' });
+      const data = await response.json();
+      
+      console.log('Fetched tests data:', data); // Debug log
+      
+      // Handle new paginated response format
+      if (data.pagination) {
+        // New format with pagination
+        setSharedTests(data.tests || []);
+        setTestsPagination({
+          currentPage: data.pagination.page,
+          totalPages: data.pagination.total_pages,
+          totalCount: data.pagination.total_count,
+          pageSize: data.pagination.page_size
+        });
+      } else if (Array.isArray(data)) {
+        // Fallback for old response format (array directly)
+        setSharedTests(data);
+      } else {
+        console.error('Unexpected data format:', data);
+        setSharedTests([]);
+      }
     } catch (error) {
       console.error('Error loading test cases:', error);
     } finally {
@@ -189,7 +240,7 @@ function DevToolsPage() {
                 initialRuns={sharedRuns}
                 testsLoading={testsLoading}
                 runsLoading={runsLoading}
-                onTestsUpdate={fetchSharedTests}
+                onTestsUpdate={() => fetchSharedTests(testsPagination.currentPage)}
                 onRunsUpdate={fetchSharedRuns}
                 onFetchSpecificRun={fetchSpecificRun}
                 canEdit={canEdit}
@@ -205,6 +256,12 @@ function DevToolsPage() {
                 showLongcutRuns={showLongcutRuns}
                 onShowLongcutRunsChange={setShowLongcutRuns}
                 userEmail={''}
+                // Pagination props
+                testsPagination={testsPagination}
+                onTestsPageChange={fetchSharedTests}
+                // Tags
+                allTags={allTags}
+                onTagsUpdate={fetchAllTags}
               />
             </Suspense>
           </div>

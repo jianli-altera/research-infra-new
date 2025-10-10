@@ -39,6 +39,15 @@ interface BenchmarkDashboardProps {
   userEmail: string;
   showLongcutRuns: boolean;
   onShowLongcutRunsChange: (value: boolean) => void;
+  testsPagination?: {
+    currentPage: number;
+    totalPages: number;
+    totalCount: number;
+    pageSize: number;
+  };
+  onTestsPageChange?: (page: number, tags?: string[], search?: string) => void;
+  allTags?: string[];
+  onTagsUpdate?: () => void;
 }
 
 export function BenchmarkDashboard({
@@ -55,6 +64,10 @@ export function BenchmarkDashboard({
   userEmail,
   showLongcutRuns,
   onShowLongcutRunsChange,
+  testsPagination,
+  onTestsPageChange,
+  allTags = [],
+  onTagsUpdate,
 }: BenchmarkDashboardProps) {
   const searchParams = useSearchParams();
   const [runs, setRuns] = useState<(BenchmarkRun | LongcutBenchmarkRunHttp)[]>(initialRuns);
@@ -542,6 +555,12 @@ export function BenchmarkDashboard({
         onDeleteTest={canEdit ? deleteTest : async () => {}}
         onRefreshTests={loadAvailableTests} // Add this prop
         loading={loading}
+        currentPage={testsPagination?.currentPage}
+        totalPages={testsPagination?.totalPages}
+        totalCount={testsPagination?.totalCount}
+        onPageChange={onTestsPageChange}
+        allTags={allTags}
+        onTagsUpdate={onTagsUpdate}
       />
 
       {/* Runs List */}

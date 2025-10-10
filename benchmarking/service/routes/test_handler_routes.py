@@ -7,7 +7,7 @@ from service.constants import SHORTCUT_RUNNER_APP_NAME
 from service.database import BenchmarkDatabase
 
 # distributed_lock removed - database operations are already atomic
-from fastapi import APIRouter, Body, File, Form, UploadFile
+from fastapi import APIRouter, Body, File, Form, Query, UploadFile
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
@@ -433,7 +433,7 @@ async def delete_test_cases_batch(task_ids: List[str] = Body(..., embed=True)):
             content={
                 "error": "Failed to delete test cases from database",
                 "deleted_count": 0,
-            }
+            },
         )
 
     # Apply file path fix to all deleted tests
@@ -446,7 +446,9 @@ async def delete_test_cases_batch(task_ids: List[str] = Body(..., embed=True)):
             "message": f"Successfully deleted {result['deleted_count']} test case(s)",
             "deleted_count": result["deleted_count"],
             "deleted_tests": tests_to_delete,
-            "file_deletion_errors": file_deletion_errors if file_deletion_errors else None,
+            "file_deletion_errors": file_deletion_errors
+            if file_deletion_errors
+            else None,
         }
     )
 
@@ -497,19 +499,89 @@ async def set_test_tags(task_id: str, request: SetTagsRequest = Body(...)):
     )
 
 
-# Add this endpoint to expose all test cases
+# Legacy endpoint for backward compatibility
 @test_handler_router.get("/tests")
 async def get_all_test_cases():
     """Get all test cases from database"""
-    test_cases = db.get_all_test_cases()
+    result = db.get_test_cases_paginated(page=1, page_size=10000)
+    test_cases = result.get("tests", [])
 
     # Apply file path fix to all test cases
     for test_case in test_cases:
         fix_file_paths(test_case)
 
-    # Return in the same format as the JSONL had
-    # (the database already returns the correct format)
+    # Return in the same format as the JSONL had (array of tests)
     return JSONResponse(content=test_cases)
+
+
+@test_handler_router.get("/benchmark/tasks")
+async def get_benchmark_tasks(
+    page: int = Query(1),
+    page_size: int = Query(100),
+    tags: List[str] = Query(default=[]),
+    search: str = Query(default=None),
+):
+    """
+    Get test cases from database with pagination and optional filtering
+
+    Args:
+        page: Page number (1-indexed)
+        page_size: Number of items per page (default: 100, max: 100)
+        tags: Optional list of tags to filter by (query param can be repeated: ?tags=tag1&tags=tag2)
+              Uses OR mode - returns tests that have ANY of the specified tags
+        search: Optional search string to filter by task_id, user_query, or tags (case-insensitive)
+
+    Returns:
+        JSON with test cases, pagination info
+    """
+    # Log incoming request parameters
+    logging.info(
+        f"GET /benchmark/tasks endpoint called with: page={page}, page_size={page_size}, tags={tags}, search={search}, type(tags)={type(tags)}"
+    )
+
+    # Validate pagination parameters
+    page = max(1, page)
+    page_size = max(1, min(100, page_size))  # Cap at 100 to prevent abuse
+
+    logging.info(
+        f"After validation: page={page}, page_size={page_size}, tags={tags}, search={search}"
+    )
+
+    # Get paginated results directly from database with optional filtering
+    # Pass None if tags list is empty
+    tags_to_filter = tags if tags and len(tags) > 0 else None
+    search_to_filter = search if search and search.strip() else None
+    result = db.get_test_cases_paginated(
+        page=page, page_size=page_size, tags=tags_to_filter, search=search_to_filter
+    )
+    paginated_test_cases = result["tests"]
+    total_count = result["total_count"]
+
+    logging.info(
+        f"Database returned {len(paginated_test_cases)} tests, total_count={total_count}"
+    )
+
+    # Apply file path fix to paginated test cases
+    for test_case in paginated_test_cases:
+        fix_file_paths(test_case)
+
+    # Calculate pagination metadata
+    total_pages = (total_count + page_size - 1) // page_size if total_count > 0 else 1
+
+    # Return paginated response
+    return JSONResponse(
+        content={
+            "tests": paginated_test_cases,
+            "pagination": {
+                "page": page,
+                "page_size": page_size,
+                "total_count": total_count,
+                "total_pages": total_pages,
+                "has_next": page < total_pages,
+                "has_prev": page > 1,
+            },
+        }
+    )
 
 
 @test_handler_router.get("/tags")
@@ -533,7 +605,8 @@ async def get_test_case_by_id(task_id: str):
 @test_handler_router.post("/tests-by-tags")
 async def get_test_cases_by_tags(tags: List[str] = Form(...)):
     """Get test cases from database"""
-    test_cases = db.get_test_cases_by_tags(tags, require_all=False)
+    result = db.get_test_cases_paginated(tags=tags, page=1, page_size=10000)
+    test_cases = result.get("tests", [])
 
     # Apply file path fix to all test cases
     for test_case in test_cases:
@@ -594,7 +667,7 @@ async def delete_test_cases_by_tags(
             content={
                 "error": "Failed to delete test cases from database",
                 "deleted_count": 0,
-            }
+            },
         )
 
     # Log the operation
@@ -614,7 +687,9 @@ async def delete_test_cases_by_tags(
             "message": f"Deleted {deleted_count} test cases with {tag_match} of tags: {tags}",
             "deleted_count": deleted_count,
             "deleted_tests": test_cases_to_delete,
-            "file_deletion_errors": file_deletion_errors if file_deletion_errors else None,
+            "file_deletion_errors": file_deletion_errors
+            if file_deletion_errors
+            else None,
         }
     )
 

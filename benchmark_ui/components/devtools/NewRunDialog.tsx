@@ -4,11 +4,10 @@ import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { AGENT_NAMES } from '@/lib/constants/agent-names';
 import { MODEL_NAMES } from '@/lib/constants/models';
-import { Download, Edit, FileSearch, Play, RefreshCw, Search, Tag, Trash2, X } from 'lucide-react';
-import { useState } from 'react';
+import { ChevronLeft, ChevronRight, Download, Edit, FileSearch, Play, RefreshCw, Search, Tag, Trash2, X } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
 import type { TestCase } from './benchmark-types';
 import { MODAL_API_BASE_URL } from './benchmark-types';
 
@@ -35,21 +34,30 @@ interface NewRunDialogProps {
   ) => Promise<void>;
   onEditTest: (test: TestCase) => void;
   onDeleteTest: (taskId: string, silent?: boolean) => void | Promise<void>;
-  onRefreshTests?: () => void; // Add this prop
+  onRefreshTests?: () => void;
   loading?: boolean;
+  // Pagination props
+  currentPage?: number;
+  totalPages?: number;
+  totalCount?: number;
+  onPageChange?: (page: number, tags?: string[], search?: string) => void;
+  // Tags props
+  allTags?: string[];
+  onTagsUpdate?: () => void;
 }
 
 interface NewRunForm {
   targetUrl: string;
   prLink: string;
-  selectedTests: Set<string>; // Just track which tests are selected
+  selectedTests: Set<string>;
   selectedModel: string;
-  selectedAgentMode: string; // Agent mode for benchmark testing
-  numVerificationRuns: number; // Default number of verifications per trial
-  trialsPerTest: number; // Default number of trials per test
-  programmaticOnly: boolean; // If true, run only programmatic verification
-  runsPerTask?: { [key: string]: number }; // Optional runs per specific task
-  valsPerTask?: { [key: string]: number }; // Optional validations per specific task
+  selectedAgentMode: string;
+  numVerificationRuns: number;
+  trialsPerTest: number;
+  programmaticOnly: boolean;
+  runMode: 'shortcut' | 'longcut'; // Which mode to use
+  runsPerTask?: { [key: string]: number };
+  valsPerTask?: { [key: string]: number };
 }
 
 // Helper function to validate URL
@@ -84,73 +92,85 @@ export function NewRunDialog({
   onEditTest,
   onDeleteTest,
   onRefreshTests,
-  loading = false
+  loading = false,
+  currentPage = 1,
+  totalPages = 1,
+  totalCount = 0,
+  onPageChange,
+  allTags = [],
+  onTagsUpdate
 }: NewRunDialogProps) {
   const [newRun, setNewRun] = useState<NewRunForm>({
     targetUrl: 'https://staging.tryshortcut.ai',
     prLink: '',
     selectedTests: new Set<string>(),
-    selectedModel: MODEL_NAMES.SONNET45, // Default to Sonnet 4.5
-    selectedAgentMode: AGENT_NAMES.MEDIUM_ACTION, // what we use for power mode
-    numVerificationRuns: 1, // Default to 1 verification per trial
-    trialsPerTest: 1, // Default to 1 trial per test
-    programmaticOnly: true, // Default to programmatic only
+    selectedModel: MODEL_NAMES.SONNET45,
+    selectedAgentMode: AGENT_NAMES.MEDIUM_ACTION,
+    numVerificationRuns: 1,
+    trialsPerTest: 1,
+    programmaticOnly: true,
+    runMode: 'shortcut',
     runsPerTask: {},
     valsPerTask: {}
   });
 
   const [urlError, setUrlError] = useState('');
   const [selectedTagFilters, setSelectedTagFilters] = useState<Set<string>>(new Set());
-  const [tagFilterMode, setTagFilterMode] = useState<'AND' | 'OR'>('OR'); // AND = all tags must match, OR = any tag matches
-  const [tagSearchText, setTagSearchText] = useState(''); // Search text for filtering available tags
+  const [tagSearchText, setTagSearchText] = useState('');
   const [supplementaryFilesFilter, setSupplementaryFilesFilter] = useState<string>('all');
   const [goldenQueriesFilter, setGoldenQueriesFilter] = useState<string>('all');
   const [goldenDiffsFilter, setGoldenDiffsFilter] = useState<string>('all');
-  const [isDeleting, setIsDeleting] = useState(false); // Add state for deletion loading
-  const [isGeneratingDiffs, setIsGeneratingDiffs] = useState(false); // Add state for golden diff generation
+  const [isDeleting, setIsDeleting] = useState(false);
+  const [isGeneratingDiffs, setIsGeneratingDiffs] = useState(false);
   const [bulkTagInput, setBulkTagInput] = useState('');
   const [bulkTagError, setBulkTagError] = useState('');
-  const [isAddingTags, setIsAddingTags] = useState(false); // Add state for bulk tagging
-  const [activeTab, setActiveTab] = useState('shortcut'); // Track active tab
-  const [longcutSearchText, setLongcutSearchText] = useState(''); // Search for longcut tests
-
-  // Extract all unique tags from available tests
-  const allTags = Array.from(
-    new Set(availableTests.flatMap((test) => test.tags || []).filter(Boolean))
-  ).sort();
+  const [isAddingTags, setIsAddingTags] = useState(false);
+  const [searchText, setSearchText] = useState('');
+  const searchDebounceTimer = useRef<NodeJS.Timeout | null>(null);
 
   // Filter tags based on search text
   const filteredTags = tagSearchText
     ? allTags.filter((tag) => tag.toLowerCase().includes(tagSearchText.toLowerCase()))
     : allTags;
 
-  // Filter tests based on tag, supplementary files, and golden queries
+  // Apply tag filters by refetching from server
+  const applyTagFilters = () => {
+    if (onPageChange) {
+      const selectedTags = Array.from(selectedTagFilters);
+      onPageChange(1, selectedTags.length > 0 ? selectedTags : undefined, searchText || undefined);
+    }
+  };
+
+  // Debounced search handler
+  const handleSearchChange = (value: string) => {
+    setSearchText(value);
+    
+    // Clear existing timer
+    if (searchDebounceTimer.current) {
+      clearTimeout(searchDebounceTimer.current);
+    }
+
+    // Set new timer to trigger search after 500ms
+    searchDebounceTimer.current = setTimeout(() => {
+      if (onPageChange) {
+        const selectedTags = Array.from(selectedTagFilters);
+        onPageChange(1, selectedTags.length > 0 ? selectedTags : undefined, value || undefined);
+      }
+    }, 500);
+  };
+
+  // Cleanup debounce timer on unmount
+  useEffect(() => {
+    return () => {
+      if (searchDebounceTimer.current) {
+        clearTimeout(searchDebounceTimer.current);
+      }
+    };
+  }, []);
+
+  // Filter tests client-side (supplementary files, golden queries, golden diffs)
+  // Tag filtering and search are done server-side
   const filteredTests = availableTests.filter((test) => {
-    // Search filter (only for longcut tab)
-    if (activeTab === 'longcut' && longcutSearchText) {
-      const searchLower = longcutSearchText.toLowerCase();
-      const matchesTaskId = test.task_id.toLowerCase().includes(searchLower);
-      const matchesTags = test.tags?.some((tag) => tag.toLowerCase().includes(searchLower));
-      const matchesQuery = test.user_query?.toLowerCase().includes(searchLower);
-
-      if (!matchesTaskId && !matchesTags && !matchesQuery) {
-        return false;
-      }
-    }
-
-    // Multi-tag filter with AND/OR mode
-    if (selectedTagFilters.size > 0) {
-      const testTags = test.tags || [];
-      if (tagFilterMode === 'AND') {
-        // ALL selected tags must be present in the test
-        const hasAllTags = Array.from(selectedTagFilters).every((tag) => testTags.includes(tag));
-        if (!hasAllTags) return false;
-      } else {
-        // ANY selected tag must be present in the test (OR mode)
-        const hasAnyTag = Array.from(selectedTagFilters).some((tag) => testTags.includes(tag));
-        if (!hasAnyTag) return false;
-      }
-    }
 
     // Supplementary files filter
     if (
@@ -192,28 +212,47 @@ export function NewRunDialog({
       return;
     }
 
-    if (!isValidUrl(newRun.targetUrl)) {
-      alert('Please enter a valid URL starting with http:// or https://');
-      return;
+    if (newRun.runMode === 'shortcut') {
+      if (!isValidUrl(newRun.targetUrl)) {
+        alert('Please enter a valid URL starting with http:// or https://');
+        return;
+      }
+
+      const tests: Record<string, number> = {};
+      newRun.selectedTests.forEach((testId) => {
+        tests[testId] = newRun.trialsPerTest;
+      });
+
+      await onStartRun(
+        tests,
+        newRun.targetUrl,
+        newRun.prLink,
+        newRun.selectedModel,
+        newRun.numVerificationRuns,
+        newRun.programmaticOnly,
+        newRun.selectedAgentMode
+      );
+    } else {
+      // Longcut mode
+      const tasks = Array.from(newRun.selectedTests.values()).reduce(
+        (acc, testId) => {
+          acc[testId] = newRun.runsPerTask?.[testId] ?? newRun.trialsPerTest;
+          return acc;
+        },
+        {} as Record<string, number>
+      );
+
+      const vals = Array.from(newRun.selectedTests.values()).reduce(
+        (acc, testId) => {
+          acc[testId] = newRun.valsPerTask?.[testId] ?? newRun.numVerificationRuns;
+          return acc;
+        },
+        {} as Record<string, number>
+      );
+
+      await onLongcutTest(tasks, vals, 'name', newRun.prLink, newRun.programmaticOnly);
     }
 
-    // Convert Set to Record with trials count
-    const tests: Record<string, number> = {};
-    newRun.selectedTests.forEach((testId) => {
-      tests[testId] = newRun.trialsPerTest;
-    });
-
-    await onStartRun(
-      tests,
-      newRun.targetUrl,
-      newRun.prLink,
-      newRun.selectedModel,
-      newRun.numVerificationRuns,
-      newRun.programmaticOnly,
-      newRun.selectedAgentMode
-    );
-
-    // Reset form
     resetForm();
   };
 
@@ -222,72 +261,40 @@ export function NewRunDialog({
       targetUrl: 'https://staging.tryshortcut.ai',
       prLink: '',
       selectedTests: new Set<string>(),
-      selectedModel: MODEL_NAMES.OPUS41,
-      selectedAgentMode: AGENT_NAMES.MEDIUM_ACTION, // what we use for power mode
+      selectedModel: MODEL_NAMES.SONNET45,
+      selectedAgentMode: AGENT_NAMES.MEDIUM_ACTION,
       numVerificationRuns: 1,
       trialsPerTest: 1,
       programmaticOnly: true,
+      runMode: 'shortcut',
       runsPerTask: {},
       valsPerTask: {}
     });
     setSelectedTagFilters(new Set());
-    setTagFilterMode('OR');
     setTagSearchText('');
     setSupplementaryFilesFilter('all');
     setGoldenQueriesFilter('all');
+    setGoldenDiffsFilter('all');
     setBulkTagInput('');
     setBulkTagError('');
-    setLongcutSearchText(''); // Clear search text
-    setActiveTab('shortcut'); // Reset to default tab
+    setSearchText('');
     onOpenChange(false);
   };
 
-  const handleLongcutRun = async () => {
-    if (newRun.selectedTests.size === 0) {
-      alert('Please select at least one test case');
-      return;
-    }
-
-    const tasks = Array.from(newRun.selectedTests.values()).reduce(
-      (acc, testId) => {
-        acc[testId] = newRun.runsPerTask?.[testId] ?? newRun.trialsPerTest;
-        return acc;
-      },
-      {} as Record<string, number>
-    );
-
-    const vals = Array.from(newRun.selectedTests.values()).reduce(
-      (acc, testId) => {
-        acc[testId] = newRun.valsPerTask?.[testId] ?? newRun.numVerificationRuns;
-        return acc;
-      },
-      {} as Record<string, number>
-    );
-
-    await onLongcutTest(tasks, vals, 'name', newRun.prLink, newRun.programmaticOnly);
-
-    resetForm();
-  };
-
-  // Add function to handle bulk delete by selected tags
   const handleDeleteByTag = async () => {
     if (selectedTagFilters.size === 0) return;
 
-    // Filter tests based on AND/OR mode
     const testsWithTags = availableTests.filter((test) => {
       const testTags = test.tags || [];
-      if (tagFilterMode === 'AND') {
-        return Array.from(selectedTagFilters).every((tag) => testTags.includes(tag));
-      } else {
-        return Array.from(selectedTagFilters).some((tag) => testTags.includes(tag));
-      }
+      // OR mode: test has ANY of the selected tags
+      return Array.from(selectedTagFilters).some((tag) => testTags.includes(tag));
     });
     const testCount = testsWithTags.length;
 
     if (testCount === 0) return;
 
     const tagsStr = Array.from(selectedTagFilters).join(', ');
-    const confirmMessage = `Are you sure you want to delete ALL ${testCount} test(s) matching tags (${tagFilterMode}): "${tagsStr}"?\n\nThis will delete:\n${testsWithTags
+    const confirmMessage = `Are you sure you want to delete ALL ${testCount} test(s) with any of these tags: "${tagsStr}"?\n\nThis will delete:\n${testsWithTags
       .slice(0, 5)
       .map((t) => `• ${t.task_id}`)
       .join(
@@ -305,7 +312,7 @@ export function NewRunDialog({
       Array.from(selectedTagFilters).forEach((tag) => {
         formData.append('tags', tag);
       });
-      formData.append('require_all', tagFilterMode === 'AND' ? 'true' : 'false');
+      formData.append('require_all', 'false'); // Always use OR mode
 
       const response = await fetch(`${MODAL_API_BASE_URL}/delete-tests-by-tags`, {
         method: 'DELETE',
@@ -316,20 +323,16 @@ export function NewRunDialog({
 
       if (response.ok) {
         alert(
-          `Successfully deleted ${data.deleted_count} test(s) with tags (${tagFilterMode}): "${tagsStr}"`
+          `Successfully deleted ${data.deleted_count} test(s) with tags: "${tagsStr}"`
         );
 
-        // Clear tag filters since we deleted all tests with these tags
         setSelectedTagFilters(new Set());
-
-        // Clear selected tests if any were deleted
         const deletedIds = new Set(data.deleted_tests.map((t: any) => t.task_id));
         const newSelected = new Set(
           Array.from(newRun.selectedTests).filter((id) => !deletedIds.has(id))
         );
         setNewRun({ ...newRun, selectedTests: newSelected });
 
-        // Refresh the test list
         if (onRefreshTests) {
           onRefreshTests();
         }
@@ -344,7 +347,6 @@ export function NewRunDialog({
     }
   };
 
-  // Add function to handle generating golden diffs for selected tests
   const handleGenerateGoldenDiffs = async () => {
     if (newRun.selectedTests.size === 0) return;
 
@@ -367,9 +369,8 @@ export function NewRunDialog({
         formData.append('test_ids', testId);
       });
 
-      // Create AbortController with 15-minute timeout for golden diff generation
       const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), 900000); // 15 minutes
+      const timeoutId = setTimeout(() => controller.abort(), 900000);
 
       const response = await fetch(`${MODAL_API_BASE_URL}/regenerate-golden-diffs`, {
         method: 'POST',
@@ -386,7 +387,6 @@ export function NewRunDialog({
 
         alert(message);
 
-        // Refresh the test list to show updated golden diffs
         if (onRefreshTests) {
           onRefreshTests();
         }
@@ -410,7 +410,6 @@ export function NewRunDialog({
     }
   };
 
-  // Add function to handle deleting selected tests using batch endpoint
   const handleDeleteSelected = async () => {
     if (newRun.selectedTests.size === 0) return;
 
@@ -430,7 +429,6 @@ export function NewRunDialog({
     setIsDeleting(true);
 
     try {
-      // Use batch delete endpoint for much better performance
       const response = await fetch(`${MODAL_API_BASE_URL}/delete-tests-batch`, {
         method: 'POST',
         headers: {
@@ -442,12 +440,10 @@ export function NewRunDialog({
       const data = await response.json();
 
       if (response.ok && data.success) {
-        // Clear selected tests after successful deletion
         setNewRun({ ...newRun, selectedTests: new Set() });
 
         alert(`Successfully deleted ${data.deleted_count} test(s)`);
 
-        // Refresh the test list
         if (onRefreshTests) {
           onRefreshTests();
         }
@@ -462,11 +458,9 @@ export function NewRunDialog({
     }
   };
 
-  // Add function to handle adding tags to selected tests
   const handleAddTagToSelected = async () => {
     if (newRun.selectedTests.size === 0) return;
 
-    // Validate tag format (same as EditTestDialog)
     const cleanedTag = bulkTagInput.toLowerCase().replace(/\s+/g, '');
     if (!cleanedTag) {
       setBulkTagError('Tag cannot be empty');
@@ -487,26 +481,22 @@ export function NewRunDialog({
     const failedTests = [];
 
     try {
-      // Add tag to each selected test using individual API calls
       for (const testId of selectedTestsArray) {
         try {
           const test = availableTests.find((t) => t.task_id === testId);
           if (!test) continue;
 
-          // Get current tags and add the new one if not already present
           const currentTags = test.tags || [];
           if (currentTags.includes(cleanedTag)) {
-            continue; // Skip if tag already exists
+            continue;
           }
 
           const updatedTags = [...currentTags, cleanedTag];
 
-          // Create FormData with updated tags
           const formData = new FormData();
           formData.append('user_query', test.user_query);
           formData.append('golden_query', test.golden_query || '');
 
-          // Add all tags to form data
           updatedTags.forEach((tag) => {
             formData.append('tags', tag);
           });
@@ -528,7 +518,6 @@ export function NewRunDialog({
       }
 
       if (successCount > 0) {
-        // Clear tag input after successful operation
         setBulkTagInput('');
         setBulkTagError('');
 
@@ -540,9 +529,12 @@ export function NewRunDialog({
           alert(`Successfully added tag "${cleanedTag}" to ${successCount} test(s)`);
         }
 
-        // Refresh the test list to show updated tags
         if (onRefreshTests) {
           onRefreshTests();
+        }
+        // Refresh tags list to include newly added tag
+        if (onTagsUpdate) {
+          onTagsUpdate();
         }
       } else {
         throw new Error('Failed to add tag to any tests');
@@ -557,43 +549,53 @@ export function NewRunDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[90vh]" style={{ maxWidth: '1200px', width: '100%' }}>
+      <DialogContent className="max-h-[90vh]" style={{ maxWidth: '1400px', width: '100%' }}>
         <DialogHeader>
           <DialogTitle>Start New Benchmark Run</DialogTitle>
         </DialogHeader>
 
-        <Tabs
-          value={activeTab}
-          onValueChange={(value) => {
-            setActiveTab(value);
-            // Clear search when switching to shortcut tab
-            if (value === 'shortcut') {
-              setLongcutSearchText('');
-            }
-          }}
-          className="w-full"
-        >
-          <TabsList className="grid w-full grid-cols-2">
-            <TabsTrigger value="shortcut">Shortcut</TabsTrigger>
-            <TabsTrigger value="longcut">Longcut</TabsTrigger>
-          </TabsList>
+        <div className="space-y-4 overflow-y-auto" style={{ maxHeight: 'calc(90vh - 200px)' }}>
+          {/* Run Configuration */}
+          <div className="border rounded-lg p-4 bg-gray-50" style={{ minHeight: '280px' }}>
+            <h3 className="text-sm font-semibold mb-3">Run Configuration</h3>
+            
+            {/* Mode Selection */}
+            <div className="mb-3">
+              <Label>Run Mode</Label>
+              <div className="flex gap-2 mt-1">
+                <button
+                  onClick={() => setNewRun({ ...newRun, runMode: 'shortcut' })}
+                  className={`px-4 py-2 rounded text-sm ${
+                    newRun.runMode === 'shortcut'
+                      ? 'bg-blue-500 text-white'
+                      : 'bg-white border hover:bg-gray-50'
+                  }`}
+                >
+                  Shortcut
+                </button>
+                <button
+                  onClick={() => setNewRun({ ...newRun, runMode: 'longcut' })}
+                  className={`px-4 py-2 rounded text-sm ${
+                    newRun.runMode === 'longcut'
+                      ? 'bg-blue-500 text-white'
+                      : 'bg-white border hover:bg-gray-50'
+                  }`}
+                >
+                  Longcut
+                </button>
+              </div>
+            </div>
 
-          <TabsContent
-            value="shortcut"
-            className="space-y-4 py-4 overflow-y-auto overflow-x-visible"
-            style={{ maxHeight: 'calc(90vh - 250px)' }}
-          >
-            <div className="flex gap-2">
-              <div className="flex-1">
-                <Label htmlFor="targetUrl">Target URL</Label>
+            <div className="grid grid-cols-2 gap-3">
+              {/* Environment URL - always rendered but hidden for longcut mode */}
+              <div style={{ visibility: newRun.runMode === 'shortcut' ? 'visible' : 'hidden' }}>
+                <Label htmlFor="targetUrl">Environment URL (Previously Target URL)</Label>
                 <Input
                   id="targetUrl"
                   value={newRun.targetUrl}
                   onChange={(e) => {
                     const value = e.target.value;
                     setNewRun({ ...newRun, targetUrl: value });
-
-                    // Validate URL
                     if (value && !isValidUrl(value)) {
                       setUrlError('Please enter a valid URL');
                     } else {
@@ -602,49 +604,62 @@ export function NewRunDialog({
                   }}
                   placeholder="https://staging.tryshortcut.ai"
                   className={urlError ? 'border-red-500' : ''}
+                  disabled={newRun.runMode !== 'shortcut'}
                 />
                 {urlError && <p className="text-xs text-red-500 mt-1">{urlError}</p>}
               </div>
 
-              <div className="flex-1">
-                <Label htmlFor="prLink">PR Link (optional)</Label>
+              {/* PR Link (optional) - always rendered but hidden for longcut mode */}
+              <div style={{ visibility: newRun.runMode === 'shortcut' ? 'visible' : 'hidden' }}>
+                <Label htmlFor="prLink">
+                  PR Link (optional)
+                </Label>
                 <Input
                   id="prLink"
                   value={newRun.prLink}
                   onChange={(e) => setNewRun({ ...newRun, prLink: e.target.value })}
                   placeholder="https://github.com/lyfegame/shortcut/pull/123"
+                  disabled={newRun.runMode !== 'shortcut'}
                 />
               </div>
-            </div>
 
-            {/* Model Selection, Agent Mode, Trials, and Verification Runs */}
-            <div className="flex gap-4">
-              <div className="flex-1">
-                <Label htmlFor="model">AI Model</Label>
-                <select
-                  id="model"
-                  value={newRun.selectedModel}
-                  onChange={(e) => setNewRun({ ...newRun, selectedModel: e.target.value })}
-                  className="w-full rounded-md border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
-                >
-                  {Object.entries(MODEL_NAMES).map(([_key, value]) => (
-                    <option key={value} value={value}>
-                      {value}
-                    </option>
-                  ))}
-                </select>
-                <p className="text-xs text-gray-500 mt-1">
-                  Select the AI model for this benchmark run
-                </p>
+              {/* AI Model (shortcut) / Agent URL (longcut) - same position, different controls */}
+              <div>
+                <Label htmlFor={newRun.runMode === 'shortcut' ? 'model' : 'agentUrl'}>
+                  {newRun.runMode === 'shortcut' ? 'AI Model' : 'Agent URL'}
+                </Label>
+                {newRun.runMode === 'shortcut' ? (
+                  <select
+                    id="model"
+                    value={newRun.selectedModel}
+                    onChange={(e) => setNewRun({ ...newRun, selectedModel: e.target.value })}
+                    className="w-full rounded-md border border-gray-300 px-3 py-2 text-sm"
+                  >
+                    {Object.entries(MODEL_NAMES).map(([_key, value]) => (
+                      <option key={value} value={value}>
+                        {value}
+                      </option>
+                    ))}
+                  </select>
+                ) : (
+                  <Input
+                    id="agentUrl"
+                    value={newRun.prLink}
+                    onChange={(e) => setNewRun({ ...newRun, prLink: e.target.value })}
+                    placeholder="https://pr-xyz.shortcut.ai..."
+                  />
+                )}
               </div>
 
-              <div className="flex-1">
+              {/* Agent Mode - always rendered but hidden for longcut mode */}
+              <div style={{ visibility: newRun.runMode === 'shortcut' ? 'visible' : 'hidden' }}>
                 <Label htmlFor="agentMode">Agent Mode</Label>
                 <select
                   id="agentMode"
                   value={newRun.selectedAgentMode}
                   onChange={(e) => setNewRun({ ...newRun, selectedAgentMode: e.target.value })}
-                  className="w-full rounded-md border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  className="w-full rounded-md border border-gray-300 px-3 py-2 text-sm"
+                  disabled={newRun.runMode !== 'shortcut'}
                 >
                   {Object.entries(AGENT_NAMES).map(([key, value]) => (
                     <option key={key} value={value}>
@@ -652,12 +667,10 @@ export function NewRunDialog({
                     </option>
                   ))}
                 </select>
-                <p className="text-xs text-gray-500 mt-1">
-                  Select the agent mode for this benchmark run
-                </p>
               </div>
 
-              <div className="w-32">
+              {/* Trials per Test */}
+              <div>
                 <Label htmlFor="trialsPerTest">Trials per Test</Label>
                 <Input
                   id="trialsPerTest"
@@ -670,487 +683,353 @@ export function NewRunDialog({
                     const clampedValue = Math.min(10, Math.max(1, value));
                     setNewRun({ ...newRun, trialsPerTest: clampedValue });
                   }}
-                  className="w-full"
                 />
-                <p className="text-xs text-gray-500 mt-1">Times to run each test</p>
               </div>
 
-              <div className="w-48">
-                <Label htmlFor="numVerifications">Verifications per Trial</Label>
+              {/* Verifications per Trial */}
+              <div>
+                <Label htmlFor="numVerifications">
+                  Verifications per Trial
+                </Label>
                 <Input
                   id="numVerifications"
                   type="number"
-                  min="1"
+                  min="0"
                   max="10"
                   value={newRun.numVerificationRuns}
                   onChange={(e) => {
-                    const value = parseInt(e.target.value) || 1;
-                    const clampedValue = Math.min(10, Math.max(1, value));
+                    const value = parseInt(e.target.value) || 0;
+                    const clampedValue = Math.min(10, Math.max(0, value));
                     setNewRun({ ...newRun, numVerificationRuns: clampedValue });
                   }}
-                  className="w-full"
                   disabled={newRun.programmaticOnly}
                 />
-                <p className="text-xs text-gray-500 mt-1">Verification runs per trial</p>
               </div>
             </div>
 
             {/* Programmatic Only Checkbox */}
-            <div className="flex items-center space-x-2 mt-4">
+            <div className="flex items-center space-x-2 mt-3">
               <input
                 type="checkbox"
                 id="programmaticOnly"
                 checked={newRun.programmaticOnly}
-                onChange={(e) => {
-                  setNewRun({ ...newRun, programmaticOnly: e.target.checked });
-                }}
+                onChange={(e) => setNewRun({ ...newRun, programmaticOnly: e.target.checked })}
                 className="h-4 w-4 rounded border-gray-300"
               />
               <Label htmlFor="programmaticOnly" className="text-sm font-normal">
                 Programmatic verification only (skip agentic verification)
               </Label>
             </div>
+          </div>
 
-            {/* Filters and Selected Tests - Side by Side */}
-            <div className="flex gap-4">
-              {/* Left Column - All Filters */}
-              <div className="w-1/2 flex flex-col gap-3">
-                {/* Filter by Tags */}
-                <div>
-                  <div className="flex items-center justify-between mb-1">
-                    <Label>Filter by Tags</Label>
-                    {selectedTagFilters.size > 0 && (
-                      <div className="flex items-center gap-2">
-                        <button
-                          onClick={() => setTagFilterMode(tagFilterMode === 'AND' ? 'OR' : 'AND')}
-                          className="text-xs px-2 py-0.5 rounded border border-gray-300 hover:bg-gray-100"
-                          title="Toggle between AND/OR mode"
-                        >
-                          {tagFilterMode}
-                        </button>
-                        <button
-                          onClick={() => setSelectedTagFilters(new Set())}
-                          className="text-xs text-red-600 hover:text-red-700"
-                        >
-                          Clear
-                        </button>
-                      </div>
-                    )}
-                  </div>
-                  {/* Tag search bar */}
-                  <div className="relative mb-1">
-                    <Input
-                      type="text"
-                      value={tagSearchText}
-                      onChange={(e) => setTagSearchText(e.target.value)}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Escape') {
-                          setTagSearchText('');
-                        }
-                      }}
-                      placeholder="Search tags..."
-                      className="w-full h-7 text-xs pr-6"
-                    />
-                    {tagSearchText && (
-                      <button
-                        onClick={() => setTagSearchText('')}
-                        className="absolute right-1.5 top-1/2 transform -translate-y-1/2 text-gray-400 hover:text-gray-600"
-                      >
-                        <X className="w-3 h-3" />
-                      </button>
-                    )}
-                  </div>
-                  <div className="border rounded-md p-2 max-h-20 overflow-y-auto">
-                    <div className="flex flex-wrap gap-1">
-                      {filteredTags.length === 0 ? (
-                        <div className="text-xs text-gray-500 py-1">No tags found</div>
-                      ) : (
-                        filteredTags.map((tag) => {
-                          const isSelected = selectedTagFilters.has(tag);
-                          return (
-                            <button
-                              key={tag}
-                              onClick={() => {
-                                const newFilters = new Set(selectedTagFilters);
-                                if (isSelected) {
-                                  newFilters.delete(tag);
-                                } else {
-                                  newFilters.add(tag);
-                                }
-                                setSelectedTagFilters(newFilters);
-                              }}
-                              className={`text-xs px-2 py-1 rounded ${
-                                isSelected
-                                  ? 'bg-blue-500 text-white'
-                                  : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
-                              }`}
-                            >
-                              {tag} ({availableTests.filter((t) => t.tags?.includes(tag)).length})
-                            </button>
-                          );
-                        })
-                      )}
-                    </div>
-                  </div>
-                </div>
+          {/* Filters and Test Selection */}
+          <div className="grid grid-cols-3 gap-4">
+            {/* Left Column - Filters */}
+            <div className="col-span-1 space-y-3">
+              <h3 className="text-sm font-semibold">Filters</h3>
 
-                {/* Three dropdowns in same row */}
-                <div className="grid grid-cols-3 gap-2">
-                  {/* Supplementary Files Filter */}
-                  <div>
-                    <Label htmlFor="supplementaryFilesFilter" className="text-xs">Supplementary Files</Label>
-                    <select
-                      id="supplementaryFilesFilter"
-                      value={supplementaryFilesFilter}
-                      onChange={(e) => setSupplementaryFilesFilter(e.target.value)}
-                      className="w-full rounded-md border border-gray-300 px-2 py-1 text-xs focus:outline-none focus:ring-2 focus:ring-blue-500"
+              {/* Search */}
+              <div>
+                <Label>Search</Label>
+                <div className="relative">
+                  <Search className="absolute left-2 top-1/2 transform -translate-y-1/2 text-gray-400 w-4 h-4" />
+                  <Input
+                    type="text"
+                    value={searchText}
+                    onChange={(e) => handleSearchChange(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Escape') {
+                        handleSearchChange('');
+                      }
+                    }}
+                    placeholder="Search tests..."
+                    className="pl-8 pr-8 h-8"
+                  />
+                  {searchText && (
+                    <button
+                      onClick={() => handleSearchChange('')}
+                      className="absolute right-2 top-1/2 transform -translate-y-1/2 text-gray-400 hover:text-gray-600"
                     >
-                      <option value="all">All tests</option>
-                      <option value="with">
-                        With files (
-                        {
-                          availableTests.filter(
-                            (t) => t.supplementary_files && t.supplementary_files.length > 0
-                          ).length
-                        }{' '}
-                        tests)
-                      </option>
-                      <option value="without">
-                        Without files (
-                        {
-                          availableTests.filter(
-                            (t) => !t.supplementary_files || t.supplementary_files.length === 0
-                          ).length
-                        }{' '}
-                        tests)
-                      </option>
-                    </select>
-                  </div>
-
-                  {/* Golden Queries Filter */}
-                  <div>
-                    <Label htmlFor="goldenQueriesFilter" className="text-xs">Golden Queries</Label>
-                    <select
-                      id="goldenQueriesFilter"
-                      value={goldenQueriesFilter}
-                      onChange={(e) => setGoldenQueriesFilter(e.target.value)}
-                      className="w-full rounded-md border border-gray-300 px-2 py-1 text-xs focus:outline-none focus:ring-2 focus:ring-blue-500"
-                    >
-                      <option value="all">All tests</option>
-                      <option value="with">
-                        With queries ({availableTests.filter((t) => t.golden_query).length} tests)
-                      </option>
-                      <option value="without">
-                        Without queries ({availableTests.filter((t) => !t.golden_query).length} tests)
-                      </option>
-                    </select>
-                  </div>
-
-                  {/* Golden Diffs Filter */}
-                  <div>
-                    <Label htmlFor="goldenDiffsFilter" className="text-xs">Golden Diffs</Label>
-                    <select
-                      id="goldenDiffsFilter"
-                      value={goldenDiffsFilter}
-                      onChange={(e) => setGoldenDiffsFilter(e.target.value)}
-                      className="w-full rounded-md border border-gray-300 px-2 py-1 text-xs focus:outline-none focus:ring-2 focus:ring-blue-500"
-                    >
-                      <option value="all">All tests</option>
-                      <option value="with">
-                        With diffs ({availableTests.filter((t) => t.golden_diff).length} tests)
-                      </option>
-                      <option value="without">
-                        Without diffs ({availableTests.filter((t) => !t.golden_diff).length} tests)
-                      </option>
-                    </select>
-                  </div>
-                </div>
-              </div>
-
-              {/* Right Column - Selected Test Cases */}
-              <div className="w-1/2">
-                <div className="text-sm font-medium mb-2">
-                  Selected Test Cases {newRun.selectedTests.size > 0 && `(${newRun.selectedTests.size})`}
-                </div>
-                <div className="border rounded bg-white" style={{ overflowY: 'auto', height: '140px' }}>
-                  {newRun.selectedTests.size > 0 ? (
-                    <div className="flex flex-col">
-                      {Array.from(newRun.selectedTests).map((testId, index) => (
-                        <div key={testId} className="border-b border-gray-200">
-                          <div className="px-2 py-1.5 flex items-center justify-between hover:bg-gray-50">
-                            {/* Remove button */}
-                            <button
-                              onClick={() => {
-                                const newSelected = new Set(newRun.selectedTests);
-                                newSelected.delete(testId);
-                                setNewRun({
-                                  ...newRun,
-                                  selectedTests: newSelected
-                                });
-                              }}
-                              className="ml-1 mr-2 text-gray-400 hover:text-red-500 transition-colors cursor-pointer"
-                              title={`Remove ${testId}`}
-                            >
-                              <X className="w-4 h-4" />
-                            </button>
-                            <span
-                              className="text-xs text-gray-700 truncate flex-1 mr-2"
-                              title={testId}
-                            >
-                              {testId}
-                            </span>
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  ) : (
-                    <div className="text-sm text-gray-500 py-4 text-center h-full flex items-center justify-center">
-                      No tests selected
-                    </div>
+                      <X className="w-4 h-4" />
+                    </button>
                   )}
                 </div>
-                
-                {/* Filter Summary - right under selected test cases */}
-                <div className="text-xs text-gray-500 mt-2">
-                  {(() => {
-                    const filters = [];
-                    if (selectedTagFilters.size > 0) {
-                      const tagsList = Array.from(selectedTagFilters).join(', ');
-                      filters.push(`tags (${tagFilterMode}): ${tagsList}`);
-                    }
-                    if (supplementaryFilesFilter !== 'all')
-                      filters.push(`${supplementaryFilesFilter} supplementary files`);
-                    if (goldenQueriesFilter !== 'all')
-                      filters.push(`${goldenQueriesFilter} golden queries`);
-                    if (goldenDiffsFilter !== 'all') filters.push(`${goldenDiffsFilter} golden diffs`);
+              </div>
 
-                    if (filters.length === 0) {
-                      return `Showing all ${availableTests.length} tests`;
-                    } else {
-                      return `Showing ${filteredTests.length} tests with ${filters.join(', ')}`;
-                    }
-                  })()}
-                  {newRun.selectedTests.size > 0 && ` • ${newRun.selectedTests.size} selected`}
+              {/* Filter by Tags */}
+              <div>
+                <div className="flex items-center justify-between mb-1">
+                  <Label>Filter by Tags</Label>
+                  {selectedTagFilters.size > 0 && (
+                    <button
+                      onClick={() => {
+                        setSelectedTagFilters(new Set());
+                        // Clear tag filters on server
+                        if (onPageChange) {
+                          onPageChange(1, undefined, searchText || undefined);
+                        }
+                      }}
+                      className="text-xs text-red-600 hover:text-red-700"
+                    >
+                      Clear
+                    </button>
+                  )}
                 </div>
+                <div className="relative mb-1">
+                  <Input
+                    type="text"
+                    value={tagSearchText}
+                    onChange={(e) => setTagSearchText(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Escape') {
+                        setTagSearchText('');
+                      }
+                    }}
+                    placeholder="Search tags..."
+                    className="w-full h-7 text-xs pr-6"
+                  />
+                  {tagSearchText && (
+                    <button
+                      onClick={() => setTagSearchText('')}
+                      className="absolute right-1.5 top-1/2 transform -translate-y-1/2 text-gray-400 hover:text-gray-600"
+                    >
+                      <X className="w-3 h-3" />
+                    </button>
+                  )}
+                </div>
+                <div className="border rounded-md p-2 max-h-32 overflow-y-auto bg-white">
+                  <div className="flex flex-wrap gap-1">
+                    {filteredTags.length === 0 ? (
+                      <div className="text-xs text-gray-500 py-1">No tags found</div>
+                    ) : (
+                      filteredTags.map((tag) => {
+                        const isSelected = selectedTagFilters.has(tag);
+                        return (
+                          <button
+                            key={tag}
+                            onClick={() => {
+                              const newFilters = new Set(selectedTagFilters);
+                              if (isSelected) {
+                                newFilters.delete(tag);
+                              } else {
+                                newFilters.add(tag);
+                              }
+                              setSelectedTagFilters(newFilters);
+                              // Apply tag filter server-side (OR mode)
+                              if (onPageChange) {
+                                const filterArray = Array.from(newFilters);
+                                onPageChange(1, filterArray.length > 0 ? filterArray : undefined, searchText || undefined);
+                              }
+                            }}
+                            className={`text-xs px-2 py-1 rounded ${
+                              isSelected
+                                ? 'bg-blue-500 text-white'
+                                : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
+                            }`}
+                          >
+                            {tag}
+                          </button>
+                        );
+                      })
+                    )}
+                  </div>
+                </div>
+              </div>
+
+              {/* Three Filters in Grid */}
+              <div className="grid grid-cols-1 gap-2">
+                <div>
+                  <Label htmlFor="supplementaryFilesFilter" className="text-xs">
+                    Supplementary Files
+                  </Label>
+                  <select
+                    id="supplementaryFilesFilter"
+                    value={supplementaryFilesFilter}
+                    onChange={(e) => setSupplementaryFilesFilter(e.target.value)}
+                    className="w-full rounded-md border border-gray-300 px-2 py-1 text-xs"
+                  >
+                    <option value="all">All tests</option>
+                    <option value="with">With files</option>
+                    <option value="without">Without files</option>
+                  </select>
+                </div>
+
+                <div>
+                  <Label htmlFor="goldenQueriesFilter" className="text-xs">
+                    Golden Queries
+                  </Label>
+                  <select
+                    id="goldenQueriesFilter"
+                    value={goldenQueriesFilter}
+                    onChange={(e) => setGoldenQueriesFilter(e.target.value)}
+                    className="w-full rounded-md border border-gray-300 px-2 py-1 text-xs"
+                  >
+                    <option value="all">All tests</option>
+                    <option value="with">With queries</option>
+                    <option value="without">Without queries</option>
+                  </select>
+                </div>
+
+                <div>
+                  <Label htmlFor="goldenDiffsFilter" className="text-xs">
+                    Golden Diffs
+                  </Label>
+                  <select
+                    id="goldenDiffsFilter"
+                    value={goldenDiffsFilter}
+                    onChange={(e) => setGoldenDiffsFilter(e.target.value)}
+                    className="w-full rounded-md border border-gray-300 px-2 py-1 text-xs"
+                  >
+                    <option value="all">All tests</option>
+                    <option value="with">With diffs</option>
+                    <option value="without">Without diffs</option>
+                  </select>
+                </div>
+              </div>
+
+              {/* Filter Summary */}
+              <div className="text-xs text-gray-500 pt-2 border-t">
+                Showing {filteredTests.length} of {totalCount} tests
+                {newRun.selectedTests.size > 0 && (
+                  <div className="mt-1 font-semibold text-blue-600">
+                    ✓ {newRun.selectedTests.size} total selected
+                  </div>
+                )}
               </div>
             </div>
 
-
-
-            <div>
-              <Label>Test Cases</Label>
-              {testsLoading ? (
-                <div className="text-sm text-gray-500">Loading tests...</div>
-              ) : filteredTests.length === 0 ? (
-                <div className="text-sm text-gray-500 py-4 text-center">
-                  {selectedTagFilters.size > 0
-                    ? `No tests found with selected tags`
-                    : 'No tests available'}
-                </div>
-              ) : (
-                <>
-                  <div className="grid grid-cols-2 gap-3 mt-2">
-                    {filteredTests.map((test) => (
-                      <div
-                        key={test.task_id}
-                        className="border rounded p-3 hover:bg-gray-50 flex items-start"
-                      >
-                        <label className="flex items-start space-x-2 cursor-pointer flex-1">
-                          <input
-                            type="checkbox"
-                            className="mt-1"
-                            checked={newRun.selectedTests.has(test.task_id)}
-                            onChange={(e) => {
+            {/* Middle Column - Test List */}
+            <div className="col-span-2 space-y-2">
+              {/* All Selected Tests (Cross-Page) */}
+              {newRun.selectedTests.size > 0 && (
+                <div className="border rounded-lg bg-blue-50 p-3">
+                  <div className="flex items-center justify-between mb-2">
+                    <h4 className="text-xs font-semibold text-blue-900">
+                      Selected Tests Across All Pages ({newRun.selectedTests.size})
+                    </h4>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => setNewRun({ ...newRun, selectedTests: new Set() })}
+                      className="h-6 text-xs text-red-600 hover:text-red-700 hover:bg-red-100"
+                    >
+                      Clear All
+                    </Button>
+                  </div>
+                  <div className="max-h-24 overflow-y-auto">
+                    <div className="flex flex-wrap gap-1">
+                      {Array.from(newRun.selectedTests).map((testId) => (
+                        <span
+                          key={testId}
+                          className="inline-flex items-center gap-1 px-2 py-1 bg-blue-100 text-blue-900 rounded text-xs"
+                        >
+                          {testId}
+                          <button
+                            onClick={() => {
                               const newSelected = new Set(newRun.selectedTests);
-                              if (e.target.checked) {
-                                newSelected.add(test.task_id);
-                              } else {
-                                newSelected.delete(test.task_id);
-                              }
+                              newSelected.delete(testId);
+                              const newRunsPerTask = { ...newRun.runsPerTask };
+                              const newValsPerTask = { ...newRun.valsPerTask };
+                              delete newRunsPerTask[testId];
+                              delete newValsPerTask[testId];
                               setNewRun({
                                 ...newRun,
-                                selectedTests: newSelected
+                                selectedTests: newSelected,
+                                runsPerTask: newRunsPerTask,
+                                valsPerTask: newValsPerTask
                               });
                             }}
-                          />
-                          <div className="flex-1">
-                            <div className="font-medium text-sm">{test.task_id}</div>
-
-                            {/* User Query */}
-                            <div className="text-xs text-gray-600 mt-1" title={test.user_query}>
-                              <span className="font-medium">Query:</span>{' '}
-                              {test.user_query.length > 100
-                                ? test.user_query.substring(0, 100) + '...'
-                                : test.user_query}
-                            </div>
-
-                            {/* Initial File */}
-                            {test.initial_file && (
-                              <div className="text-xs text-gray-500 mt-1">
-                                <span className="font-medium">Initial:</span>{' '}
-                                <a
-                                  href={`${MODAL_API_BASE_URL}/files/${test.initial_file}`}
-                                  className="text-blue-600 hover:underline"
-                                  target="_blank"
-                                  rel="noopener noreferrer"
-                                >
-                                  {test.initial_file.split('/').pop()}
-                                </a>
-                              </div>
-                            )}
-
-                            {/* Supplementary Files */}
-                            {test.supplementary_files && test.supplementary_files.length > 0 && (
-                              <div className="text-xs text-gray-500 mt-1">
-                                <span className="font-medium">Files:</span>{' '}
-                                {test.supplementary_files.map((file, idx) => (
-                                  <span key={idx}>
-                                    <a
-                                      href={`${MODAL_API_BASE_URL}/files/${file}`}
-                                      className="text-blue-600 hover:underline"
-                                      target="_blank"
-                                      rel="noopener noreferrer"
-                                    >
-                                      {file.split('/').pop()}
-                                    </a>
-                                    {idx < test.supplementary_files!.length - 1 && ', '}
-                                  </span>
-                                ))}
-                              </div>
-                            )}
-
-                            {/* Golden File */}
-                            {test.reference_file && (
-                              <div className="text-xs text-amber-600 mt-1">
-                                <span className="font-medium">Golden:</span>{' '}
-                                <a
-                                  href={`${MODAL_API_BASE_URL}/files/${test.reference_file}`}
-                                  className="text-amber-600 hover:underline"
-                                  target="_blank"
-                                  rel="noopener noreferrer"
-                                >
-                                  ✨ {test.reference_file.split('/').pop()}
-                                </a>
-                              </div>
-                            )}
-
-                            {/* Golden Query */}
-                            {test.golden_query && (
-                              <div
-                                className="text-xs text-amber-600 mt-1"
-                                title={test.golden_query}
-                              >
-                                <span className="font-medium">Golden Query:</span>{' '}
-                                {test.golden_query.length > 80
-                                  ? test.golden_query.substring(0, 80) + '...'
-                                  : test.golden_query}
-                              </div>
-                            )}
-
-                            {/* Golden Diff */}
-                            {test.golden_diff && (
-                              <div className="text-xs text-blue-600 mt-1" title={test.golden_diff}>
-                                <span className="font-medium">Expected:</span>{' '}
-                                {test.golden_diff.length > 100
-                                  ? test.golden_diff.substring(0, 100) + '...'
-                                  : test.golden_diff}
-                              </div>
-                            )}
-
-                            {/* Tags */}
-                            {test.tags && test.tags.length > 0 && (
-                              <div className="text-xs text-gray-500 mt-1">
-                                <span className="font-medium">Tags:</span>{' '}
-                                <span className="inline-flex flex-wrap gap-1">
-                                  {test.tags.map((tag, idx) => (
-                                    <span
-                                      key={idx}
-                                      className="inline-flex items-center px-1.5 py-0.5 bg-gray-100 rounded text-xs"
-                                    >
-                                      {tag}
-                                    </span>
-                                  ))}
-                                </span>
-                              </div>
-                            )}
-                          </div>
-                        </label>
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          className="ml-2"
-                          onClick={() => exportTest(test.task_id)}
-                          title={`Export ${test.task_id}`}
-                        >
-                          <Download className="w-4 h-4 text-green-500" />
-                        </Button>
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          className="ml-2"
-                          onClick={() => onEditTest(test)}
-                          disabled={loading}
-                          title={`Edit ${test.task_id}`}
-                        >
-                          <Edit className="w-4 h-4 text-blue-500" />
-                        </Button>
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          className="ml-2"
-                          onClick={() => onDeleteTest(test.task_id, false)}
-                          disabled={loading}
-                          title={`Delete ${test.task_id}`}
-                        >
-                          <Trash2 className="w-4 h-4 text-red-500" />
-                        </Button>
-                      </div>
-                    ))}
-                  </div>
-                </>
-              )}
-            </div>
-          </TabsContent>
-
-          {/* Longcut Tests Tab */}
-          <TabsContent
-            value="longcut"
-            className="space-y-4 pt-4"
-            style={{ height: 'calc(90vh - 250px)' }}
-          >
-            <div className="flex flex-col items-center">
-              <div className="flex w-full gap-4" style={{ height: 'calc(60vh)' }}>
-                <div className="w-2/3 h-full flex flex-col gap-2">
-                  <div className="h-10 flex items-center gap-2">
-                    <Search className="text-gray-400 w-4 h-4" />
-                    <div className="relative flex-1">
-                      <Input
-                        type="text"
-                        value={longcutSearchText}
-                        onChange={(e) => setLongcutSearchText(e.target.value)}
-                        onKeyDown={(e) => {
-                          if (e.key === 'Escape') {
-                            setLongcutSearchText('');
-                          }
-                        }}
-                        placeholder="Search by test ID, tags, or user query..."
-                        className="w-full h-8 pl-14 pr-8"
-                      />
-                      {longcutSearchText && (
-                        <button
-                          onClick={() => setLongcutSearchText('')}
-                          className="absolute right-2 top-1/2 transform -translate-y-1/2 text-gray-400 hover:text-gray-600"
-                        >
-                          <X className="w-4 h-4" />
-                        </button>
-                      )}
+                            className="hover:text-red-600"
+                          >
+                            <X className="w-3 h-3" />
+                          </button>
+                        </span>
+                      ))}
                     </div>
                   </div>
-                  <div className="overflow-y-auto flex-1">
+                </div>
+              )}
+
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <h3 className="text-sm font-semibold">Test Cases (Current Page)</h3>
+                  {(() => {
+                    const selectedOnPage = filteredTests.filter((t) => 
+                      newRun.selectedTests.has(t.task_id)
+                    ).length;
+                    if (selectedOnPage > 0) {
+                      return (
+                        <span className="text-xs text-blue-600 font-medium">
+                          {selectedOnPage}/{filteredTests.length} selected
+                        </span>
+                      );
+                    }
+                    return null;
+                  })()}
+                </div>
+                {/* Pagination Controls */}
+                {totalPages > 1 && (
+                  <div className="flex items-center gap-2">
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => {
+                        if (onPageChange) {
+                          const selectedTags = Array.from(selectedTagFilters);
+                          onPageChange(
+                            currentPage - 1,
+                            selectedTags.length > 0 ? selectedTags : undefined,
+                            searchText || undefined
+                          );
+                        }
+                      }}
+                      disabled={currentPage === 1 || testsLoading}
+                    >
+                      <ChevronLeft className="w-4 h-4" />
+                    </Button>
+                    <span className="text-xs text-gray-600">
+                      Page {currentPage} of {totalPages}
+                    </span>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => {
+                        if (onPageChange) {
+                          const selectedTags = Array.from(selectedTagFilters);
+                          onPageChange(
+                            currentPage + 1,
+                            selectedTags.length > 0 ? selectedTags : undefined,
+                            searchText || undefined
+                          );
+                        }
+                      }}
+                      disabled={currentPage === totalPages || testsLoading}
+                    >
+                      <ChevronRight className="w-4 h-4" />
+                    </Button>
+                  </div>
+                )}
+              </div>
+
+              {/* Test Grid */}
+              <div
+                className="border rounded-lg bg-white overflow-y-auto"
+                style={{ height: 'calc(90vh - 500px)' }}
+              >
+                {testsLoading ? (
+                  <div className="text-sm text-gray-500 p-4 text-center">Loading tests...</div>
+                ) : filteredTests.length === 0 ? (
+                  <div className="text-sm text-gray-500 p-4 text-center">
+                    {selectedTagFilters.size > 0 || searchText
+                      ? 'No tests found matching filters'
+                      : 'No tests available'}
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-2 gap-2 p-2">
                     {filteredTests.map((test) => (
                       <div
                         key={test.task_id}
-                        className="border rounded p-3 hover:bg-gray-50 flex items-start"
+                        className="border rounded p-2 hover:bg-gray-50 flex items-start"
                       >
                         <label className="flex items-start space-x-2 cursor-pointer flex-1">
                           <input
@@ -1164,16 +1043,16 @@ export function NewRunDialog({
 
                               if (e.target.checked) {
                                 newSelected.add(test.task_id);
-                                // Initialize with defaults if not already set
-                                if (!(test.task_id in newRunsPerTask)) {
-                                  newRunsPerTask[test.task_id] = newRun.trialsPerTest;
-                                }
-                                if (!(test.task_id in newValsPerTask)) {
-                                  newValsPerTask[test.task_id] = newRun.numVerificationRuns;
+                                if (newRun.runMode === 'longcut') {
+                                  if (!(test.task_id in newRunsPerTask)) {
+                                    newRunsPerTask[test.task_id] = newRun.trialsPerTest;
+                                  }
+                                  if (!(test.task_id in newValsPerTask)) {
+                                    newValsPerTask[test.task_id] = newRun.numVerificationRuns;
+                                  }
                                 }
                               } else {
                                 newSelected.delete(test.task_id);
-                                // Clean up per-task settings when unchecked
                                 delete newRunsPerTask[test.task_id];
                                 delete newValsPerTask[test.task_id];
                               }
@@ -1186,434 +1065,193 @@ export function NewRunDialog({
                               });
                             }}
                           />
-                          <div className="flex-1">
-                            <div className="flex flex-row items-center justify-between gap-1">
-                              <div className="font-medium text-sm">{test.task_id}</div>
-                              <div className="flex flex-row items-center gap-1">
-                                {test.golden_query && (
-                                  <span className="inline-flex items-center px-1.5 py-0.5 bg-gray-100 text-amber-600 rounded text-xs">
-                                    Query ✓
-                                  </span>
-                                )}
-
-                                {test.golden_diff && (
-                                  <span className="inline-flex items-center px-1.5 py-0.5 bg-gray-100 text-amber-600 rounded text-xs">
-                                    Diff ✓
-                                  </span>
-                                )}
-                              </div>
+                          <div className="flex-1 min-w-0">
+                            <div className="font-medium text-xs truncate" title={test.task_id}>
+                              {test.task_id}
                             </div>
-
-                            {((test.tags && test.tags.length > 0) ||
-                              (test.supplementary_files &&
-                                test.supplementary_files.length > 0)) && (
-                              <div className="text-xs text-gray-500 mt-1 items-center">
-                                <span className="inline-flex flex-wrap gap-1">
-                                  {test.tags &&
-                                    test.tags.length > 0 &&
-                                    test.tags.map((tag, idx) => (
-                                      <span
-                                        key={idx}
-                                        className="inline-flex items-center px-1.5 py-0.5 bg-gray-100 rounded text-xs"
-                                      >
-                                        {tag}
-                                      </span>
-                                    ))}
-                                </span>
-                                {test.supplementary_files &&
-                                  test.supplementary_files.length > 0 && (
-                                    <span className="inline-flex items-center px-1.5 py-0.5 bg-gray-100 rounded text-xs">
-                                      {test.supplementary_files.length} file(s)
-                                    </span>
-                                  )}
+                            <div className="text-xs text-gray-600 mt-1 line-clamp-2" title={test.user_query}>
+                              {test.user_query}
+                            </div>
+                            {test.tags && test.tags.length > 0 && (
+                              <div className="flex flex-wrap gap-1 mt-1">
+                                {test.tags.slice(0, 3).map((tag, idx) => (
+                                  <span
+                                    key={idx}
+                                    className="inline-flex items-center px-1.5 py-0.5 bg-gray-100 rounded text-xs"
+                                  >
+                                    {tag}
+                                  </span>
+                                ))}
+                                {test.tags.length > 3 && (
+                                  <span className="text-xs text-gray-500">
+                                    +{test.tags.length - 3}
+                                  </span>
+                                )}
                               </div>
                             )}
-
-                            {/* User Query */}
-                            <div className="text-xs text-gray-600 mt-1" title={test.user_query}>
-                              {test.user_query.length > 100
-                                ? test.user_query.substring(0, 100) + '...'
-                                : test.user_query}
-                            </div>
                           </div>
                         </label>
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          className="ml-2"
-                          onClick={() => exportTest(test.task_id)}
-                          title={`Export ${test.task_id}`}
-                        >
-                          <Download className="w-4 h-4 text-green-500" />
-                        </Button>
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          className="ml-2"
-                          onClick={() => onEditTest(test)}
-                          disabled={loading}
-                          title={`Edit ${test.task_id}`}
-                        >
-                          <Edit className="w-4 h-4 text-blue-500" />
-                        </Button>
+                        <div className="flex gap-1">
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            className="h-6 w-6 p-0"
+                            onClick={() => exportTest(test.task_id)}
+                          >
+                            <Download className="w-3 h-3 text-green-500" />
+                          </Button>
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            className="h-6 w-6 p-0"
+                            onClick={() => onEditTest(test)}
+                            disabled={loading}
+                          >
+                            <Edit className="w-3 h-3 text-blue-500" />
+                          </Button>
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            className="h-6 w-6 p-0"
+                            onClick={() => onDeleteTest(test.task_id, false)}
+                            disabled={loading}
+                          >
+                            <Trash2 className="w-3 h-3 text-red-500" />
+                          </Button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              {/* Selected Tests in Longcut Mode */}
+              {newRun.runMode === 'longcut' && newRun.selectedTests.size > 0 && (
+                <div className="border rounded-lg bg-white p-2">
+                  <div className="text-xs font-semibold mb-2">
+                    Selected Tests - Customize Runs/Vals
+                  </div>
+                  <div className="max-h-32 overflow-y-auto space-y-1">
+                    {Array.from(newRun.selectedTests).map((testId) => (
+                      <div key={testId} className="flex items-center justify-between text-xs p-1 hover:bg-gray-50 rounded">
+                        <span className="truncate flex-1" title={testId}>
+                          {testId}
+                        </span>
+                        <div className="flex items-center gap-1">
+                          <input
+                            type="number"
+                            min="1"
+                            max="10"
+                            value={newRun.runsPerTask?.[testId] ?? newRun.trialsPerTest}
+                            onChange={(e) => {
+                              const value = Math.max(1, Math.min(10, parseInt(e.target.value) || 1));
+                              setNewRun({
+                                ...newRun,
+                                runsPerTask: {
+                                  ...newRun.runsPerTask,
+                                  [testId]: value
+                                }
+                              });
+                            }}
+                            className="w-10 h-5 text-xs text-center border rounded px-0.5"
+                          />
+                          <span className="text-gray-500">×</span>
+                          <input
+                            type="number"
+                            min="0"
+                            max="10"
+                            value={newRun.valsPerTask?.[testId] ?? newRun.numVerificationRuns}
+                            onChange={(e) => {
+                              const value = Math.max(0, Math.min(10, parseInt(e.target.value) || 0));
+                              setNewRun({
+                                ...newRun,
+                                valsPerTask: {
+                                  ...newRun.valsPerTask,
+                                  [testId]: value
+                                }
+                              });
+                            }}
+                            className="w-10 h-5 text-xs text-center border rounded px-0.5"
+                            disabled={newRun.programmaticOnly}
+                          />
+                        </div>
                       </div>
                     ))}
                   </div>
                 </div>
-                <div className="w-1/3 h-full flex flex-col gap-3">
-                  {/* Compact filter panel */}
-                  <div className="border rounded-lg p-3 bg-gray-50">
-                    {/* Filters grid */}
-                    <div className="flex flex-col gap-2">
-                      {/* PR Link field for Longcut tests */}
-                      <div className="flex flex-row gap-2 items-center">
-                        <Label htmlFor="longcut-apiUrl" className="text-xs">
-                          API URL
-                        </Label>
-                        <Input
-                          id="longcut-apiUrl"
-                          value={newRun.prLink}
-                          onChange={(e) => setNewRun({ ...newRun, prLink: e.target.value })}
-                          placeholder="https://pr-xyz.shortcut.ai..."
-                          className="h-8 text-xs flex-1"
-                        />
-                      </div>
-                      {/* Horizontal layout: Filter by tags on left, dropdowns on right */}
-                      <div className="flex gap-3 mt-2">
-                        {/* Multi-Tag filter - left side */}
-                        <div className="flex-1 flex flex-col gap-1">
-                          <div className="flex items-center justify-between">
-                            <label className="text-xs font-medium text-gray-700">
-                              Filter by tags
-                            </label>
-                            {selectedTagFilters.size > 0 && (
-                              <div className="flex items-center gap-1">
-                                <button
-                                  onClick={() =>
-                                    setTagFilterMode(tagFilterMode === 'AND' ? 'OR' : 'AND')
-                                  }
-                                  className="text-xs px-1.5 py-0.5 rounded border border-gray-300 hover:bg-gray-100"
-                                  title="Toggle between AND/OR mode"
-                                >
-                                  {tagFilterMode}
-                                </button>
-                                <button
-                                  onClick={() => setSelectedTagFilters(new Set())}
-                                  className="text-xs text-red-600 hover:text-red-700"
-                                >
-                                  Clear
-                                </button>
-                              </div>
-                            )}
-                          </div>
-                          {/* Tag search bar */}
-                          <div className="relative">
-                            <Input
-                              type="text"
-                              value={tagSearchText}
-                              onChange={(e) => setTagSearchText(e.target.value)}
-                              onKeyDown={(e) => {
-                                if (e.key === 'Escape') {
-                                  setTagSearchText('');
-                                }
-                              }}
-                              placeholder="Search tags..."
-                              className="w-full h-6 text-xs pr-6"
-                            />
-                            {tagSearchText && (
-                              <button
-                                onClick={() => setTagSearchText('')}
-                                className="absolute right-1 top-1/2 transform -translate-y-1/2 text-gray-400 hover:text-gray-600"
-                              >
-                                <X className="w-3 h-3" />
-                              </button>
-                            )}
-                          </div>
-                          <div className="border rounded p-1.5 max-h-16 overflow-y-auto bg-white">
-                            <div className="flex flex-wrap gap-1">
-                              {filteredTags.length === 0 ? (
-                                <div className="text-xs text-gray-500 py-0.5">No tags found</div>
-                              ) : (
-                                filteredTags.map((tag) => {
-                                  const isSelected = selectedTagFilters.has(tag);
-                                  return (
-                                    <button
-                                      key={tag}
-                                      onClick={() => {
-                                        const newFilters = new Set(selectedTagFilters);
-                                        if (isSelected) {
-                                          newFilters.delete(tag);
-                                        } else {
-                                          newFilters.add(tag);
-                                        }
-                                        setSelectedTagFilters(newFilters);
-                                      }}
-                                      className={`text-xs px-1.5 py-0.5 rounded ${
-                                        isSelected
-                                          ? 'bg-blue-500 text-white'
-                                          : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
-                                      }`}
-                                    >
-                                      {tag}
-                                    </button>
-                                  );
-                                })
-                              )}
-                            </div>
-                          </div>
-                        </div>
-
-                        {/* Three compact dropdowns - right side */}
-                        <div className="flex flex-col gap-1">
-                          {/* Supplementary Files */}
-                          <div>
-                            <label className="text-xs font-medium text-gray-700">Has files</label>
-                            <select
-                              value={supplementaryFilesFilter}
-                              onChange={(e) => setSupplementaryFilesFilter(e.target.value)}
-                              className="w-full h-7 text-xs rounded border border-gray-300 px-1"
-                            >
-                              <option value="all">All</option>
-                              <option value="with">✓</option>
-                              <option value="without">✗</option>
-                            </select>
-                          </div>
-
-                          {/* Golden Query */}
-                          <div>
-                            <label className="text-xs font-medium text-gray-700">
-                              Has golden query
-                            </label>
-                            <select
-                              value={goldenQueriesFilter}
-                              onChange={(e) => setGoldenQueriesFilter(e.target.value)}
-                              className="w-full h-7 text-xs rounded border border-gray-300 px-1"
-                            >
-                              <option value="all">All</option>
-                              <option value="with">✓</option>
-                              <option value="without">✗</option>
-                            </select>
-                          </div>
-
-                          {/* Golden Diffs */}
-                          <div>
-                            <label className="text-xs font-medium text-gray-700">
-                              Has golden diff
-                            </label>
-                            <select
-                              value={goldenDiffsFilter}
-                              onChange={(e) => setGoldenDiffsFilter(e.target.value)}
-                              className="w-full h-7 text-xs rounded border border-gray-300 px-1"
-                            >
-                              <option value="all">All</option>
-                              <option value="with">✓</option>
-                              <option value="without">✗</option>
-                            </select>
-                          </div>
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-                  {/* Compact summary and controls */}
-                  <div className="flex items-center justify-between text-xs text-gray-500 px-1">
-                    <span>Showing {filteredTests.length} tests</span>
-                    <div className="flex items-center gap-2">
-                      <span>Default:</span>
-                      <input
-                        type="number"
-                        min="1"
-                        max="10"
-                        value={newRun.trialsPerTest}
-                        onChange={(e) => {
-                          const value = Math.max(1, Math.min(10, parseInt(e.target.value) || 1));
-                          setNewRun({ ...newRun, trialsPerTest: value });
-                        }}
-                        className="w-8 h-5 text-xs text-center border rounded px-0.5"
-                        title="Default runs per test"
-                      />
-                      <span>runs ×</span>
-                      <input
-                        type="number"
-                        min="0"
-                        max="10"
-                        value={newRun.numVerificationRuns}
-                        onChange={(e) => {
-                          const value = Math.max(0, Math.min(10, parseInt(e.target.value) || 0));
-                          setNewRun({ ...newRun, numVerificationRuns: value });
-                        }}
-                        className="w-8 h-5 text-xs text-center border rounded px-0.5"
-                        title="Default validations per run"
-                        disabled={newRun.programmaticOnly}
-                      />
-                      <span>vals</span>
-                      <input
-                        type="checkbox"
-                        id="programmaticOnlyLongcut"
-                        checked={newRun.programmaticOnly}
-                        onChange={(e) => setNewRun({ ...newRun, programmaticOnly: e.target.checked })}
-                        className="h-3 w-3 rounded border-gray-300"
-                        title="Programmatic verification only"
-                      />
-                    </div>
-                  </div>
-                  {/* Selected tests */}
-                  {newRun.selectedTests.size > 0 && (
-                    <div className="border rounded bg-white" style={{ overflowY: 'auto' }}>
-                      <div className="flex flex-col divide-y divide-gray-200">
-                        {Array.from(newRun.selectedTests).map((testId) => (
-                          <div
-                            key={testId}
-                            className="px-2 py-1.5 flex items-center justify-between hover:bg-gray-50"
-                          >
-                            {/* Remove button */}
-                            <button
-                              onClick={() => {
-                                const newSelected = new Set(newRun.selectedTests);
-                                newSelected.delete(testId);
-                                const newRunsPerTask = { ...newRun.runsPerTask };
-                                const newValsPerTask = { ...newRun.valsPerTask };
-                                delete newRunsPerTask[testId];
-                                delete newValsPerTask[testId];
-                                setNewRun({
-                                  ...newRun,
-                                  selectedTests: newSelected,
-                                  runsPerTask: newRunsPerTask,
-                                  valsPerTask: newValsPerTask
-                                });
-                              }}
-                              className="ml-1 mr-2 text-gray-400 hover:text-red-500 transition-colors cursor-pointer"
-                              title={`Remove ${testId}`}
-                            >
-                              <X className="w-4 h-4" />
-                            </button>
-                            <span
-                              className="text-xs text-gray-700 truncate flex-1 mr-2"
-                              title={testId}
-                            >
-                              {testId}
-                            </span>
-                            <div className="flex items-center gap-1">
-                              {/* Runs input */}
-                              <input
-                                type="number"
-                                min="1"
-                                max="10"
-                                value={newRun.runsPerTask?.[testId] ?? newRun.trialsPerTest}
-                                onChange={(e) => {
-                                  const value = Math.max(
-                                    1,
-                                    Math.min(10, parseInt(e.target.value) || 1)
-                                  );
-                                  setNewRun({
-                                    ...newRun,
-                                    runsPerTask: {
-                                      ...newRun.runsPerTask,
-                                      [testId]: value
-                                    }
-                                  });
-                                }}
-                                className="w-10 h-6 text-xs text-center border rounded px-0.5"
-                                title="Number of runs"
-                              />
-                              <span className="text-xs text-gray-500">runs ×</span>
-                              {/* Validations input */}
-                              <input
-                                type="number"
-                                min="0"
-                                max="10"
-                                value={newRun.valsPerTask?.[testId] ?? newRun.numVerificationRuns}
-                                onChange={(e) => {
-                                  const value = Math.max(
-                                    0,
-                                    Math.min(10, parseInt(e.target.value) || 0)
-                                  );
-                                  setNewRun({
-                                    ...newRun,
-                                    valsPerTask: {
-                                      ...newRun.valsPerTask,
-                                      [testId]: value
-                                    }
-                                  });
-                                }}
-                                className="w-10 h-6 text-xs text-center border rounded px-0.5"
-                                title="Validations per run"
-                                disabled={newRun.programmaticOnly}
-                              />
-                              <span className="text-xs text-gray-400 ml-1">vals</span>
-                            </div>
-                          </div>
-                        ))}
-                      </div>
-                    </div>
-                  )}
-                </div>
-              </div>
+              )}
             </div>
-          </TabsContent>
-        </Tabs>
+          </div>
+        </div>
 
-        {/* Footer buttons - outside of tabs */}
-        <div className="flex justify-between items-start mt-4 w-full">
+        {/* Footer Actions */}
+        <div className="flex justify-between items-center pt-4 border-t">
           <div className="flex flex-wrap gap-2">
             <Button
               variant="outline"
               size="sm"
               onClick={() => {
-                const allTestIds = new Set(filteredTests.map((t) => t.task_id));
-                setNewRun({ ...newRun, selectedTests: allTestIds });
+                const newSelected = new Set(newRun.selectedTests);
+                filteredTests.forEach((t) => newSelected.add(t.task_id));
+                setNewRun({ ...newRun, selectedTests: newSelected });
               }}
             >
-              Select All {selectedTagFilters.size > 0 ? `(${filteredTests.length})` : ''}
+              Select Page ({filteredTests.length})
             </Button>
             {newRun.selectedTests.size > 0 && (
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => setNewRun({ ...newRun, selectedTests: new Set() })}
-              >
-                Clear All
-              </Button>
-            )}
-            {newRun.selectedTests.size > 0 && activeTab === 'shortcut' && (
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={handleGenerateGoldenDiffs}
-                disabled={isGeneratingDiffs || loading}
-                className="text-blue-600 hover:text-blue-700 border-blue-300 hover:border-blue-400"
-              >
-                {isGeneratingDiffs ? (
-                  <RefreshCw className="w-4 h-4 mr-2 animate-spin" />
-                ) : (
-                  <FileSearch className="w-4 h-4 mr-2" />
-                )}
-                Generate Golden Diffs ({newRun.selectedTests.size})
-              </Button>
-            )}
-            {newRun.selectedTests.size > 0 && (
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={handleDeleteSelected}
-                disabled={isDeleting || loading}
-                className="text-red-600 hover:text-red-700 border-red-300 hover:border-red-400"
-              >
-                {isDeleting ? (
-                  <RefreshCw className="w-4 h-4 mr-2 animate-spin" />
-                ) : (
-                  <Trash2 className="w-4 h-4 mr-2" />
-                )}
-                Delete Selected ({newRun.selectedTests.size})
-              </Button>
-            )}
-            {newRun.selectedTests.size > 0 && (
-              <div className="flex items-center gap-2">
-                <div className="flex flex-col">
+              <>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => {
+                    const newSelected = new Set(newRun.selectedTests);
+                    filteredTests.forEach((t) => newSelected.delete(t.task_id));
+                    setNewRun({ ...newRun, selectedTests: newSelected });
+                  }}
+                >
+                  Deselect Page
+                </Button>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setNewRun({ ...newRun, selectedTests: new Set() })}
+                  className="text-red-600 border-red-300"
+                >
+                  Clear All ({newRun.selectedTests.size})
+                </Button>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={handleGenerateGoldenDiffs}
+                  disabled={isGeneratingDiffs || loading}
+                  className="text-blue-600 border-blue-300"
+                >
+                  {isGeneratingDiffs ? (
+                    <RefreshCw className="w-4 h-4 mr-2 animate-spin" />
+                  ) : (
+                    <FileSearch className="w-4 h-4 mr-2" />
+                  )}
+                  Golden Diffs
+                </Button>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={handleDeleteSelected}
+                  disabled={isDeleting || loading}
+                  className="text-red-600 border-red-300"
+                >
+                  {isDeleting ? (
+                    <RefreshCw className="w-4 h-4 mr-2 animate-spin" />
+                  ) : (
+                    <Trash2 className="w-4 h-4 mr-2" />
+                  )}
+                  Delete
+                </Button>
+                <div className="flex items-center gap-2">
                   <Input
                     value={bulkTagInput}
                     onChange={(e) => {
                       const value = e.target.value;
-                      // Validate: lowercase, no spaces (same as EditTestDialog)
                       const validTag = value.toLowerCase().replace(/\s+/g, '');
                       if (value !== validTag) {
                         setBulkTagError('Tags must be lowercase with no spaces');
@@ -1628,122 +1266,109 @@ export function NewRunDialog({
                         handleAddTagToSelected();
                       }
                     }}
-                    placeholder="Add tag to selected"
-                    className={`w-40 h-8 ${bulkTagError ? 'border-red-500' : ''}`}
+                    placeholder="Add tag"
+                    className={`w-32 h-8 ${bulkTagError ? 'border-red-500' : ''}`}
                     disabled={isAddingTags || loading}
                   />
-                  {bulkTagError && <p className="text-xs text-red-500 mt-1">{bulkTagError}</p>}
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={handleAddTagToSelected}
+                    disabled={isAddingTags || loading || !bulkTagInput || !!bulkTagError}
+                    className="text-purple-600 border-purple-300"
+                  >
+                    {isAddingTags ? (
+                      <RefreshCw className="w-4 h-4 mr-2 animate-spin" />
+                    ) : (
+                      <Tag className="w-4 h-4 mr-2" />
+                    )}
+                    Tag
+                  </Button>
                 </div>
+              </>
+            )}
+            {selectedTagFilters.size > 0 && filteredTests.length > 0 && (
+              <>
                 <Button
                   variant="outline"
                   size="sm"
-                  onClick={handleAddTagToSelected}
-                  disabled={isAddingTags || loading || !bulkTagInput || !!bulkTagError}
-                  className="text-purple-600 hover:text-purple-700 border-purple-300 hover:border-purple-400"
+                  onClick={() => {
+                    const url = `${MODAL_API_BASE_URL}/export-tests-by-tags`;
+                    const form = document.createElement('form');
+                    form.method = 'POST';
+                    form.action = url;
+                    form.target = '_blank';
+                    Array.from(selectedTagFilters).forEach((tag) => {
+                      const input = document.createElement('input');
+                      input.name = 'tags';
+                      input.value = tag;
+                      form.appendChild(input);
+                    });
+                    document.body.appendChild(form);
+                    form.submit();
+                    document.body.removeChild(form);
+                  }}
+                  className="text-green-600 border-green-300"
                 >
-                  {isAddingTags ? (
+                  <Download className="w-4 h-4 mr-2" />
+                  Export by Tags
+                </Button>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={handleDeleteByTag}
+                  disabled={isDeleting || loading}
+                  className="text-red-600 border-red-300"
+                >
+                  {isDeleting ? (
                     <RefreshCw className="w-4 h-4 mr-2 animate-spin" />
                   ) : (
-                    <Tag className="w-4 h-4 mr-2" />
+                    <Trash2 className="w-4 h-4 mr-2" />
                   )}
-                  Tag Selected ({newRun.selectedTests.size})
+                  Delete by Tags
                 </Button>
-              </div>
-            )}
-            {selectedTagFilters.size > 0 && filteredTests.length > 0 && (
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => {
-                  const url = `${MODAL_API_BASE_URL}/export-tests-by-tags`;
-                  const form = document.createElement('form');
-                  form.method = 'POST';
-                  form.action = url;
-                  form.target = '_blank';
-                  Array.from(selectedTagFilters).forEach((tag) => {
-                    const input = document.createElement('input');
-                    input.name = 'tags';
-                    input.value = tag;
-                    form.appendChild(input);
-                  });
-                  document.body.appendChild(form);
-                  form.submit();
-                  document.body.removeChild(form);
-                }}
-                className="text-green-600 hover:text-green-700 border-green-300 hover:border-green-400"
-              >
-                <Download className="w-4 h-4 mr-2" />
-                Export by Tags ({filteredTests.length})
-              </Button>
-            )}
-            {selectedTagFilters.size > 0 && filteredTests.length > 0 && (
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={handleDeleteByTag}
-                disabled={isDeleting || loading}
-                className="text-red-600 hover:text-red-700 border-red-300 hover:border-red-400"
-              >
-                {isDeleting ? (
-                  <RefreshCw className="w-4 h-4 mr-2 animate-spin" />
-                ) : (
-                  <Trash2 className="w-4 h-4 mr-2" />
-                )}
-                Delete All {filteredTests.length} by Tags
-              </Button>
+              </>
             )}
           </div>
 
-          <div className="flex h-full items-end flex-shrink-0">
-            <div className="flex items-center gap-2">
-              {newRun.selectedTests.size > 0 && (
-                <div className="text-xs text-gray-500 whitespace-nowrap">
-                  {(() => {
-                    let totalRuns = 0;
-                    let totalVals = 0;
+          <div className="flex items-center gap-2">
+            {newRun.selectedTests.size > 0 && (
+              <div className="text-xs text-gray-500 whitespace-nowrap">
+                {(() => {
+                  let totalRuns = 0;
+                  let totalVals = 0;
 
-                    if (activeTab === 'shortcut') {
-                      // Shortcut: each selected test uses global settings
-                      const numTests = newRun.selectedTests.size;
-                      totalRuns = numTests * newRun.trialsPerTest;
-                      totalVals = totalRuns * newRun.numVerificationRuns;
-                    } else {
-                      // Longcut: sum up individual test configurations
-                      Array.from(newRun.selectedTests).forEach((testId) => {
-                        const runs = newRun.runsPerTask?.[testId] ?? newRun.trialsPerTest;
-                        const vals = newRun.valsPerTask?.[testId] ?? newRun.numVerificationRuns;
-                        totalRuns += runs;
-                        totalVals += runs * vals;
-                      });
-                    }
-
-                    return `${totalRuns} runs, ${totalVals} vals, ${totalRuns + totalVals} total`;
-                  })()}
-                </div>
-              )}
-              <Button variant="outline" onClick={() => onOpenChange(false)}>
-                Cancel
-              </Button>
-              <Button
-                onClick={() => {
-                  if (activeTab === 'shortcut') {
-                    handleStartRun();
+                  if (newRun.runMode === 'shortcut') {
+                    const numTests = newRun.selectedTests.size;
+                    totalRuns = numTests * newRun.trialsPerTest;
+                    totalVals = totalRuns * newRun.numVerificationRuns;
                   } else {
-                    // TODO: once longcut is scaled out, turn this back on
-                    handleLongcutRun();
-                    // alert('Longcut is getting scaled out, please hold for the full release!');
+                    Array.from(newRun.selectedTests).forEach((testId) => {
+                      const runs = newRun.runsPerTask?.[testId] ?? newRun.trialsPerTest;
+                      const vals = newRun.valsPerTask?.[testId] ?? newRun.numVerificationRuns;
+                      totalRuns += runs;
+                      totalVals += runs * vals;
+                    });
                   }
-                }}
-                disabled={loading || !!urlError || newRun.selectedTests.size === 0}
-              >
-                {loading ? (
-                  <RefreshCw className="w-4 h-4 mr-2 animate-spin" />
-                ) : (
-                  <Play className="w-4 h-4 mr-2" />
-                )}
-                Start Benchmark ({newRun.selectedTests.size} selected)
-              </Button>
-            </div>
+
+                  return `${totalRuns} runs, ${totalVals} vals`;
+                })()}
+              </div>
+            )}
+            <Button variant="outline" onClick={() => onOpenChange(false)}>
+              Cancel
+            </Button>
+            <Button
+              onClick={handleStartRun}
+              disabled={loading || !!urlError || newRun.selectedTests.size === 0}
+            >
+              {loading ? (
+                <RefreshCw className="w-4 h-4 mr-2 animate-spin" />
+              ) : (
+                <Play className="w-4 h-4 mr-2" />
+              )}
+              Start Benchmark ({newRun.selectedTests.size})
+            </Button>
           </div>
         </div>
       </DialogContent>
