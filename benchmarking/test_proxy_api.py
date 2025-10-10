@@ -25,7 +25,7 @@ import requests
 
 # API Configuration
 API_BASE_URL = "https://shortcut-longdev--external-benchmark-api-main.modal.run"
-TEST_FILE_PATH = "/Users/shuying-clean/Github/fundamental-ocean/65afbc8a-89ca-4ad5-8d62-355bb401f61d.xlsx"
+TEST_FILE_PATH = "/Users/shuyingluo/GitHub/fundamental-ocean/benchmarking/service/routes/1_37-23_answer.xlsx"
 
 
 def test_submit_job():
@@ -65,7 +65,7 @@ def test_submit_job():
 
     try:
         response = requests.post(
-            f"{API_BASE_URL}/v1/benchmark/jobs",
+            f"{API_BASE_URL}/v1/benchmark/jobs/start",
             files=files,
         )
 

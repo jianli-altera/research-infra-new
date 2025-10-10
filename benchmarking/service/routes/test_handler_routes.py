@@ -630,7 +630,7 @@ async def delete_test_cases_by_tags(
     import shutil
 
     # First, get all test cases that match the tags
-    test_cases_to_delete = db.get_test_cases_by_tags(tags, require_all)
+    test_cases_to_delete = db.get_test_cases_paginated(tags=tags, page_size=10000)
 
     if not test_cases_to_delete:
         return JSONResponse(
@@ -888,7 +888,7 @@ async def export_tests_by_tags(
     from fastapi.responses import StreamingResponse
 
     # Get test cases that match the tags
-    test_cases = db.get_test_cases_by_tags(tags, require_all)
+    test_cases = db.get_test_cases_paginated(tags=tags, page_size=10000)
 
     if not test_cases:
         return JSONResponse(

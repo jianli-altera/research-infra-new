@@ -399,7 +399,9 @@ async def list_longcut_runs(hours: int = 48, max_benchmarks: int = 10) -> List[D
                 val_map = {}
 
                 for tag, count in tasks.items():
-                    tasks_from_tag = db.get_test_cases_by_tags([tag], require_all=True)
+                    tasks_from_tag = db.get_test_cases_paginated(
+                        tags=[tag], page_size=10000
+                    )
                     for task in tasks_from_tag:
                         task_map[task["task_id"]] = (
                             task_map.get(task["task_id"], 0) + count
@@ -1328,7 +1330,9 @@ async def start_longcut(request: StartLongcutBenchmarkRequest):
 
                 # Get test cases directly - this already contains all the data we need!
                 try:
-                    matching_tests = db.get_test_cases_by_tags(tags, require_all=True)
+                    matching_tests = db.get_test_cases_paginated(
+                        tags=tags, page_size=10000
+                    )
                 except Exception as e:
                     logging.error(f"Database error fetching tags {tags}: {str(e)}")
                     return JSONResponse(
@@ -1557,9 +1561,9 @@ async def start_benchmark(request: StartBenchmarkRequest):
                 tests_to_run = existing_metadata.tests
             elif existing_metadata.tags:
                 # Re-fetch tests by tags from the original run
-                matching_tests = db.get_test_cases_by_tags(
-                    existing_metadata.tags,
-                    require_all=existing_metadata.require_all_tags,
+                matching_tests = db.get_test_cases_paginated(
+                    tags=existing_metadata.tags,
+                    page_size=10000,
                 )
                 tests_to_run = {
                     test["task_id"]: existing_metadata.repeat_count
@@ -1605,7 +1609,6 @@ async def start_benchmark(request: StartBenchmarkRequest):
 
     # Calculate expected counts for database tracking
     # Note: We'll update this after spawning to get accurate total_tasks
-    total_tasks_expected = 0
     tasks_with_golden = 0
 
     # Continue with normal path if not reverifying
@@ -1616,11 +1619,12 @@ async def start_benchmark(request: StartBenchmarkRequest):
             tests_to_run = request.tests
         else:
             # Fetch tests by tags
-            matching_tests = db.get_test_cases_by_tags(
-                request.tags, require_all=request.require_all_tags
+            matching_tests = db.get_test_cases_paginated(
+                tags=request.tags,
+                page_size=10000,
             )
 
-            if not matching_tests:
+            if not matching_tests or not matching_tests.get("tests"):
                 return JSONResponse(
                     status_code=400,
                     content={"error": f"No test cases found with tags {request.tags}"},
@@ -1628,7 +1632,8 @@ async def start_benchmark(request: StartBenchmarkRequest):
 
             # Convert to dict with repeat_count for each test
             tests_to_run = {
-                test["task_id"]: request.repeat_count for test in matching_tests
+                test["task_id"]: request.repeat_count
+                for test in matching_tests["tests"]
             }
 
             logging.info(
@@ -1638,7 +1643,6 @@ async def start_benchmark(request: StartBenchmarkRequest):
     # Get all needed test cases in one query
     test_ids = list(tests_to_run.keys())
     test_cases_map = db.get_test_cases_by_ids(test_ids)
-    print("Fetched from DB!: ", test_cases_map)
 
     if not test_cases_map:
         return JSONResponse(
