@@ -60,9 +60,11 @@ from fundamental_ocean.migration.utils.programmatic_verification_utils import (
 from fundamental_ocean.migration.utils.gcs_benchmark_utils import (
     retrieve_shortcut_benchmark_from_gcs,
 )
+from fundamental_ocean.migration.shortcut_gcs_to_cloudsql import GCSToCloudSQLMigrator
 
 from fundamental_ocean.config import get_database_url
 import psycopg2
+import sys
 
 load_dotenv()
 
@@ -105,6 +107,7 @@ def retrieve_traces_for_benchmark(
     # Detect benchmark type
     is_longcut = "longcut" in benchmark_id.lower()
     benchmark_type = "longcut" if is_longcut else "shortcut"
+    print(f"benchmark_type: {benchmark_type}, is_longcut: {is_longcut}")
 
     print(f"🚀 Retrieving traces for {benchmark_type} benchmark: {benchmark_id}")
     print(f"📦 Using bucket: {bucket_name}")
@@ -229,26 +232,32 @@ def retrieve_shortcut_benchmark(
     try:
         # Import traces from GCS
         print("\n📥 Importing traces from GCS...")
-        imported_count = retrieve_shortcut_benchmark_from_gcs(
-            bucket_name, benchmark_id, conn, dry_run
+
+        # Check if a timeframe was provided for test mode
+        timeframe_days = None
+        if len(sys.argv) > 2:
+            try:
+                timeframe_days = int(sys.argv[2])
+                print(f"Test mode with timeframe: {timeframe_days} days")
+            except ValueError:
+                print("Invalid timeframe value, proceeding without timeframe filter")
+
+        migrator = GCSToCloudSQLMigrator(
+            connection_string or "",
+            bucket_name or "shortcut-bg-task",
+            timeframe_days,
         )
+        try:
+            migrator.connect_db()
+            migrator.setup_schema()
 
-        if imported_count == 0:
-            print("⚠️  No traces imported from GCS")
-        else:
-            print(f"✅ Successfully imported {imported_count} traces from GCS")
+            test_folder = f"task/{benchmark_id}"
+            migrator.migrate_task_to_cloudsql(test_folder)
 
-        # Run programmatic verification migration
-        print("\n🔄 Running programmatic verification migration...")
-        stats = migrate_programmatic_scores_for_benchmark(
-            conn=conn, benchmark_run_id=benchmark_id, dry_run=False
-        )
+        finally:
+            migrator.disconnect_db()
 
-        print("✅ Programmatic verification migration complete:")
-        print(f"   - Total records: {stats['total']}")
-        print(f"   - Migrated: {stats['migrated']}")
-        print(f"   - Already exists: {stats['already_exists']}")
-        print(f"   - Errors: {stats['errors']}")
+        return finalize_benchmark_import(bucket_name, benchmark_id, dry_run)
 
     except Exception as e:
         print(f"❌ Error during processing: {e}")
@@ -263,7 +272,7 @@ def retrieve_shortcut_benchmark(
 
     if local:
         print(
-            f"""To download the benchmark run: 
+            f"""To download the benchmark run:
 ocean db executions --filter "t.benchmark_run_id = '{benchmark_id}'" --format json > {benchmark_id}.json
 """
         )

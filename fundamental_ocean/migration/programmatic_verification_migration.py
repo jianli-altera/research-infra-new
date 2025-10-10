@@ -20,6 +20,7 @@ Usage:
     uv run python fundamental_ocean/migration/programmatic_verification_migration.py --dry-run
     uv run python fundamental_ocean/migration/programmatic_verification_migration.py --batch-size 1000
     uv run python fundamental_ocean/migration/programmatic_verification_migration.py --hours 5  # Process last 5 hours
+    uv run python fundamental_ocean/migration/programmatic_verification_migration.py --benchmark-run-id benchmark_20250905_173344_986a1a5c  # Process specific benchmark
 """
 
 import argparse
@@ -94,7 +95,7 @@ def find_trace_for_score(
     with conn.cursor(cursor_factory=RealDictCursor) as cur:
         # Find the trace - there should typically be only one per task/benchmark_run
         query = """
-            SELECT 
+            SELECT
                 t.id as trace_id,
                 t.task_id,
                 t.benchmark_run_id,
@@ -137,6 +138,7 @@ def migrate_programmatic_scores(
     batch_size: int = 1000,
     dry_run: bool = False,
     hours_back: Optional[int] = None,
+    benchmark_run_id: Optional[str] = None,
 ) -> Dict[str, int]:
     """
     Migrate programmatic scores from benchmark_programmatic_scores to verification_results.
@@ -146,6 +148,7 @@ def migrate_programmatic_scores(
         batch_size: Number of records to process per batch
         dry_run: If True, only simulate the migration
         hours_back: If specified, only process scores from the last N hours
+        benchmark_run_id: If specified, only process scores for this specific benchmark run
     """
     stats = {
         "total": 0,
@@ -159,7 +162,7 @@ def migrate_programmatic_scores(
         # First, check if benchmark_programmatic_scores table exists
         cur.execute("""
             SELECT EXISTS (
-                SELECT FROM information_schema.tables 
+                SELECT FROM information_schema.tables
                 WHERE table_name = 'benchmark_programmatic_scores'
             )
         """)
@@ -176,9 +179,25 @@ def migrate_programmatic_scores(
             time_filter_params = [f"{hours_back} hours"]
             print(f"🕐 Filtering to scores from the last {hours_back} hours")
 
+        # Build benchmark_run_id filter clause if specified
+        benchmark_filter_clause = ""
+        benchmark_filter_params = []
+        if benchmark_run_id is not None:
+            if time_filter_clause:
+                benchmark_filter_clause = f"{time_filter_clause} AND run_id = %s"
+                benchmark_filter_params = time_filter_params + [benchmark_run_id]
+            else:
+                benchmark_filter_clause = "WHERE run_id = %s"
+                benchmark_filter_params = [benchmark_run_id]
+            print(f"🎯 Filtering to scores for benchmark_run_id: {benchmark_run_id}")
+
+        # Use the appropriate filter clause
+        final_filter_clause = benchmark_filter_clause if benchmark_run_id else time_filter_clause
+        final_filter_params = benchmark_filter_params if benchmark_run_id else time_filter_params
+
         # Get total count
-        count_query = f"SELECT COUNT(*) as count FROM benchmark_programmatic_scores {time_filter_clause}"
-        cur.execute(count_query, time_filter_params)
+        count_query = f"SELECT COUNT(*) as count FROM benchmark_programmatic_scores {final_filter_clause}"
+        cur.execute(count_query, final_filter_params)
         total_count = cur.fetchone()["count"]
         print(f"📊 Found {total_count} programmatic scores to migrate")
 
@@ -189,11 +208,11 @@ def migrate_programmatic_scores(
             query = f"""
                 SELECT *
                 FROM benchmark_programmatic_scores
-                {time_filter_clause}
+                {final_filter_clause}
                 ORDER BY created_at
                 LIMIT %s OFFSET %s
             """
-            params = time_filter_params + [batch_size, offset]
+            params = final_filter_params + [batch_size, offset]
             cur.execute(query, params)
 
             scores = cur.fetchall()
@@ -342,7 +361,7 @@ def migrate_programmatic_scores(
 
                     cur.execute(
                         """
-                        UPDATE traces 
+                        UPDATE traces
                         SET verification_ids = %s
                         WHERE id = %s
                     """,
@@ -399,6 +418,11 @@ def main():
         type=int,
         help="Only process scores from the last N hours",
     )
+    parser.add_argument(
+        "--benchmark-run-id",
+        type=str,
+        help="Only process scores for this specific benchmark run ID",
+    )
 
     args = parser.parse_args()
 
@@ -425,8 +449,10 @@ def main():
         print(f"🔄 Starting migration with batch size: {args.batch_size}")
         if args.hours:
             print(f"🕐 Limiting to scores from the last {args.hours} hours")
+        if args.benchmark_run_id:
+            print(f"🎯 Processing only benchmark run: {args.benchmark_run_id}")
         stats = migrate_programmatic_scores(
-            conn, args.batch_size, args.dry_run, args.hours
+            conn, args.batch_size, args.dry_run, args.hours, args.benchmark_run_id
         )
 
         # Print summary

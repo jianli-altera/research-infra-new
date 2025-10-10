@@ -35,10 +35,10 @@ def retrieve_shortcut_benchmark_from_gcs(
     Returns:
         Number of traces successfully imported
     """
-    benchmark_folder = f"benchmark_runs/{benchmark_id}"
+    benchmark_folder = f"task/{benchmark_id}"
     storage_client = create_gcs_client()
 
-    print(f"\n📂 Retrieving shortcut benchmark from GCS: {benchmark_folder}")
+    print(f"\n📂 Retrieving shortcut benchmark from GCS: {bucket_name}/{benchmark_folder}")
 
     # Find all task run folders
     run_folders = find_task_run_folders(bucket_name, benchmark_folder)
@@ -105,7 +105,7 @@ def task_already_exists(conn, benchmark_run_id: str, task_id: str) -> bool:
     with conn.cursor() as cur:
         cur.execute(
             """
-            SELECT COUNT(*) FROM traces 
+            SELECT COUNT(*) FROM traces
             WHERE benchmark_run_id = %s AND task_id = %s
             """,
             (benchmark_run_id, task_id),
@@ -375,7 +375,7 @@ def insert_trace(conn, trace: BenchmarkExecution, agent_trace_uuid: str) -> str:
                 source, benchmark_run_id, task_id, verification_ids
             )
             VALUES (
-                'benchmark', %(agent_trace_id)s, %(output_files)s, 
+                'benchmark', %(agent_trace_id)s, %(output_files)s,
                 %(code_execution_environment)s, %(started_at)s, %(ended_at)s,
                 %(duration_ms)s, %(metadata)s, %(execution_context)s,
                 %(source)s, %(benchmark_run_id)s, %(task_id)s, %(verification_ids)s
@@ -430,12 +430,12 @@ def insert_verification_result(
         cur.execute(
             """
             INSERT INTO verification_results (
-                verification_id, trace_id, task_id, benchmark_run_id, type, score, reason, 
+                verification_id, trace_id, task_id, benchmark_run_id, type, score, reason,
                 output_files, verifier_trace_id, started_at, ended_at, duration_ms, metadata
             )
             VALUES (
-                %(verification_id)s, %(trace_id)s, %(task_id)s, %(benchmark_run_id)s, %(type)s, 
-                %(score)s, %(reason)s, %(output_files)s, %(verifier_trace_id)s, %(started_at)s, 
+                %(verification_id)s, %(trace_id)s, %(task_id)s, %(benchmark_run_id)s, %(type)s,
+                %(score)s, %(reason)s, %(output_files)s, %(verifier_trace_id)s, %(started_at)s,
                 %(ended_at)s, %(duration_ms)s, %(metadata)s
             )
             ON CONFLICT (trace_id, verification_id) DO NOTHING

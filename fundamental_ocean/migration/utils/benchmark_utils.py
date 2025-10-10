@@ -110,38 +110,17 @@ def check_benchmark_exists(ocean, benchmark_id: str) -> bool:
     print("\n🔍 Checking if benchmark already exists in database...")
 
     try:
-        # Build filter
-        filter_str = f"t.benchmark_run_id = '{benchmark_id}'"
-
-        # Parse filter condition
-        where_clause, having_clause = ocean.db.parse_filter_condition(filter_str)
-
         # Execute query
-        existing_results = ocean.db.query_executions(
-            where_clause=where_clause,
-            having_clause=having_clause,
-            limit=1,  # We just need to know if any exist
-            exclude_fields=[],
+        existing_results = ocean.executions.query(
+            benchmark_run_id=benchmark_id,
         )
 
         if existing_results:
             print(f"\n⚠️  Benchmark '{benchmark_id}' already exists in database!")
-
-            # Show full summary
-            all_results = ocean.db.query_executions(
-                where_clause=where_clause,
-                having_clause=having_clause,
-                limit=None,
-                exclude_fields=[],
-            )
-
-            print(f"   Found {len(all_results)} execution(s)")
-            ocean.db.print_query_summary(
-                "executions", all_results, filter_str, None, []
-            )
+            print(f"Found {len(existing_results)} executions")
 
             print("\n✅ Skipping import - benchmark already exists in database")
-            return True
+            return False
         else:
             print("✅ Benchmark not found in database, proceeding with import...")
             return False
@@ -163,22 +142,14 @@ def show_benchmark_summary(ocean, benchmark_id: str):
     print("\n📊 Running query to show...")
 
     try:
-        # Build filter
-        filter_str = f"t.benchmark_run_id = '{benchmark_id}'"
-
-        # Parse filter condition
-        where_clause, having_clause = ocean.db.parse_filter_condition(filter_str)
-
         # Execute query
-        results = ocean.db.query_executions(
-            where_clause=where_clause,
-            having_clause=having_clause,
-            limit=None,
-            exclude_fields=[],
+        results = ocean.executions.query(
+            benchmark_run_id=benchmark_id,
         )
 
         # Print summary
-        ocean.db.print_query_summary("executions", results, filter_str, None, [])
+        print(f"\n📝 Summary of {benchmark_id}:")
+        print(f"Found {len(results)} executions")
 
     except Exception as e:
         print(f"⚠️  Error running query summary: {e}")
