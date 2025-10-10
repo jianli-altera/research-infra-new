@@ -5,6 +5,7 @@ from pydantic import BaseModel, Field
 # DAO Models
 # ============================================================================
 
+
 class AgentTrace(BaseModel):
     agent_name: str  # verifier, shortcut, longcut
     trace_id: str
@@ -82,28 +83,37 @@ class BenchmarkExecution(BaseExecution):
     )
     source: str = Field(default="benchmark")
 
+
 class ExecutionAnalysis(BaseModel):
     """Analysis of an execution"""
 
-    benchmark_run_id: str | None = None # From BenchmarkExecution: benchmark_run_id
-    task_id: str | None = None # From task.json: task_id (e.g., "Task_35_run_1")
-    trace_ids: list[str] | None = None # From BaseExecution: AgentTrace: trace_id for BaseExecution
+    benchmark_run_id: str | None = None  # From BenchmarkExecution: benchmark_run_id
+    task_id: str | None = None  # From task.json: task_id (e.g., "Task_35_run_1")
+    trace_ids: list[str] | None = (
+        None  # From BaseExecution: AgentTrace: trace_id for BaseExecution
+    )
     created_at: str
     updated_at: str
     analysis: str = Field(default="")
+
 
 # ============================================================================
 # API Models
 # ============================================================================
 
+
 class TaskResponse(Task):
     pass
+
 
 class VerificationResultResponse(VerificationResult):
     pass
 
+
 class BenchmarkExecutionResponse(BenchmarkExecution):
-    verifications: list[VerificationResultResponse] | None = None  # Full verification results
+    verifications: list[VerificationResultResponse] | None = (
+        None  # Full verification results
+    )
     # Verification statistics from database aggregation
     avg_verification_score: float | None = None
     verification_count: int | None = None
@@ -112,8 +122,24 @@ class BenchmarkExecutionResponse(BenchmarkExecution):
     # Execution analyses
     execution_analyses: list[ExecutionAnalysis] | None = None
 
+
 class UserExecutionResponse(UserExecution):
     execution_analyses: ExecutionAnalysis | None = None
 
+
 class ExecutionAnalysisResponse(ExecutionAnalysis):
     pass
+
+
+class RepoData(BaseModel):
+    repo_name: str
+    repo_url: str
+    repo_commit: str
+    repo_commit_timestamp: str
+    commit_author_name: str | None = None
+    commit_author_email: str | None = None
+    commit_message: str | None = None
+    base_branch: str | None = None  # Branch that this commit was merged into
+    tags: list[str] | None = None
+    # Additional metadata for repo-specific fields
+    metadata: dict[str, Any] | None = None

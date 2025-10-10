@@ -5,6 +5,7 @@ LangSmith-specific helper functions for processing traces.
 
 from typing import Dict, List, Optional
 from fundamental_ocean.models.models import AgentTrace, BaseExecution
+from fundamental_ocean.db.repodata import get_tools_from_repodata
 from fundamental_ocean.migration.utils.db_utils import (
     insert_agent_trace,
     insert_user_execution_trace,
@@ -103,9 +104,12 @@ def create_agent_trace(trace_id: str, thread_runs: List[Dict]) -> AgentTrace:
 
     # Extract tools if available
     tools = {}
+    commit_id = None
     for run in thread_runs:
         if run.get("tools"):
             tools.update(run["tools"])
+            if run["metadata"].get("commit_id"):
+                commit_id = run["metadata"]["commit_id"]
     # Sanitize tools to handle any UUID objects
     agent_trace.tools = sanitize_for_json(tools) if tools else None
 
@@ -119,6 +123,7 @@ def create_agent_trace(trace_id: str, thread_runs: List[Dict]) -> AgentTrace:
             "extracted_at": datetime.now(timezone.utc).isoformat(),
         }
     )
+    agent_trace.tools = get_tools_from_repodata("lyfegame/longcut", commit_id)
 
     return agent_trace
 
@@ -164,6 +169,7 @@ def create_execution_trace(trace_id: str, thread_runs: List[Dict]) -> BaseExecut
 
     # Sanitize metadata to handle any UUID objects
     execution.metadata = sanitize_for_json(metadata)
+
     execution.execution_context = {"commit_id": commit_id}
 
     return execution

@@ -370,6 +370,7 @@ class GCSToCloudSQLMigrator:
             if task_id
             else f"{request_id}_{trace_hash}"
         )
+        commit_id = metadata.get("agent_commit_id")
 
         agent_trace = AgentTrace(
             agent_name="shortcut",
@@ -406,7 +407,7 @@ class GCSToCloudSQLMigrator:
             execution_context={
                 "shortcut_deployment_url": metadata.get("target_url"),
                 "pr_link": metadata.get("pr_link"),
-                "agent_commit_id": metadata.get("agent_commit_id"),
+                "agent_commit_id": commit_id,
             },
             verification_ids=[vr.verification_id for vr in verification_results],
             source="benchmark",

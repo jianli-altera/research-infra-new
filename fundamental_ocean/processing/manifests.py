@@ -340,3 +340,4 @@ class ManifestInterface:
         manifest.save(manifest_path)
 
         return manifest_path
+
