@@ -65,7 +65,7 @@ async def get_benchmark_scores(
             f"🔵 Fetching scores from database, task_id: {task_id}, model: {model}, tags: {tags}, date_from: {from_date}, date_to: {to_date}, run_id: {run_id}"
         )
         # Fetch from database
-        db_results = db.get_scores(
+        db_results = await db.get_scores(
             task_id=task_id,
             date_from=from_date,
             date_to=to_date,
@@ -157,7 +157,9 @@ async def get_baselines(
     Returns a dictionary with task_id as key and score as value.
     """
     db = BenchmarkDatabase()
-    baselines = db.get_baselines(task_id=task_id, tags=tags, target_url=target_url)
+    baselines = await db.get_baselines(
+        task_id=task_id, tags=tags, target_url=target_url
+    )
     return JSONResponse(content=baselines)
 
 
@@ -192,7 +194,7 @@ async def get_task_details_csv(
 
     try:
         # Batch fetch all required data
-        programmatic_scores = db.get_programmatic_scores(run_id=benchmark_id)
+        programmatic_scores = await db.get_programmatic_scores(run_id=benchmark_id)
 
         if not programmatic_scores:
             return JSONResponse(
@@ -202,7 +204,7 @@ async def get_task_details_csv(
                 },
             )
 
-        baselines = db.get_baselines()
+        baselines = await db.get_baselines()
 
         # Extract unique task IDs and batch fetch test cases
         task_ids = list(
@@ -211,7 +213,7 @@ async def get_task_details_csv(
                 for score in programmatic_scores
             )
         )
-        test_cases_map = db.get_test_cases_by_ids(task_ids)
+        test_cases_map = await db.get_test_cases_by_ids(task_ids)
 
         # Create CSV in memory
         output = io.StringIO()

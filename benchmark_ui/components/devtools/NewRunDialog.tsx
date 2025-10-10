@@ -38,8 +38,8 @@ interface NewRunDialogProps {
   loading?: boolean;
   // Pagination props
   currentPage?: number;
-  totalPages?: number;
-  totalCount?: number;
+  hasNext?: boolean;
+  hasPrev?: boolean;
   onPageChange?: (page: number, tags?: string[], search?: string) => void;
   // Tags props
   allTags?: string[];
@@ -94,8 +94,8 @@ export function NewRunDialog({
   onRefreshTests,
   loading = false,
   currentPage = 1,
-  totalPages = 1,
-  totalCount = 0,
+  hasNext = false,
+  hasPrev = false,
   onPageChange,
   allTags = [],
   onTagsUpdate
@@ -889,7 +889,7 @@ export function NewRunDialog({
 
               {/* Filter Summary */}
               <div className="text-xs text-gray-500 pt-2 border-t">
-                Showing {filteredTests.length} of {totalCount} tests
+                Showing {filteredTests.length} tests on this page
                 {newRun.selectedTests.size > 0 && (
                   <div className="mt-1 font-semibold text-blue-600">
                     ✓ {newRun.selectedTests.size} total selected
@@ -968,7 +968,7 @@ export function NewRunDialog({
                   })()}
                 </div>
                 {/* Pagination Controls */}
-                {totalPages > 1 && (
+                {(hasNext || hasPrev) && (
                   <div className="flex items-center gap-2">
                     <Button
                       variant="outline"
@@ -983,12 +983,12 @@ export function NewRunDialog({
                           );
                         }
                       }}
-                      disabled={currentPage === 1 || testsLoading}
+                      disabled={!hasPrev || testsLoading}
                     >
                       <ChevronLeft className="w-4 h-4" />
                     </Button>
                     <span className="text-xs text-gray-600">
-                      Page {currentPage} of {totalPages}
+                      Page {currentPage}
                     </span>
                     <Button
                       variant="outline"
@@ -1003,7 +1003,7 @@ export function NewRunDialog({
                           );
                         }
                       }}
-                      disabled={currentPage === totalPages || testsLoading}
+                      disabled={!hasNext || testsLoading}
                     >
                       <ChevronRight className="w-4 h-4" />
                     </Button>

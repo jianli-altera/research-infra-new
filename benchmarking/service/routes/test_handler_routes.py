@@ -71,7 +71,7 @@ async def create_test_case(
         )
 
     # Check if test already exists
-    existing_test = db.get_test_case(task_id)
+    existing_test = await db.get_test_case(task_id)
     if existing_test:
         return JSONResponse(
             status_code=400,
@@ -137,7 +137,7 @@ async def create_test_case(
     test_case["tags"] = tag_list
 
     # Save to database
-    success = db.create_test_case(test_case)
+    success = await db.create_test_case(test_case)
     if not success:
         return JSONResponse(
             status_code=500,
@@ -189,7 +189,7 @@ async def update_test_case(
     print(f"Updating test '{task_id}' with tags: {tags}")
 
     # Get existing test case
-    test_to_update = db.get_test_case(task_id)
+    test_to_update = await db.get_test_case(task_id)
     if not test_to_update:
         return JSONResponse(
             status_code=404,
@@ -297,7 +297,7 @@ async def update_test_case(
         )
 
     # Update in database
-    success = db.update_test_case(task_id, updates)
+    success = await db.update_test_case(task_id, updates)
     if not success:
         return JSONResponse(
             status_code=500,
@@ -323,7 +323,7 @@ async def update_test_case(
             # Continue anyway - the test is updated, diff can be regenerated later
 
     # Get updated test for response
-    test_to_update = db.get_test_case(task_id)
+    test_to_update = await db.get_test_case(task_id)
 
     # Apply file path fix before returning
     fix_file_paths(test_to_update)
@@ -345,7 +345,7 @@ async def delete_test_case(task_id: str):
     import shutil
 
     # Get test for response before deleting
-    test_to_delete = db.get_test_case(task_id)
+    test_to_delete = await db.get_test_case(task_id)
     if not test_to_delete:
         return JSONResponse(
             status_code=404,
@@ -363,7 +363,7 @@ async def delete_test_case(task_id: str):
         print(f"Warning: Could not delete directory {test_dir}: {e}")
 
     # Delete from database
-    success = db.delete_test_case(task_id)
+    success = await db.delete_test_case(task_id)
     if not success:
         return JSONResponse(
             status_code=500,
@@ -408,7 +408,7 @@ async def delete_test_cases_batch(task_ids: List[str] = Body(..., embed=True)):
     # Get test cases before deleting for response
     tests_to_delete = []
     for task_id in task_ids:
-        test = db.get_test_case(task_id)
+        test = await db.get_test_case(task_id)
         if test:
             tests_to_delete.append(test)
 
@@ -425,7 +425,7 @@ async def delete_test_cases_batch(task_ids: List[str] = Body(..., embed=True)):
             logging.warning(f"Could not delete directory {test_dir}: {e}")
 
     # Delete from database in batch
-    result = db.delete_test_cases_batch(task_ids)
+    result = await db.delete_test_cases_batch(task_ids)
 
     if not result["success"]:
         return JSONResponse(
@@ -469,7 +469,7 @@ async def set_test_tags(task_id: str, request: SetTagsRequest = Body(...)):
         JSON response with success status and updated test case
     """
     # Check if test exists
-    test_case = db.get_test_case(task_id)
+    test_case = await db.get_test_case(task_id)
     if not test_case:
         return JSONResponse(
             status_code=404,
@@ -477,7 +477,7 @@ async def set_test_tags(task_id: str, request: SetTagsRequest = Body(...)):
         )
 
     # Set the tags using dedicated function
-    success = db.set_test_tags(task_id, request.tags)
+    success = await db.set_test_tags(task_id, request.tags)
     if not success:
         return JSONResponse(
             status_code=500,
@@ -485,7 +485,7 @@ async def set_test_tags(task_id: str, request: SetTagsRequest = Body(...)):
         )
 
     # Get updated test for response
-    updated_test = db.get_test_case(task_id)
+    updated_test = await db.get_test_case(task_id)
 
     # Apply file path fix before returning
     fix_file_paths(updated_test)
@@ -503,8 +503,7 @@ async def set_test_tags(task_id: str, request: SetTagsRequest = Body(...)):
 @test_handler_router.get("/tests")
 async def get_all_test_cases():
     """Get all test cases from database"""
-    result = db.get_test_cases_paginated(page=1, page_size=10000)
-    test_cases = result.get("tests", [])
+    test_cases = await db.get_test_cases_paginated(page=1, page_size=10000)
 
     # Apply file path fix to all test cases
     for test_case in test_cases:
@@ -532,7 +531,8 @@ async def get_benchmark_tasks(
         search: Optional search string to filter by task_id, user_query, or tags (case-insensitive)
 
     Returns:
-        JSON with test cases, pagination info
+        JSON with test cases and pagination info (has_next, has_prev)
+        Note: Total count is not included to improve performance
     """
     # Log incoming request parameters
     logging.info(
@@ -551,33 +551,28 @@ async def get_benchmark_tasks(
     # Pass None if tags list is empty
     tags_to_filter = tags if tags and len(tags) > 0 else None
     search_to_filter = search if search and search.strip() else None
-    result = db.get_test_cases_paginated(
+    paginated_test_cases = await db.get_test_cases_paginated(
         page=page, page_size=page_size, tags=tags_to_filter, search=search_to_filter
     )
-    paginated_test_cases = result["tests"]
-    total_count = result["total_count"]
 
-    logging.info(
-        f"Database returned {len(paginated_test_cases)} tests, total_count={total_count}"
-    )
+    logging.info(f"Database returned {len(paginated_test_cases)} tests")
 
     # Apply file path fix to paginated test cases
     for test_case in paginated_test_cases:
         fix_file_paths(test_case)
 
-    # Calculate pagination metadata
-    total_pages = (total_count + page_size - 1) // page_size if total_count > 0 else 1
+    # Calculate pagination metadata based on results returned
+    # If we got a full page, assume there might be more
+    has_next = len(paginated_test_cases) == page_size
 
-    # Return paginated response
+    # Return paginated response without total_count
     return JSONResponse(
         content={
             "tests": paginated_test_cases,
             "pagination": {
                 "page": page,
                 "page_size": page_size,
-                "total_count": total_count,
-                "total_pages": total_pages,
-                "has_next": page < total_pages,
+                "has_next": has_next,
                 "has_prev": page > 1,
             },
         }
@@ -587,14 +582,14 @@ async def get_benchmark_tasks(
 @test_handler_router.get("/tags")
 async def get_all_tags():
     """Get all tags from database"""
-    tags = db.get_all_tags()
+    tags = await db.get_all_tags()
     return JSONResponse(content=tags)
 
 
 @test_handler_router.get("/tests/{task_id}")
 async def get_test_case_by_id(task_id: str):
     """Get a test case from database"""
-    test_case = db.get_test_case(task_id)
+    test_case = await db.get_test_case(task_id)
 
     # Apply file path fix
     fix_file_paths(test_case)
@@ -605,8 +600,7 @@ async def get_test_case_by_id(task_id: str):
 @test_handler_router.post("/tests-by-tags")
 async def get_test_cases_by_tags(tags: List[str] = Form(...)):
     """Get test cases from database"""
-    result = db.get_test_cases_paginated(tags=tags, page=1, page_size=10000)
-    test_cases = result.get("tests", [])
+    test_cases = db.get_test_cases_paginated(tags=tags, page=1, page_size=10000)
 
     # Apply file path fix to all test cases
     for test_case in test_cases:
@@ -630,7 +624,7 @@ async def delete_test_cases_by_tags(
     import shutil
 
     # First, get all test cases that match the tags
-    test_cases_to_delete = db.get_test_cases_paginated(tags=tags, page_size=10000)
+    test_cases_to_delete = await db.get_test_cases_paginated(tags=tags, page_size=10000)
 
     if not test_cases_to_delete:
         return JSONResponse(
@@ -659,7 +653,7 @@ async def delete_test_cases_by_tags(
             file_deletion_errors.append({"task_id": task_id, "error": str(e)})
 
     # Delete from database in batch - much faster!
-    result = db.delete_test_cases_batch(task_ids)
+    result = await db.delete_test_cases_batch(task_ids)
 
     if not result["success"]:
         return JSONResponse(
@@ -770,7 +764,7 @@ async def export_test_case(task_id: str):
     from fastapi.responses import StreamingResponse
 
     # Get test case from database
-    test_case = db.get_test_case(task_id)
+    test_case = await db.get_test_case(task_id)
     if not test_case:
         return JSONResponse(
             status_code=404, content={"error": f"Test case '{task_id}' not found"}
@@ -808,7 +802,7 @@ async def regenerate_golden_diffs(test_ids: Optional[List[str]] = Form(None)):
         task_ids = test_ids
     else:
         # Get all test cases and extract their IDs
-        tests = db.get_all_test_cases()
+        tests = await db.get_all_test_cases()
         task_ids = [test.get("task_id") for test in tests if test.get("task_id")]
 
     # Spawn all Modal functions in parallel

@@ -48,7 +48,7 @@ def resolve_path(path: str) -> str:
 
 
 # Helper function to save score and track benchmark progress
-def save_score_and_track_progress(
+async def save_score_and_track_progress(
     benchmark_id: str,
     task_id: str,
     score: float,
@@ -113,19 +113,17 @@ def save_score_and_track_progress(
         )
 
         # Save to programmatic scores table
-        db.save_programmatic_score(score_data, verification_type)
+        await db.save_programmatic_score(score_data, verification_type)
 
         # Update benchmark run progress
-        db.increment_programmatic_complete(benchmark_id)
+        await db.increment_programmatic_complete(benchmark_id)
 
-        logger.info(
-            f"Saved score to benchmark {benchmark_id} for task {task_id}"
-        )
+        logger.info(f"Saved score to benchmark {benchmark_id} for task {task_id}")
     except Exception as e:
         logger.error(f"Failed to save benchmark score: {e}")
 
 
-def get_and_validate_test_case(task_id: str) -> tuple[dict, str, str]:
+async def get_and_validate_test_case(task_id: str) -> tuple[dict, str, str]:
     """
     Get test case from database and validate that all required files exist.
 
@@ -139,7 +137,7 @@ def get_and_validate_test_case(task_id: str) -> tuple[dict, str, str]:
         ValueError: If test case not found or files missing
     """
     # Get test case from database
-    test_case = db.get_test_case(task_id)
+    test_case = await db.get_test_case(task_id)
     if not test_case:
         raise ValueError(f"Test case '{task_id}' not found in database")
 
@@ -298,9 +296,7 @@ async def register_benchmark(
 
     except Exception as e:
         logger.error(f"Benchmark registration failed: {str(e)}")
-        return RegisterBenchmarkResponse(
-            benchmark_id="", success=False, error=str(e)
-        )
+        return RegisterBenchmarkResponse(benchmark_id="", success=False, error=str(e))
 
 
 @learning_router.post("/verify")
@@ -317,9 +313,11 @@ async def verify(request: VerificationRequest) -> VerificationResponse:
 
     try:
         # Get and validate test case
-        test_case, initial_file_path, golden_file_path = get_and_validate_test_case(
-            request.task_id
-        )
+        (
+            test_case,
+            initial_file_path,
+            golden_file_path,
+        ) = await get_and_validate_test_case(request.task_id)
 
         # Resolve agent output path
         agent_output_path = resolve_path(request.output_file)
@@ -397,7 +395,7 @@ async def verify(request: VerificationRequest) -> VerificationResponse:
 
         # If benchmark_id provided, save score to database and track progress
         if request.benchmark_id:
-            save_score_and_track_progress(
+            await save_score_and_track_progress(
                 benchmark_id=request.benchmark_id,
                 task_id=request.task_id,
                 score=score,
@@ -425,6 +423,7 @@ async def verify(request: VerificationRequest) -> VerificationResponse:
     except Exception as e:
         logger.error(f"Verification failed: {str(e)}")
         import traceback
+
         logger.error(traceback.format_exc())
         return VerificationResponse(
             score=0.0, verification_type="error", success=False, error=str(e)
@@ -466,9 +465,11 @@ async def verify_with_file(
 
     try:
         # Get and validate test case
-        test_case, initial_file_path, golden_file_path = get_and_validate_test_case(
-            task_id
-        )
+        (
+            test_case,
+            initial_file_path,
+            golden_file_path,
+        ) = await get_and_validate_test_case(task_id)
 
         # Extract metadata from test case
         tags = test_case.get("tags", [])
@@ -535,7 +536,7 @@ async def verify_with_file(
 
         # If benchmark_id provided, save score to database and track progress
         if benchmark_id:
-            save_score_and_track_progress(
+            await save_score_and_track_progress(
                 benchmark_id=benchmark_id,
                 task_id=task_id,
                 score=score,
@@ -594,6 +595,7 @@ async def verify_with_file(
     except Exception as e:
         logger.error(f"Verification with file failed: {str(e)}")
         import traceback
+
         logger.error(traceback.format_exc())
 
         return JSONResponse(

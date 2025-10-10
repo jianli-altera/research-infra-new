@@ -145,17 +145,22 @@ def release_playwright_slot(token: int):
     image=image,
     volumes={"/data": gcp_test_bucket},
     secrets=[gcs_secret],  # For PostgreSQL access
-    min_containers=3,
-    buffer_containers=3,
+    keep_warm=3,  # Keep 3 containers always warm (replaces min_containers)
+    max_containers=10,  # Cap maximum containers to avoid runaway scaling
+    container_idle_timeout=600,  # Keep containers alive for 10 minutes after last request
     proxy=proxy,
     timeout=1800,  # 30 minutes timeout to handle large golden diff generation
 )
+@modal.concurrent(
+    max_inputs=100, target_inputs=50
+)  # Enable concurrent request handling
 @modal.asgi_app()
 def benchmark_api():
     """
     Minimal FastAPI app for listing benchmark runs in /data/task/benchmark*
+    Uses FastAPI's lifespan context manager to initialize DB pool once per container.
     """
-
+    from contextlib import asynccontextmanager
     from service.routes.benchmark_routes import benchmark_router
     from service.routes.helper_routes import helper_router
     from service.routes.learning_routes import learning_router
@@ -164,7 +169,24 @@ def benchmark_api():
     from fastapi import FastAPI
     from fastapi.middleware.cors import CORSMiddleware
 
-    web_app = FastAPI(title="Benchmark API")
+    @asynccontextmanager
+    async def lifespan(app: FastAPI):
+        """FastAPI lifespan - runs once per Modal container"""
+        # Startup: Initialize database pool
+        logging.info("🚀 [Lifespan startup] Initializing database connection pool...")
+        await BenchmarkDatabase.initialize_pool()
+        logging.info(
+            "✅ [Lifespan startup] Database pool ready for concurrent requests"
+        )
+
+        yield  # App runs here
+
+        # Shutdown: Close database pool
+        logging.info("🛑 [Lifespan shutdown] Closing database connection pool...")
+        await BenchmarkDatabase.close_pool()
+        logging.info("✅ [Lifespan shutdown] Database pool closed")
+
+    web_app = FastAPI(title="Benchmark API", lifespan=lifespan)
 
     web_app.add_middleware(
         CORSMiddleware,
@@ -460,7 +482,7 @@ async def run_shortcut(
 
         # Track benchmark progress
         db = BenchmarkDatabase()
-        safe_track_benchmark(
+        await safe_track_benchmark(
             db, "stage1", task_definition.request_id, success=result.success
         )
 
@@ -674,7 +696,7 @@ async def run_longcut(
 
                     # Track benchmark failure
                     db = BenchmarkDatabase()
-                    safe_track_benchmark(
+                    await safe_track_benchmark(
                         db, "stage1", run_definition.benchmark_id, success=False
                     )
 
@@ -711,7 +733,7 @@ async def run_longcut(
 
     # Track benchmark success
     db = BenchmarkDatabase()
-    safe_track_benchmark(db, "stage1", run_definition.benchmark_id, success=True)
+    await safe_track_benchmark(db, "stage1", run_definition.benchmark_id, success=True)
 
     # step 4: wrap up the test and check for golden validation; output is at
     #         located at gs://shortcut_bg_task/benchmark_runs/{BENCHMARK_ID}/{TASK_ID}/{RUN_ID}/output.xlsx
@@ -1144,7 +1166,7 @@ async def run_unified_verification(
     # Track verification completion (skip for programmatic-only)
     if not programmatic_only:
         benchmark_run_id = request_id if is_shortcut else run_definition.benchmark_id
-        safe_track_benchmark(db, "verification", benchmark_run_id)
+        await safe_track_benchmark(db, "verification", benchmark_run_id)
 
     # Handle longcut-specific DynamoDB updates
     if is_longcut:
@@ -1362,7 +1384,7 @@ async def run_programmatic_verification(
         )
 
         # Track programmatic completion
-        safe_track_benchmark(db, "programmatic", task_definition.request_id)
+        await safe_track_benchmark(db, "programmatic", task_definition.request_id)
 
         return score / 10.0  # Return as 0-1 scale for consistency with old function
 

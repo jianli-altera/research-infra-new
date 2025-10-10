@@ -27,8 +27,8 @@ function DevToolsPage() {
   // Pagination state for tests
   const [testsPagination, setTestsPagination] = useState({
     currentPage: 1,
-    totalPages: 1,
-    totalCount: 0,
+    hasNext: false,
+    hasPrev: false,
     pageSize: 100
   });
   // All available tags
@@ -72,16 +72,14 @@ function DevToolsPage() {
       const response = await fetch(url, { cache: 'no-store' });
       const data = await response.json();
       
-      console.log('Fetched tests data:', data); // Debug log
-      
       // Handle new paginated response format
       if (data.pagination) {
         // New format with pagination
         setSharedTests(data.tests || []);
         setTestsPagination({
           currentPage: data.pagination.page,
-          totalPages: data.pagination.total_pages,
-          totalCount: data.pagination.total_count,
+          hasNext: data.pagination.has_next,
+          hasPrev: data.pagination.has_prev,
           pageSize: data.pagination.page_size
         });
       } else if (Array.isArray(data)) {
@@ -118,7 +116,6 @@ function DevToolsPage() {
       const data: any = await response.json();
 
       setSharedRuns(data as (BenchmarkRun | LongcutBenchmarkRunHttp)[]);
-      console.log(data);
     } catch (error) {
       console.error('Failed to fetch benchmark runs:', error);
       // Show a more helpful error message

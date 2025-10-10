@@ -41,8 +41,8 @@ interface BenchmarkDashboardProps {
   onShowLongcutRunsChange: (value: boolean) => void;
   testsPagination?: {
     currentPage: number;
-    totalPages: number;
-    totalCount: number;
+    hasNext: boolean;
+    hasPrev: boolean;
     pageSize: number;
   };
   onTestsPageChange?: (page: number, tags?: string[], search?: string) => void;
@@ -556,8 +556,8 @@ export function BenchmarkDashboard({
         onRefreshTests={loadAvailableTests} // Add this prop
         loading={loading}
         currentPage={testsPagination?.currentPage}
-        totalPages={testsPagination?.totalPages}
-        totalCount={testsPagination?.totalCount}
+        hasNext={testsPagination?.hasNext}
+        hasPrev={testsPagination?.hasPrev}
         onPageChange={onTestsPageChange}
         allTags={allTags}
         onTagsUpdate={onTagsUpdate}

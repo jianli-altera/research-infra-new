@@ -4,6 +4,7 @@ from pathlib import Path
 
 from fastapi import APIRouter
 from fastapi.responses import FileResponse, JSONResponse
+from service.database import BenchmarkDatabase
 
 helper_router = APIRouter()
 
@@ -19,7 +20,9 @@ def safe_join(directory: str, *pathnames: str) -> str | None:
 
 @helper_router.get("/health")
 async def health():
-    return {"status": "ok"}
+    """Health check endpoint with connection pool status"""
+    pool_stats = BenchmarkDatabase.get_pool_stats()
+    return {"status": "ok", "database_pool": pool_stats}
 
 
 @helper_router.get("/files/{file_path:path}")

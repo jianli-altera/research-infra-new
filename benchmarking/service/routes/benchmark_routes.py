@@ -401,7 +401,7 @@ async def list_longcut_runs(hours: int = 48, max_benchmarks: int = 10) -> List[D
                 val_map = {}
 
                 for tag, count in tasks.items():
-                    tasks_from_tag = db.get_test_cases_paginated(
+                    tasks_from_tag = await db.get_test_cases_paginated(
                         tags=[tag], page_size=10000
                     )
                     for task in tasks_from_tag:
@@ -503,7 +503,7 @@ async def fetch_test_data_by_id(task_ids: str | list[str]) -> dict | dict[str, d
         return_single = False
 
     # Get test case data from database using the same pattern as start_benchmark
-    test_cases_map = db.get_test_cases_by_ids(task_ids)
+    test_cases_map = await db.get_test_cases_by_ids(task_ids)
 
     if not test_cases_map:
         raise Exception(f"No benchmarks found in database for IDs: {task_ids}")
@@ -631,15 +631,12 @@ async def list_benchmark_runs_light(hours: int = 48):
         )
 
         # Fetch all runs from database
-        db_runs = db.get_all_benchmark_runs(hours=hours)
+        db_runs = await db.get_all_benchmark_runs(hours=hours)
 
         # Transform database records to frontend-compatible format
         transformed_runs = []
         for db_run in db_runs:
             benchmark_type = db_run.get("benchmark_type")
-            logging.info(
-                f"Processing run {db_run.get('run_id')} with benchmark_type: {benchmark_type}"
-            )
 
             if benchmark_type == "shortcut":
                 # Transform to BenchmarkRun format
@@ -748,7 +745,7 @@ async def get_benchmark_status(run_id: str):
     - Overall completion status
     """
     try:
-        status = db.get_benchmark_run_status(run_id)
+        status = await db.get_benchmark_run_status(run_id)
         if not status:
             return JSONResponse(
                 status_code=404, content={"error": f"Benchmark run {run_id} not found"}
@@ -768,7 +765,7 @@ async def get_programmatic_scores(run_id: str):
     """Get programmatic verification scores for a specific benchmark run"""
     try:
         # Get programmatic scores from database
-        scores = db.get_programmatic_scores(run_id=run_id)
+        scores = await db.get_programmatic_scores(run_id=run_id)
 
         return JSONResponse(
             status_code=200,
@@ -870,7 +867,7 @@ async def get_longcut_benchmark_details(benchmark_id: str):
 
     logging.info(f"Getting programmatic scores for {benchmark_id}")
 
-    prog_scores = db.get_programmatic_scores(run_id=benchmark_id)
+    prog_scores = await db.get_programmatic_scores(run_id=benchmark_id)
 
     def extract_run_id(prog_score: dict) -> str:
         return prog_score["metadata"]["output_file"].split("/")[-2]
@@ -1152,11 +1149,11 @@ async def get_benchmark_run(
     """
 
     # Check if this is an external benchmark first
-    status = db.get_benchmark_run_status(run_id)
+    status = await db.get_benchmark_run_status(run_id)
 
     if status and status.get("benchmark_type") == "external":
         # Handle external benchmarks - build task data from database
-        programmatic_scores = db.get_programmatic_scores(run_id=run_id)
+        programmatic_scores = await db.get_programmatic_scores(run_id=run_id)
 
         # Group scores by task_id to create task entries
         tasks_map = {}
@@ -1358,7 +1355,7 @@ async def start_longcut(request: StartLongcutBenchmarkRequest):
 
                 # Get test cases directly - this already contains all the data we need!
                 try:
-                    matching_tests = db.get_test_cases_paginated(
+                    matching_tests = await db.get_test_cases_paginated(
                         tags=tags, page_size=10000
                     )
                 except Exception as e:
@@ -1535,7 +1532,7 @@ async def start_longcut(request: StartLongcutBenchmarkRequest):
     max_vals = max(vals_to_run.values()) if vals_to_run else 0
     expected_prog_per_task = 1 if tasks_with_golden > 0 else 0
 
-    db.create_benchmark_run(
+    await db.create_benchmark_run(
         run_id=benchmark_id,
         benchmark_type="longcut",
         total_tasks=total_tasks,
@@ -1589,7 +1586,7 @@ async def start_benchmark(request: StartBenchmarkRequest):
                 tests_to_run = existing_metadata.tests
             elif existing_metadata.tags:
                 # Re-fetch tests by tags from the original run
-                matching_tests = db.get_test_cases_paginated(
+                matching_tests = await db.get_test_cases_paginated(
                     tags=existing_metadata.tags,
                     page_size=10000,
                 )
@@ -1647,12 +1644,12 @@ async def start_benchmark(request: StartBenchmarkRequest):
             tests_to_run = request.tests
         else:
             # Fetch tests by tags
-            matching_tests = db.get_test_cases_paginated(
+            matching_tests = await db.get_test_cases_paginated(
                 tags=request.tags,
                 page_size=10000,
             )
 
-            if not matching_tests or not matching_tests.get("tests"):
+            if not matching_tests:
                 return JSONResponse(
                     status_code=400,
                     content={"error": f"No test cases found with tags {request.tags}"},
@@ -1660,8 +1657,7 @@ async def start_benchmark(request: StartBenchmarkRequest):
 
             # Convert to dict with repeat_count for each test
             tests_to_run = {
-                test["task_id"]: request.repeat_count
-                for test in matching_tests["tests"]
+                test["task_id"]: request.repeat_count for test in matching_tests
             }
 
             logging.info(
@@ -1670,7 +1666,7 @@ async def start_benchmark(request: StartBenchmarkRequest):
 
     # Get all needed test cases in one query
     test_ids = list(tests_to_run.keys())
-    test_cases_map = db.get_test_cases_by_ids(test_ids)
+    test_cases_map = await db.get_test_cases_by_ids(test_ids)
 
     if not test_cases_map:
         return JSONResponse(
@@ -1793,7 +1789,7 @@ async def start_benchmark(request: StartBenchmarkRequest):
     )
     expected_prog_per_task = 1 if tasks_with_golden > 0 else 0
 
-    db.create_benchmark_run(
+    await db.create_benchmark_run(
         run_id=request_id,
         benchmark_type="shortcut",
         total_tasks=total_tasks,
