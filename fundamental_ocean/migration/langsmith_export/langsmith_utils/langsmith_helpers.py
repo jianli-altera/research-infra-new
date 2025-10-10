@@ -5,7 +5,7 @@ LangSmith-specific helper functions for processing traces.
 
 from typing import Dict, List, Optional
 from fundamental_ocean.models.models import AgentTrace, BaseExecution
-from fundamental_ocean.db.repodata import get_tools_from_repodata
+from fundamental_ocean.db.utils import get_tools_from_repodata
 from fundamental_ocean.migration.utils.db_utils import (
     insert_agent_trace,
     insert_user_execution_trace,

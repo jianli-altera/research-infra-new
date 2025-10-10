@@ -1,11 +1,10 @@
 """RepoData queries (Layer 2) - Domain-specific query interface."""
 
-from typing import List, Optional, Dict, Any
+from typing import List, Optional
 from datetime import datetime
 
 from fundamental_ocean.db.database import Database
 from fundamental_ocean.models import RepoData
-from fundamental_ocean import Ocean
 
 
 class RepoDataQueries:
@@ -102,7 +101,15 @@ class RepoDataQueries:
         results = self.db.execute(query, tuple(params) if params else None)
 
         # Convert to models
-        return [RepoData(**row) for row in results]
+        models = []
+        for row in results:
+            # Convert datetime to string if needed
+            if "repo_commit_timestamp" in row and hasattr(
+                row["repo_commit_timestamp"], "isoformat"
+            ):
+                row["repo_commit_timestamp"] = row["repo_commit_timestamp"].isoformat()
+            models.append(RepoData(**row))
+        return models
 
     def get_by_id(self, id: str) -> Optional[RepoData]:
         """Get a specific repodata entry by ID.
@@ -118,7 +125,13 @@ class RepoDataQueries:
         if not results:
             return None
 
-        return RepoData(**results[0])
+        row = results[0]
+        # Convert datetime to string if needed
+        if "repo_commit_timestamp" in row and hasattr(
+            row["repo_commit_timestamp"], "isoformat"
+        ):
+            row["repo_commit_timestamp"] = row["repo_commit_timestamp"].isoformat()
+        return RepoData(**row)
 
     def get_latest(self, repo_name: str) -> Optional[RepoData]:
         """Get the latest commit for a repository.
@@ -142,62 +155,10 @@ class RepoDataQueries:
         if not results:
             return None
 
-        return RepoData(**results[0])
-
-
-def get_tools_from_repodata(
-    repo_name: str,
-    repo_commit: Optional[str] = None,
-) -> Optional[Dict[str, Any]]:
-    """Retrieve tools from repodata metadata.
-
-    This function implements a fallback mechanism:
-    1. If metadata contains 'tools', return those tools directly
-    2. If metadata contains 'last_commit_id_with_tools', fetch that commit's tools
-    3. Otherwise, return None
-
-    Args:
-        repodata_queries: RepoDataQueries instance
-        repo_name: Name of the repository
-        repo_commit: Specific commit hash to look up. If None, uses latest commit.
-
-    Returns:
-        Dictionary of tools if found, None otherwise
-
-    Example:
-        ocean = Ocean()
-        tools = get_tools_from_repodata(
-            "fundamental-ocean",
-            "abc123def456"
-        )
-    """
-    # Get the specific commit or latest
-    with Ocean() as ocean:
-        if repo_commit:
-            entries = ocean.repodata.query(
-                repo_name=repo_name, repo_commit=repo_commit, limit=1
-            )
-            repodata = entries[0] if entries else None
-        else:
-            repodata = ocean.repodata.get_latest(repo_name)
-
-        if not repodata or not repodata.metadata:
-            return None
-
-        # Check if metadata has 'tools' directly
-        if "tools" in repodata.metadata:
-            return repodata.metadata["tools"]
-
-        # Check if metadata has 'last_commit_id_with_tools'
-        if "last_commit_id_with_tools" in repodata.metadata:
-            last_commit_id = repodata.metadata["last_commit_id_with_tools"]
-
-            # Fetch the referenced commit
-            referenced_entries = ocean.repodata.query(
-                repo_name=repo_name, repo_commit=last_commit_id, limit=1
-            )
-
-            if referenced_entries and referenced_entries[0].metadata:
-                return referenced_entries[0].metadata.get("tools")
-
-    return None
+        row = results[0]
+        # Convert datetime to string if needed
+        if "repo_commit_timestamp" in row and hasattr(
+            row["repo_commit_timestamp"], "isoformat"
+        ):
+            row["repo_commit_timestamp"] = row["repo_commit_timestamp"].isoformat()
+        return RepoData(**row)

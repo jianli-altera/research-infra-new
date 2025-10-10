@@ -11,6 +11,7 @@ from fundamental_ocean.db.verifications import VerificationQueries
 from fundamental_ocean.db.analyses import ExecutionAnalysisQueries
 from fundamental_ocean.processing.process import ProcessInterface
 from fundamental_ocean.processing.manifests import ManifestInterface
+from fundamental_ocean.db.repodata import RepoDataQueries
 
 
 class Ocean:
@@ -42,6 +43,7 @@ class Ocean:
         self._analyses = None
         self._process = None
         self._manifests = None
+        self._repodata = None
 
     @property
     def db(self) -> Database:
@@ -125,6 +127,23 @@ class Ocean:
         if self._analyses is None:
             self._analyses = ExecutionAnalysisQueries(self.db)
         return self._analyses
+
+    @property
+    def repodata(self) -> RepoDataQueries:
+        """Get repodata query interface (Layer 2).
+
+        Returns:
+            RepoDataQueries instance for querying repodata
+
+        Example:
+            repodata = ocean.repodata.query(
+                repo_name="fundamental-ocean",
+                limit=10
+            )
+        """
+        if self._repodata is None:
+            self._repodata = RepoDataQueries(self.db)
+        return self._repodata
 
     @property
     def manifests(self) -> ManifestInterface:
