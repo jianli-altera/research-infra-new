@@ -36,12 +36,15 @@ import type {
   BenchmarkRun,
   LongcutBenchmarkRunHttp,
   ProgrammaticScore,
+  AgenticAnalysis,
   TaskResult,
   TestCase
 } from './benchmark-types';
 import { MODAL_API_BASE_URL } from './benchmark-types';
 import LongcutCard from './LongcutCard';
 import { SimpleGradingForm } from './SimpleGradingForm';
+import { AgenticAnalysisDisplay } from './AgenticAnalysisDisplay';
+import { fetchAgenticAnalyses } from './agenticAnalysesUtils';
 
 interface BenchmarkRunsListProps {
   runs: (BenchmarkRun | LongcutBenchmarkRunHttp)[];
@@ -210,6 +213,7 @@ const ConsoleErrorButton: React.FC<{
   );
 };
 
+
 export function BenchmarkRunsList({
   runs,
   loading,
@@ -228,6 +232,10 @@ export function BenchmarkRunsList({
   const [expandedConsoleErrors, setExpandedConsoleErrors] = useState<Set<string>>(new Set());
   // Track programmatic scores for runs
   const [programmaticScores, setProgrammaticScores] = useState<Map<string, ProgrammaticScore[]>>(
+    new Map()
+  );
+  // Track agentic analyses for runs
+  const [agenticAnalyses, setAgenticAnalyses] = useState<Map<string, AgenticAnalysis[]>>(
     new Map()
   );
 
@@ -421,6 +429,12 @@ export function BenchmarkRunsList({
 
       // Fetch programmatic scores for this benchmark
       await fetchProgrammaticScores(run.run_id);
+
+      // Fetch agentic analyses for this benchmark
+      const analyses = await fetchAgenticAnalyses(run.run_id);
+      if (analyses.length > 0) {
+        setAgenticAnalyses((prev) => new Map(prev).set(run.run_id, analyses));
+      }
     }
   };
 
@@ -507,6 +521,7 @@ export function BenchmarkRunsList({
       console.error('Error fetching programmatic scores:', error);
     }
   };
+
 
   // Function to check if task is graded
   const checkExistingGrading = async (task: TaskResult, run: BenchmarkRun): Promise<any> => {
@@ -1420,6 +1435,32 @@ export function BenchmarkRunsList({
                                       </div>
                                     )}
 
+                                  {/* Agentic Analysis Section - Show when programmatic scores are expanded */}
+                                  {(() => {
+                                    const runAnalyses = agenticAnalyses.get(fullRun.run_id);
+                                    const runScores = programmaticScores.get(fullRun.run_id);
+                                    const taskScores = runScores?.filter(
+                                      (s) =>
+                                        s.task_id === task.task_id ||
+                                        s.original_task_id === task.task_id.split('_run_')[0]
+                                    );
+
+                                    // Show agentic analysis when programmatic scores are expanded
+                                    if (
+                                      runAnalyses &&
+                                      runAnalyses.length > 0 &&
+                                      expandedProgrammaticScores.has(task.task_id)
+                                    ) {
+                                      return (
+                                        <AgenticAnalysisDisplay
+                                          analyses={runAnalyses}
+                                          taskId={task.task_id}
+                                        />
+                                      );
+                                    }
+                                    return null;
+                                  })()}
+
                                   {/* Programmatic Scores Section - Expandable */}
                                   {(() => {
                                     const runScores = programmaticScores.get(fullRun.run_id);
@@ -1621,6 +1662,24 @@ export function BenchmarkRunsList({
                               ))
                             )}
                           </div>
+                          {/* Agentic Analysis Section - Show when programmatic scores are expanded */}
+                          {(() => {
+                            const runAnalyses = agenticAnalyses.get(fullRun.run_id);
+
+                            // Show agentic analysis when programmatic scores are expanded
+                            if (
+                              runAnalyses &&
+                              runAnalyses.length > 0
+                            ) {
+                              return (
+                                <AgenticAnalysisDisplay
+                                  analyses={runAnalyses}
+                                  taskId={null}
+                                />
+                              );
+                            }
+                            return null;
+                          })()}
                         </>
                       )}
                     </div>

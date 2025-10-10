@@ -11,7 +11,7 @@ export const env = createEnv({
     // Modal API endpoint for benchmark data
     NEXT_PUBLIC_MODAL_API_BASE_URL: z
       .string()
-      .default('https://shortcut-longdev--shortcut-runner-benchmark-api.modal.run')
+      .default('https://shortcut-longdev--benchmark-service-benchmark-api.modal.run')
   }),
   runtimeEnv: {
     GCP_DB_HOST: process.env.GCP_DB_HOST,

@@ -62,6 +62,15 @@ export interface ProgrammaticScore {
   };
 }
 
+export interface AgenticAnalysis {
+  benchmark_run_id: string;
+  task_id: string;
+  trace_id: string | null;
+  created_at: string;
+  updated_at: string;
+  analysis: string;
+}
+
 export interface TaskResult {
   task_id: string;
   status: 'running' | 'completed' | 'error' | 'verifying'; // Add 'verifying'

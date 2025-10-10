@@ -2,6 +2,7 @@ import { Button } from '@/components/ui/button';
 import { ChevronDown, ChevronUp, Download, ExternalLink, FileEdit, RefreshCw } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import {
+  AgenticAnalysis,
   LongcutBenchmarkRunHttp,
   LongcutRunHttp,
   LongcutTaskGroupHttp,
@@ -11,6 +12,8 @@ import {
 } from './benchmark-types';
 import { LongcutVerifyRunBadge } from './LongcutVerifyRunBadge';
 import { SimpleGradingForm } from './SimpleGradingForm';
+import { AgenticAnalysisDisplay } from './AgenticAnalysisDisplay';
+import { fetchAgenticAnalyses } from './agenticAnalysesUtils';
 
 function isoToLocalTimestamp(iso: string): string {
   // ex. Sep 14, 2025, 11:13 AM PDT
@@ -62,6 +65,7 @@ export default function LongcutCard({
   const [taskGroups, setTaskGroups] = useState<LongcutTaskGroupHttp[] | undefined>(run.task_groups);
   const [isLoadingDetails, setIsLoadingDetails] = useState(false);
   const [programmaticScores, setProgrammaticScores] = useState<ProgrammaticScore[]>([]);
+  const [agenticAnalyses, setAgenticAnalyses] = useState<AgenticAnalysis[]>([]);
   const [expandedProgrammaticScores, setExpandedProgrammaticScores] = useState<Set<string>>(
     new Set()
   );
@@ -137,6 +141,7 @@ export default function LongcutCard({
       console.error('Error fetching programmatic scores:', error);
     }
   };
+
 
   // Toggle programmatic scores display for a run
   const toggleProgrammaticScores = (runId: string) => {
@@ -330,7 +335,16 @@ export default function LongcutCard({
                 onClick={async () => {
                   if (!isDetailsOpen) {
                     // Load details and programmatic scores when opening
-                    await Promise.all([loadTaskGroupsDetails(), fetchProgrammaticScores()]);
+                    await Promise.all([
+                      loadTaskGroupsDetails(),
+                      fetchProgrammaticScores(),
+                      (async () => {
+                        const analyses = await fetchAgenticAnalyses(benchmark_id);
+                        if (analyses.length > 0) {
+                          setAgenticAnalyses(analyses);
+                        }
+                      })()
+                    ]);
                   }
                   setIsDetailsOpen(!isDetailsOpen);
                 }}
@@ -703,6 +717,22 @@ export default function LongcutCard({
                                 ))}
                               </div>
                             </div>
+                          );
+                        }
+                        return null;
+                      })()}
+
+                      {/* Agentic Analysis Section - Show when programmatic scores are expanded */}
+                      {(() => {
+                        const runScores = programmaticScores.filter(
+                          (s) => s.task_id === taskGroup.task_id
+                        );
+                        if (runScores.length > 0 && expandedProgrammaticScores.has(r.run_id)) {
+                          return (
+                            <AgenticAnalysisDisplay
+                              analyses={agenticAnalyses}
+                              taskId={taskGroup.task_id}
+                            />
                           );
                         }
                         return null;

@@ -12,6 +12,7 @@ from typing import Dict, List, Optional, Tuple
 
 import boto3
 import modal
+from fundamental_ocean import Ocean
 from service.constants import SHORTCUT_RUNNER_APP_NAME
 from service.database import BenchmarkDatabase
 from service.utils import (
@@ -30,6 +31,7 @@ from type.event import LongcutPrompt, LongcutRunDefinition, TaskDefinition
 # Create router instance
 benchmark_router = APIRouter()
 db = BenchmarkDatabase()  # Add database instance
+ocean = Ocean()  # Initialize Ocean SDK
 
 
 def parse_longcut_folder_name(
@@ -781,6 +783,32 @@ async def get_programmatic_scores(run_id: str):
         return JSONResponse(
             status_code=500,
             content={"error": f"Failed to fetch programmatic scores: {str(e)}"},
+        )
+
+
+@benchmark_router.get("/runs/{run_id}/agentic-analyses")
+async def get_agentic_analyses(run_id: str):
+    """Get agentic analyses for a specific benchmark run"""
+    try:
+        # Get agentic analyses using Ocean SDK
+        analyses = ocean.analyses.query(benchmark_run_id=run_id)
+
+        # Convert to dict format for JSON response
+        analyses_data = [analysis.model_dump() for analysis in analyses]
+
+        return JSONResponse(
+            status_code=200,
+            content={
+                "run_id": run_id,
+                "agentic_analyses": analyses_data,
+                "count": len(analyses_data),
+            },
+        )
+    except Exception as e:
+        logging.error(f"Error fetching agentic analyses: {e}")
+        return JSONResponse(
+            status_code=500,
+            content={"error": f"Failed to fetch agentic analyses: {str(e)}"},
         )
 
 

@@ -170,6 +170,7 @@ def benchmark_api():
         CORSMiddleware,
         allow_origins=[
             "http://localhost:3000",
+            "http://localhost:3001",
             "https://tryshortcut.ai",
             "https://staging.tryshortcut.ai",
             "https://www.tryshortcut.ai",
