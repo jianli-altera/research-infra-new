@@ -266,7 +266,7 @@ def get_modal_url():
     volumes={"/data": gcp_test_bucket},
     timeout=6000,  # 100 minutes for long-running tasks
     min_containers=1,
-    max_containers=100,
+    max_containers=300,
     proxy=proxy,
 )
 async def run_shortcut(
