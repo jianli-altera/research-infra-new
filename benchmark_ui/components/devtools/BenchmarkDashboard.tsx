@@ -565,8 +565,8 @@ export function BenchmarkDashboard({
 
       {/* Runs List */}
       <div className="relative">
-        {/* Loading overlay - shown on top of existing data */}
-        {(loading || initialRunsLoading) && runs.length > 0 && (
+        {/* Loading overlay - shown on top of existing data, but hidden when dialog is open */}
+        {(loading || initialRunsLoading) && runs.length > 0 && !showNewRunDialog && (
           <div className="absolute inset-0 bg-white/50 backdrop-blur-sm z-10 flex items-start justify-center pt-8">
             <div className="bg-white rounded-lg shadow-lg px-4 py-3 flex items-center gap-3">
               <div className="animate-spin rounded-full h-5 w-5 border-b-2 border-blue-600"></div>
