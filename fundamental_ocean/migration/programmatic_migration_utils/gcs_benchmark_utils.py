@@ -96,6 +96,27 @@ def get_run_id_from_metadata(bucket_name: str, metadata_path: str) -> Optional[s
     return None
 
 
+def get_output_file_from_task_result(
+    bucket_name: str, task_folder: str, task_name: str
+) -> Optional[str]:
+    """Extract output file from task result JSON."""
+    # Look for task_*_result.json files
+    client = create_gcs_client()
+    bucket = client.bucket(bucket_name)
+
+    # Find the result file
+    blobs = bucket.list_blobs(prefix=f"{task_folder}/")
+    for blob in blobs:
+        if blob.name.endswith("_result.json") and task_name in blob.name:
+            # Read the result file
+            result_data = read_json_from_gcs(bucket_name, blob.name)
+            if result_data and result_data.get("output_file"):
+                # Convert to GCS path
+                return f"gs://{bucket_name}/{result_data['output_file']}"
+
+    return None
+
+
 def extract_verification_results_for_folder(
     bucket_name: str, task_folder: str, task_id: str, run_id: str
 ) -> List[Dict[str, Any]]:

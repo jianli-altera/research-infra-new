@@ -121,6 +121,7 @@ def update_trace_as_benchmark(
     task_id: str,
     benchmark_run_id: str,
     verification_ids: List[str],
+    output_files: Optional[List[str]] = None,
 ) -> None:
     """Update an existing trace to be a benchmark trace."""
     with conn.cursor() as cur:
@@ -133,6 +134,7 @@ def update_trace_as_benchmark(
                 task_id = %(task_id)s,
                 benchmark_run_id = %(benchmark_run_id)s,
                 verification_ids = %(verification_ids)s,
+                output_files = %(output_files)s,
                 updated_at = NOW()
             WHERE id = %(trace_id)s
         """,
@@ -140,6 +142,7 @@ def update_trace_as_benchmark(
                 "task_id": task_id,
                 "benchmark_run_id": benchmark_run_id,
                 "verification_ids": verification_ids,
+                "output_files": output_files or [],
                 "trace_id": trace_id,
             },
         )

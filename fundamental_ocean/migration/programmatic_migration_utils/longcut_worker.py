@@ -117,6 +117,12 @@ def process_single_task_run(
         bucket_name, run_info["folder"], task_id, run_id
     )
 
+    # Get output file from task result
+    output_file = gcs_benchmark_utils.get_output_file_from_task_result(
+        bucket_name, run_info["folder"], task_name
+    )
+    output_files = [output_file] if output_file else []
+
     if dry_run:
         if verbose:
             print(
@@ -133,7 +139,12 @@ def process_single_task_run(
 
         # Update the trace to be a benchmark trace
         db_utils.update_trace_as_benchmark(
-            conn, trace["trace_id"], task_id, benchmark_id, verification_ids
+            conn,
+            trace["trace_id"],
+            task_id,
+            benchmark_id,
+            verification_ids,
+            output_files,
         )
 
         conn.commit()
