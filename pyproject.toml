@@ -146,6 +146,25 @@ force_grid_wrap = 0
 use_parentheses = true
 ensure_newline_before_comments = true
 
+[tool.ruff.mccabe]
+# So called McCabe complexity, https://github.com/PyCQA/mccabe
+max-complexity = 60
+
+[tool.ruff.lint.pylint]
+max-statements = 100
+max-branches = 60
+max-args = 6
+
+[tool.ruff.isort]
+known-first-party = [] # Add your project's modules here
+
+[tool.ruff.pydocstyle]
+convention = "google" # Use Google-style docstrings
+
+[tool.ruff.per-file-ignores]
+# Ignore specific rules for test files
+"tests/*" = ["D", "PLR2004"]
+
 [tool.mypy]
 python_version = "3.9"
 warn_return_any = true
