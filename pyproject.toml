@@ -57,6 +57,17 @@ dependencies = [
     "python-multipart>=0.0.20",
 ]
 
+[project.optional-dependencies]
+all = [
+    "training-infra-agent",
+    "training-infra-sft",
+    "training-infra-rl-env",
+    "training-infra-rl-data",
+    "training-infra-eval",
+    "training-infra-tools",
+    "longcut-proxy",
+]
+
 [project.urls]
 "Homepage" = "https://github.com/altera-ai/fundamental-ocean"
 "Bug Reports" = "https://github.com/altera-ai/fundamental-ocean/issues"
@@ -75,6 +86,32 @@ dev-dependencies = [
     "flake8>=5.0.0",
     "mypy>=1.0.0",
 ]
+
+[tool.uv.workspace]
+members = [
+    "agent",
+    "sft",
+    "rl_env",
+    "rl_data",
+    "eval",
+    "tools",
+    "longcut_proxy",
+    "multicut",
+]
+
+[tool.uv.sources]
+# Workspace member source declarations
+training-infra-agent = { workspace = true }
+training-infra-sft = { workspace = true }
+training-infra-rl-env = { workspace = true }
+training-infra-rl-data = { workspace = true }
+training-infra-eval = { workspace = true }
+training-infra-tools = { workspace = true }
+longcut-proxy = { workspace = true }
+
+# Note: verl is installed from Modal Docker image, not from PyPI
+# The verlai/verl:base-verl0.5-cu126-cudnn9.8-torch2.7.1-fa2.7.4 image
+# contains verl and its dependencies
 
 [tool.hatch.build.targets.wheel]
 packages = ["fundamental_ocean"]

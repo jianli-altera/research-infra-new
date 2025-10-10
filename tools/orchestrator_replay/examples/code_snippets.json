@@ -1,0 +1,7 @@
+[
+    "print('Hello from JSON code snippets!')",
+    "import matplotlib.pyplot as plt\nimport numpy as np\n\nx = np.linspace(0, 10, 100)\ny = np.sin(x)\n\nplt.figure(figsize=(8, 6))\nplt.plot(x, y, 'b-', linewidth=2)\nplt.title('Sine Wave')\nplt.xlabel('x')\nplt.ylabel('sin(x)')\nplt.grid(True)\nplt.show()",
+    "# Data analysis example\ndata = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]\nprint(f'Data: {data}')\nprint(f'Sum: {sum(data)}')\nprint(f'Average: {sum(data) / len(data)}')\nprint(f'Max: {max(data)}')\nprint(f'Min: {min(data)}')",
+    "# Dictionary operations\nuser_data = {\n    'name': 'Alice',\n    'age': 30,\n    'city': 'New York',\n    'skills': ['Python', 'Data Science', 'Machine Learning']\n}\n\nprint('User Information:')\nfor key, value in user_data.items():\n    print(f'{key}: {value}')",
+    "# List comprehension example\nnumbers = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]\nsquares = [x**2 for x in numbers]\nevens = [x for x in numbers if x % 2 == 0]\n\nprint(f'Numbers: {numbers}')\nprint(f'Squares: {squares}')\nprint(f'Even numbers: {evens}')"
+]
