@@ -4,6 +4,7 @@ from typing import List, Optional
 
 from fundamental_ocean.db.database import Database
 from fundamental_ocean.models import TaskResponse
+from fundamental_ocean.db.analyses import ExecutionAnalysisQueries
 
 
 class TaskQueries:

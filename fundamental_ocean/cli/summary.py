@@ -4,7 +4,7 @@ import sys
 from typing import List, Dict, Any, Union
 from datetime import datetime
 
-from fundamental_ocean.models import TaskResponse, VerificationResultResponse, BenchmarkExecutionResponse, UserExecutionResponse
+from fundamental_ocean.models import TaskResponse, VerificationResultResponse, BenchmarkExecutionResponse, UserExecutionResponse, ExecutionAnalysisResponse
 
 
 def print_execution_summary(results: List[Union[BenchmarkExecutionResponse, UserExecutionResponse]], filters: Dict[str, Any]) -> None:
@@ -254,6 +254,20 @@ def print_task_summary(results: List[TaskResponse], filters: Dict[str, Any]) -> 
     print(f"   Time: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}", file=sys.stderr)
     print("", file=sys.stderr)
 
+
+def print_analysis_summary(results: List[ExecutionAnalysisResponse], filters: Dict[str, Any]) -> None:
+    """Print summary statistics for execution analysis query results.
+
+    Args:
+        results: List of ExecutionAnalysisResponse objects
+        filters: Dictionary of applied filters
+    """
+    if not results:
+        print("\n📊 Query Summary:", file=sys.stderr)
+        print("   Results: 0", file=sys.stderr)
+        print(f"   Time: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}", file=sys.stderr)
+        print("", file=sys.stderr)
+        return
 
 def print_verification_summary(results: List[VerificationResultResponse], filters: Dict[str, Any]) -> None:
     """Print summary statistics for verification query results.

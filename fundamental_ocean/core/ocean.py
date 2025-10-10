@@ -8,6 +8,7 @@ from fundamental_ocean.db.database import Database
 from fundamental_ocean.db.executions import ExecutionQueries
 from fundamental_ocean.db.tasks import TaskQueries
 from fundamental_ocean.db.verifications import VerificationQueries
+from fundamental_ocean.db.analyses import ExecutionAnalysisQueries
 from fundamental_ocean.processing.process import ProcessInterface
 from fundamental_ocean.processing.manifests import ManifestInterface
 
@@ -38,6 +39,7 @@ class Ocean:
         self._executions = None
         self._tasks = None
         self._verifications = None
+        self._analyses = None
         self._process = None
         self._manifests = None
 
@@ -106,6 +108,23 @@ class Ocean:
         if self._verifications is None:
             self._verifications = VerificationQueries(self.db)
         return self._verifications
+
+    @property
+    def analyses(self) -> ExecutionAnalysisQueries:
+        """Get execution analysis query interface (Layer 2).
+
+        Returns:
+            ExecutionAnalysisQueries instance for querying execution analyses
+
+        Example:
+            analyses = ocean.analyses.query(
+                benchmark_run_id="abc123",
+                task_id="Task_35"
+            )
+        """
+        if self._analyses is None:
+            self._analyses = ExecutionAnalysisQueries(self.db)
+        return self._analyses
 
     @property
     def manifests(self) -> ManifestInterface:

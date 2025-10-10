@@ -13,6 +13,7 @@ from fundamental_ocean.cli.summary import (
     print_execution_summary,
     print_task_summary,
     print_verification_summary,
+    print_analysis_summary,
 )
 from fundamental_ocean.cli.types import ProfileOption, ConfigOption
 
@@ -95,6 +96,33 @@ def tasks(
             "filter": filter,
         },
     )
+
+@app.command("analyses")
+def analyses(
+    task_id: Annotated[Optional[str], typer.Option("--task")] = None,
+    benchmark_run_id: Annotated[Optional[str], typer.Option("--benchmark-run-id", "-r")] = None,
+    trace_id: Annotated[Optional[str], typer.Option("--trace")] = None,
+    format: Annotated[str, typer.Option("--format")] = "table",
+    profile: ProfileOption = None,
+    config: ConfigOption = None,
+):
+    """Query execution analyses."""
+    with Ocean(profile=profile, config_path=config) as ocean:
+        results = ocean.analyses.query(
+            task_id=task_id,
+            benchmark_run_id=benchmark_run_id,
+            trace_id=trace_id,
+        )
+        output = format_output(results, format)
+        typer.echo(output)
+        print_analysis_summary(
+            results,
+            {
+                "task_id": task_id,
+                "benchmark_run_id": benchmark_run_id,
+                "trace_id": trace_id,
+            },
+        )
 
 
 @app.command("verifications")

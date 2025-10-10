@@ -43,7 +43,7 @@ def benchmark_task(
 
         # Set instruction for task analysis with focus on programmatic_details and failure analysis
         instruction = f"""Analyze the task {task_id} for benchmark run {benchmark_run_id}."""
-        
+
         console.print(f"Instruction: {instruction}")
 
         if model_name:

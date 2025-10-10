@@ -13,6 +13,10 @@ import logging
 from typing import Dict, List, Optional
 import modal
 from langsmith import traceable
+from fundamental_ocean.core.ocean import Ocean
+
+# Create global ocean instance
+ocean = Ocean()
 
 logger = logging.getLogger(__name__)
 
@@ -20,7 +24,7 @@ logger = logging.getLogger(__name__)
 class KrakenAgentClient:
     """
     Local client interface for calling the Modal-deployed Kraken Agent system.
-    
+
     This client provides a simple interface for local code to trigger analysis
     and report generation on Modal's cloud infrastructure without needing to
     manage the complex agent orchestration locally.
@@ -68,8 +72,12 @@ class KrakenAgentClient:
             }
             if task_id is not None:
                 call_args["task_id"] = task_id
-            
+
             result = deployed_function.remote(**call_args)
+
+            # Save the analysis result to the database
+            ocean.analyses.create(result, benchmark_run_id=benchmark_run_id, task_id=task_id)
+
             return result
 
         except Exception as e:

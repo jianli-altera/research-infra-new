@@ -82,6 +82,16 @@ class BenchmarkExecution(BaseExecution):
     )
     source: str = Field(default="benchmark")
 
+class ExecutionAnalysis(BaseModel):
+    """Analysis of an execution"""
+
+    benchmark_run_id: str | None = None # From BenchmarkExecution: benchmark_run_id
+    task_id: str | None = None # From task.json: task_id (e.g., "Task_35_run_1")
+    trace_ids: list[str] | None = None # From BaseExecution: AgentTrace: trace_id for BaseExecution
+    created_at: str
+    updated_at: str
+    analysis: str = Field(default="")
+
 # ============================================================================
 # API Models
 # ============================================================================
@@ -99,6 +109,11 @@ class BenchmarkExecutionResponse(BenchmarkExecution):
     verification_count: int | None = None
     min_verification_score: float | None = None
     max_verification_score: float | None = None
+    # Execution analyses
+    execution_analyses: list[ExecutionAnalysis] | None = None
 
 class UserExecutionResponse(UserExecution):
+    execution_analyses: ExecutionAnalysis | None = None
+
+class ExecutionAnalysisResponse(ExecutionAnalysis):
     pass

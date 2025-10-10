@@ -11,6 +11,8 @@ from .models import (
     UserExecutionResponse,
     BenchmarkExecution,
     BenchmarkExecutionResponse,
+    ExecutionAnalysis,
+    ExecutionAnalysisResponse,
 )
 
 __all__ = [
@@ -24,4 +26,6 @@ __all__ = [
     "UserExecutionResponse",
     "BenchmarkExecution",
     "BenchmarkExecutionResponse",
+    "ExecutionAnalysis",
+    "ExecutionAnalysisResponse",
 ]

@@ -6,6 +6,7 @@ from dataclasses import dataclass
 import json
 
 from fundamental_ocean.db.database import Database
+from fundamental_ocean.db.analyses import ExecutionAnalysisQueries
 from fundamental_ocean.models import (
     BenchmarkExecutionResponse,
     UserExecutionResponse,
@@ -44,6 +45,7 @@ class ExecutionQueries:
             db: Database instance
         """
         self.db = db
+        self.analyses = ExecutionAnalysisQueries(db)
 
     def query(
         self,
@@ -64,7 +66,7 @@ class ExecutionQueries:
         filter: Optional[str] = None,
         limit: Optional[int] = None,
     ) -> List[Union[BenchmarkExecutionResponse, UserExecutionResponse]]:
-        """Query executions with common filters.
+        """Query executions with common filters and execution analyses.
 
         Args:
             benchmark_run_id: Filter by benchmark run ID (from traces table)
@@ -84,7 +86,7 @@ class ExecutionQueries:
             limit: Maximum number of results
 
         Returns:
-            List of BenchmarkExecutionResponse and UserExecutionResponse models
+            List of BenchmarkExecutionResponse and UserExecutionResponse models with execution analyses
 
         Example:
             executions = ocean.executions.query(
@@ -93,6 +95,11 @@ class ExecutionQueries:
                 environment="excel",
                 limit=10
             )
+
+            # Access execution analyses for each execution
+            for execution in executions:
+                if execution.execution_analyses:
+                    print(f"Execution has {len(execution.execution_analyses)} analyses")
         """
         # Build WHERE clauses for non-aggregate conditions
         where_clauses = []
@@ -259,18 +266,20 @@ class ExecutionQueries:
         return query
 
     def get(self, trace_id: str) -> Optional[Union[BenchmarkExecutionResponse, UserExecutionResponse]]:
-        """Get a single execution by trace ID.
+        """Get a single execution by trace ID with execution analyses.
 
         Args:
             trace_id: The trace ID (UUID) to retrieve
 
         Returns:
-            Execution dictionary or None if not found
+            Execution dictionary with execution analyses or None if not found
 
         Example:
             execution = ocean.executions.get("abc-123-uuid")
             if execution:
                 print(f"Score: {execution['avg_verification_score']}")
+                if execution.execution_analyses:
+                    print(f"Found {len(execution.execution_analyses)} analyses")
         """
         results = self.query(filter=f"t.id = '{trace_id}'", limit=1)
         return results[0] if results else None
@@ -546,6 +555,21 @@ class ExecutionQueries:
                 "execution_context": result.get("execution_context"),
             }
 
+            # Fetch execution analyses for this execution
+            execution_analyses = []
+            if result.get("source") == "benchmark":
+                # For benchmark executions, get analyses by benchmark_run_id and task_id
+                execution_analyses = self.analyses.query(
+                    benchmark_run_id=result.get("benchmark_run_id"),
+                    task_id=result.get("task_id")
+                )
+            else:  # source == "user"
+                # For user executions, get analyses by trace_id
+                if result.get("agent_trace") and result["agent_trace"].get("trace_id"):
+                    execution_analyses = self.analyses.get_by_trace(
+                        trace_id=result["agent_trace"]["trace_id"],
+                    )
+
             # Create appropriate model based on source
             if result.get("source") == "benchmark":
                 # Add verification statistics for benchmark executions
@@ -559,12 +583,14 @@ class ExecutionQueries:
                     "verification_count": result.get("verification_count"),
                     "min_verification_score": result.get("min_verification_score"),
                     "max_verification_score": result.get("max_verification_score"),
+                    "execution_analyses": execution_analyses if execution_analyses else None,
                 }
                 model = BenchmarkExecutionResponse(**benchmark_data)
             else:  # source == "user"
                 model = UserExecutionResponse(
                     **execution_data,
                     initial_files=result.get("initial_files", []),
+                    execution_analyses=execution_analyses[0] if execution_analyses and len(execution_analyses) > 0 else None,
                 )
 
             model_instances.append(model)

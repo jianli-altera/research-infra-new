@@ -7,6 +7,7 @@ from fundamental_ocean.models import (
     UserExecutionResponse,
     TaskResponse,
     VerificationResultResponse,
+    ExecutionAnalysisResponse,
 )
 from fundamental_ocean.cli.utils.format_utils import (
     _format_table,
@@ -14,7 +15,7 @@ from fundamental_ocean.cli.utils.format_utils import (
 )
 
 
-def format_output(data: List[Union[Dict[str, Any], BenchmarkExecutionResponse, UserExecutionResponse, TaskResponse, VerificationResultResponse]], output_format: str = "json") -> str:
+def format_output(data: List[Union[Dict[str, Any], BenchmarkExecutionResponse, UserExecutionResponse, TaskResponse, VerificationResultResponse, ExecutionAnalysisResponse]], output_format: str = "json") -> str:
     """Format query results for CLI output.
 
     Args:
