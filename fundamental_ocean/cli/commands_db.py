@@ -3,6 +3,9 @@
 from typing import Optional
 import typer  # type: ignore
 from typing_extensions import Annotated
+from rich.console import Console  # type: ignore
+from rich.table import Table  # type: ignore
+from rich import box  # type: ignore
 
 from fundamental_ocean.core.ocean import Ocean
 from fundamental_ocean.cli.format import format_output
@@ -14,7 +17,7 @@ from fundamental_ocean.cli.summary import (
 from fundamental_ocean.cli.types import ProfileOption, ConfigOption
 
 app = typer.Typer(help="Query database (display results)", no_args_is_help=True)
-
+console = Console()
 
 @app.command("executions")
 def executions(
@@ -170,3 +173,66 @@ def count(
         )
 
         typer.echo(f"{count_result}")
+
+
+@app.command("benchmark-runs")
+def executions(
+    hours: Annotated[int, typer.Option("--hours", "-h", help="Number of hours to look back")] = 24,
+    format: Annotated[str, typer.Option("--format")] = "table",
+    benchmark_run_id: Annotated[Optional[str], typer.Option("--benchmark-run-id")] = None,
+    task_id: Annotated[Optional[str], typer.Option("--task-id")] = None,
+    limit: Annotated[Optional[int], typer.Option("--limit")] = None,
+    profile: ProfileOption = None,
+    config: ConfigOption = None,
+):
+    """List executions from the last N hours (default: 24 hours)."""
+    with Ocean(profile=profile, config_path=config) as ocean:
+        # Use the optimized list_benchmarks method for better performance
+        execution_list = ocean.executions.list_benchmark_runs(
+            hours=hours,
+            benchmark_run_id=benchmark_run_id,
+            task_id=task_id,
+            limit=limit
+        )
+
+        if format == "json":
+            output = []
+            for execution in execution_list:
+                execution_data = {
+                    "benchmark_run_id": execution.get("benchmark_run_id"),
+                    "code_execution_environment": execution.get("code_execution_environment"),
+                    "task_count": execution.get("task_count"),
+                    "avg_verification_score": execution.get("avg_verification_score"),
+                }
+                output.append(execution_data)
+            typer.echo(json.dumps(output, indent=2))
+        else:
+            if not execution_list:
+                typer.echo(f"No executions found in the last {hours} hour{'s' if hours != 1 else ''}")
+                return
+
+            table = Table(
+                title=f"🚀 Executions (Last {hours} hour{'s' if hours != 1 else ''})",
+                show_header=True,
+                header_style="bold cyan",
+                box=box.SIMPLE,
+            )
+
+            table.add_column("Benchmark Run", style="magenta", no_wrap=True, min_width=50)
+            table.add_column("Environment", style="cyan")
+            table.add_column("Task Count", style="green", justify="right")
+            table.add_column("Avg Verification Score", style="blue", justify="right")
+
+            for execution in execution_list:
+                # Extract task ID and benchmark run ID
+                benchmark_run_id = execution.get("benchmark_run_id") or "N/A"
+
+                table.add_row(
+                    benchmark_run_id,
+                    execution.get("code_execution_environment") or "N/A",
+                    str(execution.get("task_count")) or "N/A",
+                    str(execution.get("avg_verification_score")) or "N/A",
+                )
+
+            console.print(table)
+            console.print(f"\n[bold]Total:[/bold] {len(execution_list)} executions")

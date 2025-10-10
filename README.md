@@ -5,7 +5,7 @@ A powerful SDK and CLI for querying databases, creating data manifests, and proc
 ## Features
 
 🔍 **Data Querying** - Query executions, tasks, and verifications with type-safe SDK or flexible CLI
-📦 **Manifest Creation** - Select and package data for processing workflows  
+📦 **Manifest Creation** - Select and package data for processing workflows
 ⚡ **Data Processing** - Run distributed processing jobs on Modal
 🏷️ **Type Safety** - Pydantic models for SDK with full IDE support
 📊 **Export Formats** - JSON, CSV, or formatted tables
@@ -39,7 +39,7 @@ ocean = Ocean()
 
 # Query executions with type-safe models
 executions = ocean.executions.query(
-    benchmark_run_id="abc123", 
+    benchmark_run_id="abc123",
     min_score=8.0,
     limit=10
 )
@@ -61,6 +61,9 @@ ocean db executions --filter "avg_verification_score > 8" --format json > result
 
 # Query tasks
 ocean tasks --split train --limit 100
+
+# List benchmarks
+ocean list benchmarks --limit 10
 ```
 
 ### 2. Creating Manifests (Data Selection)

@@ -14,8 +14,9 @@ from fastapi import APIRouter, FastAPI, File, HTTPException, UploadFile
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 
-app = modal.App(name="external-benchmark-api")
+EXTERNAL_API_TAG = "external_benchmark_api"
 MAIN_API = "https://shortcut-longdev--benchmark-service-benchmark-api.modal.run"
+app = modal.App(name="external-benchmark-api")
 
 
 # API Models
@@ -81,11 +82,15 @@ v1_router = APIRouter(prefix="/v1/benchmark")
 # ============================================================================
 
 
-@v1_router.post("/tasks", tags=["v1"], response_model=TaskCreateResponse, status_code=201)
+@v1_router.post(
+    "/tasks", tags=["v1"], response_model=TaskCreateResponse, status_code=201
+)
 async def create_task(
     task_id: str = File(..., description="Task ID"),
     query: str = File(..., description="Query for the task"),
-    input_file: Optional[UploadFile] = File(None, description="Optional Excel input file"),
+    input_file: Optional[UploadFile] = File(
+        None, description="Optional Excel input file"
+    ),
 ) -> TaskCreateResponse:
     """
     Create a single task with optional file upload.
@@ -102,7 +107,7 @@ async def create_task(
         form_data = {
             "task_id": full_task_id,
             "user_query": query,
-            "tags": ["external_benchmark_api"],
+            "tags": [EXTERNAL_API_TAG],
         }
 
         files_to_upload = {}
@@ -139,26 +144,20 @@ async def create_task(
         raise HTTPException(status_code=500, detail=f"Internal error: {str(e)}")
 
 
-@v1_router.post("/jobs/start", tags=["v1"], response_model=JobSubmitResponse, status_code=202)
-async def start_benchmark(request: BenchmarkStartRequest) -> JobSubmitResponse:
+@v1_router.post(
+    "/jobs/start", tags=["v1"], response_model=JobSubmitResponse, status_code=202
+)
+async def start_benchmark() -> JobSubmitResponse:
     """
-    Start a benchmark with a list of task IDs.
-
-    Task IDs should be the full IDs returned from the task creation endpoint
-    (with timestamps already appended).
+    Start a benchmark with all tasks tagged with "external_benchmark_api".
     """
     try:
-        if not request.task_ids:
-            raise HTTPException(
-                status_code=400,
-                detail="task_ids cannot be empty",
-            )
-
-        # Start benchmark with provided task IDs
+        # Start benchmark with tag filter
         benchmark_resp = requests.post(
             f"{MAIN_API}/start-benchmark",
             json={
-                "tests": {task_id: 1 for task_id in request.task_ids},
+                "tags": [EXTERNAL_API_TAG],
+                "require_all_tags": True,
                 "programmatic_only": True,
                 "agent_mode": "spreadsheetbench-agent",
                 "target_url": "https://dev.tryshortcut.ai",
@@ -185,137 +184,6 @@ async def start_benchmark(request: BenchmarkStartRequest) -> JobSubmitResponse:
 
     except HTTPException:
         raise
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Internal error: {str(e)}")
-
-
-@v1_router.post("/jobs", tags=["v1"], response_model=JobSubmitResponse, status_code=202)
-async def submit_benchmark_job(
-    tasks_json: UploadFile = File(..., description="JSON file with task definitions"),
-    files: List[UploadFile] = File(default=[], description="Excel input files"),
-) -> JobSubmitResponse:
-    """
-    Submit a benchmark job with task definitions and input files.
-
-    The tasks.json should contain an array of task definitions:
-    [
-        {
-            "task_id": "task_001",
-            "query": "Calculate Q3 revenue by region",
-            "input_file": "input_001.xlsx"  // optional, references file in this request
-        },
-        ...
-    ]
-
-    Note: Task IDs will automatically have timestamps appended.
-    All tasks are automatically tagged with "external_benchmark_api".
-    """
-    try:
-        # Parse tasks.json
-        tasks_content = await tasks_json.read()
-        tasks = json.loads(tasks_content)
-
-        if not isinstance(tasks, list):
-            raise HTTPException(
-                status_code=400,
-                detail="tasks.json must contain an array of task definitions",
-            )
-
-        # Create a mapping of filename -> file content
-        file_map = {}
-        for file in files:
-            content = await file.read()
-            file_map[file.filename] = content
-
-        # Generate timestamp for this batch
-        timestamp = datetime.now(timezone.utc).strftime("%Y%m%d_%H%M%S")
-
-        # Create test cases for each task
-        created_task_ids = []
-        failed_tasks = []
-
-        for task in tasks:
-            task_id_base = task.get("task_id")
-            query = task.get("query")
-            input_file_ref = task.get("input_file")
-
-            if not task_id_base or not query:
-                failed_tasks.append({"task": task, "error": "Missing task_id or query"})
-                continue
-
-            # Append timestamp to task_id
-            task_id = f"{task_id_base}_{timestamp}"
-
-            # Prepare multipart form data for create-test endpoint
-            form_data = {
-                "task_id": task_id,
-                "user_query": query,
-                "tags": ["external_benchmark_api"],  # Automatically add tag
-            }
-
-            files_to_upload = {}
-
-            # Add input file if referenced
-            if input_file_ref and input_file_ref in file_map:
-                files_to_upload["initial_file"] = (
-                    input_file_ref,
-                    io.BytesIO(file_map[input_file_ref]),
-                )
-
-            # Create test case
-            try:
-                resp = requests.post(
-                    f"{MAIN_API}/create-test",
-                    data=form_data,
-                    files=files_to_upload if files_to_upload else None,
-                )
-
-                if resp.status_code == 200:
-                    created_task_ids.append(task_id)
-                else:
-                    failed_tasks.append({"task_id": task_id_base, "error": resp.json()})
-            except Exception as e:
-                failed_tasks.append({"task_id": task_id_base, "error": str(e)})
-
-        if not created_task_ids:
-            raise HTTPException(
-                status_code=400,
-                detail=f"Failed to create any test cases: {failed_tasks}",
-            )
-
-        # Start benchmark with created task IDs
-        benchmark_resp = requests.post(
-            f"{MAIN_API}/start-benchmark",
-            json={
-                "tests": {task_id: 1 for task_id in created_task_ids},
-                "programmatic_only": True,  # Default to programmatic-only for external API
-                "agent_mode": "spreadsheetbench-agent",
-                "target_url": "https://dev.tryshortcut.ai",
-                "model": "claude-sonnet-4-5-20250929",
-                "pr_link": "",
-                "num_verification_runs": 1,
-            },
-        )
-
-        if benchmark_resp.status_code != 200:
-            raise HTTPException(
-                status_code=500,
-                detail=f"Failed to start benchmark: {benchmark_resp.text}",
-            )
-
-        benchmark_data = benchmark_resp.json()
-        job_id = benchmark_data["request_id"]
-
-        return JobSubmitResponse(
-            job_id=job_id,
-            status="queued",
-            created_at=datetime.now(timezone.utc).isoformat(),
-        )
-
-    except json.JSONDecodeError as e:
-        raise HTTPException(
-            status_code=400, detail=f"Invalid JSON in tasks.json: {str(e)}"
-        )
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Internal error: {str(e)}")
 
@@ -524,3 +392,53 @@ async def download_job_conversations(job_id: str):
         raise HTTPException(
             status_code=500, detail=f"Failed to generate conversations: {str(e)}"
         )
+
+
+@v1_router.delete("/tasks", tags=["v1"], status_code=204)
+async def delete_tasks_by_tag():
+    """
+    Delete all tasks tagged with "external_benchmark_api".
+    """
+    try:
+        resp = requests.delete(
+            f"{MAIN_API}/delete-tests-by-tags",
+            data={"tags": [EXTERNAL_API_TAG]},
+        )
+
+        if resp.status_code != 200:
+            raise HTTPException(
+                status_code=500,
+                detail=f"Failed to delete tasks: {resp.text}",
+            )
+
+        return None
+
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Internal error: {str(e)}")
+
+
+@v1_router.get("/tasks", tags=["v1"])
+async def get_tasks_by_tag():
+    """
+    Get all tasks tagged with "external_benchmark_api".
+    """
+    try:
+        resp = requests.post(
+            f"{MAIN_API}/tests-by-tags",
+            data={"tags": [EXTERNAL_API_TAG]},
+        )
+
+        if resp.status_code != 200:
+            raise HTTPException(
+                status_code=500,
+                detail=f"Failed to retrieve tasks: {resp.text}",
+            )
+
+        return resp.json()
+
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Internal error: {str(e)}")

@@ -382,6 +382,75 @@ async def delete_test_case(task_id: str):
     )
 
 
+@test_handler_router.post("/delete-tests-batch")
+async def delete_test_cases_batch(task_ids: List[str] = Body(..., embed=True)):
+    """
+    Batch delete multiple test cases and their associated files in a single operation.
+
+    Args:
+        task_ids: List of task IDs to delete
+
+    Returns:
+        JSON response with deletion results
+    """
+    import shutil
+
+    if not task_ids:
+        return JSONResponse(
+            content={
+                "success": True,
+                "message": "No tests to delete",
+                "deleted_count": 0,
+                "deleted_tests": [],
+            }
+        )
+
+    # Get test cases before deleting for response
+    tests_to_delete = []
+    for task_id in task_ids:
+        test = db.get_test_case(task_id)
+        if test:
+            tests_to_delete.append(test)
+
+    # Delete files for all tests
+    file_deletion_errors = []
+    for task_id in task_ids:
+        test_dir = f"/data/benchmarks/ten_tests/{task_id}"
+        try:
+            if os.path.exists(test_dir):
+                shutil.rmtree(test_dir)
+        except Exception as e:
+            # Log error but continue - files might already be gone
+            file_deletion_errors.append({"task_id": task_id, "error": str(e)})
+            logging.warning(f"Could not delete directory {test_dir}: {e}")
+
+    # Delete from database in batch
+    result = db.delete_test_cases_batch(task_ids)
+
+    if not result["success"]:
+        return JSONResponse(
+            status_code=500,
+            content={
+                "error": "Failed to delete test cases from database",
+                "deleted_count": 0,
+            }
+        )
+
+    # Apply file path fix to all deleted tests
+    for test in tests_to_delete:
+        fix_file_paths(test)
+
+    return JSONResponse(
+        content={
+            "success": True,
+            "message": f"Successfully deleted {result['deleted_count']} test case(s)",
+            "deleted_count": result["deleted_count"],
+            "deleted_tests": tests_to_delete,
+            "file_deletion_errors": file_deletion_errors if file_deletion_errors else None,
+        }
+    )
+
+
 @test_handler_router.put("/set-test-tags/{task_id}")
 async def set_test_tags(task_id: str, request: SetTagsRequest = Body(...)):
     """
@@ -500,15 +569,13 @@ async def delete_test_cases_by_tags(
             }
         )
 
-    deleted_tests = []
-    failed_deletions = []
+    # Extract all task IDs
+    task_ids = [test["task_id"] for test in test_cases_to_delete]
 
-    # Delete each test case (files + database entry)
-    for test_case in test_cases_to_delete:
-        task_id = test_case["task_id"]
+    # Delete files for all tests
+    file_deletion_errors = []
+    for task_id in task_ids:
         test_dir = f"/data/benchmarks/ten_tests/{task_id}"
-
-        # Try to delete files from all locations, but don't let it stop database deletion
         try:
             if os.path.exists(test_dir):
                 shutil.rmtree(test_dir)
@@ -516,29 +583,29 @@ async def delete_test_cases_by_tags(
         except Exception as e:
             # Log error but continue - files might already be gone
             logging.warning(f"Could not delete directory {test_dir}: {e}")
+            file_deletion_errors.append({"task_id": task_id, "error": str(e)})
 
-        # Delete from database regardless of file deletion result
-        try:
-            if db.delete_test_case(task_id):
-                deleted_tests.append(test_case)
-                logging.info(f"Deleted test case '{task_id}' from database")
-            else:
-                failed_deletions.append(
-                    {"task_id": task_id, "error": "Failed to delete from database"}
-                )
-        except Exception as e:
-            logging.error(f"Failed to delete test '{task_id}' from database: {e}")
-            failed_deletions.append({"task_id": task_id, "error": str(e)})
+    # Delete from database in batch - much faster!
+    result = db.delete_test_cases_batch(task_ids)
+
+    if not result["success"]:
+        return JSONResponse(
+            status_code=500,
+            content={
+                "error": "Failed to delete test cases from database",
+                "deleted_count": 0,
+            }
+        )
 
     # Log the operation
     tag_match = "ALL" if require_all else "ANY"
-    deleted_count = len(deleted_tests)
+    deleted_count = result["deleted_count"]
     logging.info(
         f"Batch deleted {deleted_count} test cases with {tag_match} tags: {tags}"
     )
 
     # Apply file path fix to all deleted test cases before returning
-    for test_case in deleted_tests:
+    for test_case in test_cases_to_delete:
         fix_file_paths(test_case)
 
     return JSONResponse(
@@ -546,8 +613,8 @@ async def delete_test_cases_by_tags(
             "success": True,
             "message": f"Deleted {deleted_count} test cases with {tag_match} of tags: {tags}",
             "deleted_count": deleted_count,
-            "deleted_tests": deleted_tests,
-            "failed_deletions": failed_deletions if failed_deletions else None,
+            "deleted_tests": test_cases_to_delete,
+            "file_deletion_errors": file_deletion_errors if file_deletion_errors else None,
         }
     )
 
