@@ -1,0 +1,14 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["eval"]
+
+[project]
+name = "training-infra-eval"
+version = "0.1.0"
+description = "Model evaluation and benchmarking scripts"
+requires-python = ">=3.10"
+
+dependencies = ["modal>=1.1.4"]

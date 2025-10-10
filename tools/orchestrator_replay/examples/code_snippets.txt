@@ -1,0 +1,14 @@
+print("Hello from code snippets file!")
+import pandas as pd
+df = pd.DataFrame({'A': [1, 2, 3], 'B': [4, 5, 6]})
+print(df)
+x = 10
+y = 20
+result = x + y
+print(f"The sum of {x} and {y} is {result}")
+import numpy as np
+arr = np.array([1, 2, 3, 4, 5])
+print(f"Array: {arr}")
+print(f"Mean: {np.mean(arr)}")
+for i in range(3):
+    print(f"Iteration {i}")
