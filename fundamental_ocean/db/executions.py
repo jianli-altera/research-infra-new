@@ -397,3 +397,79 @@ class ExecutionQueries:
             model_instances.append(model)
 
         return model_instances
+
+    def list_benchmark_runs(
+        self,
+        *,
+        hours: Optional[int] = 24,
+        benchmark_run_id: Optional[str] = None,
+        task_id: Optional[str] = None,
+        limit: Optional[int] = None,
+    ) -> List[Dict[str, Any]]:
+        """List benchmark runs with task count and verification score statistics.
+
+        This method provides aggregated statistics for benchmark runs including
+        the number of tasks and average verification scores.
+
+        Args:
+            hours: Number of hours to look back (default: 24)
+            benchmark_run_id: Filter by benchmark run ID
+            task_id: Filter by task ID
+            limit: Maximum number of results
+
+        Returns:
+            List of benchmark run dictionaries with aggregated statistics
+
+        Example:
+            benchmarks = ocean.executions.list_benchmark_runs(hours=168, limit=50)  # Last week
+        """
+        from datetime import datetime, timedelta
+
+        # Calculate the start date based on hours parameter
+        start_date = datetime.now() - timedelta(hours=hours)
+
+        # Build WHERE clauses
+        where_clauses = [
+            "t.trace_type = 'benchmark'",
+            f"(t.created_at >= '{start_date.isoformat()}')"
+        ]
+
+        if benchmark_run_id:
+            where_clauses.append(f"t.benchmark_run_id = '{benchmark_run_id}'")
+
+        if task_id:
+            where_clauses.append(f"t.task_id = '{task_id}'")
+
+        # Build the query with verification joins and aggregations
+        query = """
+        SELECT
+            t.benchmark_run_id,
+            t.code_execution_environment,
+            COUNT(DISTINCT t.task_id) as task_count,
+            ROUND(AVG(vr.score)::numeric, 2) as avg_verification_score,
+            COUNT(vr.verification_id) as total_verifications,
+            ROUND(MIN(vr.score)::numeric, 2) as min_score,
+            ROUND(MAX(vr.score)::numeric, 2) as max_score,
+            MIN(t.started_at) as earliest_start,
+            MAX(t.ended_at) as latest_end
+        FROM traces t
+        LEFT JOIN verification_results vr ON t.id = vr.trace_id
+        """
+
+        if where_clauses:
+            query += " WHERE " + " AND ".join(where_clauses)
+
+        query += """
+        GROUP BY t.benchmark_run_id, t.code_execution_environment
+        ORDER BY t.benchmark_run_id DESC
+        """
+
+        if limit:
+            query += f" LIMIT {limit}"
+
+        # Execute the query
+        results = self.db.execute(query)
+
+        # Convert to list of dictionaries for easier consumption
+        return results
+

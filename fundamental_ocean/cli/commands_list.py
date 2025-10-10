@@ -1,19 +1,19 @@
 """List commands for datasets and manifests."""
 
 import json
+from turtle import width
 from typing import Optional
+from datetime import datetime, timedelta
 import typer  # type: ignore
 from typing_extensions import Annotated
 from rich.console import Console  # type: ignore
-from rich.table import Table  # type: ignore
-from rich import box  # type: ignore
 
 from fundamental_ocean.core.ocean import Ocean
 from fundamental_ocean.core.dataset_manager import DatasetManager
 from fundamental_ocean.cli.types import ProfileOption, ConfigOption
 
 app = typer.Typer(
-    help="List datasets, manifests, and other resources", no_args_is_help=True
+    help="List datasets, manifests, executions and other resources", no_args_is_help=True
 )
 console = Console()
 
@@ -219,3 +219,4 @@ def manifest_details(
             typer.echo("\n📈 Score Distribution:")
             for score, count in sorted(breakdown["score_distribution"].items()):
                 typer.echo(f"   Score {score}: {count} entries")
+
