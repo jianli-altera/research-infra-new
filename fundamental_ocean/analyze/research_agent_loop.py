@@ -219,7 +219,7 @@ When you receive a coding task:
 
 Always use the available tools to execute code."""
         return prompt
-    
+
     def process(self, instruction: str, command: str = "analyze", research_files: List[str] = None, benchmark_run_id: str = "unknown_benchmark", task_id: str = "unknown_task") -> Dict[str, Any]:
         """
         Process a research instruction through the research agent loop.

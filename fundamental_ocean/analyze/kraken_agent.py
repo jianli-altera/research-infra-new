@@ -131,7 +131,7 @@ class KrakenAgent:
             return state
 
     @traceable(name="Report Phase", run_type="chain")
-    def _report_phase(self, state: KrakenAgentState) -> KrakenAgentState:
+    def _report_phase(self, state: KrakenAgentState, command_type: str = "query") -> KrakenAgentState:
         """Execute the report generation phase."""
         try:
             logger.info("Starting report generation phase...")
@@ -149,10 +149,11 @@ class KrakenAgent:
             # Execute the report generation loop
             report_result = self.report_loop.process(
                 instruction=state["instruction"],
+                research_files=[],
+                output_mode=output_mode,
                 benchmark_run_id=state["benchmark_run_id"],
                 task_id=state["task_id"],
-                output_mode=output_mode,
-                research_files=[]
+                command_type=command_type
             )
 
             # Update state with report content - extract from state object
@@ -263,7 +264,6 @@ class KrakenAgent:
             return f"Error running task analysis templates: {str(e)}"
 
 
-    @traceable(name="Kraken Command Processing", run_type="chain")
     def process_with_command(self, instruction: str, command: str = "research", benchmark_run_id: str = "unknown_benchmark", task_id: str = "unknown_task") -> str:
         """
         Process with command routing - handles analyze/benchmark-task commands directly, 
@@ -285,7 +285,7 @@ class KrakenAgent:
                     "report_content": "",
                     "current_phase": "research"
                 }
-                result_state = self._report_phase(state)
+                result_state = self._report_phase(state, "summary")
                 return result_state.get("report_content", "Report generation failed")
                 
             elif command == "benchmark-task":
@@ -303,7 +303,7 @@ class KrakenAgent:
                     "report_content": "",
                     "current_phase": "research"
                 }
-                result_state = self._report_phase(state)
+                result_state = self._report_phase(state, "benchmark-task")
                 return result_state.get("report_content", "Report generation failed")
                 
             else:
@@ -315,7 +315,6 @@ class KrakenAgent:
             logger.error(f"Error in process_with_command: {e}")
             return f"Error: {str(e)}"
 
-    @traceable(name="Kraken LangGraph Workflow", run_type="chain")
     def _execute_langgraph_workflow(self, instruction: str, command: str, benchmark_run_id: str, task_id: str) -> str:
         """Execute the full LangGraph workflow for research commands."""
         try:

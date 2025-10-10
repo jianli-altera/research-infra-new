@@ -42,8 +42,8 @@ def benchmark_task(
             raise typer.Exit(1)
 
         # Set instruction for task analysis with focus on programmatic_details and failure analysis
-        instruction = f"""Analyze the task {task_id} for benchmark run {benchmark_run_id}."""
-
+        instruction = f"""Analyze the task {task_id} for benchmark run {benchmark_run_id}. I want to identify how to optimize prompts to improve performance."""
+        
         console.print(f"Instruction: {instruction}")
 
         if model_name:
@@ -106,7 +106,7 @@ def summary(
             raise typer.Exit(1)
 
         # Set instruction for summary analysis
-        instruction = f"Analyze the benchmark run {benchmark_run_id}"
+        instruction = f"Analyze the benchmark run {benchmark_run_id}. I want to identify how to optimize prompts to improve performance."
         console.print(f"Instruction: {instruction}")
 
         if model_name:

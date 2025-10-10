@@ -21,8 +21,11 @@ from langchain_anthropic import ChatAnthropic
 
 from fundamental_ocean.analyze.constants import (
     REPORT_PLANNER_PROMPT,
-    REPORT_WRITER_PROMPT,
-    REPORT_FINALIZER_PROMPT,
+    REPORT_FINALIZER_SUMMARY_PROMPT,
+    REPORT_FINALIZER_BENCHMARK_TASK_PROMPT,
+    REPORT_FINALIZER_QUERY_PROMPT,
+    SEARCH_STRATEGY_PROMPT,
+    DETECTIVE_ANALYSIS_PROMPT,
 )
 from fundamental_ocean.analyze.agent_tools import TOOLS, FileType
 
@@ -36,6 +39,7 @@ class ReportContext(TypedDict):
     output_mode: Dict[str, str]  # Contains description and format requirements
     research_files: List[str]
     report_sections: List[Dict[str, Any]]
+    command_type: str  # "summary", "benchmark-task", or "query"
 
 
 class ReportAgentState(TypedDict):
@@ -70,17 +74,24 @@ class ReportGenerationAgentLoop:
         
         # Add agent nodes (these will be simple functions, not create_react_agent)
         workflow.add_node("planner_agent", self._planner_agent)
-        workflow.add_node("writer_agent", self._writer_agent)
+        workflow.add_node("error_analysis_agent", self._error_analysis_agent)
         workflow.add_node("finalizer_agent", self._finalizer_agent)
         
         # Define the workflow with handoffs
         workflow.set_entry_point("planner_agent")
         
-        # Planner agent hands off to writer agent
-        workflow.add_edge("planner_agent", "writer_agent")
+        # Planner agent hands off to error analysis agent (for benchmark-task) or finalizer agent (for others)
+        workflow.add_conditional_edges(
+            "planner_agent",
+            lambda state: "error_analysis_agent" if state["context"].get("command_type") == "benchmark-task" else "finalizer_agent",
+            {
+                "error_analysis_agent": "error_analysis_agent",
+                "finalizer_agent": "finalizer_agent"
+            }
+        )
         
-        # Writer agent hands off to finalizer agent
-        workflow.add_edge("writer_agent", "finalizer_agent")
+        # Error analysis agent hands off to finalizer agent
+        workflow.add_edge("error_analysis_agent", "finalizer_agent")
         
         # Finalizer agent ends the workflow
         workflow.add_edge("finalizer_agent", END)
@@ -104,36 +115,9 @@ class ReportGenerationAgentLoop:
             # List files in the benchmark directory
             files_list = TOOLS["list_files"].invoke({"directory": benchmark_run_id})
             files_info = f"\n\nAvailable research files:\n{files_list}"
-        
-            
-            # Actively use grep to search for programmatic_details and extract focused content
-            grep_results = []
-            
-            # Get task_id from context to search for exact task analysis file
-            task_id = state["context"].get("task_id", "unknown_task")
-            task_analysis_file = f"data/tasks/{task_id}/data.json"
-            
-            if task_analysis_file:
-                try:
-                    grep_results.append(f"=== {task_analysis_file} ===\n")
-                    
-                    # Search for programmatic_details specifically (hardcoded as requested)
-                    # The grep tool now handles extraction automatically
-                    programmatic_results = TOOLS["grep"].invoke({
-                        "pattern": "programmatic_details",
-                        "benchmark_run_id": benchmark_run_id,
-                        "file_type": FileType.DATA,
-                        "task_id": task_id
-                    })
-                    grep_results.append(f"Programmatic Details: {programmatic_results}\n")
-                                    
-                except Exception as e:
-                    grep_results.append(f"Error in grep for {task_analysis_file}: {str(e)}\n\n")
-            else:
-                grep_results.append(f"No task analysis file found for task_id: {task_id}. Expected: {task_analysis_file}\n")
-                grep_results.append(f"Available files: {files_list}\n")
-            
-            compiled_grep_data = "\n".join(grep_results)
+
+            # For non-benchmark-task commands, just use basic file listing
+            compiled_grep_data = ""
             
         except Exception as e:
             files_info = f"\n\nError listing files: {str(e)}"
@@ -143,74 +127,103 @@ class ReportGenerationAgentLoop:
             SystemMessage(content=prompt),
             HumanMessage(content=f"""Create a report plan for: {instruction}{files_info}
 
-Compiled grep data:
-{compiled_grep_data}
+            Compiled grep data:
+            {compiled_grep_data}
 
-The planner agent has already performed comprehensive grep searches on the task analysis file. Use this compiled data to create a focused report plan.""")
-        ]
+            The planner agent has already performed comprehensive grep searches on the task analysis file. Use this compiled data to create a focused report plan.""")
+                    ]
         
-        response = self.llm.invoke(messages)
-        state["report_plan"] = response.content
-        state["messages"].append(response)
+        # removed to lower latency
+        # response = self.llm.invoke(messages)
+        # state["report_plan"] = response.content
+        # state["messages"].append(response)
         
         return state
     
-    def _writer_agent(self, state: ReportAgentState) -> ReportAgentState:
-        """Writer agent - writes the report content using tools to read files."""
+    def _error_analysis_agent(self, state: ReportAgentState) -> ReportAgentState:
+        """Error analysis agent - performs detailed error analysis for benchmark-task commands."""
         
-        instruction = state["context"]["instruction"]
-        report_plan = state["report_plan"] or ""
         benchmark_run_id = state["context"].get("benchmark_run_id", "unknown_benchmark")
         
-        prompt = REPORT_WRITER_PROMPT
-        
-        # Provide file information for strategic grep usage
-        research_content = ""
-        
         try:
-            # List files available for grep analysis
-            files_list = TOOLS["list_files"].invoke({"directory": benchmark_run_id})
-            research_content = f"\n\nAvailable files for grep analysis:\n{files_list}\n\n"
-            research_content += f"Use grep strategically to extract relevant content based on the report plan and user query: {instruction}\n\n"
+            # Get task_id from context to search for exact task analysis file
+            task_id = state["context"].get("task_id", "unknown_task")
+            
+            analysis_results = []
+            analysis_results.append(f"=== ERROR ANALYSIS FOR TASK {task_id} ===\n")
+            
+            # Get programmatic details and task data sequentially for proper LangSmith tracing
+            programmatic_details = TOOLS["grep"].invoke({
+                "pattern": "programmatic_details",
+                "benchmark_run_id": benchmark_run_id,
+                "file_type": FileType.DATA,
+                "task_id": task_id
+            })
+            
+            task_data = TOOLS["read_file"].invoke({
+                "directory": benchmark_run_id,
+                "file_type": FileType.DATA,
+                "task_id": task_id
+            })
+            
+            analysis_results.append(f"PROGRAMMATIC DETAILS (LEAD):\n{programmatic_details}\n")
+            analysis_results.append(f"TASK DATA:\n{task_data}\n")
+            
+            # Use programmatic_details to understand what went wrong and generate targeted search terms
+            search_strategy = self.llm.invoke(SEARCH_STRATEGY_PROMPT.format(programmatic_details=programmatic_details))
+            
+            # Parse the search terms from the LLM response
+            search_terms = []
+            if search_strategy and hasattr(search_strategy, 'content'):
+                search_terms = [term.strip() for term in search_strategy.content.strip().split('\n') if term.strip()]
+            
+            analysis_results.append(f"SEARCH STRATEGY:\n{search_strategy.content}\n")
+            
+            # Now conduct targeted searches in parallel based on the programmatic details
+            analysis_results.append("=== EVIDENCE GATHERING ===")
+            evidence_found = []
+            
+            # Run grep searches sequentially for proper LangSmith tracing
+            grep_results = {}
+            for search_term in search_terms:
+                try:
+                    result = TOOLS["grep"].invoke({
+                        "pattern": search_term,
+                        "benchmark_run_id": benchmark_run_id,
+                        "file_type": FileType.DATA,
+                        "task_id": task_id
+                    })
+                    grep_results[search_term] = result
+                except Exception as e:
+                    grep_results[search_term] = f"Error searching '{search_term}': {str(e)}"
+            
+            for search_term in search_terms:
+                evidence = grep_results.get(search_term, "No result")
+                if evidence and "No matches found" not in evidence and "Error searching" not in evidence:
+                    evidence_found.append(f"Evidence for '{search_term}': {evidence}")
+                    analysis_results.append(f"✓ Found evidence for '{search_term}': {evidence}")
+                else:
+                    analysis_results.append(f"✗ No evidence found for '{search_term}'")
+            
+            analysis_results.append("=== END EVIDENCE GATHERING ===\n")
+            
+            # Now conduct the detective analysis using both programmatic details and evidence
+            # Run analysis tasks sequentially for proper LangSmith tracing
+            detective_analysis = self.llm.invoke(DETECTIVE_ANALYSIS_PROMPT.format(
+                programmatic_details=programmatic_details,
+                evidence_found=chr(10).join(evidence_found) if evidence_found else "No specific evidence found"
+            ))
+            
+            analysis_results.append(f"DETECTIVE ANALYSIS:\n{detective_analysis.content}\n")
+            
+            error_analysis = "\n".join(analysis_results)
             
         except Exception as e:
-            research_content = f"\n\n--- Error listing files: {str(e)} ---\n"
+            error_analysis = f"Error in error analysis: {str(e)}"
         
-        messages = [
-            SystemMessage(content=prompt),
-            HumanMessage(content=f"""Write the report content based on this plan:
-
-{report_plan}
-
-Research content:{research_content}
-
-Original instruction: {instruction}""")
-        ]
-        
-        response = self.llm.invoke(messages)
-        # Handle grep tool calls if any
-        if hasattr(response, 'tool_calls') and response.tool_calls:
-            # Execute grep tool calls and get results
-            tool_results = []
-            for tool_call in response.tool_calls:
-                try:
-                    tool_name = tool_call['name']
-                    tool_args = tool_call['args']
-                    if tool_name == "grep":
-                        tool_result = TOOLS["grep"].invoke(tool_args)
-                        tool_results.append(f"Grep result: {tool_result}")
-                    else:
-                        tool_results.append(f"Unknown tool: {tool_name}")
-                except Exception as e:
-                    tool_results.append(f"Tool {tool_call['name']} error: {str(e)}")
-            
-            # Add tool results to the response content
-            if tool_results:
-                response.content += f"\n\nTool Results:\n" + "\n".join(tool_results)
-        
-        state["report_content"] = response.content
-        state["messages"].append(response)
-        
+        # Store error analysis results in context for finalizer agent to use
+        state["context"]["error_analysis"] = error_analysis
+        state["current_agent"] = "finalizer_agent"
         return state
     
     def _finalizer_agent(self, state: ReportAgentState) -> ReportAgentState:
@@ -218,10 +231,64 @@ Original instruction: {instruction}""")
         
         instruction = state["context"]["instruction"]
         report_content = state["report_content"] or ""
+        report_plan = state["report_plan"] or ""
         output_mode = state["context"]["output_mode"]
         benchmark_run_id = state["context"].get("benchmark_run_id", "unknown_benchmark")
+        command_type = state["context"].get("command_type", "query")
+        # Get detective analysis and programmatic_details for benchmark-task commands
+        detective_analysis = ""
+        programmatic_details = ""
+        summary_data = ""
         
-        prompt = REPORT_FINALIZER_PROMPT
+        if command_type == "summary":
+            try:
+                # Get data.json file for summary analysis
+                summary_data = TOOLS["read_file"].invoke({
+                    "directory": benchmark_run_id,
+                    "file_type": FileType.DATA
+                })
+            except Exception as e:
+                summary_data = f"Error reading data.json: {str(e)}"
+        elif command_type == "benchmark-task":
+            try:
+                task_id = state["context"].get("task_id", "unknown_task")
+                
+                # Get programmatic_details
+                programmatic_details = TOOLS["grep"].invoke({
+                    "pattern": "programmatic_details",
+                    "benchmark_run_id": benchmark_run_id,
+                    "file_type": FileType.DATA,
+                    "task_id": task_id
+                })
+                
+                # Get detective analysis from error analysis results
+                error_analysis = state["context"].get("error_analysis", "")
+                if error_analysis and "DETECTIVE ANALYSIS:" in error_analysis:
+                    # Extract just the detective analysis section
+                    detective_start = error_analysis.find("DETECTIVE ANALYSIS:")
+                    if detective_start != -1:
+                        detective_analysis = error_analysis[detective_start:].strip()
+                
+            except Exception as e:
+                programmatic_details = f"Error getting programmatic details: {str(e)}"
+                detective_analysis = f"Error getting detective analysis: {str(e)}"
+        
+        print(f"Report content: {report_content}")
+        print(f"Report plan: {report_plan}")
+        print(f"Detective analysis: {detective_analysis[:200]}...")
+        print(f"Programmatic details: {programmatic_details[:200]}...")
+        
+        # If no report_content, use report_plan as the content
+        if not report_content and report_plan:
+            report_content = report_plan
+        
+        # Select appropriate finalizer prompt based on command type
+        if command_type == "summary":
+            prompt = REPORT_FINALIZER_SUMMARY_PROMPT
+        elif command_type == "benchmark-task":
+            prompt = REPORT_FINALIZER_BENCHMARK_TASK_PROMPT
+        else:  # query or default
+            prompt = REPORT_FINALIZER_QUERY_PROMPT
         
         # Use tools to save the report if needed
         try:
@@ -235,6 +302,17 @@ Original instruction: {instruction}""")
         except Exception as e:
             state["messages"].append(AIMessage(content=f"Error saving report: {str(e)}"))
         
+        # Build additional context for the finalizer
+        additional_context = ""
+        if command_type == "summary":
+            if summary_data:
+                additional_context += f"\n\nSummary Analysis Data (data.json):\n{summary_data}\n"
+        elif command_type == "benchmark-task":
+            if detective_analysis:
+                additional_context += f"\n\nDetective Analysis:\n{detective_analysis}\n"
+            if programmatic_details:
+                additional_context += f"\n\nProgrammatic Details:\n{programmatic_details}\n"
+        
         messages = [
             SystemMessage(content=prompt),
             HumanMessage(content=f"""Finalize this report:
@@ -242,7 +320,7 @@ Original instruction: {instruction}""")
 {report_content}
 
 Original instruction: {instruction}
-Output requirements: {output_mode}""")
+Output requirements: {output_mode}{additional_context}""")
         ]
         
         response = self.llm.invoke(messages)
@@ -252,7 +330,7 @@ Output requirements: {output_mode}""")
         return state
     
     def process(self, instruction: str, research_files: List[str], 
-                output_mode: Dict[str, str], benchmark_run_id: str = "unknown_benchmark", task_id: str = "unknown_task") -> str:
+                output_mode: Dict[str, str], benchmark_run_id: str = "unknown_benchmark", task_id: str = "unknown_task", command_type: str = "query") -> str:
         """
         Process a report generation request through the report agent loop.
         
@@ -261,6 +339,8 @@ Output requirements: {output_mode}""")
             research_files: List of research files to use for report generation
             output_mode: Output format specification
             benchmark_run_id: The benchmark run ID for organizing files
+            task_id: The task ID for task-specific analysis
+            command_type: The type of command ("summary", "benchmark-task", or "query")
         
         Returns:
             The generated report content
@@ -275,6 +355,7 @@ Output requirements: {output_mode}""")
                     "task_id": task_id,
                     "output_mode": output_mode,
                     "research_files": research_files,
+                    "command_type": command_type,
                     "report_sections": []
                 },
                 "current_agent": "planner_agent",

@@ -96,7 +96,7 @@ def write_file(content: str, directory: str, file_type: FileType = FileType.REPO
     # Handle data files (always JSON)
     if file_type == FileType.DATA:
         # Check if content contains BenchmarkExecutionResponse and convert to JSON
-        if "BenchmarkExecutionResponse" in content and content.startswith("Stdout:"):
+        if "BenchmarkExecutionResponse" in content:
             try:
                 # Import Ocean models for proper object handling
                 from fundamental_ocean.models import BenchmarkExecutionResponse, AgentTrace, VerificationResultResponse
@@ -105,22 +105,8 @@ def write_file(content: str, directory: str, file_type: FileType = FileType.REPO
                 # Find the BenchmarkExecutionResponse object in the content
                 response_start = content.find("BenchmarkExecutionResponse(")
                 if response_start != -1:
-                    # Find the end of the response object
-                    paren_count = 0
-                    start_pos = response_start + len("BenchmarkExecutionResponse(")
-                    end_pos = start_pos
-                    
-                    for i, char in enumerate(content[start_pos:], start_pos):
-                        if char == '(':
-                            paren_count += 1
-                        elif char == ')':
-                            paren_count -= 1
-                            if paren_count == -1:
-                                end_pos = i
-                                break
-                    
-                    # Extract the response object string
-                    response_str = content[response_start:end_pos+1]
+                    # Simple extraction: remove first 10 chars "Stdout:\n[" and last char "]"
+                    response_str = content[response_start:-1]
                     
                     # Create a safe namespace with the required classes
                     namespace = {
@@ -267,6 +253,21 @@ def run_code(code: str) -> str:
         logger.error(f"Error in persistent Python process: {e}")
         return f"Error executing code: {str(e)}"
 
+# Global cache to store seen content across all grep calls
+_grep_cache = set()
+
+def normalize_content_for_dedup(text):
+    """Normalize text for better deduplication by removing extra whitespace."""
+    if not isinstance(text, str):
+        return str(text)
+    
+    # Strip leading/trailing whitespace and normalize internal whitespace
+    normalized = text.strip()
+    import re
+    # Replace multiple whitespace with single space
+    normalized = re.sub(r'\s+', ' ', normalized)
+    return normalized
+
 def grep(pattern: str, benchmark_run_id: str, file_type: FileType = FileType.DATA, task_id: str = None) -> str:
     """Search for a pattern in a file using grep-like functionality."""
     import json
@@ -281,33 +282,33 @@ def grep(pattern: str, benchmark_run_id: str, file_type: FileType = FileType.DAT
     try:
         with open(file_path, 'r', encoding='utf-8') as f:
             content = f.read()
+            data = json.loads(content)
+            matches = search_json_object(data, pattern)
             
-            # Handle data files (JSON)
-            if file_type == FileType.DATA:
-                try:
-                    data = json.loads(content)
-                    matches = search_json_object(data, pattern)
-                    if matches:
-                        return f"Found {len(matches)} matches in JSON data:\n" + "\n".join(matches)
-                    else:
-                        return f"No matches found for pattern '{pattern}' in JSON data"
-                except json.JSONDecodeError:
-                    return f"ERROR: File is not valid JSON: {file_path}"
-            
-            # Handle report files (Markdown)
-            else:
-                lines = content.split('\n')
-                matches = []
-                for line_num, line in enumerate(lines, 1):
-                    if pattern.lower() in line.lower():
-                        matches.append(f"{line_num}: {line.rstrip()}")
-                
-                if matches:
-                    result = f"Found {len(matches)} matches for pattern '{pattern}':\n\n"
-                    result += "\n".join(matches)
-                    return result
+            # Filter out already seen content based on normalized content value
+            new_matches = []
+            for match in matches:
+                # Extract just the content part after the colon for deduplication
+                if ":" in match:
+                    content_part = match.split(":", 1)[1].strip()
+                    # Normalize content for better deduplication
+                    normalized_content = normalize_content_for_dedup(content_part)
+                    if normalized_content not in _grep_cache:
+                        _grep_cache.add(normalized_content)
+                        new_matches.append(match)
                 else:
-                    return f"No matches found for pattern '{pattern}'"
+                    # If no colon, use the full match
+                    normalized_match = normalize_content_for_dedup(match)
+                    if normalized_match not in _grep_cache:
+                        _grep_cache.add(normalized_match)
+                        new_matches.append(match)
+            
+            if new_matches:
+                return f"Found {len(new_matches)} new matches in JSON data:\n" + "\n".join(new_matches)
+            elif matches:
+                return f"Found {len(matches)} matches in JSON data (all previously seen)"
+            else:
+                return f"No matches found for pattern '{pattern}' in JSON data"
             
     except Exception as e:
         logger.error(f"Error in grep tool: {str(e)}")
