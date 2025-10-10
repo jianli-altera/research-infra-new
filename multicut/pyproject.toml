@@ -1,3 +1,7 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
 [project]
 name = "multicut"
 version = "0.1.0"
@@ -13,3 +17,6 @@ dependencies = [
     "httpx>=0.25.0",
     "xlwings>=0.33.15",
 ]
+
+[tool.hatch.build.targets.wheel]
+packages = ["multicut"]
