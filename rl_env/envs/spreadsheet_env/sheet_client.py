@@ -14,7 +14,7 @@ DEFAULT_BASE_URL = (
 # this is where the ultimate enviroment version is
 ENV_API_URL = "https://shortcut-longdev--shortcut-runner-benchmark-api.modal.run"
 # this is where the ultimate agent loop is
-AGNET_URL = "https://fairies-training2--longcut-proxy-longcut-proxy-api.modal.run"
+AGENT_URL = "https://fairies-dev--longcut-proxy-longcut-proxy-api.modal.run"
 
 
 class SheetClient:
@@ -28,7 +28,7 @@ class SheetClient:
         base_url: str | None = None,
         session_id: str | None = None,
         env_api_url: str = ENV_API_URL,
-        agent_url: str = AGNET_URL,
+        agent_url: str = AGENT_URL,
     ):
         self.init_file = init_file
 

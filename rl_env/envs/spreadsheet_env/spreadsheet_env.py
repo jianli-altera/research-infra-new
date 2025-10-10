@@ -7,7 +7,7 @@ import httpx
 from rl_env.envs.spreadsheet_env.models import ClientToolResult
 
 DEFAULT_BASE_URL = (
-    "https://fairies-training2--longcut-proxy-longcut-proxy-api.modal.run"
+    "https://fairies-dev--longcut-proxy-longcut-proxy-api.modal.run"
 )
 
 DATA_URL = "https://shortcut-longdev--benchmark-service-benchmark-api.modal.run"
@@ -77,6 +77,14 @@ class SpreadsheetEnv:
         result = await self.stop_session()
         print("teardown successfully, disconnected from an external excel plug-in")
         return result
+
+    async def get_task_definition(self) -> dict:
+        """Get the current task definition."""
+        return {
+            "user_query": self.user_query,
+            "file_uploads": self.file_uploads or [],
+            "initial_file_path": self.initial_file_path,
+        }
 
     async def get_workbook_summary(self) -> str:
         code = """async function execute() {

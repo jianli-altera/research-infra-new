@@ -21,7 +21,7 @@ logging.basicConfig(
 )
 
 app = modal.App(name="longcut-proxy")
-proxy = modal.Proxy.from_name("longcut-proxy", environment_name="training2")
+proxy = modal.Proxy.from_name("longcut-proxy", environment_name="dev")
 
 @app.function(
     image=longcut_proxy_image,
