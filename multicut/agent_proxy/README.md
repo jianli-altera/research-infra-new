@@ -64,13 +64,27 @@ The service uses Modal's distributed infrastructure:
 
 ### Authentication
 
-User information is extracted from request headers:
+The service uses bearer token authentication. The bearer token serves as the session ID and user identity.
 
-- `X-User-Identity` - User's unique identifier (defaults to "anonymous" if not provided)
-- `X-User-Email` - User's email address (optional)
-- `X-User-Name` - User's display name (optional)
+**Authentication Header:**
 
-All file storage is scoped to the user identity for data isolation.
+```
+Authorization: Bearer <session_id>
+```
+
+**Example:**
+
+```bash
+curl --location 'https://your-modal-app.modal.run/agents/whoami' \
+--header 'Authorization: Bearer my-session-123'
+```
+
+**Behavior:**
+
+- If no `Authorization` header is provided, the user is treated as "anonymous" with `is_authenticated=False`
+- If the header format is invalid, a 401 error is returned
+- The bearer token is used directly as the user identity for all operations
+- All file storage is scoped to the token/identity for data isolation
 
 ## API Endpoints
 
@@ -92,22 +106,27 @@ Get server version information.
 
 #### `GET /agents/whoami`
 
-Get current user information from headers.
+Get current user information from bearer token.
 
 **Headers:**
 
-- `X-User-Identity`: User identifier
-- `X-User-Email`: User email (optional)
-- `X-User-Name`: User name (optional)
+- `Authorization: Bearer <session_id>` - Session ID used as identity
+
+**Example Request:**
+
+```bash
+curl --location 'https://your-modal-app.modal.run/agents/whoami' \
+--header 'Authorization: Bearer my-session-123'
+```
 
 **Response:**
 
 ```json
 {
-  "identity": "user-123",
+  "identity": "my-session-123",
   "is_authenticated": true,
-  "email": "user@example.com",
-  "name": "John Doe"
+  "email": "my-session-123@multicut.ai",
+  "name": "Session my-session-123"
 }
 ```
 
@@ -281,11 +300,9 @@ async def check_server():
         response = await client.get(f"{BASE_URL}/")
         print(f"Server version: {response.json()}")
 
-        # Check user info
+        # Check user info with bearer token
         headers = {
-            "X-User-Identity": "user-123",
-            "X-User-Email": "user@example.com",
-            "X-User-Name": "John Doe"
+            "Authorization": "Bearer my-session-123"
         }
         response = await client.get(f"{BASE_URL}/whoami", headers=headers)
         print(f"User info: {response.json()}")
@@ -304,7 +321,7 @@ import uuid
 async def execute_tool_with_agent():
     """Execute a tool and wait for agent response"""
     tool_call_id = str(uuid.uuid4())
-    headers = {"X-User-Identity": "user-123"}
+    headers = {"Authorization": "Bearer my-session-123"}
 
     async with httpx.AsyncClient(timeout=60.0) as client:
         # Agent posts result
@@ -344,7 +361,7 @@ import httpx
 async def manage_checkpoints():
     """Upload and download checkpoint files"""
     checkpoint_id = "checkpoint-123"
-    headers = {"X-User-Identity": "user-123"}
+    headers = {"Authorization": "Bearer my-session-123"}
 
     async with httpx.AsyncClient() as client:
         # Upload checkpoint
@@ -378,7 +395,7 @@ import httpx
 
 async def upload_file():
     """Upload a file with metadata"""
-    headers = {"X-User-Identity": "user-123"}
+    headers = {"Authorization": "Bearer my-session-123"}
 
     async with httpx.AsyncClient() as client:
         with open("document.pdf", "rb") as f:
@@ -405,7 +422,7 @@ import json
 async def stream_events():
     """Listen to server-sent events"""
     client_id = "client-123"
-    headers = {"X-User-Identity": "user-123"}
+    headers = {"Authorization": "Bearer my-session-123"}
 
     async with httpx.AsyncClient() as client:
         async with client.stream(
@@ -435,7 +452,7 @@ import httpx
 async def post_event():
     """Post a custom event to a client"""
     client_id = "client-123"
-    headers = {"X-User-Identity": "user-123"}
+    headers = {"Authorization": "Bearer my-session-123"}
 
     async with httpx.AsyncClient() as client:
         event = {
@@ -467,9 +484,7 @@ import asyncio
 async def complete_workflow():
     """Complete workflow: upload file, execute tool, manage checkpoint, stream events"""
     headers = {
-        "X-User-Identity": "user-456",
-        "X-User-Email": "workflow@example.com",
-        "X-User-Name": "Workflow User"
+        "Authorization": "Bearer workflow-session-456"
     }
 
     async with httpx.AsyncClient(timeout=60.0) as client:
@@ -525,7 +540,7 @@ async def complete_workflow():
             }
         }
         response = await client.post(
-            f"{BASE_URL}/client-456/events",
+            f"{BASE_URL}/workflow-session-456/events",
             json=event,
             headers=headers
         )

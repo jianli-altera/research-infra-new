@@ -57,26 +57,46 @@ agent_router = APIRouter(prefix="/agents")
 
 
 async def get_user(
-    x_user_identity: Optional[str] = Header(None),
-    x_user_email: Optional[str] = Header(None),
-    x_user_name: Optional[str] = Header(None),
+    authorization: Optional[str] = Header(None),
 ) -> UserInfo:
     """
-    Extract user information from request headers.
+    Extract user information from bearer token.
 
-    Expected headers:
-    - X-User-Identity: User's unique identifier (required)
-    - X-User-Email: User's email (optional)
-    - X-User-Name: User's display name (optional)
+    Expected header:
+    - Authorization: Bearer <session_id>
+
+    The bearer token is used as the session_id/identity.
     """
-    if not x_user_identity:
-        x_user_identity = "anonymous"
+    if not authorization:
+        # No authorization header, return anonymous user
+        return UserInfo(
+            identity="anonymous",
+            is_authenticated=False,
+            email=None,
+            name=None,
+        )
 
+    # Extract bearer token
+    if not authorization.startswith("Bearer "):
+        raise HTTPException(
+            status_code=401,
+            detail="Invalid authorization header format. Expected 'Bearer <token>'",
+        )
+
+    token = authorization[7:]  # Remove "Bearer " prefix
+
+    if not token:
+        raise HTTPException(
+            status_code=401,
+            detail="Missing bearer token",
+        )
+
+    # Use the token as the session_id/identity
     return UserInfo(
-        identity=x_user_identity,
+        identity=token,
         is_authenticated=True,
-        email=x_user_email,
-        name=x_user_name,
+        email=f"{token}@multicut.ai",
+        name=f"Session {token}",
     )
 
 
