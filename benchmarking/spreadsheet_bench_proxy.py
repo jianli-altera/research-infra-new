@@ -476,6 +476,7 @@ async def get_tasks_by_tag():
         )
 
         if resp.status_code != 200:
+            print(f"Failed to retrieve tasks: {resp}")
             raise HTTPException(
                 status_code=500,
                 detail=f"Failed to retrieve tasks: {resp.text}",

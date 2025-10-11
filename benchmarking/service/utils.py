@@ -254,7 +254,7 @@ async def load_run_tasks(run_dir: str, include_metadata: bool = False) -> List[d
 
     # Fetch all programmatic scores for this run
     try:
-        programmatic_scores = db.get_programmatic_scores(run_id=run_id)
+        programmatic_scores = await db.get_programmatic_scores(run_id=run_id)
         # Create a map by task_id for easy lookup
         for score in programmatic_scores:
             task_key = score.get("task_id") or score.get("original_task_id")

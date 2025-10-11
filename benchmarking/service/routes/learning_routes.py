@@ -7,12 +7,12 @@ from pathlib import Path
 from typing import Optional
 
 import modal
-from service.constants import SHORTCUT_RUNNER_APP_NAME
-from service.database import BenchmarkDatabase
 from fastapi import APIRouter, File, Form, UploadFile
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
-from type.event import TaskDefinition, ScoreDataPoint
+from service.constants import SHORTCUT_RUNNER_APP_NAME
+from service.database import BenchmarkDatabase
+from type.event import ScoreDataPoint, TaskDefinition
 
 # Setup logging
 logging.basicConfig(
@@ -273,7 +273,7 @@ async def register_benchmark(
     to track scores and completion status in the database.
     """
     try:
-        benchmark_id = db.register_external_benchmark(
+        benchmark_id = await db.register_external_benchmark(
             benchmark_name=request.benchmark_name,
             total_tasks=request.total_tasks,
             expected_verifications_per_task=request.expected_verifications_per_task,

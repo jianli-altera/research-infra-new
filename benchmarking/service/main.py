@@ -11,11 +11,6 @@ from urllib.parse import urlparse
 
 import boto3
 import modal
-from service.constants import (
-    MAX_CONCURRENT_QUERIES,
-    SHORTCUT_RUNNER_APP_NAME,
-)
-from service.database import BenchmarkDatabase, safe_track_benchmark
 from deployment.image import image, image_with_playwright
 from deployment.secret import (
     anthropic_secret,
@@ -26,6 +21,11 @@ from deployment.secret import (
 )
 from deployment.volume import gcp_test_bucket
 from modal import current_function_call_id
+from service.constants import (
+    MAX_CONCURRENT_QUERIES,
+    SHORTCUT_RUNNER_APP_NAME,
+)
+from service.database import BenchmarkDatabase, safe_track_benchmark
 from type.event import LongcutRunDefinition, ScoreDataPoint, TaskDefinition
 
 logging.basicConfig(
@@ -145,14 +145,14 @@ def release_playwright_slot(token: int):
     image=image,
     volumes={"/data": gcp_test_bucket},
     secrets=[gcs_secret],  # For PostgreSQL access
-    keep_warm=3,  # Keep 3 containers always warm (replaces min_containers)
-    max_containers=10,  # Cap maximum containers to avoid runaway scaling
+    keep_warm=10,  # Keep 3 containers always warm (replaces min_containers)
+    max_containers=20,  # Cap maximum containers to avoid runaway scaling
     container_idle_timeout=600,  # Keep containers alive for 10 minutes after last request
     proxy=proxy,
     timeout=1800,  # 30 minutes timeout to handle large golden diff generation
 )
 @modal.concurrent(
-    max_inputs=100, target_inputs=50
+    max_inputs=100, target_inputs=30
 )  # Enable concurrent request handling
 @modal.asgi_app()
 def benchmark_api():
@@ -161,13 +161,14 @@ def benchmark_api():
     Uses FastAPI's lifespan context manager to initialize DB pool once per container.
     """
     from contextlib import asynccontextmanager
+
+    from fastapi import FastAPI
+    from fastapi.middleware.cors import CORSMiddleware
     from service.routes.benchmark_routes import benchmark_router
     from service.routes.helper_routes import helper_router
     from service.routes.learning_routes import learning_router
     from service.routes.test_handler_routes import test_handler_router
     from service.routes.visualization_routes import visualization_router
-    from fastapi import FastAPI
-    from fastapi.middleware.cors import CORSMiddleware
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):

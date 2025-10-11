@@ -23,7 +23,7 @@ async def run_golden_diff_for_task(
 
     print(f"Task {task_id} -> UUID: {task_uuid}")
 
-    test_case = db.get_test_case(task_id)
+    test_case = await db.get_test_case(task_id)
     if not test_case:
         return {
             "task_id": task_id,
@@ -84,7 +84,7 @@ async def run_golden_diff_for_task(
 
         print(f"Golden diff for task '{task_id}': {golden_diff}")
 
-        success = db.update_test_case(task_id, {"golden_diff": golden_diff})
+        success = await db.update_test_case(task_id, {"golden_diff": golden_diff})
 
         if success:
             logging.info(

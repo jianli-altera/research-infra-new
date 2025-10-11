@@ -3,13 +3,13 @@ import os
 from typing import List, Optional
 
 import modal
-from service.constants import SHORTCUT_RUNNER_APP_NAME
-from service.database import BenchmarkDatabase
 
 # distributed_lock removed - database operations are already atomic
 from fastapi import APIRouter, Body, File, Form, Query, UploadFile
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
+from service.constants import SHORTCUT_RUNNER_APP_NAME
+from service.database import BenchmarkDatabase
 
 # Create router instance
 test_handler_router = APIRouter()
@@ -600,7 +600,7 @@ async def get_test_case_by_id(task_id: str):
 @test_handler_router.post("/tests-by-tags")
 async def get_test_cases_by_tags(tags: List[str] = Form(...)):
     """Get test cases from database"""
-    test_cases = db.get_test_cases_paginated(tags=tags, page=1, page_size=10000)
+    test_cases = await db.get_test_cases_paginated(tags=tags, page=1, page_size=10000)
 
     # Apply file path fix to all test cases
     for test_case in test_cases:
@@ -882,7 +882,7 @@ async def export_tests_by_tags(
     from fastapi.responses import StreamingResponse
 
     # Get test cases that match the tags
-    test_cases = db.get_test_cases_paginated(tags=tags, page_size=10000)
+    test_cases = await db.get_test_cases_paginated(tags=tags, page_size=10000)
 
     if not test_cases:
         return JSONResponse(
