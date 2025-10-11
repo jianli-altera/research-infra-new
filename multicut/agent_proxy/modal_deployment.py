@@ -7,7 +7,6 @@ modal deploy agent_proxy/main.py
 import logging
 
 import modal
-
 from multicut.agent_proxy.modal_data import agent_proxy_image
 
 logging.basicConfig(
