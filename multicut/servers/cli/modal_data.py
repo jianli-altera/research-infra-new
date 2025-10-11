@@ -4,10 +4,6 @@ import modal
 
 import multicut.servers
 
-# reuse the fairies/main secret
-# TODO: need to create a correct aws secret
-aws_secret = modal.Secret.from_name("aws-credentials", environment_name="main")
-
 
 def build_cli_image() -> modal.Image:
     return (

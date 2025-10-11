@@ -8,7 +8,8 @@ import logging
 
 import modal
 
-from multicut.servers.cli.modal_data import aws_secret, cli_image
+from multicut.servers.cli.modal_data import cli_image
+from multicut.servers.vm_provider.aws_provider.secret import aws_secret
 
 logging.basicConfig(
     level=logging.INFO,

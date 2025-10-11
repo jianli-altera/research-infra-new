@@ -73,8 +73,3 @@ def get_instance_status(instance_id: str, region: str = "us-west-1"):
     except Exception as e:
         print(f"❌ Error getting instance status: {e}")
         sys.exit(1)
-
-
-if __name__ == "__main__":
-    # list_instances(key_name_filter="longcut-zweihander-ec2-demo-key")
-    get_instance_status("i-0b11929fa08a3f5c1")
