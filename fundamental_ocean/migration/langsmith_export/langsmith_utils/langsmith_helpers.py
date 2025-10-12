@@ -3,18 +3,20 @@
 LangSmith-specific helper functions for processing traces.
 """
 
+from datetime import datetime, timezone
 from typing import Dict, List, Optional
-from fundamental_ocean.models.models import AgentTrace, BaseExecution
+
+import psycopg2
+
+from fundamental_ocean.config import get_database_url
 from fundamental_ocean.db.utils import get_tools_from_repodata
 from fundamental_ocean.migration.utils.db_utils import (
     insert_agent_trace,
     insert_user_execution_trace,
-    trace_already_exists,
     sanitize_for_json,
+    trace_already_exists,
 )
-from datetime import datetime, timezone
-from fundamental_ocean.config import get_database_url
-import psycopg2
+from fundamental_ocean.models.models import AgentTrace, BaseExecution
 
 
 def extract_message_history(thread_runs: List[Dict]) -> List[Dict]:
@@ -124,6 +126,7 @@ def create_agent_trace(trace_id: str, thread_runs: List[Dict]) -> AgentTrace:
         }
     )
     agent_trace.tools = get_tools_from_repodata("lyfegame/longcut", commit_id)
+    print(f"  📝 Extracted {len(agent_trace.tools)} tools from repodata")
 
     return agent_trace
 
