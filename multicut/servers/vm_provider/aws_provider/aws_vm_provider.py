@@ -66,28 +66,32 @@ class AWSVMProvider:
         """
         self.region = region
 
-        if aws_access_key_id and aws_secret_access_key:
-            # Use explicit credentials
-            self.ec2_client = boto3.client(
-                "ec2",
-                region_name=region,
-                aws_access_key_id=aws_access_key_id,
-                aws_secret_access_key=aws_secret_access_key,
-            )
-            logger.info(f"Using explicit AWS credentials for region {region}")
-        else:
-            # Use default credential chain (env vars, IAM role, credentials file)
-            self.ec2_client = boto3.client("ec2", region_name=region)
-
-            # Log which credential method is being used
-            if os.getenv("AWS_ACCESS_KEY_ID"):
-                logger.info(
-                    f"Using AWS credentials from environment variables for region {region}"
+        try:
+            if aws_access_key_id and aws_secret_access_key:
+                # Use explicit credentials
+                self.ec2_client = boto3.client(
+                    "ec2",
+                    region_name=region,
+                    aws_access_key_id=aws_access_key_id,
+                    aws_secret_access_key=aws_secret_access_key,
                 )
+                logger.info(f"Using explicit AWS credentials for region {region}")
             else:
-                logger.info(
-                    f"Using AWS default credential chain (IAM role or credentials file) for region {region}"
-                )
+                # Use default credential chain (env vars, IAM role, credentials file)
+                self.ec2_client = boto3.client("ec2", region_name=region)
+
+                # Log which credential method is being used
+                if os.getenv("AWS_ACCESS_KEY_ID"):
+                    logger.info(
+                        f"Using AWS credentials from environment variables for region {region}"
+                    )
+                else:
+                    logger.info(
+                        f"Using AWS default credential chain (IAM role or credentials file) for region {region}"
+                    )
+        except Exception as e:
+            logger.error(f"Failed to initialize AWS EC2 Client: {e}")
+            raise Exception(f"Failed to initialize AWS EC2 Client: {e}")
 
         # Test credentials by making a simple API call
         try:
