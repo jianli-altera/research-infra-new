@@ -7,7 +7,11 @@ import modal
 from langsmith import traceable
 
 from fundamental_ocean.analyze.kraken_agent import KrakenAgent
-from fundamental_ocean.utils.modal_utils import base_image
+from fundamental_ocean.utils.modal_utils import (
+    ANTHROPIC_SECRET,
+    LANGSMITH_SECRET,
+    base_image,
+)
 
 # Modal app configuration
 app = modal.App("ocean-kraken")
@@ -21,8 +25,8 @@ vol = modal.Volume.from_name("kraken-data", create_if_missing=True)
     timeout=1800,  # 30 minutes
     volumes={"/data": vol},
     secrets=[
-        modal.Secret.from_name("anthropic-api-key"),
-        modal.Secret.from_name("langsmith-secret"),
+        ANTHROPIC_SECRET,
+        LANGSMITH_SECRET,
     ],
 )
 @traceable(name="LangGraph", run_type="chain")

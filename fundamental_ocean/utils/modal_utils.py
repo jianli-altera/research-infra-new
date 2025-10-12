@@ -9,7 +9,7 @@ This module provides:
 - Shared secrets configuration
 """
 
-from modal import Secret, Volume, Image  # type: ignore
+from modal import Image, Secret, Volume
 
 # Create base image with all common dependencies
 base_image = (
@@ -36,3 +36,4 @@ export_volume = Volume.from_name("export-data", create_if_missing=True)
 LANGSMITH_SECRET = Secret.from_name("langsmith")
 POSTGRES_SECRET = Secret.from_name("postgres")
 GCS_SECRET = Secret.from_name("gcs")
+ANTHROPIC_SECRET = Secret.from_name("anthropic-api-key")
