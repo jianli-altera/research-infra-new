@@ -13,10 +13,10 @@ import logging
 from datetime import datetime
 from typing import Optional
 
-from multicut.servers.api_server.data_stores import vm_store, session_store
+from multicut.servers.api_server.data_stores import session_store, vm_store
 from multicut.servers.api_server.event_queue import (
-    scheduler_queue,
     notify_watch_subscribers,
+    scheduler_queue,
 )
 
 logger = logging.getLogger(__name__)
@@ -76,6 +76,9 @@ class Scheduler:
         """
         session_id = session_request.get("session_id")
         spreadsheet_type = session_request.get("spreadsheet_type", "excel")
+        init_file_url = session_request.get("init_file_url")
+        api_url = session_request.get("api_url")
+        agent_url = session_request.get("agent_url")
 
         # Select a VM using round-robin
         vm_id = self._select_vm_round_robin()
@@ -100,6 +103,9 @@ class Scheduler:
             "created_at": datetime.utcnow().isoformat(),
             "last_lease": None,
             "last_status_report": None,
+            "init_file_url": init_file_url,
+            "api_url": api_url,
+            "agent_url": agent_url,
         }
 
         session_store[session_id] = session_data
@@ -115,7 +121,7 @@ class Scheduler:
             vm_id,
             {
                 "type": "START",
-                "object": session_data,
+                "session": session_data,
             },
         )
 

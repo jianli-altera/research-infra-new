@@ -28,6 +28,11 @@ class SessionCreateRequest(BaseModel):
     session_id: str
     vm_id: Optional[str] = None  # Optional - scheduler will assign if not provided
     spreadsheet_type: str = "excel"  # excel, sheets, etc
+    init_file_url: Optional[str] = None  # Optional - initial file to load
+    # the spreadsheet api url
+    api_url: str = "https://pr-403.shortcut.ai"
+    # the agent server/proxy api url
+    agent_url: str = "https://longcut-xkfx.onrender.com/"
 
 
 class SessionStatusResponse(BaseModel):
@@ -72,6 +77,9 @@ async def create_session(request: SessionCreateRequest):
             "created_at": datetime.utcnow().isoformat(),
             "last_lease": None,
             "last_status_report": None,
+            "init_file_url": request.init_file_url,
+            "api_url": request.api_url,
+            "agent_url": request.agent_url,
         }
 
         session_store[request.session_id] = session_data
@@ -86,7 +94,7 @@ async def create_session(request: SessionCreateRequest):
             request.vm_id,
             {
                 "type": "START",
-                "object": session_data,
+                "session": session_data,
             },
         )
 
@@ -101,6 +109,9 @@ async def create_session(request: SessionCreateRequest):
             {
                 "session_id": request.session_id,
                 "spreadsheet_type": request.spreadsheet_type,
+                "init_file_url": request.init_file_url,
+                "api_url": request.api_url,
+                "agent_url": request.agent_url,
             }
         )
 
@@ -176,7 +187,7 @@ async def activate_session(session_id: str):
         session_data["vm_id"],
         {
             "type": "MODIFIED",
-            "object": session_data,
+            "session": session_data,
         },
     )
 
@@ -199,7 +210,7 @@ async def stop_session(session_id: str):
         session_data["vm_id"],
         {
             "type": "MODIFIED",
-            "object": session_data,
+            "session": session_data,
         },
     )
 
@@ -227,7 +238,7 @@ async def delete_session(session_id: str):
         vm_id,
         {
             "type": "DELETED",
-            "object": session_data,
+            "session": session_data,
         },
     )
 

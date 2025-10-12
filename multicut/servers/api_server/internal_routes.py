@@ -139,7 +139,7 @@ async def watch_node_sessions(vm_id: str):
                 if session_data["vm_id"] == vm_id:
                     event = {
                         "type": "START",
-                        "object": session_data,
+                        "session": session_data,
                     }
                     yield f"data: {json.dumps(event)}\n\n"
 
