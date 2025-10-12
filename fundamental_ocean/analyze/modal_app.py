@@ -1,11 +1,13 @@
 from __future__ import annotations
-import os
 
+import os
 import traceback
-from fundamental_ocean.utils.modal_utils import base_image
+
 import modal
 from langsmith import traceable
+
 from fundamental_ocean.analyze.kraken_agent import KrakenAgent
+from fundamental_ocean.utils.modal_utils import base_image
 
 # Modal app configuration
 app = modal.App("ocean-kraken")
@@ -18,7 +20,10 @@ vol = modal.Volume.from_name("kraken-data", create_if_missing=True)
     image=base_image,
     timeout=1800,  # 30 minutes
     volumes={"/data": vol},
-    secrets=[modal.Secret.from_name("anthropic-api-key"), modal.Secret.from_name("langsmith-secret")],
+    secrets=[
+        modal.Secret.from_name("anthropic-api-key"),
+        modal.Secret.from_name("langsmith-secret"),
+    ],
 )
 @traceable(name="LangGraph", run_type="chain")
 def run_analysis(
@@ -59,13 +64,15 @@ def run_analysis(
         agent = KrakenAgent(model_name)
 
         # Run the analysis with command routing
-        print(f"Running analysis for benchmark: {benchmark_run_id} with command: {command}")
+        print(
+            f"Running analysis for benchmark: {benchmark_run_id} with command: {command}"
+        )
         print(f"Instruction: {instruction[:100]}...")  # Show first 100 chars
         result = agent.process_with_command(
-            instruction=instruction, 
+            instruction=instruction,
             command=command,
-            benchmark_run_id=benchmark_run_id, 
-            task_id=task_id
+            benchmark_run_id=benchmark_run_id,
+            task_id=task_id,
         )
 
         print("Kraken Agent analysis completed successfully on Modal")

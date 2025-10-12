@@ -13,23 +13,23 @@ The job:
 4. Inserts verifier traces and verification results
 """
 
+import json
 import os
 from datetime import datetime
 from pathlib import Path
-import json
 from typing import Optional
 
-from fundamental_ocean.utils.modal_utils import (
-    benchmark_volume,
-    POSTGRES_SECRET,
-    GCS_SECRET,
-)
-from fundamental_ocean.migration.modal_cron_jobs.modal_app import app
+import modal
+
 from fundamental_ocean.migration.longcut_gcs_to_cloudsql import (
     link_gcs_benchmarks_to_traces,
 )
-
-import modal  # type: ignore
+from fundamental_ocean.migration.modal_cron_jobs.modal_app import app
+from fundamental_ocean.utils.modal_utils import (
+    GCS_SECRET,
+    POSTGRES_SECRET,
+    benchmark_volume,
+)
 
 
 @app.function(

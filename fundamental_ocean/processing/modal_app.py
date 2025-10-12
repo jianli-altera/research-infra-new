@@ -4,17 +4,19 @@ Modal App for Ocean Data Processing
 This provides a clean process(dataset, output_path) interface for data processing.
 """
 
+import importlib.util
 import json
 import os
 import time
 import traceback
-from typing import Dict, Any, List, Optional
-import importlib.util
 from pathlib import Path
+from typing import Any, Dict, List, Optional
+
+import modal
+
 from fundamental_ocean.core.ocean import Ocean
 from fundamental_ocean.migration.utils.gcs_utils import create_gcs_client
-from fundamental_ocean.utils.modal_utils import base_image, GCS_SECRET
-import modal  # type: ignore
+from fundamental_ocean.utils.modal_utils import GCS_SECRET, base_image
 
 # Base image with dependencies
 updated_image = base_image.add_local_file(

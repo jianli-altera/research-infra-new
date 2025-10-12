@@ -4,12 +4,13 @@ This module handles submitting and managing processing jobs on Modal.
 """
 
 import json
+import subprocess
 import uuid
 from datetime import datetime
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
-import modal  # type: ignore
+import modal
 
 from fundamental_ocean.core.config import OceanConfig
 from fundamental_ocean.core.uri_resolver import resolve_ocean_uri
@@ -169,7 +170,7 @@ class ModalProcessor:
                 print("   Deploy it first: modal deploy modal_app.py")
             raise
 
-    def logs(self, run_id: str, follow: bool = False) -> str:
+    def logs(self, run_id: str) -> str:
         """Get logs for a processing run.
 
         Args:
@@ -180,28 +181,9 @@ class ModalProcessor:
             Log output
         """
         try:
-            import subprocess
-
-            # Use Modal CLI to get app logs
-            # See: https://modal.com/docs/reference/cli/app#modal-app-logs
-            print("📋 Fetching logs for ocean-data-processor...")
-
-            cmd = ["modal", "app", "logs", "ocean-data-processor"]
-            if follow:
-                # Stream logs in real-time (not implemented yet)
-                pass
-
-            result = subprocess.run(
-                cmd,
-                capture_output=True,
-                text=True,
-                timeout=30,
-            )
-
-            if result.returncode == 0:
-                return result.stdout
-            else:
-                return f"⚠️  Error fetching logs:\n{result.stderr}"
+            app = modal.App.lookup("ocean-data-processor", create_if_missing=True)
+            for line in app._logs():
+                print(line)
 
         except FileNotFoundError:
             return (
