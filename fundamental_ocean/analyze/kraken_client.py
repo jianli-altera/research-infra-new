@@ -76,7 +76,7 @@ class KrakenAgentClient:
             result = deployed_function.remote(**call_args)
 
             # Save the analysis result to the database
-            ocean.analyses.create(result, benchmark_run_id=benchmark_run_id, task_id=task_id)
+            ocean.analyses.upsert(result, benchmark_run_id=benchmark_run_id, task_id=task_id)
 
             return result
 
