@@ -117,7 +117,7 @@ def analyses(
     benchmark_run_id: Annotated[
         Optional[str], typer.Option("--benchmark-run-id", "-r")
     ] = None,
-    trace_id: Annotated[Optional[str], typer.Option("--trace")] = None,
+    trace_ids: Annotated[Optional[list[str]], typer.Option("--traces")] = None,
     format: Annotated[str, typer.Option("--format")] = "table",
     profile: ProfileOption = None,
     config: ConfigOption = None,
@@ -127,7 +127,7 @@ def analyses(
         results = ocean.analyses.query(
             task_id=task_id,
             benchmark_run_id=benchmark_run_id,
-            trace_id=trace_id,
+            trace_ids=trace_ids,
         )
         output = format_output(results, format)
         typer.echo(output)
@@ -136,7 +136,7 @@ def analyses(
             {
                 "task_id": task_id,
                 "benchmark_run_id": benchmark_run_id,
-                "trace_id": trace_id,
+                "trace_ids": trace_ids,
             },
         )
 
