@@ -1,5 +1,5 @@
-import { create } from 'zustand';
-import * as config from './config';
+import { create } from "zustand";
+import * as config from "./config";
 
 // Global flag to suppress dev logs temporarily
 let suppressDevLogs = false;
@@ -23,7 +23,7 @@ const useLogStore = create<LogStore>((set, get) => ({
   addLog: (log: string) => {
     const MAX_LOG_LINES = 5000; // note - too large of logs can cause memory issues and issues uploading snapshots
     set((state) => ({
-      logs: [...state.logs, log].slice(-MAX_LOG_LINES)
+      logs: [...state.logs, log].slice(-MAX_LOG_LINES),
     }));
   },
 
@@ -33,7 +33,7 @@ const useLogStore = create<LogStore>((set, get) => ({
 
   clearLogs: () => {
     set({ logs: [] });
-  }
+  },
 }));
 
 // Export functions for external use
@@ -77,8 +77,8 @@ export const devLog = (...args: any[]) => {
   // Format log message with timestamp
   const timestamp = new Date().toISOString();
   const logMessage = `[${timestamp}] ${args
-    .map((arg) => (typeof arg === 'object' ? JSON.stringify(arg) : String(arg)))
-    .join(' ')}`;
+    .map((arg) => (typeof arg === "object" ? JSON.stringify(arg) : String(arg)))
+    .join(" ")}`;
 
   // Add to session log store
   useLogStore.getState().addLog(logMessage);

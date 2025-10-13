@@ -11,19 +11,17 @@ A standalone Next.js application for viewing and managing benchmark test runs an
 
 ### Installation
 
-1. Install dependencies:
+#### Install dependencies: `cd benchmark_ui && pnpm install`
 
-```bash
-pnpm install
-```
+#### Copy the environment file and configure:
 
-2. Copy the environment file and configure:
-
-```bash
-cp .env.example .env.local
-```
-
-Edit `.env.local` and set the `NEXT_PUBLIC_MODAL_API_BASE_URL` to your Modal API endpoint.
+1. You will need vercel CLI access to get env vars
+1. Add vercel CLI `pnpm add -g vercel`
+1. Login to vercel `vercel login`
+1. Run `vercel link` to connect the project to the cli. Make sure to select "Fundamental" as the org > link existing project > the project is named `fundamental-ocean`
+1. Pull shortcut env vars `vercel env pull .env.local`
+1. You should recommend keep a separate `.env` and copy over the ones you want / need there, this way you don't override your personal config when you pull
+1. Whenever you need new env vars, you can run `vercel env pull .env.local`
 
 ### Development
 
@@ -40,6 +38,8 @@ Open [http://localhost:3000](http://localhost:3000) with your browser to see the
 ```bash
 pnpm run build
 ```
+
+We also have a format check now, you can apply/check formatting with `pnpm run format` and `pnpm run format:check`
 
 ## Project Structure
 
@@ -60,7 +60,3 @@ benchmark_ui/
 ├── tailwind.config.ts      # Tailwind configuration
 └── tsconfig.json           # TypeScript configuration
 ```
-
-## License
-
-See the main project license.

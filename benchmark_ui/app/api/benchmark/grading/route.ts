@@ -1,15 +1,15 @@
-import { env } from '@/lib/env';
-import { NextRequest, NextResponse } from 'next/server';
+import { env } from "@/lib/env";
+import { NextRequest, NextResponse } from "next/server";
 
 // Helper function to create database client
 async function getDbClient() {
-  const { Client } = await import('pg');
+  const { Client } = await import("pg");
   const client = new Client({
     host: env.GCP_DB_HOST,
     port: 5432,
-    database: 'postgres',
-    user: 'postgres',
-    password: env.GCP_DB_PASSWORD
+    database: "postgres",
+    user: "postgres",
+    password: env.GCP_DB_PASSWORD,
   });
   await client.connect();
   return client;
@@ -20,7 +20,7 @@ async function closeClient(client: any) {
   try {
     await client.end();
   } catch (error) {
-    console.error('Error closing database connection:', error);
+    console.error("Error closing database connection:", error);
   }
 }
 
@@ -32,10 +32,10 @@ export async function GET(request: NextRequest) {
     client = await getDbClient(); // Move inside try block
 
     const { searchParams } = new URL(request.url);
-    const benchmark_id = searchParams.get('benchmark_id');
-    const task_id = searchParams.get('task_id');
-    const run_number = searchParams.get('run_number');
-    const tester_name = searchParams.get('tester_name');
+    const benchmark_id = searchParams.get("benchmark_id");
+    const task_id = searchParams.get("task_id");
+    const run_number = searchParams.get("run_number");
+    const tester_name = searchParams.get("tester_name");
 
     // Bulk fetch: only benchmark_id provided
     if (benchmark_id && !task_id && !run_number && !tester_name) {
@@ -53,26 +53,30 @@ export async function GET(request: NextRequest) {
       const result = await client.query(query, [benchmark_id]);
 
       // Convert to map for easy lookup
-      const gradingMap: Record<string, { count: number; testers: string[] }> = {};
+      const gradingMap: Record<string, { count: number; testers: string[] }> =
+        {};
       for (const row of result.rows) {
         const key = `${row.task_id}_${row.run_number}`;
         // Add NaN check for safety
         const count = parseInt(row.grading_count);
         gradingMap[key] = {
           count: isNaN(count) ? 0 : count,
-          testers: row.testers
+          testers: row.testers,
         };
       }
 
       return NextResponse.json({
         benchmark_id,
-        gradings: gradingMap
+        gradings: gradingMap,
       });
     }
 
     // Single grading fetch: all parameters required
     if (!benchmark_id || !task_id || !run_number || !tester_name) {
-      return NextResponse.json({ error: 'Missing required parameters' }, { status: 400 });
+      return NextResponse.json(
+        { error: "Missing required parameters" },
+        { status: 400 },
+      );
     }
 
     const query = `
@@ -84,16 +88,19 @@ export async function GET(request: NextRequest) {
       benchmark_id,
       task_id,
       parseInt(run_number),
-      tester_name
+      tester_name,
     ]);
 
     return NextResponse.json({
       exists: result.rows.length > 0,
-      grading: result.rows[0] || null
+      grading: result.rows[0] || null,
     });
   } catch (error) {
-    console.error('Error fetching grading:', error);
-    return NextResponse.json({ error: 'Failed to fetch grading' }, { status: 500 });
+    console.error("Error fetching grading:", error);
+    return NextResponse.json(
+      { error: "Failed to fetch grading" },
+      { status: 500 },
+    );
   } finally {
     if (client) {
       // Only close if client exists
@@ -160,7 +167,7 @@ export async function POST(request: NextRequest) {
       gradingData.format_colors_score,
       gradingData.format_negative_numbers_score,
       gradingData.format_thousands_separator_score,
-      gradingData.format_comments
+      gradingData.format_comments,
     ];
 
     const result = await client.query(query, values);
@@ -168,16 +175,16 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({
       success: true,
       item_id: result.rows[0].item_id,
-      wasUpdate: !result.rows[0].inserted
+      wasUpdate: !result.rows[0].inserted,
     });
   } catch (error) {
-    console.error('Grading save error:', error);
+    console.error("Grading save error:", error);
     return NextResponse.json(
       {
-        error: 'Failed to save grading',
-        message: error instanceof Error ? error.message : String(error)
+        error: "Failed to save grading",
+        message: error instanceof Error ? error.message : String(error),
       },
-      { status: 500 }
+      { status: 500 },
     );
   } finally {
     if (client) {

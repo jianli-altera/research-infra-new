@@ -1,5 +1,5 @@
-import { env } from '@/lib/env';
-import type { ModelMessage } from 'ai'; // Import from Vercel AI SDK
+import { env } from "@/lib/env";
+import type { ModelMessage } from "ai"; // Import from Vercel AI SDK
 
 export interface VerificationResult {
   verification_number: number;
@@ -13,7 +13,7 @@ export interface VerificationResult {
 
 // Network trace types
 export interface NetworkTraceRequest {
-  type: 'request';
+  type: "request";
   timestamp: number;
   url: string;
   method: string;
@@ -22,14 +22,14 @@ export interface NetworkTraceRequest {
 }
 
 export interface NetworkTraceResponse {
-  type: 'response';
+  type: "response";
   timestamp: number;
   url: string;
   status: number;
   status_text: string;
   headers?: {
-    'content-type'?: string;
-    'content-length'?: string;
+    "content-type"?: string;
+    "content-length"?: string;
   } | null; // Only included for API calls
 }
 
@@ -73,7 +73,7 @@ export interface AgenticAnalysis {
 
 export interface TaskResult {
   task_id: string;
-  status: 'running' | 'completed' | 'error' | 'verifying'; // Add 'verifying'
+  status: "running" | "completed" | "error" | "verifying"; // Add 'verifying'
   success: boolean | null;
   output_file: string | null;
   total_time_ms: number;
@@ -95,7 +95,7 @@ export interface TaskResult {
 
 export interface BenchmarkRun {
   run_id: string;
-  type?: 'shortcut' | 'external'; // Type discriminator
+  type?: "shortcut" | "external"; // Type discriminator
   timestamp?: string; // ISO timestamp for sorting
   target_url: string;
   pr_link: string;
@@ -111,7 +111,7 @@ export interface LongcutBenchmarkRunHttp {
   timestamp: string;
   modal_url: string;
   api_url: string;
-  type?: 'longcut' | 'external'; // Type discriminator
+  type?: "longcut" | "external"; // Type discriminator
 
   benchmark_id: string;
   total_runs: number;
@@ -137,7 +137,7 @@ export interface LongcutRunHttp {
   timestamp: string;
   modal_url: string;
 
-  state: 'RUNNING' | 'SUCCESS' | 'FAILED' | 'CRASHED';
+  state: "RUNNING" | "SUCCESS" | "FAILED" | "CRASHED";
   run_id: string;
   run_index: number;
   output_file: string;
@@ -151,7 +151,7 @@ export interface LongcutVerifyHttp {
   timestamp: string;
   modal_url: string;
 
-  state: 'RUNNING' | 'SUCCESS' | 'FAILED' | 'CRASHED';
+  state: "RUNNING" | "SUCCESS" | "FAILED" | "CRASHED";
   verify_id: string;
   verify_index: number;
   share_link?: string;

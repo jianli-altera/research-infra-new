@@ -12,7 +12,7 @@ export interface TestCaseData {
 // Process files from a folder and extract test case data
 export async function processTestFiles(
   files: File[],
-  folderName?: string
+  folderName?: string,
 ): Promise<TestCaseData | null> {
   // Categorize files inline - no need for separate interface
   let promptFile: File | null = null;
@@ -25,33 +25,39 @@ export async function processTestFiles(
   for (const file of files) {
     const fileName = file.name.toLowerCase();
 
-    if (fileName.endsWith('.txt') && fileName.includes('prompt') && fileName !== 'tags.txt') {
-      console.log('| Found prompt file', file.name);
+    if (
+      fileName.endsWith(".txt") &&
+      fileName.includes("prompt") &&
+      fileName !== "tags.txt"
+    ) {
+      console.log("| Found prompt file", file.name);
       promptFile = file;
     } else if (
-      fileName === 'golden_query.txt' ||
-      (fileName.endsWith('.txt') && fileName.includes('golden'))
+      fileName === "golden_query.txt" ||
+      (fileName.endsWith(".txt") && fileName.includes("golden"))
     ) {
-      console.log('| Found golden query file', file.name);
+      console.log("| Found golden query file", file.name);
       goldenQueryFile = file;
-    } else if (fileName.endsWith('.txt') && fileName.includes('tags')) {
+    } else if (fileName.endsWith(".txt") && fileName.includes("tags")) {
       tagsFile = file;
     } else if (
-      (fileName.endsWith('.xlsx') || fileName.endsWith('.xls')) &&
-      (fileName.includes('init') || fileName.includes('blank') || fileName.includes('empty'))
+      (fileName.endsWith(".xlsx") || fileName.endsWith(".xls")) &&
+      (fileName.includes("init") ||
+        fileName.includes("blank") ||
+        fileName.includes("empty"))
     ) {
       initFile = file;
     } else if (
-      fileName.endsWith('.json') &&
-      (fileName.includes('recovery') || fileName.includes('save'))
+      fileName.endsWith(".json") &&
+      (fileName.includes("recovery") || fileName.includes("save"))
     ) {
       initFile = file;
     } else if (
-      (fileName.endsWith('.xlsx') || fileName.endsWith('.xls')) &&
-      (fileName.includes('golden') || fileName.includes('complete'))
+      (fileName.endsWith(".xlsx") || fileName.endsWith(".xls")) &&
+      (fileName.includes("golden") || fileName.includes("complete"))
     ) {
       goldenFile = file;
-    } else if (fileName[0] !== '.') {
+    } else if (fileName[0] !== ".") {
       // ignore hidden files
       supplementaryFiles.push(file);
     }
@@ -61,45 +67,50 @@ export async function processTestFiles(
   const query = text?.trim();
   // Must have at least a prompt file
   if (!text) {
-    console.log('| missing prompt; returning null with', promptFile, 'and', query);
+    console.log(
+      "| missing prompt; returning null with",
+      promptFile,
+      "and",
+      query,
+    );
     return null;
   }
 
   // Must also have a golden file
   if (!goldenFile) {
-    console.log('| missing golden file; returning null with', goldenFile);
+    console.log("| missing golden file; returning null with", goldenFile);
     return null;
   }
 
   // Must also have a tags file (required in Python)
   if (!tagsFile) {
-    console.log('| missing tags file; returning null');
+    console.log("| missing tags file; returning null");
     return null;
   }
 
   const testCase: TestCaseData = {
-    taskId: folderName ? folderName.replace(/\s+/g, '_') : '',
-    userQuery: query || '',
+    taskId: folderName ? folderName.replace(/\s+/g, "_") : "",
+    userQuery: query || "",
     initialFile: initFile,
     supplementaryFiles,
     goldenFile,
-    goldenQuery: '',
-    tags: []
+    goldenQuery: "",
+    tags: [],
   };
 
   if (goldenQueryFile) {
     const text = await goldenQueryFile.text();
     testCase.goldenQuery = text.trim();
     if (testCase.goldenQuery.length === 0) {
-      console.log('| empty golden query', goldenQueryFile.name);
+      console.log("| empty golden query", goldenQueryFile.name);
     }
   }
 
   if (tagsFile) {
     const text = await tagsFile.text();
     const tags = text
-      .split(',')
-      .map((tag) => tag.trim().toLowerCase().replace(/\s+/g, '_'))
+      .split(",")
+      .map((tag) => tag.trim().toLowerCase().replace(/\s+/g, "_"))
       .filter((tag) => tag.length > 0);
     testCase.tags = tags;
   }

@@ -1,23 +1,25 @@
-'use client';
+"use client";
 
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { Label } from '@/components/ui/label';
-import { useEffect, useState } from 'react';
-import type { BenchmarkRun, NetworkTraceEntry } from './benchmark-types';
-import { MODAL_API_BASE_URL } from './benchmark-types';
-import { ConversationAnalysis } from './ConversationAnalysis';
-import { NetworkAnalysis } from './NetworkAnalysis';
-import { TimingAnalysis } from './TimingAnalysis';
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Label } from "@/components/ui/label";
+import { useEffect, useState } from "react";
+import type { BenchmarkRun, NetworkTraceEntry } from "./benchmark-types";
+import { MODAL_API_BASE_URL } from "./benchmark-types";
+import { ConversationAnalysis } from "./ConversationAnalysis";
+import { NetworkAnalysis } from "./NetworkAnalysis";
+import { TimingAnalysis } from "./TimingAnalysis";
 
 interface RunVisualizationProps {
   initialRuns: BenchmarkRun[];
 }
 
 export function RunVisualization({ initialRuns }: RunVisualizationProps) {
-  const [selectedRunId, setSelectedRunId] = useState<string>('');
+  const [selectedRunId, setSelectedRunId] = useState<string>("");
   const [runData, setRunData] = useState<BenchmarkRun | null>(null);
   const [loading, setLoading] = useState(false);
-  const [activeTab, setActiveTab] = useState<'timing' | 'conversation' | 'network'>('timing');
+  const [activeTab, setActiveTab] = useState<
+    "timing" | "conversation" | "network"
+  >("timing");
 
   // Fetch run data when selected - always with conversation data
   useEffect(() => {
@@ -30,28 +32,32 @@ export function RunVisualization({ initialRuns }: RunVisualizationProps) {
     setLoading(true);
     try {
       // Always fetch with conversation data for visualization
-      const response = await fetch(`${MODAL_API_BASE_URL}/runs/${runId}?include_metadata=true`);
+      const response = await fetch(
+        `${MODAL_API_BASE_URL}/runs/${runId}?include_metadata=true`,
+      );
       if (response.ok) {
         const data = await response.json();
         setRunData(data);
 
         // Log if we got conversation data
-        const hasConversations = data.tasks?.some((t: any) => t.conversation_parts?.length > 0);
+        const hasConversations = data.tasks?.some(
+          (t: any) => t.conversation_parts?.length > 0,
+        );
         if (hasConversations) {
-          console.log('Loaded conversation data for analysis:', data.tasks[0]);
+          console.log("Loaded conversation data for analysis:", data.tasks[0]);
         } else {
-          console.log('No conversation data found');
+          console.log("No conversation data found");
         }
       }
     } catch (error) {
-      console.error('Error fetching run data:', error);
+      console.error("Error fetching run data:", error);
     } finally {
       setLoading(false);
     }
   };
 
   // Preprocess tasks to group by original task ID
-  const preprocessTasks = (tasks: BenchmarkRun['tasks']) => {
+  const preprocessTasks = (tasks: BenchmarkRun["tasks"]) => {
     const grouped: Record<
       string,
       {
@@ -78,7 +84,14 @@ export function RunVisualization({ initialRuns }: RunVisualizationProps) {
         grouped[originalId] = {
           originalTaskId: originalId,
           runs: [],
-          stats: { mean: 0, stdDev: 0, min: 0, max: 0, successRate: 0, count: 0 }
+          stats: {
+            mean: 0,
+            stdDev: 0,
+            min: 0,
+            max: 0,
+            successRate: 0,
+            count: 0,
+          },
         };
       }
 
@@ -117,7 +130,9 @@ export function RunVisualization({ initialRuns }: RunVisualizationProps) {
         const allResponses: NetworkTraceEntry[] = [];
         runData.tasks.forEach((task) => {
           if (task.network_trace) {
-            const responses = task.network_trace.filter((entry) => entry.type === 'response');
+            const responses = task.network_trace.filter(
+              (entry) => entry.type === "response",
+            );
             allResponses.push(...responses);
           }
         });
@@ -125,14 +140,17 @@ export function RunVisualization({ initialRuns }: RunVisualizationProps) {
         // Calculate statistics
         const totalResponses = allResponses.length;
         const non200Responses = allResponses.filter(
-          (r) => r.type === 'response' && r.status >= 400 // Only 4xx and 5xx errors
+          (r) => r.type === "response" && r.status >= 400, // Only 4xx and 5xx errors
         );
-        const errorRate = totalResponses > 0 ? (non200Responses.length / totalResponses) * 100 : 0;
+        const errorRate =
+          totalResponses > 0
+            ? (non200Responses.length / totalResponses) * 100
+            : 0;
 
         // Group non-200 responses by URL and status code
         const errorsByUrlAndStatus: Record<string, Record<number, number>> = {};
         non200Responses.forEach((response) => {
-          if (response.type === 'response') {
+          if (response.type === "response") {
             const url = response.url;
             if (!errorsByUrlAndStatus[url]) {
               errorsByUrlAndStatus[url] = {};
@@ -158,9 +176,13 @@ export function RunVisualization({ initialRuns }: RunVisualizationProps) {
 
             // Build data object with status codes as keys
             const dataPoint: any = {
-              url: pathname.length > 40 ? '...' + pathname.slice(-37) : pathname,
+              url:
+                pathname.length > 40 ? "..." + pathname.slice(-37) : pathname,
               fullUrl: url,
-              total: Object.values(statusCounts).reduce((sum, count) => sum + count, 0)
+              total: Object.values(statusCounts).reduce(
+                (sum, count) => sum + count,
+                0,
+              ),
             };
 
             // Add each status code as a property
@@ -175,7 +197,11 @@ export function RunVisualization({ initialRuns }: RunVisualizationProps) {
 
         // Get unique status codes for the stack
         const uniqueStatusCodes = [
-          ...new Set(non200Responses.filter((r) => r.type === 'response').map((r) => r.status))
+          ...new Set(
+            non200Responses
+              .filter((r) => r.type === "response")
+              .map((r) => r.status),
+          ),
         ].sort();
 
         // Add task-level error analysis
@@ -186,10 +212,13 @@ export function RunVisualization({ initialRuns }: RunVisualizationProps) {
 
             if (task.network_trace) {
               task.network_trace
-                .filter((entry) => entry.type === 'response' && entry.status >= 400)
+                .filter(
+                  (entry) => entry.type === "response" && entry.status >= 400,
+                )
                 .forEach((response) => {
-                  if (response.type === 'response') {
-                    taskErrors[response.status] = (taskErrors[response.status] || 0) + 1;
+                  if (response.type === "response") {
+                    taskErrors[response.status] =
+                      (taskErrors[response.status] || 0) + 1;
                     totalErrors++;
                   }
                 });
@@ -200,7 +229,7 @@ export function RunVisualization({ initialRuns }: RunVisualizationProps) {
               success: task.success,
               totalErrors,
               errorsByStatus: taskErrors,
-              totalTimeMs: task.total_time_ms
+              totalTimeMs: task.total_time_ms,
             };
           })
           .filter((t) => t.totalErrors > 0) // Only show tasks with errors
@@ -212,7 +241,7 @@ export function RunVisualization({ initialRuns }: RunVisualizationProps) {
           errorRate,
           stackedData,
           uniqueStatusCodes,
-          taskErrorAnalysis
+          taskErrorAnalysis,
         };
       })()
     : null;
@@ -220,7 +249,10 @@ export function RunVisualization({ initialRuns }: RunVisualizationProps) {
   // Calculate metrics
   const metrics = runData
     ? {
-        successRate: ((runData.completed_tasks / runData.total_tasks) * 100).toFixed(1),
+        successRate: (
+          (runData.completed_tasks / runData.total_tasks) *
+          100
+        ).toFixed(1),
         avgTime:
           runData.tasks.length > 0
             ? (
@@ -229,15 +261,17 @@ export function RunVisualization({ initialRuns }: RunVisualizationProps) {
                 1000 /
                 60
               ).toFixed(2)
-            : '0',
-        totalTime: (runData.tasks.reduce((sum, t) => sum + t.total_time_ms, 0) / 1000 / 60).toFixed(
-          2
-        )
+            : "0",
+        totalTime: (
+          runData.tasks.reduce((sum, t) => sum + t.total_time_ms, 0) /
+          1000 /
+          60
+        ).toFixed(2),
       }
     : null;
 
   return (
-    <div className="p-6 space-y-6">
+    <div className="space-y-6 p-6">
       {/* Run Selector */}
       <Card>
         <CardHeader>
@@ -250,7 +284,7 @@ export function RunVisualization({ initialRuns }: RunVisualizationProps) {
               id="run-select"
               value={selectedRunId}
               onChange={(e) => setSelectedRunId(e.target.value)}
-              className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+              className="w-full rounded-md border border-gray-300 px-3 py-2 focus:ring-2 focus:ring-blue-500 focus:outline-none"
             >
               <option value="">Select a run...</option>
               {initialRuns.map((run) => (
@@ -265,11 +299,11 @@ export function RunVisualization({ initialRuns }: RunVisualizationProps) {
 
       {/* Metrics Display */}
       {loading ? (
-        <div className="flex justify-center items-center h-64">
-          <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-600"></div>
+        <div className="flex h-64 items-center justify-center">
+          <div className="h-8 w-8 animate-spin rounded-full border-b-2 border-blue-600"></div>
         </div>
       ) : runData && metrics ? (
-        <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-4">
           <Card>
             <CardHeader className="pb-2">
               <CardTitle className="text-sm">Total Tasks</CardTitle>
@@ -313,40 +347,44 @@ export function RunVisualization({ initialRuns }: RunVisualizationProps) {
           </Card>
         </div>
       ) : selectedRunId ? (
-        <div className="text-center text-gray-500 py-8">No data available for selected run</div>
+        <div className="py-8 text-center text-gray-500">
+          No data available for selected run
+        </div>
       ) : (
-        <div className="text-center text-gray-500 py-8">Select a run to view metrics</div>
+        <div className="py-8 text-center text-gray-500">
+          Select a run to view metrics
+        </div>
       )}
 
       {/* Tab Navigation */}
       {runData && (
-        <div className="flex space-x-1 bg-gray-100 p-1 rounded-lg">
+        <div className="flex space-x-1 rounded-lg bg-gray-100 p-1">
           <button
-            onClick={() => setActiveTab('timing')}
-            className={`flex-1 px-4 py-2 rounded-md text-sm font-medium transition-colors ${
-              activeTab === 'timing'
-                ? 'bg-white text-gray-900 shadow-sm'
-                : 'text-gray-600 hover:text-gray-900'
+            onClick={() => setActiveTab("timing")}
+            className={`flex-1 rounded-md px-4 py-2 text-sm font-medium transition-colors ${
+              activeTab === "timing"
+                ? "bg-white text-gray-900 shadow-sm"
+                : "text-gray-600 hover:text-gray-900"
             }`}
           >
             Timing Analysis
           </button>
           <button
-            onClick={() => setActiveTab('conversation')}
-            className={`flex-1 px-4 py-2 rounded-md text-sm font-medium transition-colors ${
-              activeTab === 'conversation'
-                ? 'bg-white text-gray-900 shadow-sm'
-                : 'text-gray-600 hover:text-gray-900'
+            onClick={() => setActiveTab("conversation")}
+            className={`flex-1 rounded-md px-4 py-2 text-sm font-medium transition-colors ${
+              activeTab === "conversation"
+                ? "bg-white text-gray-900 shadow-sm"
+                : "text-gray-600 hover:text-gray-900"
             }`}
           >
             Conversation Analysis
           </button>
           <button
-            onClick={() => setActiveTab('network')}
-            className={`flex-1 px-4 py-2 rounded-md text-sm font-medium transition-colors ${
-              activeTab === 'network'
-                ? 'bg-white text-gray-900 shadow-sm'
-                : 'text-gray-600 hover:text-gray-900'
+            onClick={() => setActiveTab("network")}
+            className={`flex-1 rounded-md px-4 py-2 text-sm font-medium transition-colors ${
+              activeTab === "network"
+                ? "bg-white text-gray-900 shadow-sm"
+                : "text-gray-600 hover:text-gray-900"
             }`}
           >
             Network Analysis
@@ -355,15 +393,17 @@ export function RunVisualization({ initialRuns }: RunVisualizationProps) {
       )}
 
       {/* Tab Content - Timing Analysis */}
-      {activeTab === 'timing' && runData && (
+      {activeTab === "timing" && runData && (
         <TimingAnalysis runData={runData} processedTasks={processedTasks} />
       )}
 
       {/* Tab Content - Conversation Preview */}
-      {activeTab === 'conversation' && runData && <ConversationAnalysis runData={runData} />}
+      {activeTab === "conversation" && runData && (
+        <ConversationAnalysis runData={runData} />
+      )}
 
       {/* Tab Content - Network Analysis */}
-      {activeTab === 'network' && networkAnalysis && runData && (
+      {activeTab === "network" && networkAnalysis && runData && (
         <NetworkAnalysis networkAnalysis={networkAnalysis} runData={runData} />
       )}
     </div>
