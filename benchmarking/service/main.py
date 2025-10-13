@@ -194,13 +194,18 @@ def benchmark_api():
         allow_origins=[
             "http://localhost:3000",
             "http://localhost:3001",
+            "https://localhost:3000",
             "https://tryshortcut.ai",
             "https://staging.tryshortcut.ai",
             "https://www.tryshortcut.ai",
             "https://dev.tryshortcut.ai",
             "https://benchmark.shortcut.ai",
         ],
-        allow_origin_regex="https://(shortcut-full|fundamental-ocean-git-showtasks-fundamental)\\..*\\.vercel\\.app$",
+        allow_origin_regex=(
+            r"https://[^.]+\.shortcut\.ai$|"  # Matches anything.shortcut.ai
+            r"https://shortcut-full[^.]+\.vercel\.app$|"  # Matches shortcut-full*.vercel.app
+            r"https://fundamental-ocean[^.]*\.vercel\.app$"  # Matches fundamental-ocean*.vercel.app
+        ),
         allow_credentials=True,
         allow_methods=["*"],
         allow_headers=["*"],
