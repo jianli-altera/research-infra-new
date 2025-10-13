@@ -1065,6 +1065,13 @@ export const BenchmarkDashboard = memo(function BenchmarkDashboard({
         onDeleteTest={canEdit ? deleteTest : async () => {}}
         onRefreshTests={loadAvailableTests} // Add this prop
         loading={loading}
+        allTags={allTags}
+        onTagsUpdate={onTagsUpdate}
+        // Pagination props
+        currentPage={testsPagination?.currentPage}
+        hasNext={testsPagination?.hasNext}
+        hasPrev={testsPagination?.hasPrev}
+        onPageChange={onTestsPageChange}
       />
 
       <BenchmarkRunsList

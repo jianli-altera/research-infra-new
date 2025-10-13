@@ -146,9 +146,9 @@ export function NewRunDialog({
     : allTags;
 
   // Apply tag filters by refetching from server
-  const applyTagFilters = () => {
+  const applyTagFilters = (tagsToUse?: Set<string>) => {
     if (onPageChange) {
-      const selectedTags = Array.from(selectedTagFilters);
+      const selectedTags = Array.from(tagsToUse || selectedTagFilters);
       onPageChange(1, selectedTags.length > 0 ? selectedTags : undefined, searchText || undefined);
     }
   };
@@ -782,9 +782,7 @@ export function NewRunDialog({
                       onClick={() => {
                         setSelectedTagFilters(new Set());
                         // Clear tag filters on server
-                        if (onPageChange) {
-                          onPageChange(1, undefined, searchText || undefined);
-                        }
+                        applyTagFilters(new Set());
                       }}
                       className="text-xs text-red-600 hover:text-red-700"
                     >
@@ -833,14 +831,7 @@ export function NewRunDialog({
                               }
                               setSelectedTagFilters(newFilters);
                               // Apply tag filter server-side (OR mode)
-                              if (onPageChange) {
-                                const filterArray = Array.from(newFilters);
-                                onPageChange(
-                                  1,
-                                  filterArray.length > 0 ? filterArray : undefined,
-                                  searchText || undefined
-                                );
-                              }
+                              applyTagFilters(newFilters);
                             }}
                             className={`rounded px-2 py-1 text-xs ${
                               isSelected
