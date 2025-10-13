@@ -11,9 +11,11 @@ from __future__ import annotations
 
 import logging
 from typing import Dict, List, Optional
-import modal
+import requests
 from langsmith import traceable
 from fundamental_ocean.core.ocean import Ocean
+from fundamental_ocean.migration.retrieve_benchmark_run import retrieve_traces_for_benchmark
+from fundamental_ocean.analyze.models import KrakenAnalysisRequest, KrakenAnalysisResponse
 
 # Create global ocean instance
 ocean = Ocean()
@@ -30,17 +32,16 @@ class KrakenAgentClient:
     manage the complex agent orchestration locally.
     """
 
-    def __init__(self, model_name: str = "claude-sonnet-4-5-20250929"):
+    def __init__(self, model_name: str = "claude-sonnet-4-5-20250929", endpoint_url: str = None):
         """Initialize the Kraken Agent Client."""
         self.model_name = model_name
+        self.endpoint_url = endpoint_url or "https://fairies--ocean-kraken-run-analysis.modal.run"
 
     @traceable(name="Kraken Client Process", run_type="chain")
-    def process(
+    def _process(
         self,
         instruction: str,
-        command: str = "research",
-        research_files: List[str] = None,
-        output_mode: Optional[Dict[str, str]] = None,
+        command: str = "summary",
         benchmark_run_id: str = "unknown_benchmark",
         task_id: Optional[str] = None,
     ) -> str:
@@ -49,9 +50,7 @@ class KrakenAgentClient:
 
         Args:
             instruction: The research instruction or query
-            command: The command type (analyze, benchmark-task, research)
-            research_files: List of files to analyze (optional, not used in Modal version)
-            output_mode: Output format specification (optional, not used in Modal version)
+            command: The command type (summary, benchmark-task)
             benchmark_run_id: The benchmark run ID for organizing files
             task_id: Optional task ID for task-specific analysis
 
@@ -59,39 +58,74 @@ class KrakenAgentClient:
             The final research output or report
         """
         try:
-            # Reference the deployed function using Modal's proper method
-            # This connects to the deployed ocean-kraken app
-            deployed_function = modal.Function.from_name("ocean-kraken", "run_analysis")
+            # Create the request payload
+            request_data = KrakenAnalysisRequest(
+                instruction=instruction,
+                command=command,
+                benchmark_run_id=benchmark_run_id,
+                task_id=task_id,
+                model_name=self.model_name,
+            )
 
-            # Call the deployed function with command routing
-            call_args = {
-                "instruction": instruction,
-                "command": command,
-                "benchmark_run_id": benchmark_run_id,
-                "model_name": self.model_name,
-            }
-            if task_id is not None:
-                call_args["task_id"] = task_id
+            # Make HTTP POST request to the Modal endpoint with JSON body
+            logger.info(f"Calling Kraken Agent endpoint: {self.endpoint_url}")
+            response = requests.post(
+                self.endpoint_url,
+                json=request_data.model_dump(),  # Send as JSON body
+                headers={"Content-Type": "application/json"},
+                timeout=1800,  # 30 minutes timeout to match Modal function timeout
+            )
 
-            result = deployed_function.remote(**call_args)
+            # Check if the request was successful
+            response.raise_for_status()
+
+            # Parse the response
+            response_data = response.json()
+            kraken_response = KrakenAnalysisResponse(**response_data)
+
+            if not kraken_response.success:
+                error_msg = f"Kraken Agent analysis failed: {kraken_response.error}"
+                logger.error(error_msg)
+                return error_msg
+
+            result = kraken_response.result
 
             # Save the analysis result to the database
             ocean.analyses.upsert(result, benchmark_run_id=benchmark_run_id, task_id=task_id)
 
             return result
 
+        except requests.exceptions.RequestException as e:
+            logger.error(f"HTTP error calling Kraken Agent endpoint: {e}")
+            return f"Error: Failed to connect to Kraken Agent endpoint - {str(e)}"
         except Exception as e:
             logger.error(f"Error calling deployed Modal Kraken Agent: {e}")
-            if "not found" in str(e).lower() or "deployed" in str(e).lower():
-                return "Error: Modal function not deployed. Please run 'modal deploy -m fundamental_ocean.analyze.modal_app' first."
             return f"Error: {str(e)}"
 
+    def _retrieve_traces_if_needed(self, benchmark_run_id: str):
+        """Retrieve traces if needed."""
+        # TODO: Remove after benchmark writes directly to Ocean DB
+        benchmark_runs = ocean.executions.query(benchmark_run_id=benchmark_run_id)
+        if not benchmark_runs or len(benchmark_runs) <= 1:
+            # Import the benchmark run if it doesn't exist
+            logger.info(f"Importing benchmark run {benchmark_run_id}")
+            retrieve_traces_for_benchmark(benchmark_run_id)
+            benchmark_runs = ocean.executions.query(benchmark_run_id=benchmark_run_id)
+        return benchmark_runs
+
     @traceable(name="Kraken Client Summary Process", run_type="chain")
-    def summary_process(self, instruction: str, benchmark_run_id: str) -> str:
+    def summary_process(self, benchmark_run_id: str) -> str:
         """Process a summary analysis (runs deterministic SQL templates)."""
-        return self.process(instruction, "analyze", benchmark_run_id=benchmark_run_id)
+        benchmark_runs = self._retrieve_traces_if_needed(benchmark_run_id)
+        for benchmark_run in benchmark_runs:
+            if ocean.analyses.query(benchmark_run_id=benchmark_run_id, task_id=benchmark_run.task_id) is None:
+                self.task_process(benchmark_run_id, benchmark_run.task_id)
+        instruction = f"Analyze the benchmark run {benchmark_run_id}. I want to identify how to optimize prompts to improve performance."
+        return self._process(instruction, "analyze", benchmark_run_id=benchmark_run_id)
 
     @traceable(name="Kraken Client Task Process", run_type="chain")
-    def task_process(self, instruction: str, benchmark_run_id: str, task_id: str) -> str:
+    def task_process(self, benchmark_run_id: str, task_id: str) -> str:
         """Process a task-specific analysis."""
-        return self.process(instruction, "benchmark-task", benchmark_run_id=benchmark_run_id, task_id=task_id)
+        self._retrieve_traces_if_needed(benchmark_run_id)
+        instruction = f"""Analyze the task {task_id} for benchmark run {benchmark_run_id}. I want to identify how to optimize prompts to improve performance."""
+        return self._process(instruction, "benchmark-task", benchmark_run_id=benchmark_run_id, task_id=task_id)

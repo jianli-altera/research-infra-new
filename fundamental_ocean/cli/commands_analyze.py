@@ -41,11 +41,6 @@ def benchmark_task(
             console.print("Usage: ocean analyze benchmark-task <benchmark_id> <task_id>")
             raise typer.Exit(1)
 
-        # Set instruction for task analysis with focus on programmatic_details and failure analysis
-        instruction = f"""Analyze the task {task_id} for benchmark run {benchmark_run_id}. I want to identify how to optimize prompts to improve performance."""
-        
-        console.print(f"Instruction: {instruction}")
-
         if model_name:
             console.print(f"Model: {model_name}")
         else:
@@ -62,7 +57,7 @@ def benchmark_task(
 
         # Execute the analysis using the deployed function
         result = agent.task_process(
-            instruction=instruction, benchmark_run_id=benchmark_run_id, task_id=task_id
+            benchmark_run_id=benchmark_run_id, task_id=task_id
         )
 
         # Display results
@@ -105,10 +100,6 @@ def summary(
             console.print("Usage: ocean analyze summary <benchmark_id>")
             raise typer.Exit(1)
 
-        # Set instruction for summary analysis
-        instruction = f"Analyze the benchmark run {benchmark_run_id}. I want to identify how to optimize prompts to improve performance."
-        console.print(f"Instruction: {instruction}")
-
         if model_name:
             console.print(f"Model: {model_name}")
         else:
@@ -125,7 +116,7 @@ def summary(
 
         # Execute the analysis using the deployed function
         result = agent.summary_process(
-            instruction=instruction, benchmark_run_id=benchmark_run_id
+            benchmark_run_id=benchmark_run_id
         )
         # Display results
         console.print("\n[bold green]Summary analysis completed![/bold green]")

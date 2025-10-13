@@ -178,13 +178,13 @@ class KrakenAgent:
         try:
             from fundamental_ocean.analyze.constants import SQL_TEMPLATES
             from fundamental_ocean.analyze.agent_tools import TOOLS
-            
+
             all_results = []
-            
+
             import_result = TOOLS["run_code"].invoke({
                 "code": "from fundamental_ocean.core.ocean import Ocean"
             })
-                
+
             # Create Ocean instance
             ocean_result = TOOLS["run_code"].invoke({
                 "code": "ocean = Ocean()"
@@ -193,17 +193,17 @@ class KrakenAgent:
             for template_name, template_query in SQL_TEMPLATES.items():
                 # Format the query with benchmark_run_id
                 formatted_query = template_query.format(benchmark_run_id=benchmark_run_id)
-                
+
                 # Execute the SQL query
                 sql_result = TOOLS["run_code"].invoke({
                     "code": f"ocean.db.execute({formatted_query.replace(chr(10), ' ')!r})"
                 })
-                
+
                 # Clean up the result - remove "Stdout:" prefix if present
                 cleaned_result = sql_result
                 if sql_result.startswith("Stdout:"):
                     cleaned_result = sql_result[7:].strip()
-                
+
                 # Store result for this template
                 template_result = {
                     "template_name": template_name,
@@ -211,19 +211,19 @@ class KrakenAgent:
                     "result": cleaned_result
                 }
                 all_results.append(template_result)
-                
+
             # Create JSON content with all results
             import json
             json_content = json.dumps(all_results, indent=2)
-                
+
             save_result = TOOLS["write_file"].invoke({
                 "content": json_content,
                 "directory": benchmark_run_id,
                 "file_type": FileType.DATA
             })
-            
+
             return f"Benchmark summary analysis completed with {len(SQL_TEMPLATES)} templates: {save_result}"
-            
+
         except Exception as e:
             return f"Error running SQL templates: {str(e)}"
 
@@ -232,13 +232,13 @@ class KrakenAgent:
         """Run task-specific analysis templates for detailed task analysis."""
         try:
             from fundamental_ocean.analyze.agent_tools import TOOLS
-            
+
             logger.info(f"Running task analysis for task_id: {task_id}, benchmark_run_id: {benchmark_run_id}")
-            
+
             import_result = TOOLS["run_code"].invoke({
                 "code": "from fundamental_ocean.core.ocean import Ocean"
             })
-                
+
             # Create Ocean instance
             ocean_result = TOOLS["run_code"].invoke({
                 "code": "ocean = Ocean()"
@@ -250,7 +250,7 @@ class KrakenAgent:
             })
 
             logger.info(f"Executions: {executions}")
-            
+
             save_result = TOOLS["write_file"].invoke({
                 "content": executions,
                 "directory": benchmark_run_id,
@@ -259,14 +259,14 @@ class KrakenAgent:
             })
 
             return f"Task analysis completed for task {task_id}: {save_result}"
-            
+
         except Exception as e:
             return f"Error running task analysis templates: {str(e)}"
 
 
     def process_with_command(self, instruction: str, command: str = "research", benchmark_run_id: str = "unknown_benchmark", task_id: str = "unknown_task") -> str:
         """
-        Process with command routing - handles analyze/benchmark-task commands directly, 
+        Process with command routing - handles analyze/benchmark-task commands directly,
         then routes to report agent. For other commands, routes to research agent.
         """
         try:
@@ -274,7 +274,7 @@ class KrakenAgent:
                 # Run summary analysis directly, then go to report phase
                 logger.info("Running summary analysis - SQL_TEMPLATES")
                 analysis_result = self._run_summary_analysis(benchmark_run_id)
-                
+
                 # After analysis, go to report phase
                 logger.info("Generating report for summary analysis")
                 state = {
@@ -287,12 +287,12 @@ class KrakenAgent:
                 }
                 result_state = self._report_phase(state, "summary")
                 return result_state.get("report_content", "Report generation failed")
-                
+
             elif command == "benchmark-task":
                 # Run task-specific analysis directly, then go to report phase
                 logger.info("Running task analysis - task-specific analysis")
                 analysis_result = self._run_per_task_analysis(benchmark_run_id, task_id)
-                
+
                 # After analysis, go to report phase
                 logger.info("Generating report for task analysis")
                 state = {
@@ -305,12 +305,12 @@ class KrakenAgent:
                 }
                 result_state = self._report_phase(state, "benchmark-task")
                 return result_state.get("report_content", "Report generation failed")
-                
+
             else:
                 # Route to unified LangGraph workflow for research commands
                 logger.info(f"Routing to LangGraph workflow for command: {command}")
                 return self._execute_langgraph_workflow(instruction, command, benchmark_run_id, task_id)
-                
+
         except Exception as e:
             logger.error(f"Error in process_with_command: {e}")
             return f"Error: {str(e)}"
@@ -329,13 +329,13 @@ class KrakenAgent:
                 "current_phase": "research",
                 "final_output": None
             }
-            
+
             # Execute the full workflow
             final_state = self.graph.invoke(initial_state)
-            
+
             # Return the final output
             return final_state.get("final_output", "Workflow completed")
-            
+
         except Exception as e:
             logger.error(f"Error in LangGraph workflow: {e}")
             return f"Error: {str(e)}"
