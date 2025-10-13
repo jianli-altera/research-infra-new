@@ -24,6 +24,7 @@ function DevToolsPage() {
   const [runsLoading, setRunsLoading] = useState(true);
   const [hoursToFetch, setHoursToFetch] = useState(12);
   const [showLongcutRuns, setShowLongcutRuns] = useState(false);
+  const [useLegacyLoading, setUseLegacyLoading] = useState(false);
   // Pagination state for tests
   const [testsPagination, setTestsPagination] = useState({
     currentPage: 1,
@@ -256,6 +257,8 @@ function DevToolsPage() {
                 }}
                 showLongcutRuns={showLongcutRuns}
                 onShowLongcutRunsChange={setShowLongcutRuns}
+                useLegacyLoading={useLegacyLoading}
+                onUseLegacyLoadingChange={setUseLegacyLoading}
                 userEmail={''}
                 // Pagination props
                 testsPagination={testsPagination}

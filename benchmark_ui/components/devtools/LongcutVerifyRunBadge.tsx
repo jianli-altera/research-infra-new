@@ -23,7 +23,7 @@ export function LongcutVerifyRunBadge({ verification }: LongcutVerifyRunBadgePro
     // Fallback to state-based coloring
     if (vf.state === 'SUCCESS') return 'bg-green-100 text-green-800';
     if (vf.state === 'FAILED') return 'bg-red-100 text-red-800';
-    return 'bg-blue-100 text-blue-800'; // RUNNING
+    return 'bg-orange-100 text-orange-800'; // RUNNING
   };
 
   // Determine badge display text
