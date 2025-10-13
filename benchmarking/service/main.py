@@ -1365,7 +1365,7 @@ async def run_programmatic_verification(
                 logging.error(f"Failed to summarize programmatic score: {e}")
 
         # Save score to database using the new programmatic scores table
-        db.save_programmatic_score(
+        await db.save_programmatic_score(
             score_data=ScoreDataPoint(
                 **task_definition.model_dump(),
                 score=score,  # run_task_verifier already returns 0-10 scale
