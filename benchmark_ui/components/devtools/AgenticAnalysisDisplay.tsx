@@ -21,8 +21,8 @@ export const AgenticAnalysisDisplay: React.FC<AgenticAnalysisDisplayProps> = ({
   const analysis = taskAnalyses[0];
 
   return (
-    <div className="ml-6 mt-3 p-3 bg-green-50 border border-green-200 rounded">
-      <div className="flex items-center mb-2">
+    <div className="mt-3 ml-6 rounded border border-green-200 bg-green-50 p-3">
+      <div className="mb-2 flex items-center">
         <span className="text-xs font-semibold text-green-800">
           Agentic Benchmark {taskId ? 'Task ' : ' '}Analysis
         </span>

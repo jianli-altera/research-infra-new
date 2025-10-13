@@ -5,33 +5,31 @@
 
 'use client';
 
-import React, { useState, useEffect, memo } from 'react';
-import { 
-  ChevronDown, 
-  ChevronUp,
-  ExternalLink,
-  Download,
-  FileEdit,
-  FileJson,
-  Share2,
-  MoreHorizontal,
-  FileSpreadsheet,
-  Video,
-  RefreshCw,
-  Clock
-} from 'lucide-react';
+import { AgenticAnalysisDisplay } from '@/components/devtools/AgenticAnalysisDisplay';
+import { SimpleGradingForm } from '@/components/devtools/SimpleGradingForm';
+import { fetchAgenticAnalyses } from '@/components/devtools/agenticAnalysesUtils';
+import type { AgenticAnalysis, TestCase } from '@/components/devtools/benchmark-types';
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu';
-import { Button } from '@/components/ui/button';
-import type { UnifiedRun, UnifiedGroup, UnifiedItem, UnifiedVerification } from '@/lib/types/unified-types';
-import { SimpleGradingForm } from '@/components/devtools/SimpleGradingForm';
-import type { TestCase, AgenticAnalysis } from '@/components/devtools/benchmark-types';
-import { AgenticAnalysisDisplay } from '@/components/devtools/AgenticAnalysisDisplay';
-import { fetchAgenticAnalyses } from '@/components/devtools/agenticAnalysesUtils';
+import type { UnifiedItem, UnifiedRun, UnifiedVerification } from '@/lib/types/unified-types';
+import {
+  ChevronDown,
+  ChevronUp,
+  Download,
+  ExternalLink,
+  FileEdit,
+  FileJson,
+  FileSpreadsheet,
+  MoreHorizontal,
+  RefreshCw,
+  Share2,
+  Video
+} from 'lucide-react';
+import React, { memo, useState } from 'react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 
@@ -54,9 +52,15 @@ function isoToLocalTimestamp(iso?: string): string {
 }
 
 // Consistent verification badge component
-function VerificationBadge({ verification, isLongcut = false }: { verification: UnifiedVerification; isLongcut?: boolean }) {
+function VerificationBadge({
+  verification,
+  isLongcut = false
+}: {
+  verification: UnifiedVerification;
+  isLongcut?: boolean;
+}) {
   const score = verification.score ?? verification.golden_score;
-  
+
   // Determine badge color based on score or state
   const getBadgeColor = () => {
     if (score !== null && score !== undefined) {
@@ -105,33 +109,44 @@ function VerificationBadge({ verification, isLongcut = false }: { verification: 
   const badgeColor = getBadgeColor();
   const badgeText = getBadgeText();
 
-  return (
-    <span className={`px-1 py-0.5 rounded text-xs ${badgeColor}`}>
-      {badgeText}
-    </span>
-  );
+  return <span className={`rounded px-1 py-0.5 text-xs ${badgeColor}`}>{badgeText}</span>;
 }
 
 // Consistent score display component
-function ScoreDisplay({ score, isLongcut = false, label = "Score" }: { score: number; isLongcut?: boolean; label?: string }) {
+function ScoreDisplay({
+  score,
+  isLongcut = false,
+  label = 'Score'
+}: {
+  score: number;
+  isLongcut?: boolean;
+  label?: string;
+}) {
   // Both shortcut and longcut programmatic scores are on 0-10 scale
   const displayScore = score;
-  const colorClass = displayScore >= 8 ? 'bg-green-100 text-green-800' : 
-                    displayScore >= 5 ? 'bg-yellow-100 text-yellow-800' : 
-                    'bg-red-100 text-red-800';
-  
+  const colorClass =
+    displayScore >= 8
+      ? 'bg-green-100 text-green-800'
+      : displayScore >= 5
+        ? 'bg-yellow-100 text-yellow-800'
+        : 'bg-red-100 text-red-800';
+
   return (
-    <span className={`px-2 py-0.5 rounded text-xs font-medium ${colorClass}`}>
+    <span className={`rounded px-2 py-0.5 text-xs font-medium ${colorClass}`}>
       {label}: {displayScore.toFixed(2)}/10
     </span>
   );
 }
 
 // Consistent status badge component
-function StatusBadge({ state, isRunning = false, isVerifying = false }: { 
-  state: string; 
-  isRunning?: boolean; 
-  isVerifying?: boolean; 
+function StatusBadge({
+  state,
+  isRunning = false,
+  isVerifying = false
+}: {
+  state: string;
+  isRunning?: boolean;
+  isVerifying?: boolean;
 }) {
   const getColorClass = () => {
     if (state === 'SUCCESS') return 'bg-green-100 text-green-800';
@@ -150,27 +165,31 @@ function StatusBadge({ state, isRunning = false, isVerifying = false }: {
   };
 
   return (
-    <span className={`px-2 py-0.5 rounded text-xs font-medium flex items-center ${getColorClass()}`}>
-      {(state === 'running' || isRunning) && <RefreshCw className="w-3 h-3 mr-1 animate-spin" />}
-      {(state === 'verifying' || isVerifying) && <RefreshCw className="w-3 h-3 mr-1 animate-spin" />}
+    <span
+      className={`flex items-center rounded px-2 py-0.5 text-xs font-medium ${getColorClass()}`}
+    >
+      {(state === 'running' || isRunning) && <RefreshCw className="mr-1 h-3 w-3 animate-spin" />}
+      {(state === 'verifying' || isVerifying) && (
+        <RefreshCw className="mr-1 h-3 w-3 animate-spin" />
+      )}
       {getDisplayText()}
     </span>
   );
 }
 
 // Main consistent unified card component
-const ConsistentUnifiedCard = memo(function ConsistentUnifiedCard({ 
-  run, 
-  availableTests, 
-  gradingData, 
-  setGradingData, 
+const ConsistentUnifiedCard = memo(function ConsistentUnifiedCard({
+  run,
+  availableTests,
+  gradingData,
+  setGradingData,
   onLoadFullData,
   onLoadProgrammaticScores,
   loadingProgrammaticScores,
   userEmail
-}: { 
-  run: UnifiedRun; 
-  availableTests: TestCase[]; 
+}: {
+  run: UnifiedRun;
+  availableTests: TestCase[];
   gradingData: Map<string, any>;
   setGradingData: React.Dispatch<React.SetStateAction<Map<string, any>>>;
   onLoadFullData?: (runId: string) => Promise<void>;
@@ -180,22 +199,26 @@ const ConsistentUnifiedCard = memo(function ConsistentUnifiedCard({
 }) {
   const [isDetailsOpen, setIsDetailsOpen] = useState(false);
   const [selectedGradeRun, setSelectedGradeRun] = useState<string | null>(null);
-  const [expandedProgrammaticScores, setExpandedProgrammaticScores] = useState<Set<string>>(new Set());
+  const [expandedProgrammaticScores, setExpandedProgrammaticScores] = useState<Set<string>>(
+    new Set()
+  );
   const [expandedVerifications, setExpandedVerifications] = useState<Set<string>>(new Set());
   const [expandedErrors, setExpandedErrors] = useState<Set<string>>(new Set());
   const [isLoadingFullData, setIsLoadingFullData] = useState(false);
   const [agenticAnalyses, setAgenticAnalyses] = useState<AgenticAnalysis[]>([]);
   const [isLoadingAgenticAnalyses, setIsLoadingAgenticAnalyses] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
-  
+
   // Add state for grading functionality
   const [loadingGrading, setLoadingGrading] = useState(false);
-  const [gradingCounts, setGradingCounts] = useState<Record<string, { count: number; testers: string[] }>>({});
-  
+  const [gradingCounts, setGradingCounts] = useState<
+    Record<string, { count: number; testers: string[] }>
+  >({});
+
   // Function to fetch agentic analyses for this run
   const fetchAgenticAnalysesForRun = async () => {
     if (isLoadingAgenticAnalyses || agenticAnalyses.length > 0) return;
-    
+
     setIsLoadingAgenticAnalyses(true);
     try {
       const analyses = await fetchAgenticAnalyses(run.id);
@@ -206,13 +229,13 @@ const ConsistentUnifiedCard = memo(function ConsistentUnifiedCard({
       setIsLoadingAgenticAnalyses(false);
     }
   };
-  
+
   // Extract programmatic scores from the run data
   const programmaticScores = React.useMemo(() => {
     const scores: any[] = [];
-    
-    run.groups.forEach(group => {
-      group.items.forEach(item => {
+
+    run.groups.forEach((group) => {
+      group.items.forEach((item) => {
         // For shortcut runs, programmatic scores are stored directly in item.programmatic_score
         if (item.programmatic_score) {
           scores.push({
@@ -225,13 +248,13 @@ const ConsistentUnifiedCard = memo(function ConsistentUnifiedCard({
             execution_time_ms: item.programmatic_score.execution_time_ms,
             verification_type: item.programmatic_score.verification_type,
             ranges_compared: item.programmatic_score.ranges_compared,
-            metadata: item.programmatic_score.metadata,
+            metadata: item.programmatic_score.metadata
           });
         }
-        
+
         // For longcut runs, programmatic scores are stored in verification metadata
         if (item.verifications) {
-          item.verifications.forEach(verification => {
+          item.verifications.forEach((verification) => {
             if (verification.metadata?.programmaticScores) {
               scores.push(...verification.metadata.programmaticScores);
             }
@@ -239,12 +262,12 @@ const ConsistentUnifiedCard = memo(function ConsistentUnifiedCard({
         }
       });
     });
-    
+
     return scores;
   }, [run]);
 
   const toggleProgrammaticScores = (itemId: string) => {
-    setExpandedProgrammaticScores(prev => {
+    setExpandedProgrammaticScores((prev) => {
       const next = new Set(prev);
       if (next.has(itemId)) {
         next.delete(itemId);
@@ -275,7 +298,7 @@ const ConsistentUnifiedCard = memo(function ConsistentUnifiedCard({
       const parts = item.id.split('_');
       const baseTaskId = parts.slice(0, -2).join('_'); // Everything except last 2 parts
       const runNumber = parseInt(parts[parts.length - 1]) || 1;
-      
+
       const params = new URLSearchParams({
         benchmark_id: run.id,
         task_id: baseTaskId,
@@ -298,13 +321,13 @@ const ConsistentUnifiedCard = memo(function ConsistentUnifiedCard({
 
   const handleGradeClick = async (item: UnifiedItem, run: UnifiedRun) => {
     console.log('Grade Task clicked', item.id);
-    
+
     // Toggle: if already selected, close it
     if (selectedGradeRun === item.id) {
       setSelectedGradeRun(null);
       return;
     }
-    
+
     // Set the selected run immediately to avoid blinking
     setSelectedGradeRun(item.id);
     setLoadingGrading(true);
@@ -332,7 +355,7 @@ const ConsistentUnifiedCard = memo(function ConsistentUnifiedCard({
       const parts = item.id.split('_');
       const baseTaskId = parts.slice(0, -2).join('_');
       const runNumber = parseInt(parts[parts.length - 1]) || 1;
-      
+
       // Find the test case using the BASE task_id to get tags
       const testCase = availableTests.find((t) => t.task_id === baseTaskId);
 
@@ -385,7 +408,7 @@ const ConsistentUnifiedCard = memo(function ConsistentUnifiedCard({
   };
 
   const toggleVerificationExpansion = (itemId: string) => {
-    setExpandedVerifications(prev => {
+    setExpandedVerifications((prev) => {
       const next = new Set(prev);
       if (next.has(itemId)) {
         next.delete(itemId);
@@ -397,7 +420,7 @@ const ConsistentUnifiedCard = memo(function ConsistentUnifiedCard({
   };
 
   const toggleErrorExpansion = (itemId: string) => {
-    setExpandedErrors(prev => {
+    setExpandedErrors((prev) => {
       const next = new Set(prev);
       if (next.has(itemId)) {
         next.delete(itemId);
@@ -409,78 +432,114 @@ const ConsistentUnifiedCard = memo(function ConsistentUnifiedCard({
   };
 
   // Calculate metrics - use run-level counts if available (light data), otherwise calculate from groups (full data)
-  const hasFullData = run.groups.length > 0 && run.groups.some(g => g.items && g.items.length > 0);
-  
+  const hasFullData =
+    run.groups.length > 0 && run.groups.some((g) => g.items && g.items.length > 0);
+
   // For runs/tasks counts
-  const totalRuns = hasFullData 
+  const totalRuns = hasFullData
     ? run.groups.reduce((sum, group) => sum + group.items.length, 0)
-    : (run.total_items || 0);
+    : run.total_items || 0;
   const completedRuns = hasFullData
-    ? run.groups.reduce((sum, group) => 
-        sum + group.items.filter(item => item.state === 'SUCCESS').length, 0)
-    : (run.completed_items || 0);
+    ? run.groups.reduce(
+        (sum, group) => sum + group.items.filter((item) => item.state === 'SUCCESS').length,
+        0
+      )
+    : run.completed_items || 0;
   const failedRuns = hasFullData
-    ? run.groups.reduce((sum, group) => 
-        sum + group.items.filter(item => item.state === 'FAILED' || item.state === 'CRASHED').length, 0)
-    : (run.failed_items || 0);
+    ? run.groups.reduce(
+        (sum, group) =>
+          sum +
+          group.items.filter((item) => item.state === 'FAILED' || item.state === 'CRASHED').length,
+        0
+      )
+    : run.failed_items || 0;
   const runningRuns = hasFullData
-    ? run.groups.reduce((sum, group) => 
-        sum + group.items.filter(item => item.state === 'running').length, 0)
-    : (run.running_items || 0);
+    ? run.groups.reduce(
+        (sum, group) => sum + group.items.filter((item) => item.state === 'running').length,
+        0
+      )
+    : run.running_items || 0;
   const verifyingRuns = hasFullData
-    ? run.groups.reduce((sum, group) => 
-        sum + group.items.filter(item => item.state === 'verifying').length, 0)
-    : (run.verifying_items || 0);
-  
+    ? run.groups.reduce(
+        (sum, group) => sum + group.items.filter((item) => item.state === 'verifying').length,
+        0
+      )
+    : run.verifying_items || 0;
+
   // For validation counts - only count verifications from successful runs
   const totalVals = hasFullData
-    ? run.groups.reduce((sum, group) => 
-        sum + group.items.reduce((itemSum, item) => 
-          itemSum + (item.state === 'SUCCESS' ? (item.verifications?.length || 0) : 0), 0), 0)
-    : (run.total_validations || 0);
-  
+    ? run.groups.reduce(
+        (sum, group) =>
+          sum +
+          group.items.reduce(
+            (itemSum, item) =>
+              itemSum + (item.state === 'SUCCESS' ? item.verifications?.length || 0 : 0),
+            0
+          ),
+        0
+      )
+    : run.total_validations || 0;
+
   // Calculate validation-specific metrics
   const completedValidations = hasFullData
-    ? run.groups.reduce((sum, group) => 
-        sum + group.items.reduce((itemSum, item) => 
-          itemSum + (item.verifications?.filter(v => v.success === true).length || 0), 0), 0)
-    : (run.completed_items || 0); // Use completed items as a proxy for light data
+    ? run.groups.reduce(
+        (sum, group) =>
+          sum +
+          group.items.reduce(
+            (itemSum, item) =>
+              itemSum + (item.verifications?.filter((v) => v.success === true).length || 0),
+            0
+          ),
+        0
+      )
+    : run.completed_items || 0; // Use completed items as a proxy for light data
   const failedValidations = hasFullData
-    ? run.groups.reduce((sum, group) => 
-        sum + group.items.reduce((itemSum, item) => 
-          itemSum + (item.verifications?.filter(v => v.success === false).length || 0), 0), 0)
+    ? run.groups.reduce(
+        (sum, group) =>
+          sum +
+          group.items.reduce(
+            (itemSum, item) =>
+              itemSum + (item.verifications?.filter((v) => v.success === false).length || 0),
+            0
+          ),
+        0
+      )
     : 0; // We don't have failed validation count in light data
   const pendingValidations = hasFullData
-    ? run.groups.reduce((sum, group) => 
-        sum + group.items.reduce((itemSum, item) => 
-          itemSum + (item.verifications?.filter(v => v.success === null).length || 0), 0), 0)
-    : (run.verifying_items || 0); // Use verifying items as a proxy for light data
-
+    ? run.groups.reduce(
+        (sum, group) =>
+          sum +
+          group.items.reduce(
+            (itemSum, item) =>
+              itemSum + (item.verifications?.filter((v) => v.success === null).length || 0),
+            0
+          ),
+        0
+      )
+    : run.verifying_items || 0; // Use verifying items as a proxy for light data
 
   // Calculate overall average score consistently
   const allScores: number[] = [];
   let isProgrammatic = false;
-  
+
   // First, add programmatic scores from fetched data (only valid scores, not filtered by success)
-  programmaticScores.forEach(ps => {
+  programmaticScores.forEach((ps) => {
     isProgrammatic = true;
     // Only include valid scores (not null, undefined, or -1)
     if (ps.score !== null && ps.score !== undefined && ps.score !== -1) {
       allScores.push(ps.score);
     }
   });
-  
+
   // Then add verification scores for items without programmatic scores
-  run.groups.forEach(group => {
-    const taskScores = programmaticScores.filter(ps => 
-      ps.task_id === group.id
-    );
-    
+  run.groups.forEach((group) => {
+    const taskScores = programmaticScores.filter((ps) => ps.task_id === group.id);
+
     // Only add verification scores if no programmatic scores exist for this task
     if (taskScores.length === 0) {
-      group.items.forEach(item => {
+      group.items.forEach((item) => {
         if (item.verifications) {
-          item.verifications.forEach(v => {
+          item.verifications.forEach((v) => {
             const score = v.score ?? v.golden_score;
             // Only include valid scores (not null, undefined, or -1)
             if (score !== undefined && score !== null && score !== -1) {
@@ -493,41 +552,42 @@ const ConsistentUnifiedCard = memo(function ConsistentUnifiedCard({
       });
     }
   });
-  
-  const avgScore = allScores.length > 0 
-    ? allScores.reduce((sum, s) => sum + s, 0) / allScores.length
-    : 0;
+
+  const avgScore =
+    allScores.length > 0 ? allScores.reduce((sum, s) => sum + s, 0) / allScores.length : 0;
 
   return (
-    <div className="border rounded-lg">
+    <div className="rounded-lg border">
       <div className="p-4">
-        <div className="flex justify-between items-start">
+        <div className="flex items-start justify-between">
           <div className="space-y-2">
             <div className="flex items-center space-x-3">
-              <span className="font-mono text-sm bg-gray-100 px-2 py-1 rounded">
-                {run.id}
-              </span>
-              
+              <span className="rounded bg-gray-100 px-2 py-1 font-mono text-sm">{run.id}</span>
+
               {/* Running indicator */}
               {runningRuns > 0 && (
-                <span className="px-2 py-0.5 rounded text-xs font-medium bg-orange-100 text-orange-800 flex items-center">
-                  <RefreshCw className="w-3 h-3 mr-1 animate-spin" />
+                <span className="flex items-center rounded bg-orange-100 px-2 py-0.5 text-xs font-medium text-orange-800">
+                  <RefreshCw className="mr-1 h-3 w-3 animate-spin" />
                   {runningRuns} Running
                 </span>
               )}
-              
+
               {/* Verifying indicator */}
               {verifyingRuns > 0 && (
-                <span className="px-2 py-0.5 rounded text-xs font-medium bg-purple-100 text-purple-800 flex items-center">
-                  <RefreshCw className="w-3 h-3 mr-1 animate-spin" />
+                <span className="flex items-center rounded bg-purple-100 px-2 py-0.5 text-xs font-medium text-purple-800">
+                  <RefreshCw className="mr-1 h-3 w-3 animate-spin" />
                   {verifyingRuns} Verifying
                 </span>
               )}
-              
+
               {/* Consistent type indicator badge */}
-              <span className={`px-2 py-1 rounded-full text-xs font-medium ${
-                run.kind === 'shortcut' ? 'bg-blue-100 text-blue-800' : 'bg-purple-100 text-purple-800'
-              }`}>
+              <span
+                className={`rounded-full px-2 py-1 text-xs font-medium ${
+                  run.kind === 'shortcut'
+                    ? 'bg-blue-100 text-blue-800'
+                    : 'bg-purple-100 text-purple-800'
+                }`}
+              >
                 {run.kind === 'shortcut' ? 'Shortcut' : 'Longcut'}
               </span>
 
@@ -537,9 +597,9 @@ const ConsistentUnifiedCard = memo(function ConsistentUnifiedCard({
                   href={run.target_url}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="text-sm text-gray-600 hover:text-gray-800 hover:underline flex items-center gap-1"
+                  className="flex items-center gap-1 text-sm text-gray-600 hover:text-gray-800 hover:underline"
                 >
-                  <ExternalLink className="w-3 h-3" />
+                  <ExternalLink className="h-3 w-3" />
                   {run.target_url}
                 </a>
               )}
@@ -548,9 +608,9 @@ const ConsistentUnifiedCard = memo(function ConsistentUnifiedCard({
                   href={run.api_url}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="text-sm text-gray-600 hover:text-gray-800 hover:underline flex items-center gap-1"
+                  className="flex items-center gap-1 text-sm text-gray-600 hover:text-gray-800 hover:underline"
                 >
-                  <ExternalLink className="w-3 h-3" />
+                  <ExternalLink className="h-3 w-3" />
                   {run.api_url}
                 </a>
               )}
@@ -561,47 +621,44 @@ const ConsistentUnifiedCard = memo(function ConsistentUnifiedCard({
                   href={run.pr_link}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="text-sm text-blue-600 hover:underline flex items-center gap-1"
+                  className="flex items-center gap-1 text-sm text-blue-600 hover:underline"
                 >
-                  <ExternalLink className="w-3 h-3" />
+                  <ExternalLink className="h-3 w-3" />
                   PR #{run.pr_link.match(/\/pull\/(\d+)/)?.[1] || ''}
                 </a>
               )}
 
               {/* Consistent run count display */}
-              <span className="inline-flex items-center px-2 py-1 rounded-full text-xs font-medium bg-gray-100">
+              <span className="inline-flex items-center rounded-full bg-gray-100 px-2 py-1 text-xs font-medium">
                 {totalRuns} {run.kind === 'longcut' ? 'EC2 run(s)' : 'run(s)'}
               </span>
-              <span className="inline-flex items-center px-2 py-1 rounded-full text-xs font-medium bg-gray-100">
+              <span className="inline-flex items-center rounded-full bg-gray-100 px-2 py-1 text-xs font-medium">
                 {totalVals} val{totalVals !== 1 ? 's' : ''}
               </span>
             </div>
-            
+
             {/* Consistent status display */}
-            <div className="text-sm text-gray-600 flex items-center gap-4">
+            <div className="flex items-center gap-4 text-sm text-gray-600">
               <span>
                 Run Status:
                 <span className="text-green-600"> {completedRuns} ✓</span>
-                {failedRuns > 0 && (
-                  <span className="text-red-600"> | {failedRuns} ×</span>
-                )}
+                {failedRuns > 0 && <span className="text-red-600"> | {failedRuns} ×</span>}
                 {runningRuns > 0 && (
                   <span className="text-blue-600"> | {runningRuns} ↻</span>
-                )}
-                {' '}| {totalRuns} Total
+                )} | {totalRuns} Total
               </span>
               <span>
                 Validation Status:
-                <span className="text-green-600"> {completedValidations} ✓</span>
-                {' '}| {totalVals} Total
+                <span className="text-green-600"> {completedValidations} ✓</span> | {totalVals}{' '}
+                Total
               </span>
             </div>
           </div>
-          
+
           <div className="flex flex-col items-end gap-2">
             <div className="flex gap-2">
               <button
-                className="px-3 py-1 text-sm border rounded hover:bg-gray-50 flex items-center disabled:opacity-50 disabled:cursor-not-allowed"
+                className="flex items-center rounded border px-3 py-1 text-sm hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-50"
                 disabled={isLoadingFullData || (loadingProgrammaticScores?.has(run.id) ?? false)}
                 onClick={async () => {
                   if (!isDetailsOpen) {
@@ -614,21 +671,23 @@ const ConsistentUnifiedCard = memo(function ConsistentUnifiedCard({
                       if (onLoadFullData) {
                         await onLoadFullData(run.id);
                       }
-                      
+
                       // Load programmatic scores on demand
                       if (onLoadProgrammaticScores) {
                         await onLoadProgrammaticScores(run.id);
                       }
-                      
+
                       // Load agentic analyses on demand
                       await fetchAgenticAnalysesForRun();
-                      
+
                       // Load grading data on demand
                       await fetchBenchmarkGradings(run.id);
                     } catch (error) {
                       console.error('Failed to load additional details:', error);
                       // Set error state for user feedback
-                      setLoadError(`Failed to load details for run ${run.id}. This may be because the run has no successful items or the run data is not available.`);
+                      setLoadError(
+                        `Failed to load details for run ${run.id}. This may be because the run has no successful items or the run data is not available.`
+                      );
                     } finally {
                       setIsLoadingFullData(false);
                     }
@@ -637,26 +696,34 @@ const ConsistentUnifiedCard = memo(function ConsistentUnifiedCard({
                 }}
               >
                 {isLoadingFullData || (loadingProgrammaticScores?.has(run.id) ?? false) ? (
-                  <>Loading... <RefreshCw className="w-3 h-3 ml-1 animate-spin" /></>
+                  <>
+                    Loading... <RefreshCw className="ml-1 h-3 w-3 animate-spin" />
+                  </>
                 ) : isDetailsOpen ? (
-                  <>Hide Details <ChevronUp className="w-3 h-3 ml-1" /></>
+                  <>
+                    Hide Details <ChevronUp className="ml-1 h-3 w-3" />
+                  </>
                 ) : (
-                  <>View Details <ChevronDown className="w-3 h-3 ml-1" /></>
+                  <>
+                    View Details <ChevronDown className="ml-1 h-3 w-3" />
+                  </>
                 )}
               </button>
-              <button 
-                className="px-3 py-1 text-sm border rounded hover:bg-gray-50 flex items-center"
+              <button
+                className="flex items-center rounded border px-3 py-1 text-sm hover:bg-gray-50"
                 onClick={async () => {
                   try {
                     // Download CSV for this run
                     const csvUrl = `${MODAL_API_BASE_URL}/runs/${run.id}/task-details-csv?api_url=${encodeURIComponent(MODAL_API_BASE_URL)}`;
-                    
+
                     // Test if the endpoint is accessible first
                     const response = await fetch(csvUrl, { method: 'HEAD' });
                     if (response.ok) {
                       window.open(csvUrl, '_blank');
                     } else {
-                      alert(`Failed to download CSV: ${response.status} ${response.statusText}. Please try again.`);
+                      alert(
+                        `Failed to download CSV: ${response.status} ${response.statusText}. Please try again.`
+                      );
                     }
                   } catch (error) {
                     console.error('Error downloading CSV:', error);
@@ -664,13 +731,13 @@ const ConsistentUnifiedCard = memo(function ConsistentUnifiedCard({
                   }
                 }}
               >
-                <Download className="w-3 h-3 mr-1" />
+                <Download className="mr-1 h-3 w-3" />
                 Download CSV
               </button>
               {/* Consistent reverify button - only for shortcut when no tasks are running */}
               {run.kind === 'shortcut' && runningRuns === 0 && (
-                <button 
-                  className="px-3 py-1 text-sm border rounded hover:bg-gray-50"
+                <button
+                  className="rounded border px-3 py-1 text-sm hover:bg-gray-50"
                   onClick={() => alert('Reverify would trigger re-running verifications')}
                 >
                   Reverify
@@ -684,29 +751,33 @@ const ConsistentUnifiedCard = memo(function ConsistentUnifiedCard({
 
       {/* Consistent expanded details section */}
       {isDetailsOpen && (
-        <div className="p-1.5 bg-gray-50 rounded">
-          <div className="font-medium mb-0.5 text-xs gap-1 flex items-center">
+        <div className="rounded bg-gray-50 p-1.5">
+          <div className="mb-0.5 flex items-center gap-1 text-xs font-medium">
             {run.kind === 'longcut' ? 'Longcut' : 'Shortcut'} Benchmark Details:
             {avgScore > 0 && !isProgrammatic && (
-              <ScoreDisplay score={avgScore / 10} isLongcut={run.kind === 'longcut'} label="Avg Score" />
+              <ScoreDisplay
+                score={avgScore / 10}
+                isLongcut={run.kind === 'longcut'}
+                label="Avg Score"
+              />
             )}
             {isProgrammatic && (
-              <span className="inline-flex items-center px-2 py-1 rounded-full text-xs font-medium bg-purple-100">
+              <span className="inline-flex items-center rounded-full bg-purple-100 px-2 py-1 text-xs font-medium">
                 Avg. Prog: {avgScore.toFixed(2)}
               </span>
             )}
           </div>
-          
+
           {/* Error display */}
           {loadError && (
-            <div className="p-3 bg-red-50 border border-red-200 rounded mb-2">
+            <div className="mb-2 rounded border border-red-200 bg-red-50 p-3">
               <div className="flex items-center gap-2">
-                <span className="text-red-600 text-sm font-medium">⚠️ Error Loading Details</span>
+                <span className="text-sm font-medium text-red-600">⚠️ Error Loading Details</span>
               </div>
-              <div className="text-red-700 text-xs mt-1">{loadError}</div>
-              <button 
+              <div className="mt-1 text-xs text-red-700">{loadError}</div>
+              <button
                 onClick={() => setLoadError(null)}
-                className="text-red-600 hover:text-red-800 text-xs underline mt-1"
+                className="mt-1 text-xs text-red-600 underline hover:text-red-800"
               >
                 Dismiss
               </button>
@@ -715,662 +786,779 @@ const ConsistentUnifiedCard = memo(function ConsistentUnifiedCard({
 
           {/* Consistent task groups display */}
           {run.groups.length === 0 ? (
-            <div className="text-gray-500 text-xs italic p-1">
+            <div className="p-1 text-xs text-gray-500 italic">
               No task data available yet. The benchmark may still be initializing.
             </div>
           ) : null}
           {run.groups.map((taskGroup) => {
             return (
-              <div key={taskGroup.id} className="p-1 bg-white border border-gray-200 mb-1">
-              <div className="flex flex-row gap-1 items-center mb-0">
-                <span className="font-mono text-xs">{taskGroup.id === 'summary' ? 'Tasks Summary' : taskGroup.id}</span>
-                {taskGroup.items.length > 1 && (
-                  <span className="text-xs text-gray-500">
-                    ({taskGroup.items.length} runs)
+              <div key={taskGroup.id} className="mb-1 border border-gray-200 bg-white p-1">
+                <div className="mb-0 flex flex-row items-center gap-1">
+                  <span className="font-mono text-xs">
+                    {taskGroup.id === 'summary' ? 'Tasks Summary' : taskGroup.id}
                   </span>
-                )}
-                {taskGroup.id === 'summary' && taskGroup.items.length === 0 && (
-                  <span className="text-xs text-gray-500 italic">
-                    ({taskGroup.total_items} tasks total - click "View Details" to load)
-                  </span>
-                )}
-              </div>
-              <div className="space-y-0">
-                {taskGroup.items.length === 0 && taskGroup.id === 'summary' ? (
-                  <div className="text-xs text-gray-500 italic">
-                    Task details will be loaded when you click "View Details"
-                  </div>
-                ) : (
-                  taskGroup.items.map((item) => {
-                  // Calculate average score for this item consistently (only valid scores)
-                  const itemScores: number[] = [];
-                  if (item.verifications) {
-                    item.verifications.forEach(v => {
-                      const score = v.score ?? v.golden_score;
-                      // Only include valid scores (not null, undefined, or -1)
-                      if (score !== undefined && score !== null && score !== -1) {
-                        itemScores.push(score);
+                  {taskGroup.items.length > 1 && (
+                    <span className="text-xs text-gray-500">({taskGroup.items.length} runs)</span>
+                  )}
+                  {taskGroup.id === 'summary' && taskGroup.items.length === 0 && (
+                    <span className="text-xs text-gray-500 italic">
+                      ({taskGroup.total_items} tasks total - click "View Details" to load)
+                    </span>
+                  )}
+                </div>
+                <div className="space-y-0">
+                  {taskGroup.items.length === 0 && taskGroup.id === 'summary' ? (
+                    <div className="text-xs text-gray-500 italic">
+                      Task details will be loaded when you click "View Details"
+                    </div>
+                  ) : (
+                    taskGroup.items.map((item) => {
+                      // Calculate average score for this item consistently (only valid scores)
+                      const itemScores: number[] = [];
+                      if (item.verifications) {
+                        item.verifications.forEach((v) => {
+                          const score = v.score ?? v.golden_score;
+                          // Only include valid scores (not null, undefined, or -1)
+                          if (score !== undefined && score !== null && score !== -1) {
+                            itemScores.push(score);
+                          }
+                        });
                       }
-                    });
-                  }
-                  if (item.programmatic_score) {
-                    // Only include valid programmatic scores (not null, undefined, or -1)
-                    if (item.programmatic_score.score !== undefined && item.programmatic_score.score !== null && item.programmatic_score.score !== -1) {
-                      itemScores.push(item.programmatic_score.score);
-                    }
-                  }
-                  const itemAvgScore = itemScores.length > 0 
-                    ? itemScores.reduce((sum, s) => sum + s, 0) / itemScores.length
-                    : null;
+                      if (item.programmatic_score) {
+                        // Only include valid programmatic scores (not null, undefined, or -1)
+                        if (
+                          item.programmatic_score.score !== undefined &&
+                          item.programmatic_score.score !== null &&
+                          item.programmatic_score.score !== -1
+                        ) {
+                          itemScores.push(item.programmatic_score.score);
+                        }
+                      }
+                      const itemAvgScore =
+                        itemScores.length > 0
+                          ? itemScores.reduce((sum, s) => sum + s, 0) / itemScores.length
+                          : null;
 
-                  return (
-                    <div key={item.id} className="ml-3 p-1.5 bg-gray-50 border border-gray-100 rounded mb-0.5">
-                      <div className="text-xs flex flex-row justify-between items-center">
-                        <div className="flex flex-row items-center gap-1">
-                          <span className="font-mono text-xs">
-                            {item.id}
-                          </span>
-                          
-                          {/* Consistent status badge */}
-                          <StatusBadge 
-                            state={item.state || 'UNKNOWN'} 
-                            isRunning={item.state === 'running'}
-                            isVerifying={item.state === 'verifying'}
-                          />
+                      return (
+                        <div
+                          key={item.id}
+                          className="mb-0.5 ml-3 rounded border border-gray-100 bg-gray-50 p-1.5"
+                        >
+                          <div className="flex flex-row items-center justify-between text-xs">
+                            <div className="flex flex-row items-center gap-1">
+                              <span className="font-mono text-xs">{item.id}</span>
 
-                          {/* Consistent time display */}
-                          {item.total_time_ms != null && item.total_time_ms > 0 && (
-                            <span className="text-xs text-gray-600">
-                              {(item.total_time_ms / 1000).toFixed(1)}s
-                            </span>
-                          )}
-                          
-                          {/* Consistent programmatic score display */}
-                          {(() => {
-                            // For shortcut runs, check item.programmatic_score directly
-                            if (item.programmatic_score) {
-                              return (
-                                <>
-                                  <ScoreDisplay 
-                                    score={item.programmatic_score.score} 
-                                    isLongcut={run.kind === 'longcut'} 
-                                    label="Programmatic"
-                                  />
-                                  {/* Only show details button if verification didn't fail */}
-                                  {item.state !== 'FAILED' && item.state !== 'CRASHED' && (
-                                    <button
-                                      onClick={() => toggleProgrammaticScores(item.id)}
-                                      className="ml-2 px-2 py-1 rounded text-xs font-medium hover:opacity-80 transition-opacity flex items-center gap-1 bg-blue-100 text-blue-800"
-                                    >
-                                      Details
-                                      {expandedProgrammaticScores.has(item.id) ? (
-                                        <ChevronUp className="w-3 h-3" />
-                                      ) : (
-                                        <ChevronDown className="w-3 h-3" />
+                              {/* Consistent status badge */}
+                              <StatusBadge
+                                state={item.state || 'UNKNOWN'}
+                                isRunning={item.state === 'running'}
+                                isVerifying={item.state === 'verifying'}
+                              />
+
+                              {/* Consistent time display */}
+                              {item.total_time_ms != null && item.total_time_ms > 0 && (
+                                <span className="text-xs text-gray-600">
+                                  {(item.total_time_ms / 1000).toFixed(1)}s
+                                </span>
+                              )}
+
+                              {/* Consistent programmatic score display */}
+                              {(() => {
+                                // For shortcut runs, check item.programmatic_score directly
+                                if (item.programmatic_score) {
+                                  return (
+                                    <>
+                                      <ScoreDisplay
+                                        score={item.programmatic_score.score}
+                                        isLongcut={run.kind === 'longcut'}
+                                        label="Programmatic"
+                                      />
+                                      {/* Only show details button if verification didn't fail */}
+                                      {item.state !== 'FAILED' && item.state !== 'CRASHED' && (
+                                        <button
+                                          onClick={() => toggleProgrammaticScores(item.id)}
+                                          className="ml-2 flex items-center gap-1 rounded bg-blue-100 px-2 py-1 text-xs font-medium text-blue-800 transition-opacity hover:opacity-80"
+                                        >
+                                          Details
+                                          {expandedProgrammaticScores.has(item.id) ? (
+                                            <ChevronUp className="h-3 w-3" />
+                                          ) : (
+                                            <ChevronDown className="h-3 w-3" />
+                                          )}
+                                        </button>
                                       )}
-                                    </button>
-                                  )}
-                                </>
-                              );
-                            }
-                            
-                            // For longcut runs, filter by task_id; for shortcut runs, filter by task_id
-                            const itemScores = programmaticScores.filter(ps => {
-                              if (run.kind === 'longcut') {
-                                // For Longcut, match by task_id since programmatic scores are organized by task
-                                // The run_id in programmatic scores is the benchmark ID, not individual run ID
-                                return ps.task_id === taskGroup.id;
-                              } else {
-                                // For Shortcut runs, match by task_id
-                                return ps.task_id === taskGroup.id;
-                              }
-                            });
-                            
-                            if (itemScores.length > 0) {
-                              const avgScore = itemScores.reduce((sum, s) => sum + s.score, 0) / itemScores.length;
-                              return (
-                                <>
-                                  <ScoreDisplay 
-                                    score={avgScore} 
-                                    isLongcut={run.kind === 'longcut'} 
-                                    label="Programmatic"
-                                  />
-                                  {/* Only show details button if verification didn't fail */}
-                                  {item.state !== 'FAILED' && item.state !== 'CRASHED' && (
-                                    <button
-                                      onClick={() => toggleProgrammaticScores(item.id)}
-                                      className="ml-2 px-2 py-1 rounded text-xs font-medium hover:opacity-80 transition-opacity flex items-center gap-1 bg-blue-100 text-blue-800"
-                                    >
-                                      Details
-                                      {expandedProgrammaticScores.has(item.id) ? (
-                                        <ChevronUp className="w-3 h-3" />
-                                      ) : (
-                                        <ChevronDown className="w-3 h-3" />
-                                      )}
-                                    </button>
-                                  )}
-                                </>
-                              );
-                            }
-                            return null;
-                          })()}
+                                    </>
+                                  );
+                                }
 
-                          {/* Consistent validation results display - show if there are verifications with meaningful results */}
-                          {item.verifications && 
-                           item.verifications.length > 0 && 
-                           item.verifications.some(v => v.success !== null || v.golden_score !== null) && (
-                            (() => {
-                              // Always show validation results button if there are verifications
-                              return (
-                                  <button
-                                    onClick={() => toggleVerificationExpansion(item.id)}
-                                    className={`ml-2 px-2 py-1 rounded text-xs font-medium hover:opacity-80 transition-opacity flex items-center gap-1 ${
-                                      (() => {
-                                        const avgScore = item.verifications.reduce(
-                                          (sum, v) => sum + (v.golden_score ?? v.score ?? 0),
-                                          0
-                                        ) / item.verifications.length;
+                                // For longcut runs, filter by task_id; for shortcut runs, filter by task_id
+                                const itemScores = programmaticScores.filter((ps) => {
+                                  if (run.kind === 'longcut') {
+                                    // For Longcut, match by task_id since programmatic scores are organized by task
+                                    // The run_id in programmatic scores is the benchmark ID, not individual run ID
+                                    return ps.task_id === taskGroup.id;
+                                  } else {
+                                    // For Shortcut runs, match by task_id
+                                    return ps.task_id === taskGroup.id;
+                                  }
+                                });
+
+                                if (itemScores.length > 0) {
+                                  const avgScore =
+                                    itemScores.reduce((sum, s) => sum + s.score, 0) /
+                                    itemScores.length;
+                                  return (
+                                    <>
+                                      <ScoreDisplay
+                                        score={avgScore}
+                                        isLongcut={run.kind === 'longcut'}
+                                        label="Programmatic"
+                                      />
+                                      {/* Only show details button if verification didn't fail */}
+                                      {item.state !== 'FAILED' && item.state !== 'CRASHED' && (
+                                        <button
+                                          onClick={() => toggleProgrammaticScores(item.id)}
+                                          className="ml-2 flex items-center gap-1 rounded bg-blue-100 px-2 py-1 text-xs font-medium text-blue-800 transition-opacity hover:opacity-80"
+                                        >
+                                          Details
+                                          {expandedProgrammaticScores.has(item.id) ? (
+                                            <ChevronUp className="h-3 w-3" />
+                                          ) : (
+                                            <ChevronDown className="h-3 w-3" />
+                                          )}
+                                        </button>
+                                      )}
+                                    </>
+                                  );
+                                }
+                                return null;
+                              })()}
+
+                              {/* Consistent validation results display - show if there are verifications with meaningful results */}
+                              {item.verifications &&
+                                item.verifications.length > 0 &&
+                                item.verifications.some(
+                                  (v) => v.success !== null || v.golden_score !== null
+                                ) &&
+                                (() => {
+                                  // Always show validation results button if there are verifications
+                                  return (
+                                    <button
+                                      onClick={() => toggleVerificationExpansion(item.id)}
+                                      className={`ml-2 flex items-center gap-1 rounded px-2 py-1 text-xs font-medium transition-opacity hover:opacity-80 ${(() => {
+                                        const avgScore =
+                                          item.verifications.reduce(
+                                            (sum, v) => sum + (v.golden_score ?? v.score ?? 0),
+                                            0
+                                          ) / item.verifications.length;
                                         // Both Longcut and Shortcut golden scores are already on 0-10 scale
                                         return avgScore >= 8
                                           ? 'bg-green-100 text-green-800'
                                           : avgScore >= 5
                                             ? 'bg-yellow-100 text-yellow-800'
                                             : 'bg-red-100 text-red-800';
-                                      })()
-                                    }`}
-                                  >
-                                    ✓ {item.verifications.length}/{item.num_verification_runs || item.verifications.length} Vals, Average{' '}
-                                    {(() => {
-                                      const avgScore = item.verifications.reduce(
-                                        (sum, v) => sum + (v.golden_score ?? v.score ?? 0),
-                                        0
-                                      ) / item.verifications.length;
-                                      // Both Longcut and Shortcut golden scores are already on 0-10 scale
-                                      return avgScore.toFixed(1);
-                                    })()}
-                                    {expandedVerifications.has(item.id) ? (
-                                      <ChevronUp className="w-3 h-3" />
-                                    ) : (
-                                      <ChevronDown className="w-3 h-3" />
-                                    )}
-                                  </button>
-                                );
-                            })()
-                          )}
-
-                          {/* Consistent console errors display */}
-                          {item.console_errors && item.console_errors.length > 0 && (
-                            <button
-                              onClick={() => toggleErrorExpansion(item.id)}
-                              className="ml-2 px-2 py-1 rounded text-xs font-medium bg-orange-100 text-orange-800 hover:bg-orange-200 transition-colors flex items-center gap-1"
-                            >
-                              ⚠️ {item.console_errors.length} error{item.console_errors.length > 1 ? 's' : ''}
-                              {expandedErrors.has(item.id) ? (
-                                <ChevronUp className="w-3 h-3" />
-                              ) : (
-                                <ChevronDown className="w-3 h-3" />
-                              )}
-                            </button>
-                          )}
-                        </div>
-                        
-                        <div className="flex items-center gap-2 text-xs text-gray-600">
-                          {/* Consistent share button */}
-                          {item.share_link && (
-                            <a
-                              href={item.share_link}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              className="px-2 py-1 border rounded text-xs hover:bg-gray-50 flex items-center"
-                            >
-                              <Share2 className="w-3 h-3 mr-1" />
-                              Share
-                            </a>
-                          )}
-                          
-                          {/* For Longcut: Direct links */}
-                          {run.kind === 'longcut' && (
-                            <>
-                              <a
-                                href={`${MODAL_API_BASE_URL}/files/benchmark_runs/${run.id}/${taskGroup.id}/${item.id}/run.json`}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                className="flex items-center hover:text-blue-600"
-                              >
-                                <ExternalLink className="w-4 h-4 mr-2" />
-                                Logs
-                              </a>
-                              <a
-                                href={`https://smith.langchain.com/trace/${item.id}`}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                className="flex items-center hover:text-blue-600"
-                              >
-                                <ExternalLink className="w-4 h-4 mr-2" />
-                                Trace
-                              </a>
-                              {item.output_file && (
-                                <a
-                                  href={`${MODAL_API_BASE_URL}/files${item.output_file}`}
-                                  target="_blank"
-                                  rel="noopener noreferrer"
-                                  className="flex items-center hover:text-blue-600"
-                                >
-                                  <ExternalLink className="w-4 h-4 mr-2" />
-                                  Output
-                                </a>
-                              )}
-                            </>
-                          )}
-                          
-                          {/* Grade button - show for completed shortcut tasks or longcut with verifications */}
-                          {((run.kind === 'shortcut' && item.state !== 'running' && item.state !== 'verifying') || 
-                            (run.kind === 'longcut' && item.verifications && item.verifications.length > 0)) && (
-                            (() => {
-                              // Parse the item.id to get base task and run number for grading counts
-                              const parts = item.id.split('_');
-                              const baseTaskId = parts.slice(0, -2).join('_');
-                              const runNumber = parseInt(parts[parts.length - 1]) || 1;
-                              const gradingKey = `${baseTaskId}_${runNumber}`;
-                              const gradingInfo = gradingCounts[gradingKey];
-
-                              const hasGradings = gradingInfo && gradingInfo.count > 0;
-                              const gradingCount = gradingInfo?.count || 0;
-
-                              return (
-                                <button
-                                  className={`px-2 py-1 border rounded text-xs hover:bg-gray-50 flex items-center ${
-                                    hasGradings ? 'text-gray-600 border-gray-400' : ''
-                                  }`}
-                                  onClick={() => handleGradeClick(item, run)}
-                                  disabled={loadingGrading}
-                                >
-                                  <FileEdit className="w-3 h-3 mr-1" />
-                                  {hasGradings
-                                    ? `Grade Task (${gradingCount})`
-                                    : 'Grade Task'}
-                                  {loadingGrading && <RefreshCw className="w-3 h-3 ml-1 animate-spin" />}
-                                </button>
-                              );
-                            })()
-                          )}
-                          
-                          {/* For Shortcut: Dropdown menu with all links */}
-                          {run.kind === 'shortcut' && (item.modal_url || item.output_file || item.video_file) && (
-                            <DropdownMenu>
-                              <DropdownMenuTrigger asChild>
-                                <button className="px-2 py-1 border rounded text-xs hover:bg-gray-50">
-                                  <MoreHorizontal className="w-4 h-4" />
-                                </button>
-                              </DropdownMenuTrigger>
-                              <DropdownMenuContent align="end">
-                                {item.output_file && (
-                                  <>
-                                    <DropdownMenuItem asChild>
-                                      <a href={`${MODAL_API_BASE_URL}/files${item.output_file.replace('/data/', '/')}`} target="_blank" rel="noopener noreferrer">
-                                        <FileJson className="w-4 h-4 mr-2" />
-                                        result.json
-                                      </a>
-                                    </DropdownMenuItem>
-                                    <DropdownMenuItem asChild>
-                                      <a href={`${MODAL_API_BASE_URL}/files${item.output_file.replace('/data/', '/')}`} target="_blank" rel="noopener noreferrer">
-                                        <FileSpreadsheet className="w-4 h-4 mr-2" />
-                                        Excel Output
-                                      </a>
-                                    </DropdownMenuItem>
-                                  </>
-                                )}
-                                {item.modal_url && (
-                                  <DropdownMenuItem asChild>
-                                    <a href={item.modal_url} target="_blank" rel="noopener noreferrer">
-                                      <ExternalLink className="w-4 h-4 mr-2" />
-                                      Modal Logs
-                                    </a>
-                                  </DropdownMenuItem>
-                                )}
-                                {item.video_file && (
-                                  <DropdownMenuItem asChild>
-                                    <a href={`${MODAL_API_BASE_URL}/files${item.video_file.replace('/data/', '/')}`} target="_blank" rel="noopener noreferrer">
-                                      <Video className="w-4 h-4 mr-2" />
-                                      Video
-                                    </a>
-                                  </DropdownMenuItem>
-                                )}
-                              </DropdownMenuContent>
-                            </DropdownMenu>
-                          )}
-                        </div>
-                      </div>
-                      
-                      {/* Consistent expanded sections - Console Errors */}
-                      {item.console_errors && item.console_errors.length > 0 && expandedErrors.has(item.id) && (
-                        <div className="ml-6 mt-2 p-2 bg-orange-50 border border-orange-200 rounded">
-                          <div className="flex items-center mb-1">
-                            <span className="text-xs font-semibold text-orange-800">
-                              Console Errors ({item.console_errors.length})
-                            </span>
-                          </div>
-                          <div className="space-y-0.5 max-h-32 overflow-y-auto">
-                            {item.console_errors.map((error, idx) => (
-                              <div key={idx} className="text-xs font-mono text-orange-700 p-0.5 bg-white rounded border border-orange-100">
-                                [{idx + 1}] {error}
-                              </div>
-                            ))}
-                          </div>
-                        </div>
-                      )}
-
-                      {/* Consistent expanded sections - Validation Results */}
-                      {item.verifications && item.verifications.length > 0 && expandedVerifications.has(item.id) && (
-                        <div className="ml-6 mt-3 p-3 bg-blue-50 border border-blue-200 rounded">
-                          <div className="flex items-center mb-2">
-                            <span className="text-xs font-semibold text-blue-800">
-                              Validation Results ({item.verifications.length}/{item.num_verification_runs || item.verifications.length} runs)
-                            </span>
-                          </div>
-                          <div className="space-y-2">
-                            {item.verifications.map((verification, idx) => (
-                              <div
-                                key={verification.id}
-                                className="p-2 bg-white rounded border border-blue-100"
-                              >
-                                <div className="flex justify-between items-center">
-                                  <div className="flex items-center gap-3">
-                                    <span className="text-xs font-mono">
-                                      Run #{idx + 1}
-                                    </span>
-                                    {verification.golden_score !== null && verification.golden_score !== undefined && (
-                                      <ScoreDisplay 
-                                        score={verification.golden_score} 
-                                        isLongcut={run.kind === 'longcut'} 
-                                        label="Score"
-                                      />
-                                    )}
-                                    <span
-                                      className={`px-2 py-0.5 rounded text-xs ${
-                                        verification.success
-                                          ? 'bg-green-100 text-green-800'
-                                          : 'bg-red-100 text-red-800'
-                                      }`}
+                                      })()}`}
                                     >
-                                      {verification.success ? 'Success' : 'Failed'}
-                                    </span>
-                                  </div>
-                                  <div className="flex gap-2">
-                                    {verification.share_link && (
-                                      <a
-                                        href={verification.share_link}
-                                        target="_blank"
-                                        rel="noopener noreferrer"
-                                        className="px-2 py-0.5 text-xs border rounded hover:bg-gray-50 flex items-center"
-                                      >
-                                        <Share2 className="w-3 h-3 mr-1" />
-                                        Share
-                                      </a>
-                                    )}
-                                  </div>
-                                </div>
-                                {/* Verification Reason */}
-                                {verification.golden_reason && (
-                                  <div className="mt-2 text-xs">
-                                    <span className="font-semibold text-gray-700">
-                                      Reason:
-                                    </span>
-                                    <div className="mt-1 text-gray-600 leading-relaxed">
-                                      <p>{verification.golden_reason}</p>
-                                    </div>
-                                  </div>
-                                )}
-                              </div>
-                            ))}
-                          </div>
-                        </div>
-                      )}
+                                      ✓ {item.verifications.length}/
+                                      {item.num_verification_runs || item.verifications.length}{' '}
+                                      Vals, Average{' '}
+                                      {(() => {
+                                        const avgScore =
+                                          item.verifications.reduce(
+                                            (sum, v) => sum + (v.golden_score ?? v.score ?? 0),
+                                            0
+                                          ) / item.verifications.length;
+                                        // Both Longcut and Shortcut golden scores are already on 0-10 scale
+                                        return avgScore.toFixed(1);
+                                      })()}
+                                      {expandedVerifications.has(item.id) ? (
+                                        <ChevronUp className="h-3 w-3" />
+                                      ) : (
+                                        <ChevronDown className="h-3 w-3" />
+                                      )}
+                                    </button>
+                                  );
+                                })()}
 
-                      {/* Agentic Analysis Section - Show when programmatic scores are expanded */}
-                      {agenticAnalyses.length > 0 && expandedProgrammaticScores.has(item.id) && (
-                        <AgenticAnalysisDisplay
-                          analyses={agenticAnalyses}
-                          taskId={taskGroup.id}
-                        />
-                      )}
-
-                      {/* Consistent expanded sections - Programmatic Scores */}
-                      {item.programmatic_score && expandedProgrammaticScores.has(item.id) && (
-                        <div className="ml-6 mt-3 p-3 bg-indigo-50 border border-indigo-200 rounded">
-                          <div className="flex items-center mb-2">
-                            <span className="text-xs font-semibold text-indigo-800">
-                              Programmatic Verification Details (1 trial)
-                            </span>
-                          </div>
-                          <div className="space-y-2">
-                            <div className="p-2 bg-white rounded border border-indigo-100">
-                              <div className="flex justify-between items-center">
-                                <div className="flex items-center gap-3">
-                                  <span className="text-xs font-mono">
-                                    Trial #1
-                                  </span>
-                                  <ScoreDisplay 
-                                    score={item.programmatic_score.score} 
-                                    isLongcut={run.kind === 'longcut'} 
-                                    label="Score"
-                                  />
-                                  {item.programmatic_score.verification_type && (
-                                    <span className="text-xs text-gray-600">
-                                      Type: {item.programmatic_score.verification_type}
-                                    </span>
+                              {/* Consistent console errors display */}
+                              {item.console_errors && item.console_errors.length > 0 && (
+                                <button
+                                  onClick={() => toggleErrorExpansion(item.id)}
+                                  className="ml-2 flex items-center gap-1 rounded bg-orange-100 px-2 py-1 text-xs font-medium text-orange-800 transition-colors hover:bg-orange-200"
+                                >
+                                  ⚠️ {item.console_errors.length} error
+                                  {item.console_errors.length > 1 ? 's' : ''}
+                                  {expandedErrors.has(item.id) ? (
+                                    <ChevronUp className="h-3 w-3" />
+                                  ) : (
+                                    <ChevronDown className="h-3 w-3" />
                                   )}
-                                  {item.programmatic_score.execution_time_ms && (
-                                    <span className="text-xs text-gray-500">
-                                      {(item.programmatic_score.execution_time_ms / 1000).toFixed(1)}s
-                                    </span>
-                                  )}
-                                </div>
-                                <span className="text-xs text-gray-500">
-                                  {isoToLocalTimestamp(item.programmatic_score.timestamp)}
-                                </span>
-                              </div>
-                              {/* Display metadata information */}
-                              {item.programmatic_score.metadata && (
-                                <div className="mt-2 text-xs">
-                                  <span className="font-semibold text-gray-700">
-                                    Verification Details:
-                                  </span>
-                                  <div className="mt-1 space-y-0.5 text-gray-600">
-                                    <div>• Method: {item.programmatic_score.metadata.verification_method || 'programmatic_validation'}</div>
-                                    <div>• Test ID: {item.programmatic_score.metadata.test_id || taskGroup.id}</div>
-                                    <div>• Run ID: {item.programmatic_score.run_id || run.id}</div>
-                                    {item.programmatic_score.metadata.input_file && (
-                                      <div>• Input: <span className="font-mono">{item.programmatic_score.metadata.input_file.split('/').pop()}</span></div>
-                                    )}
-                                    {item.programmatic_score.metadata.output_file && (
-                                      <div>• Output: <span className="font-mono">{item.programmatic_score.metadata.output_file.split('/').pop()}</span></div>
-                                    )}
-                                    {item.programmatic_score.metadata.programmatic_details && (
-                                      <div>• Details: {' '}
-                                        <a
-                                          href={item.programmatic_score.metadata.details_share_link || '#'}
-                                          target="_blank"
-                                          rel="noopener noreferrer"
-                                          className="font-mono text-xs text-blue-600 hover:text-blue-800 hover:underline inline-flex items-center gap-1"
-                                        >
-                                          {item.programmatic_score.metadata.programmatic_details.split('/').pop()}
-                                          <ExternalLink className="w-3 h-3" />
-                                        </a>
-                                      </div>
-                                    )}
-                                    {!item.programmatic_score.metadata.programmatic_details && (item.programmatic_score.metadata.details || item.programmatic_score.metadata.reason) && (
-                                      <>
-                                        <div>• Details:</div>
-                                        <div className="ml-2 p-2 bg-blue-50 rounded text-xs leading-relaxed whitespace-pre-wrap">
-                                          <ReactMarkdown remarkPlugins={[remarkGfm]}>
-                                            {item.programmatic_score.metadata.details || item.programmatic_score.metadata.reason}
-                                          </ReactMarkdown>
-                                        </div>
-                                      </>
-                                    )}
-                                  </div>
-                                </div>
+                                </button>
                               )}
                             </div>
-                          </div>
-                        </div>
-                      )}
 
-                      {/* Expanded programmatic scores - using fetched data (only for longcut or when item.programmatic_score is not available) */}
-                      {/* Don't show programmatic details if item has manual verification */}
-                      {!item.programmatic_score && expandedProgrammaticScores.has(item.id) && 
-                       !(item.verifications && item.verifications.some(v => v.golden_score !== null && v.golden_score !== undefined)) && (
-                        <div className="ml-6 mt-2 p-3 bg-indigo-50 border border-indigo-200 rounded">
-                          <div className="text-xs font-semibold text-indigo-800 mb-2">
-                            Programmatic Verification Details
-                            <span className="ml-2">
-                              ({(() => {
-                                // For Longcut runs, filter by task_id; for Shortcut runs, filter by task_id
-                                const itemScores = programmaticScores.filter(ps => {
-                                  if (run.kind === 'longcut') {
-                                    // For Longcut, match by task_id since programmatic scores are organized by task
-                                    return ps.task_id === taskGroup.id;
-                                  } else {
-                                    return ps.task_id === taskGroup.id;
-                                  }
-                                });
-                                return itemScores.length;
-                              })()} trial{(() => {
-                                const itemScores = programmaticScores.filter(ps => {
-                                  if (run.kind === 'longcut') {
-                                    // For Longcut, match by task_id since programmatic scores are organized by task
-                                    return ps.task_id === taskGroup.id;
-                                  } else {
-                                    return ps.task_id === taskGroup.id;
-                                  }
-                                });
-                                return itemScores.length > 1 ? 's' : '';
-                              })()})
-                            </span>
+                            <div className="flex items-center gap-2 text-xs text-gray-600">
+                              {/* Consistent share button */}
+                              {item.share_link && (
+                                <a
+                                  href={item.share_link}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="flex items-center rounded border px-2 py-1 text-xs hover:bg-gray-50"
+                                >
+                                  <Share2 className="mr-1 h-3 w-3" />
+                                  Share
+                                </a>
+                              )}
+
+                              {/* For Longcut: Direct links */}
+                              {run.kind === 'longcut' && (
+                                <>
+                                  <a
+                                    href={`${MODAL_API_BASE_URL}/files/benchmark_runs/${run.id}/${taskGroup.id}/${item.id}/run.json`}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="flex items-center hover:text-blue-600"
+                                  >
+                                    <ExternalLink className="mr-2 h-4 w-4" />
+                                    Logs
+                                  </a>
+                                  <a
+                                    href={`https://smith.langchain.com/trace/${item.id}`}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="flex items-center hover:text-blue-600"
+                                  >
+                                    <ExternalLink className="mr-2 h-4 w-4" />
+                                    Trace
+                                  </a>
+                                  {item.output_file && (
+                                    <a
+                                      href={`${MODAL_API_BASE_URL}/files${item.output_file}`}
+                                      target="_blank"
+                                      rel="noopener noreferrer"
+                                      className="flex items-center hover:text-blue-600"
+                                    >
+                                      <ExternalLink className="mr-2 h-4 w-4" />
+                                      Output
+                                    </a>
+                                  )}
+                                </>
+                              )}
+
+                              {/* Grade button - show for completed shortcut tasks or longcut with verifications */}
+                              {((run.kind === 'shortcut' &&
+                                item.state !== 'running' &&
+                                item.state !== 'verifying') ||
+                                (run.kind === 'longcut' &&
+                                  item.verifications &&
+                                  item.verifications.length > 0)) &&
+                                (() => {
+                                  // Parse the item.id to get base task and run number for grading counts
+                                  const parts = item.id.split('_');
+                                  const baseTaskId = parts.slice(0, -2).join('_');
+                                  const runNumber = parseInt(parts[parts.length - 1]) || 1;
+                                  const gradingKey = `${baseTaskId}_${runNumber}`;
+                                  const gradingInfo = gradingCounts[gradingKey];
+
+                                  const hasGradings = gradingInfo && gradingInfo.count > 0;
+                                  const gradingCount = gradingInfo?.count || 0;
+
+                                  return (
+                                    <button
+                                      className={`flex items-center rounded border px-2 py-1 text-xs hover:bg-gray-50 ${
+                                        hasGradings ? 'border-gray-400 text-gray-600' : ''
+                                      }`}
+                                      onClick={() => handleGradeClick(item, run)}
+                                      disabled={loadingGrading}
+                                    >
+                                      <FileEdit className="mr-1 h-3 w-3" />
+                                      {hasGradings ? `Grade Task (${gradingCount})` : 'Grade Task'}
+                                      {loadingGrading && (
+                                        <RefreshCw className="ml-1 h-3 w-3 animate-spin" />
+                                      )}
+                                    </button>
+                                  );
+                                })()}
+
+                              {/* For Shortcut: Dropdown menu with all links */}
+                              {run.kind === 'shortcut' &&
+                                (item.modal_url || item.output_file || item.video_file) && (
+                                  <DropdownMenu>
+                                    <DropdownMenuTrigger asChild>
+                                      <button className="rounded border px-2 py-1 text-xs hover:bg-gray-50">
+                                        <MoreHorizontal className="h-4 w-4" />
+                                      </button>
+                                    </DropdownMenuTrigger>
+                                    <DropdownMenuContent align="end">
+                                      {item.output_file && (
+                                        <>
+                                          <DropdownMenuItem asChild>
+                                            <a
+                                              href={`${MODAL_API_BASE_URL}/files${item.output_file.replace('/data/', '/')}`}
+                                              target="_blank"
+                                              rel="noopener noreferrer"
+                                            >
+                                              <FileJson className="mr-2 h-4 w-4" />
+                                              result.json
+                                            </a>
+                                          </DropdownMenuItem>
+                                          <DropdownMenuItem asChild>
+                                            <a
+                                              href={`${MODAL_API_BASE_URL}/files${item.output_file.replace('/data/', '/')}`}
+                                              target="_blank"
+                                              rel="noopener noreferrer"
+                                            >
+                                              <FileSpreadsheet className="mr-2 h-4 w-4" />
+                                              Excel Output
+                                            </a>
+                                          </DropdownMenuItem>
+                                        </>
+                                      )}
+                                      {item.modal_url && (
+                                        <DropdownMenuItem asChild>
+                                          <a
+                                            href={item.modal_url}
+                                            target="_blank"
+                                            rel="noopener noreferrer"
+                                          >
+                                            <ExternalLink className="mr-2 h-4 w-4" />
+                                            Modal Logs
+                                          </a>
+                                        </DropdownMenuItem>
+                                      )}
+                                      {item.video_file && (
+                                        <DropdownMenuItem asChild>
+                                          <a
+                                            href={`${MODAL_API_BASE_URL}/files${item.video_file.replace('/data/', '/')}`}
+                                            target="_blank"
+                                            rel="noopener noreferrer"
+                                          >
+                                            <Video className="mr-2 h-4 w-4" />
+                                            Video
+                                          </a>
+                                        </DropdownMenuItem>
+                                      )}
+                                    </DropdownMenuContent>
+                                  </DropdownMenu>
+                                )}
+                            </div>
                           </div>
-                          <div className="space-y-2">
-                            {programmaticScores
-                              .filter(ps => {
-                                if (run.kind === 'longcut') {
-                                  // For Longcut, match by task_id since programmatic scores are organized by task
-                                  return ps.task_id === taskGroup.id;
-                                } else {
-                                  return ps.task_id === taskGroup.id;
-                                }
-                              })
-                              .map((ps: any, idx: number) => (
-                              <div key={ps.trial_number || idx} className="p-2 bg-white rounded border border-indigo-100">
-                                <div className="flex justify-between items-center mb-2">
-                                  <div className="flex items-center gap-3">
-                                    <span className="text-xs font-mono">Trial #{ps.trial_number || idx + 1}</span>
-                                    <span className={`text-xs font-medium ${
-                                      ps.score && ps.score >= 8 ? 'text-green-600' :
-                                      ps.score && ps.score >= 5 ? 'text-yellow-600' :
-                                      'text-red-600'
-                                    }`}>
-                                      Score: {ps.score ? ps.score.toFixed(2) : '0.00'}/10
-                                    </span>
-                                    <span className="text-xs text-gray-600">
-                                      Type: {ps.verification_type || 'programmatic'}
-                                    </span>
-                                    {ps.execution_time_ms && (
-                                      <span className="text-xs text-gray-500">
-                                        {(ps.execution_time_ms / 1000).toFixed(1)}s
-                                      </span>
-                                    )}
-                                  </div>
-                                  <span className="text-xs text-gray-500">
-                                    {isoToLocalTimestamp(ps.timestamp || item.timestamp)}
+
+                          {/* Consistent expanded sections - Console Errors */}
+                          {item.console_errors &&
+                            item.console_errors.length > 0 &&
+                            expandedErrors.has(item.id) && (
+                              <div className="mt-2 ml-6 rounded border border-orange-200 bg-orange-50 p-2">
+                                <div className="mb-1 flex items-center">
+                                  <span className="text-xs font-semibold text-orange-800">
+                                    Console Errors ({item.console_errors.length})
                                   </span>
                                 </div>
-                                <div className="text-xs">
-                                  <div className="font-semibold text-gray-700 mb-1">Verification Details:</div>
-                                  <div className="space-y-0.5 text-gray-600">
-                                    <div>• Method: {ps.metadata?.verification_method || 'programmatic_validation'}</div>
-                                    <div>• Test ID: {ps.task_id || taskGroup.id}</div>
-                                    <div>• Run ID: {ps.run_id || item.id}</div>
-                                    {ps.metadata?.input_file && (
-                                      <div>• Input: <span className="font-mono">{ps.metadata.input_file.split('/').pop()}</span></div>
-                                    )}
-                                    {ps.metadata?.output_file && (
-                                      <div>• Output: <span className="font-mono">{ps.metadata.output_file.split('/').pop()}</span></div>
-                                    )}
-                                    {ps.metadata?.programmatic_details && (
-                                      <div>• Details: {' '}
-                                        <a
-                                          href={ps.metadata?.details_share_link || '#'}
-                                          target="_blank"
-                                          rel="noopener noreferrer"
-                                          className="font-mono text-xs text-blue-600 hover:text-blue-800 hover:underline inline-flex items-center gap-1"
-                                        >
-                                          {ps.metadata.programmatic_details.split('/').pop()}
-                                          <ExternalLink className="w-3 h-3" />
-                                        </a>
-                                      </div>
-                                    )}
-                                    {!ps.metadata?.programmatic_details && (ps.metadata?.details || ps.reason) && (
-                                      <>
-                                        <div>• Details:</div>
-                                        <div className="ml-2 p-2 bg-blue-50 rounded text-xs leading-relaxed whitespace-pre-wrap">
-                                          <ReactMarkdown remarkPlugins={[remarkGfm]}>
-                                            {ps.metadata?.details || ps.reason}
-                                          </ReactMarkdown>
-                                        </div>
-                                      </>
-                                    )}
-                                  </div>
+                                <div className="max-h-32 space-y-0.5 overflow-y-auto">
+                                  {item.console_errors.map((error, idx) => (
+                                    <div
+                                      key={idx}
+                                      className="rounded border border-orange-100 bg-white p-0.5 font-mono text-xs text-orange-700"
+                                    >
+                                      [{idx + 1}] {error}
+                                    </div>
+                                  ))}
                                 </div>
                               </div>
-                            ))}
-                            {programmaticScores.filter(ps => {
-                              if (run.kind === 'longcut') {
-                                // For Longcut, match by task_id since programmatic scores are organized by task
-                                return ps.task_id === taskGroup.id;
-                              } else {
-                                return ps.task_id === taskGroup.id;
-                              }
-                            }).length === 0 && (
-                              <div className="text-xs text-gray-500">No programmatic scores available for this {run.kind === 'longcut' ? 'run' : 'task'}.</div>
                             )}
-                          </div>
-                        </div>
-                      )}
 
-                      {/* Consistent Grading Form */}
-                      {selectedGradeRun === item.id && (
-                        <div className="ml-6 mt-3 p-3 bg-white border border-gray-200 rounded">
-                          {(() => {
-                            // Extract task information to get test case
-                            const parts = item.id.split('_');
-                            const baseTaskId = parts.slice(0, -2).join('_');
-                            const testCase = availableTests.find((t) => t.task_id === baseTaskId);
+                          {/* Consistent expanded sections - Validation Results */}
+                          {item.verifications &&
+                            item.verifications.length > 0 &&
+                            expandedVerifications.has(item.id) && (
+                              <div className="mt-3 ml-6 rounded border border-blue-200 bg-blue-50 p-3">
+                                <div className="mb-2 flex items-center">
+                                  <span className="text-xs font-semibold text-blue-800">
+                                    Validation Results ({item.verifications.length}/
+                                    {item.num_verification_runs || item.verifications.length} runs)
+                                  </span>
+                                </div>
+                                <div className="space-y-2">
+                                  {item.verifications.map((verification, idx) => (
+                                    <div
+                                      key={verification.id}
+                                      className="rounded border border-blue-100 bg-white p-2"
+                                    >
+                                      <div className="flex items-center justify-between">
+                                        <div className="flex items-center gap-3">
+                                          <span className="font-mono text-xs">Run #{idx + 1}</span>
+                                          {verification.golden_score !== null &&
+                                            verification.golden_score !== undefined && (
+                                              <ScoreDisplay
+                                                score={verification.golden_score}
+                                                isLongcut={run.kind === 'longcut'}
+                                                label="Score"
+                                              />
+                                            )}
+                                          <span
+                                            className={`rounded px-2 py-0.5 text-xs ${
+                                              verification.success
+                                                ? 'bg-green-100 text-green-800'
+                                                : 'bg-red-100 text-red-800'
+                                            }`}
+                                          >
+                                            {verification.success ? 'Success' : 'Failed'}
+                                          </span>
+                                        </div>
+                                        <div className="flex gap-2">
+                                          {verification.share_link && (
+                                            <a
+                                              href={verification.share_link}
+                                              target="_blank"
+                                              rel="noopener noreferrer"
+                                              className="flex items-center rounded border px-2 py-0.5 text-xs hover:bg-gray-50"
+                                            >
+                                              <Share2 className="mr-1 h-3 w-3" />
+                                              Share
+                                            </a>
+                                          )}
+                                        </div>
+                                      </div>
+                                      {/* Verification Reason */}
+                                      {verification.golden_reason && (
+                                        <div className="mt-2 text-xs">
+                                          <span className="font-semibold text-gray-700">
+                                            Reason:
+                                          </span>
+                                          <div className="mt-1 leading-relaxed text-gray-600">
+                                            <p>{verification.golden_reason}</p>
+                                          </div>
+                                        </div>
+                                      )}
+                                    </div>
+                                  ))}
+                                </div>
+                              </div>
+                            )}
 
-                            return (
-                              <SimpleGradingForm
-                                taskId={item.id}
-                                onSubmit={(formData) => handleGradeSubmit(item, run, formData)}
-                                onCancel={() => setSelectedGradeRun(null)}
-                                existingGrading={gradingData.get(item.id) || null}
-                                outputFileUrl={
-                                  run.kind === 'shortcut' && item.output_file
-                                    ? `${MODAL_API_BASE_URL}/files${item.output_file.replace('/data/', '/')}`
-                                    : run.kind === 'longcut' && item.output_file
-                                    ? `${MODAL_API_BASE_URL}/files${item.output_file}`
-                                    : undefined
-                                }
-                                testCase={testCase}
+                          {/* Agentic Analysis Section - Show when programmatic scores are expanded */}
+                          {agenticAnalyses.length > 0 &&
+                            expandedProgrammaticScores.has(item.id) && (
+                              <AgenticAnalysisDisplay
+                                analyses={agenticAnalyses}
+                                taskId={taskGroup.id}
                               />
-                            );
-                          })()}
+                            )}
+
+                          {/* Consistent expanded sections - Programmatic Scores */}
+                          {item.programmatic_score && expandedProgrammaticScores.has(item.id) && (
+                            <div className="mt-3 ml-6 rounded border border-indigo-200 bg-indigo-50 p-3">
+                              <div className="mb-2 flex items-center">
+                                <span className="text-xs font-semibold text-indigo-800">
+                                  Programmatic Verification Details (1 trial)
+                                </span>
+                              </div>
+                              <div className="space-y-2">
+                                <div className="rounded border border-indigo-100 bg-white p-2">
+                                  <div className="flex items-center justify-between">
+                                    <div className="flex items-center gap-3">
+                                      <span className="font-mono text-xs">Trial #1</span>
+                                      <ScoreDisplay
+                                        score={item.programmatic_score.score}
+                                        isLongcut={run.kind === 'longcut'}
+                                        label="Score"
+                                      />
+                                      {item.programmatic_score.verification_type && (
+                                        <span className="text-xs text-gray-600">
+                                          Type: {item.programmatic_score.verification_type}
+                                        </span>
+                                      )}
+                                      {item.programmatic_score.execution_time_ms && (
+                                        <span className="text-xs text-gray-500">
+                                          {(
+                                            item.programmatic_score.execution_time_ms / 1000
+                                          ).toFixed(1)}
+                                          s
+                                        </span>
+                                      )}
+                                    </div>
+                                    <span className="text-xs text-gray-500">
+                                      {isoToLocalTimestamp(item.programmatic_score.timestamp)}
+                                    </span>
+                                  </div>
+                                  {/* Display metadata information */}
+                                  {item.programmatic_score.metadata && (
+                                    <div className="mt-2 text-xs">
+                                      <span className="font-semibold text-gray-700">
+                                        Verification Details:
+                                      </span>
+                                      <div className="mt-1 space-y-0.5 text-gray-600">
+                                        <div>
+                                          • Method:{' '}
+                                          {item.programmatic_score.metadata.verification_method ||
+                                            'programmatic_validation'}
+                                        </div>
+                                        <div>
+                                          • Test ID:{' '}
+                                          {item.programmatic_score.metadata.test_id || taskGroup.id}
+                                        </div>
+                                        <div>
+                                          • Run ID: {item.programmatic_score.run_id || run.id}
+                                        </div>
+                                        {item.programmatic_score.metadata.input_file && (
+                                          <div>
+                                            • Input:{' '}
+                                            <span className="font-mono">
+                                              {item.programmatic_score.metadata.input_file
+                                                .split('/')
+                                                .pop()}
+                                            </span>
+                                          </div>
+                                        )}
+                                        {item.programmatic_score.metadata.output_file && (
+                                          <div>
+                                            • Output:{' '}
+                                            <span className="font-mono">
+                                              {item.programmatic_score.metadata.output_file
+                                                .split('/')
+                                                .pop()}
+                                            </span>
+                                          </div>
+                                        )}
+                                        {item.programmatic_score.metadata.programmatic_details && (
+                                          <div>
+                                            • Details:{' '}
+                                            <a
+                                              href={
+                                                item.programmatic_score.metadata
+                                                  .details_share_link || '#'
+                                              }
+                                              target="_blank"
+                                              rel="noopener noreferrer"
+                                              className="inline-flex items-center gap-1 font-mono text-xs text-blue-600 hover:text-blue-800 hover:underline"
+                                            >
+                                              {item.programmatic_score.metadata.programmatic_details
+                                                .split('/')
+                                                .pop()}
+                                              <ExternalLink className="h-3 w-3" />
+                                            </a>
+                                          </div>
+                                        )}
+                                        {!item.programmatic_score.metadata.programmatic_details &&
+                                          (item.programmatic_score.metadata.details ||
+                                            item.programmatic_score.metadata.reason) && (
+                                            <>
+                                              <div>• Details:</div>
+                                              <div className="ml-2 rounded bg-blue-50 p-2 text-xs leading-relaxed whitespace-pre-wrap">
+                                                <ReactMarkdown remarkPlugins={[remarkGfm]}>
+                                                  {item.programmatic_score.metadata.details ||
+                                                    item.programmatic_score.metadata.reason}
+                                                </ReactMarkdown>
+                                              </div>
+                                            </>
+                                          )}
+                                      </div>
+                                    </div>
+                                  )}
+                                </div>
+                              </div>
+                            </div>
+                          )}
+
+                          {/* Expanded programmatic scores - using fetched data (only for longcut or when item.programmatic_score is not available) */}
+                          {/* Don't show programmatic details if item has manual verification */}
+                          {!item.programmatic_score &&
+                            expandedProgrammaticScores.has(item.id) &&
+                            !(
+                              item.verifications &&
+                              item.verifications.some(
+                                (v) => v.golden_score !== null && v.golden_score !== undefined
+                              )
+                            ) && (
+                              <div className="mt-2 ml-6 rounded border border-indigo-200 bg-indigo-50 p-3">
+                                <div className="mb-2 text-xs font-semibold text-indigo-800">
+                                  Programmatic Verification Details
+                                  <span className="ml-2">
+                                    (
+                                    {(() => {
+                                      // For Longcut runs, filter by task_id; for Shortcut runs, filter by task_id
+                                      const itemScores = programmaticScores.filter((ps) => {
+                                        if (run.kind === 'longcut') {
+                                          // For Longcut, match by task_id since programmatic scores are organized by task
+                                          return ps.task_id === taskGroup.id;
+                                        } else {
+                                          return ps.task_id === taskGroup.id;
+                                        }
+                                      });
+                                      return itemScores.length;
+                                    })()}{' '}
+                                    trial
+                                    {(() => {
+                                      const itemScores = programmaticScores.filter((ps) => {
+                                        if (run.kind === 'longcut') {
+                                          // For Longcut, match by task_id since programmatic scores are organized by task
+                                          return ps.task_id === taskGroup.id;
+                                        } else {
+                                          return ps.task_id === taskGroup.id;
+                                        }
+                                      });
+                                      return itemScores.length > 1 ? 's' : '';
+                                    })()}
+                                    )
+                                  </span>
+                                </div>
+                                <div className="space-y-2">
+                                  {programmaticScores
+                                    .filter((ps) => {
+                                      if (run.kind === 'longcut') {
+                                        // For Longcut, match by task_id since programmatic scores are organized by task
+                                        return ps.task_id === taskGroup.id;
+                                      } else {
+                                        return ps.task_id === taskGroup.id;
+                                      }
+                                    })
+                                    .map((ps: any, idx: number) => (
+                                      <div
+                                        key={ps.trial_number || idx}
+                                        className="rounded border border-indigo-100 bg-white p-2"
+                                      >
+                                        <div className="mb-2 flex items-center justify-between">
+                                          <div className="flex items-center gap-3">
+                                            <span className="font-mono text-xs">
+                                              Trial #{ps.trial_number || idx + 1}
+                                            </span>
+                                            <span
+                                              className={`text-xs font-medium ${
+                                                ps.score && ps.score >= 8
+                                                  ? 'text-green-600'
+                                                  : ps.score && ps.score >= 5
+                                                    ? 'text-yellow-600'
+                                                    : 'text-red-600'
+                                              }`}
+                                            >
+                                              Score: {ps.score ? ps.score.toFixed(2) : '0.00'}/10
+                                            </span>
+                                            <span className="text-xs text-gray-600">
+                                              Type: {ps.verification_type || 'programmatic'}
+                                            </span>
+                                            {ps.execution_time_ms && (
+                                              <span className="text-xs text-gray-500">
+                                                {(ps.execution_time_ms / 1000).toFixed(1)}s
+                                              </span>
+                                            )}
+                                          </div>
+                                          <span className="text-xs text-gray-500">
+                                            {isoToLocalTimestamp(ps.timestamp || item.timestamp)}
+                                          </span>
+                                        </div>
+                                        <div className="text-xs">
+                                          <div className="mb-1 font-semibold text-gray-700">
+                                            Verification Details:
+                                          </div>
+                                          <div className="space-y-0.5 text-gray-600">
+                                            <div>
+                                              • Method:{' '}
+                                              {ps.metadata?.verification_method ||
+                                                'programmatic_validation'}
+                                            </div>
+                                            <div>• Test ID: {ps.task_id || taskGroup.id}</div>
+                                            <div>• Run ID: {ps.run_id || item.id}</div>
+                                            {ps.metadata?.input_file && (
+                                              <div>
+                                                • Input:{' '}
+                                                <span className="font-mono">
+                                                  {ps.metadata.input_file.split('/').pop()}
+                                                </span>
+                                              </div>
+                                            )}
+                                            {ps.metadata?.output_file && (
+                                              <div>
+                                                • Output:{' '}
+                                                <span className="font-mono">
+                                                  {ps.metadata.output_file.split('/').pop()}
+                                                </span>
+                                              </div>
+                                            )}
+                                            {ps.metadata?.programmatic_details && (
+                                              <div>
+                                                • Details:{' '}
+                                                <a
+                                                  href={ps.metadata?.details_share_link || '#'}
+                                                  target="_blank"
+                                                  rel="noopener noreferrer"
+                                                  className="inline-flex items-center gap-1 font-mono text-xs text-blue-600 hover:text-blue-800 hover:underline"
+                                                >
+                                                  {ps.metadata.programmatic_details
+                                                    .split('/')
+                                                    .pop()}
+                                                  <ExternalLink className="h-3 w-3" />
+                                                </a>
+                                              </div>
+                                            )}
+                                            {!ps.metadata?.programmatic_details &&
+                                              (ps.metadata?.details || ps.reason) && (
+                                                <>
+                                                  <div>• Details:</div>
+                                                  <div className="ml-2 rounded bg-blue-50 p-2 text-xs leading-relaxed whitespace-pre-wrap">
+                                                    <ReactMarkdown remarkPlugins={[remarkGfm]}>
+                                                      {ps.metadata?.details || ps.reason}
+                                                    </ReactMarkdown>
+                                                  </div>
+                                                </>
+                                              )}
+                                          </div>
+                                        </div>
+                                      </div>
+                                    ))}
+                                  {programmaticScores.filter((ps) => {
+                                    if (run.kind === 'longcut') {
+                                      // For Longcut, match by task_id since programmatic scores are organized by task
+                                      return ps.task_id === taskGroup.id;
+                                    } else {
+                                      return ps.task_id === taskGroup.id;
+                                    }
+                                  }).length === 0 && (
+                                    <div className="text-xs text-gray-500">
+                                      No programmatic scores available for this{' '}
+                                      {run.kind === 'longcut' ? 'run' : 'task'}.
+                                    </div>
+                                  )}
+                                </div>
+                              </div>
+                            )}
+
+                          {/* Consistent Grading Form */}
+                          {selectedGradeRun === item.id && (
+                            <div className="mt-3 ml-6 rounded border border-gray-200 bg-white p-3">
+                              {(() => {
+                                // Extract task information to get test case
+                                const parts = item.id.split('_');
+                                const baseTaskId = parts.slice(0, -2).join('_');
+                                const testCase = availableTests.find(
+                                  (t) => t.task_id === baseTaskId
+                                );
+
+                                return (
+                                  <SimpleGradingForm
+                                    taskId={item.id}
+                                    onSubmit={(formData) => handleGradeSubmit(item, run, formData)}
+                                    onCancel={() => setSelectedGradeRun(null)}
+                                    existingGrading={gradingData.get(item.id) || null}
+                                    outputFileUrl={
+                                      run.kind === 'shortcut' && item.output_file
+                                        ? `${MODAL_API_BASE_URL}/files${item.output_file.replace('/data/', '/')}`
+                                        : run.kind === 'longcut' && item.output_file
+                                          ? `${MODAL_API_BASE_URL}/files${item.output_file}`
+                                          : undefined
+                                    }
+                                    testCase={testCase}
+                                  />
+                                );
+                              })()}
+                            </div>
+                          )}
                         </div>
-                      )}
-                    </div>
-                  );
-                })
-                )}
+                      );
+                    })
+                  )}
+                </div>
               </div>
-            </div>
             );
           })}
         </div>

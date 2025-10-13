@@ -46,8 +46,8 @@ export interface NetworkTraceEntry {
  * Maps to: Shortcut VerificationResult | Longcut LongcutVerifyHttp
  */
 export interface UnifiedVerification {
-  id: string;                                // verify_id or derived key
-  index?: number;                            // verification_number or verify_index
+  id: string; // verify_id or derived key
+  index?: number; // verification_number or verify_index
   timestamp?: string;
   modal_url?: string | null;
   share_link?: string | null;
@@ -55,18 +55,25 @@ export interface UnifiedVerification {
   metadata_file?: string | null;
 
   // ---- State ----
-  state?: 'RUNNING' | 'SUCCESS' | 'FAILED' | 'CRASHED' |
-          'running' | 'completed' | 'error' | 'verifying';
+  state?:
+    | 'RUNNING'
+    | 'SUCCESS'
+    | 'FAILED'
+    | 'CRASHED'
+    | 'running'
+    | 'completed'
+    | 'error'
+    | 'verifying';
   success?: boolean | null;
 
   // ---- Scoring ----
-  score?: number | null;                     // programmatic
+  score?: number | null; // programmatic
   reason?: string | null;
   programmatic?: boolean | null;
-  golden_score?: number | null;              // manual
+  golden_score?: number | null; // manual
   golden_reason?: string | null;
   console_errors?: string[] | null;
-  metadata?: Record<string, any>;            // Additional metadata
+  metadata?: Record<string, any>; // Additional metadata
 }
 
 /**
@@ -74,13 +81,20 @@ export interface UnifiedVerification {
  * Maps to: Shortcut TaskResult | Longcut LongcutRunHttp
  */
 export interface UnifiedItem {
-  id: string;                                // task_id, run_id, etc.
-  index?: number;                            // run_index or derived number
+  id: string; // task_id, run_id, etc.
+  index?: number; // run_index or derived number
   timestamp?: string;
 
   // ---- State ----
-  state?: 'RUNNING' | 'SUCCESS' | 'FAILED' | 'CRASHED' |
-           'running' | 'completed' | 'error' | 'verifying';
+  state?:
+    | 'RUNNING'
+    | 'SUCCESS'
+    | 'FAILED'
+    | 'CRASHED'
+    | 'running'
+    | 'completed'
+    | 'error'
+    | 'verifying';
   success?: boolean | null;
 
   // ---- Files & Links ----
@@ -112,16 +126,16 @@ export interface UnifiedItem {
  * Maps to: Shortcut "task" (all runs of same task) | Longcut TaskGroupHttp
  */
 export interface UnifiedGroup {
-  id: string;                                // task_id or group_id
+  id: string; // task_id or group_id
   timestamp?: string;
   modal_url?: string | null;
 
   // ---- Aggregates ----
-  total_items?: number;                      // Shortcut: number of runs
-  total_validations?: number;                // Longcut: number of verifications
-  
+  total_items?: number; // Shortcut: number of runs
+  total_validations?: number; // Longcut: number of verifications
+
   // ---- Children ----
-  items: UnifiedItem[];                      // Represents tasks (Shortcut) or runs (Longcut)
+  items: UnifiedItem[]; // Represents tasks (Shortcut) or runs (Longcut)
 }
 
 /**
@@ -130,26 +144,26 @@ export interface UnifiedGroup {
  */
 export interface UnifiedRun {
   // ---- Identification ----
-  id: string;                                // run_id or benchmark_id
+  id: string; // run_id or benchmark_id
   kind?: 'shortcut' | 'longcut' | 'external';
   timestamp?: string;
 
   // ---- Context ----
-  target_url?: string | null;                // Website, API, or resource under test
+  target_url?: string | null; // Website, API, or resource under test
   api_url?: string | null;
   pr_link?: string | null;
   modal_url?: string | null;
 
   // ---- Aggregates ----
-  total_items?: number;                      // total_tasks or total_runs
+  total_items?: number; // total_tasks or total_runs
   completed_items?: number;
   failed_items?: number;
   running_items?: number;
   verifying_items?: number;
-  total_validations?: number;                // total_vals, etc.
+  total_validations?: number; // total_vals, etc.
 
   // ---- Hierarchical Data ----
-  groups: UnifiedGroup[];                    // Both Shortcut "tasks" and Longcut "task_groups" fit here
+  groups: UnifiedGroup[]; // Both Shortcut "tasks" and Longcut "task_groups" fit here
 
   // ---- Scoring ----
   programmatic_score?: ProgrammaticScore | null;

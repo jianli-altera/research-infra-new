@@ -79,7 +79,9 @@ export const BenchmarkDashboard = memo(function BenchmarkDashboard({
   const [runs, setRuns] = useState<UnifiedRun[]>([]);
   const [loading, setLoading] = useState(false);
   const [selectedRun, setSelectedRun] = useState<string | null>(null);
-  const [loadingProgrammaticScores, setLoadingProgrammaticScores] = useState<Set<string>>(new Set());
+  const [loadingProgrammaticScores, setLoadingProgrammaticScores] = useState<Set<string>>(
+    new Set()
+  );
   const [showNewRunDialog, setShowNewRunDialog] = useState(false);
   const [availableTests, setAvailableTests] = useState<TestCase[]>(initialTests);
   const [testsLoading, setTestsLoading] = useState(initialTestsLoading);
@@ -99,11 +101,14 @@ export const BenchmarkDashboard = memo(function BenchmarkDashboard({
 
   // Create a stable reference for initialRuns that changes when content changes
   const initialRunsKey = useMemo(() => {
-    return initialRuns.map(run => {
-      const id = 'run_id' in run ? run.run_id : 'benchmark_id' in run ? run.benchmark_id : 'unknown';
-      const hasTasks = 'tasks' in run && run.tasks && run.tasks.length > 0;
-      return `${id}-${hasTasks}`;
-    }).join('|');
+    return initialRuns
+      .map((run) => {
+        const id =
+          'run_id' in run ? run.run_id : 'benchmark_id' in run ? run.benchmark_id : 'unknown';
+        const hasTasks = 'tasks' in run && run.tasks && run.tasks.length > 0;
+        return `${id}-${hasTasks}`;
+      })
+      .join('|');
   }, [initialRuns]);
 
   // Helper to fetch Longcut details if needed
@@ -111,7 +116,7 @@ export const BenchmarkDashboard = memo(function BenchmarkDashboard({
     try {
       const url = `${MODAL_API_BASE_URL}/runs/${benchmarkId}/longcut-details`;
       const response = await fetch(url);
-      
+
       if (response.ok) {
         const data = await response.json();
         return data.task_groups || [];
@@ -133,12 +138,14 @@ export const BenchmarkDashboard = memo(function BenchmarkDashboard({
     try {
       const url = `${MODAL_API_BASE_URL}/runs/${benchmarkId}/programmatic-scores`;
       const response = await fetch(url);
-      
+
       if (response.ok) {
         const data = await response.json();
         return data.programmatic_scores || [];
       } else {
-        console.error(`Failed to fetch programmatic scores: ${response.status} ${response.statusText}`);
+        console.error(
+          `Failed to fetch programmatic scores: ${response.status} ${response.statusText}`
+        );
         const errorText = await response.text();
         console.error(`Error response: ${errorText}`);
       }
@@ -150,14 +157,17 @@ export const BenchmarkDashboard = memo(function BenchmarkDashboard({
 
   // Function to handle on-demand loading of additional details
   const loadFullDataIfNeeded = async (runId: string) => {
-    const run = initialRuns.find(r => {
+    const run = initialRuns.find((r) => {
       // Check both Shortcut (run_id) and Longcut (benchmark_id) runs
-      return ('run_id' in r && r.run_id === runId) || ('benchmark_id' in r && r.benchmark_id === runId);
+      return (
+        ('run_id' in r && r.run_id === runId) || ('benchmark_id' in r && r.benchmark_id === runId)
+      );
     });
     if (run) {
       // Check if run has full data - different for Shortcut vs Longcut runs
-      const hasFullData = ('tasks' in run && run.tasks && run.tasks.length > 0) || 
-                         ('task_groups' in run && run.task_groups && run.task_groups.length > 0);
+      const hasFullData =
+        ('tasks' in run && run.tasks && run.tasks.length > 0) ||
+        ('task_groups' in run && run.task_groups && run.task_groups.length > 0);
       if (!hasFullData) {
         await onFetchSpecificRun(runId);
       } else {
@@ -175,38 +185,40 @@ export const BenchmarkDashboard = memo(function BenchmarkDashboard({
     }
 
     // Check if this run already has programmatic scores
-    const existingRun = runs.find(r => r.id === runId);
-    if (existingRun && existingRun.groups.some(group => 
-      group.items.some(item => 
-        item.programmatic_score || 
-        (item.verifications && item.verifications.some(v => v.metadata?.programmaticScores))
+    const existingRun = runs.find((r) => r.id === runId);
+    if (
+      existingRun &&
+      existingRun.groups.some((group) =>
+        group.items.some(
+          (item) =>
+            item.programmatic_score ||
+            (item.verifications && item.verifications.some((v) => v.metadata?.programmaticScores))
+        )
       )
-    )) {
+    ) {
       return;
     }
 
-    setLoadingProgrammaticScores(prev => new Set(prev).add(runId));
-    
+    setLoadingProgrammaticScores((prev) => new Set(prev).add(runId));
+
     // Find the original run to determine if it's a Longcut or Shortcut run
-    let originalRun = initialRuns.find(r => 
-      ('run_id' in r && r.run_id === runId) || 
-      ('benchmark_id' in r && r.benchmark_id === runId)
+    let originalRun = initialRuns.find(
+      (r) =>
+        ('run_id' in r && r.run_id === runId) || ('benchmark_id' in r && r.benchmark_id === runId)
     );
-    
+
     // If we can't find the run by exact match, check if it's an individual run ID from a Longcut benchmark
     if (!originalRun) {
       // Check if this is an individual run ID from a Longcut benchmark
-      const longcutRun = initialRuns.find(r => 
-        'benchmark_id' in r && 
-        r.benchmark_id && 
-        runId.includes(r.benchmark_id.split('_')[0]) // Match the prefix part
+      const longcutRun = initialRuns.find(
+        (r) => 'benchmark_id' in r && r.benchmark_id && runId.includes(r.benchmark_id.split('_')[0]) // Match the prefix part
       );
-      
+
       if (longcutRun && 'benchmark_id' in longcutRun) {
         originalRun = longcutRun;
       } else {
         console.error(`Original run not found for ${runId}`);
-        setLoadingProgrammaticScores(prev => {
+        setLoadingProgrammaticScores((prev) => {
           const next = new Set(prev);
           next.delete(runId);
           return next;
@@ -214,34 +226,38 @@ export const BenchmarkDashboard = memo(function BenchmarkDashboard({
         return;
       }
     }
-    
+
     try {
-      
       let programmaticScores: any[] = [];
-      
+
       if ('benchmark_id' in originalRun) {
         // This is a Longcut run - we need to fetch programmatic scores for each individual run
         const longcutRun = originalRun as LongcutBenchmarkRunHttp;
-        
+
         // Check if we're already loading programmatic scores for this benchmark
         if (loadingProgrammaticScores.has(longcutRun.benchmark_id)) {
           return;
         }
-        
+
         // Add the benchmark ID to loading state
-        setLoadingProgrammaticScores(prev => new Set(prev).add(longcutRun.benchmark_id));
-        
+        setLoadingProgrammaticScores((prev) => new Set(prev).add(longcutRun.benchmark_id));
+
         // Check if this benchmark already has programmatic scores loaded
-        const existingBenchmarkRun = runs.find(r => r.id === longcutRun.benchmark_id);
-        if (existingBenchmarkRun && existingBenchmarkRun.groups.some(group => 
-          group.items.some(item => 
-            item.programmatic_score || 
-            (item.verifications && item.verifications.some(v => v.metadata?.programmaticScores))
+        const existingBenchmarkRun = runs.find((r) => r.id === longcutRun.benchmark_id);
+        if (
+          existingBenchmarkRun &&
+          existingBenchmarkRun.groups.some((group) =>
+            group.items.some(
+              (item) =>
+                item.programmatic_score ||
+                (item.verifications &&
+                  item.verifications.some((v) => v.metadata?.programmaticScores))
+            )
           )
-        )) {
+        ) {
           return;
         }
-        
+
         // Ensure we have task groups loaded - fetch if not present
         if (!longcutRun.task_groups || longcutRun.task_groups.length === 0) {
           const taskGroups = await fetchLongcutDetails(longcutRun.benchmark_id);
@@ -251,7 +267,7 @@ export const BenchmarkDashboard = memo(function BenchmarkDashboard({
           }
           longcutRun.task_groups = taskGroups;
         }
-        
+
         // Get all individual run IDs from the task groups
         const individualRunIds: string[] = [];
         if (longcutRun.task_groups) {
@@ -271,13 +287,14 @@ export const BenchmarkDashboard = memo(function BenchmarkDashboard({
         } else {
           console.warn(`Longcut run has no task_groups:`, longcutRun);
         }
-        
-        
+
         if (individualRunIds.length === 0) {
-          console.warn(`No individual runs found for Longcut benchmark: ${longcutRun.benchmark_id}`);
+          console.warn(
+            `No individual runs found for Longcut benchmark: ${longcutRun.benchmark_id}`
+          );
           return;
         }
-        
+
         // Fetch programmatic scores using the benchmark ID (not individual run IDs)
         // The programmatic scores API returns scores organized by benchmark ID
         try {
@@ -291,11 +308,11 @@ export const BenchmarkDashboard = memo(function BenchmarkDashboard({
         // This is a Shortcut run - fetch normally
         programmaticScores = await fetchProgrammaticScores(runId);
       }
-      
+
       // Update the run with programmatic scores
       const targetRunId = 'benchmark_id' in originalRun ? originalRun.benchmark_id : runId;
-      setRuns(prevRuns => 
-        prevRuns.map(run => {
+      setRuns((prevRuns) =>
+        prevRuns.map((run) => {
           if (run.id === targetRunId) {
             // For Longcut runs, we need to ensure we have full data before adding programmatic scores
             if ('benchmark_id' in originalRun && run.groups.length === 0) {
@@ -307,30 +324,33 @@ export const BenchmarkDashboard = memo(function BenchmarkDashboard({
                 return convertToUnifiedRun(longcutRun, programmaticScores);
               } else {
                 // Still no full data available
-                console.warn(`Longcut run ${targetRunId} has no groups and no task_groups in originalRun - full data may not be loaded yet`);
+                console.warn(
+                  `Longcut run ${targetRunId} has no groups and no task_groups in originalRun - full data may not be loaded yet`
+                );
                 return run; // Return unchanged if no groups available
               }
             }
-            
+
             // For Shortcut runs or Longcut runs that already have groups
             // Preserve the existing run data and just add programmatic scores
             return {
               ...run,
               // Update programmatic scores in the run's groups
-              groups: run.groups.map(group => ({
+              groups: run.groups.map((group) => ({
                 ...group,
-                items: group.items.map(item => ({
+                items: group.items.map((item) => ({
                   ...item,
                   // Add programmatic scores to verification metadata if available
-                  verifications: item.verifications?.map(verification => ({
-                    ...verification,
-                    metadata: {
-                      ...verification.metadata,
-                      programmaticScores: programmaticScores.filter(ps => 
-                        ps.task_id === group.id || ps.original_task_id === group.id
-                      )
-                    }
-                  })) || item.verifications
+                  verifications:
+                    item.verifications?.map((verification) => ({
+                      ...verification,
+                      metadata: {
+                        ...verification.metadata,
+                        programmaticScores: programmaticScores.filter(
+                          (ps) => ps.task_id === group.id || ps.original_task_id === group.id
+                        )
+                      }
+                    })) || item.verifications
                 }))
               }))
             };
@@ -338,11 +358,10 @@ export const BenchmarkDashboard = memo(function BenchmarkDashboard({
           return run;
         })
       );
-      
     } catch (error) {
       console.error(`Failed to load programmatic scores for run ${runId}:`, error);
     } finally {
-      setLoadingProgrammaticScores(prev => {
+      setLoadingProgrammaticScores((prev) => {
         const next = new Set(prev);
         // Remove both the original runId and the benchmark ID if it's a Longcut run
         next.delete(runId);
@@ -355,7 +374,10 @@ export const BenchmarkDashboard = memo(function BenchmarkDashboard({
   };
 
   // Helper to convert real runs to UnifiedRun format
-  const convertToUnifiedRun = (run: BenchmarkRun | LongcutBenchmarkRunHttp, programmaticScores?: any[]): UnifiedRun => {
+  const convertToUnifiedRun = (
+    run: BenchmarkRun | LongcutBenchmarkRunHttp,
+    programmaticScores?: any[]
+  ): UnifiedRun => {
     // Check if it's a Shortcut run
     if ('run_id' in run) {
       // Convert Shortcut run
@@ -363,14 +385,14 @@ export const BenchmarkDashboard = memo(function BenchmarkDashboard({
 
       // Check if we have tasks data (full data) or just summary data (light data)
       const hasTasks = shortcutRun.tasks && shortcutRun.tasks.length > 0;
-      
+
       let groups: any[] = [];
       let totalValidations = 0;
 
       if (hasTasks) {
         // Full data - process tasks normally
         const taskGroups = new Map<string, any[]>();
-        (shortcutRun.tasks || []).forEach(task => {
+        (shortcutRun.tasks || []).forEach((task) => {
           const parts = task.task_id.split('_run_');
           const baseTaskId = parts[0];
           const runNumber = parts[1] ? parseInt(parts[1]) : 1;
@@ -382,70 +404,85 @@ export const BenchmarkDashboard = memo(function BenchmarkDashboard({
         });
 
         groups = Array.from(taskGroups.entries()).map(([baseTaskId, tasks]) => ({
-        id: baseTaskId,
-        name: baseTaskId,
-        total_items: tasks.length,
-        total_validations: tasks.reduce((sum, task) => sum + (task.verification_results?.length || 0), 0),
-        items: tasks.map(task => {
-          // Find programmatic scores for this specific task
-          const taskProgrammaticScores = (programmaticScores || []).filter(
-            ps => ps.task_id === task.task_id || ps.original_task_id === task.task_id.split('_run_')[0]
-          );
-          
-          // Use the fetched programmatic scores if available, otherwise fall back to task-level scores
-          const programmaticScore = taskProgrammaticScores.length > 0 ? {
-            run_id: taskProgrammaticScores[0].run_id,
-            original_item_id: taskProgrammaticScores[0].original_task_id,
-            item_id: taskProgrammaticScores[0].task_id,
-            trial_number: taskProgrammaticScores[0].trial_number,
-            score: taskProgrammaticScores[0].score,
-            timestamp: taskProgrammaticScores[0].timestamp,
-            execution_time_ms: taskProgrammaticScores[0].execution_time_ms,
-            verification_type: taskProgrammaticScores[0].verification_type,
-            ranges_compared: taskProgrammaticScores[0].ranges_compared,
-            metadata: taskProgrammaticScores[0].metadata,
-          } : task.programmatic_score;
-          
-          return {
-            id: task.task_id,
-            index: task.runNumber,
-            state: (task.status === 'running' ? 'running' :
-                   task.status === 'verifying' ? 'verifying' :
-                   task.success ? 'SUCCESS' : 'FAILED') as 'running' | 'verifying' | 'SUCCESS' | 'FAILED',
-            output_file: task.output_file,
-            total_time_ms: task.total_time_ms,
-            share_link: task.share_link,
-            modal_url: task.modal_url,
-            video_file: task.video_file,
-            console_errors: task.console_errors,
-            programmatic_score: programmaticScore,
-            verifications: task.verification_results?.map((vr: any) => ({
-              id: `ver_${vr.verification_number}`,
-              score: vr.golden_score,
-              golden_score: vr.golden_score,
-              golden_reason: vr.golden_reason,
-              success: vr.success,
-              share_link: vr.share_link,
-              timestamp: shortcutRun.timestamp
-            })) || []
-          };
-        })
-      }));
+          id: baseTaskId,
+          name: baseTaskId,
+          total_items: tasks.length,
+          total_validations: tasks.reduce(
+            (sum, task) => sum + (task.verification_results?.length || 0),
+            0
+          ),
+          items: tasks.map((task) => {
+            // Find programmatic scores for this specific task
+            const taskProgrammaticScores = (programmaticScores || []).filter(
+              (ps) =>
+                ps.task_id === task.task_id ||
+                ps.original_task_id === task.task_id.split('_run_')[0]
+            );
+
+            // Use the fetched programmatic scores if available, otherwise fall back to task-level scores
+            const programmaticScore =
+              taskProgrammaticScores.length > 0
+                ? {
+                    run_id: taskProgrammaticScores[0].run_id,
+                    original_item_id: taskProgrammaticScores[0].original_task_id,
+                    item_id: taskProgrammaticScores[0].task_id,
+                    trial_number: taskProgrammaticScores[0].trial_number,
+                    score: taskProgrammaticScores[0].score,
+                    timestamp: taskProgrammaticScores[0].timestamp,
+                    execution_time_ms: taskProgrammaticScores[0].execution_time_ms,
+                    verification_type: taskProgrammaticScores[0].verification_type,
+                    ranges_compared: taskProgrammaticScores[0].ranges_compared,
+                    metadata: taskProgrammaticScores[0].metadata
+                  }
+                : task.programmatic_score;
+
+            return {
+              id: task.task_id,
+              index: task.runNumber,
+              state: (task.status === 'running'
+                ? 'running'
+                : task.status === 'verifying'
+                  ? 'verifying'
+                  : task.success
+                    ? 'SUCCESS'
+                    : 'FAILED') as 'running' | 'verifying' | 'SUCCESS' | 'FAILED',
+              output_file: task.output_file,
+              total_time_ms: task.total_time_ms,
+              share_link: task.share_link,
+              modal_url: task.modal_url,
+              video_file: task.video_file,
+              console_errors: task.console_errors,
+              programmatic_score: programmaticScore,
+              verifications:
+                task.verification_results?.map((vr: any) => ({
+                  id: `ver_${vr.verification_number}`,
+                  score: vr.golden_score,
+                  golden_score: vr.golden_score,
+                  golden_reason: vr.golden_reason,
+                  success: vr.success,
+                  share_link: vr.share_link,
+                  timestamp: shortcutRun.timestamp
+                })) || []
+            };
+          })
+        }));
 
         totalValidations = groups.reduce((sum, group) => sum + group.total_validations!, 0);
       } else {
         // Light data - we don't have task details yet, but we have summary counts
-        
+
         // For light data, create a summary group that shows aggregate information
         // This prevents the "No task data available" message
         // Detailed tasks will be loaded when "View Details" is clicked
-        groups = [{
-          id: 'summary',
-          total_items: shortcutRun.total_tasks || 0,
-          total_validations: shortcutRun.completed_tasks || 0, // Estimate
-          items: [] // Empty items - will be populated when full data is loaded
-        }];
-        
+        groups = [
+          {
+            id: 'summary',
+            total_items: shortcutRun.total_tasks || 0,
+            total_validations: shortcutRun.completed_tasks || 0, // Estimate
+            items: [] // Empty items - will be populated when full data is loaded
+          }
+        ];
+
         // For Shortcut runs, estimate validations based on completed tasks
         // Typically each task has at least one validation run
         totalValidations = shortcutRun.completed_tasks || 0; // Estimate: at least one validation per completed task
@@ -486,38 +523,42 @@ export const BenchmarkDashboard = memo(function BenchmarkDashboard({
     } else {
       // Convert Longcut run
       const longcutRun = run as LongcutBenchmarkRunHttp;
-      
+
       // Check if we have task_groups data (full data) or just summary data (light data)
       const hasTaskGroups = longcutRun.task_groups && longcutRun.task_groups.length > 0;
-      
+
       let groups: any[] = [];
-      
+
       if (hasTaskGroups) {
         // Full data - process task groups normally
-        groups = (longcutRun.task_groups || []).map(tg => {
+        groups = (longcutRun.task_groups || []).map((tg) => {
           return {
             id: tg.task_id,
             name: tg.task_id,
             total_items: tg.total_runs || (tg.runs || []).length,
-            total_validations: tg.total_vals || (tg.runs || []).reduce((sum, run) => sum + (run.vfs?.length || 0), 0),
-            items: (tg.runs || []).map(r => {
+            total_validations:
+              tg.total_vals ||
+              (tg.runs || []).reduce((sum, run) => sum + (run.vfs?.length || 0), 0),
+            items: (tg.runs || []).map((r) => {
               // Find programmatic scores for this task group (not individual run)
               // For Longcut runs, programmatic scores are organized by task_id, not individual run_id
               const runProgrammaticScores = (programmaticScores || []).filter(
-                ps => ps.task_id === tg.task_id
+                (ps) => ps.task_id === tg.task_id
               );
-              
+
               // Calculate total execution time from programmatic scores
-              const totalExecutionTime = runProgrammaticScores.reduce((sum, score) => 
-                sum + (score.execution_time_ms || 0), 0);
-              
+              const totalExecutionTime = runProgrammaticScores.reduce(
+                (sum, score) => sum + (score.execution_time_ms || 0),
+                0
+              );
+
               return {
                 id: r.run_id,
                 index: r.run_index || 1,
                 state: r.state,
                 output_file: r.output_file,
                 total_time_ms: totalExecutionTime || null,
-                verifications: (r.vfs || []).map(vf => {
+                verifications: (r.vfs || []).map((vf) => {
                   // Use the VF data directly, just like the existing LongcutCard does
                   const verification = {
                     id: vf.verify_id || `vf_${vf.verify_index}`,
@@ -541,17 +582,17 @@ export const BenchmarkDashboard = memo(function BenchmarkDashboard({
         });
       } else {
         // Light data - we don't have task_groups yet, but we have summary counts
-        
+
         // For light data, we'll show the summary information
         // Task groups will be loaded when "View Details" is clicked
         // Create an empty groups array - the card will show summary stats from the run level
         groups = [];
-        
+
         // The card can still display properly using the run-level counts:
         // - total_runs, completed_runs, failed_runs, running_runs, verifying_runs
         // - total_vals
       }
-      
+
       const converted = {
         id: longcutRun.benchmark_id,
         kind: 'longcut' as const,
@@ -566,7 +607,7 @@ export const BenchmarkDashboard = memo(function BenchmarkDashboard({
         total_validations: longcutRun.total_vals,
         groups
       };
-      
+
       return converted;
     }
   };
@@ -576,72 +617,77 @@ export const BenchmarkDashboard = memo(function BenchmarkDashboard({
     const convertRuns = async () => {
       setLoading(true);
       const unifiedRuns: UnifiedRun[] = [];
-      
+
       for (const run of initialRuns) {
         if (!isShortcutRun(run)) {
           const longcutRun = run as LongcutBenchmarkRunHttp;
-          
+
           // Check if this Longcut run already has full data (task_groups)
           const hasFullData = longcutRun.task_groups && longcutRun.task_groups.length > 0;
-          
+
           if (hasFullData) {
           } else {
           }
-          
+
           // Only skip runs that we know have no data at all
           if (longcutRun.total_runs === 0 && longcutRun.total_vals === 0) {
             continue;
           }
-          
+
           unifiedRuns.push(convertToUnifiedRun(longcutRun, []));
         } else {
           const shortcutRun = run as BenchmarkRun;
-          
+
           // Check if this Shortcut run already has full data (tasks)
           const hasFullData = shortcutRun.tasks && shortcutRun.tasks.length > 0;
-          
+
           if (hasFullData) {
           } else {
           }
-          
+
           unifiedRuns.push(convertToUnifiedRun(shortcutRun, []));
         }
       }
-      
+
       // Sort by timestamp (newest first)
       unifiedRuns.sort((a, b) => {
         const aTime = a.timestamp ? new Date(a.timestamp).getTime() : 0;
         const bTime = b.timestamp ? new Date(b.timestamp).getTime() : 0;
         return bTime - aTime;
       });
-      
+
       setRuns(unifiedRuns);
       setLoading(false);
     };
-    
+
     convertRuns();
   }, [initialRunsKey]);
 
   // Calculate real-time metrics from runs data
   // Filter to only shortcut runs for test case counting (like original dashboard)
-  const shortcutRuns = runs.filter(run => run.kind === 'shortcut');
-  
+  const shortcutRuns = runs.filter((run) => run.kind === 'shortcut');
+
   const metrics = {
     totalRuns: runs.length,
     totalTestCases: shortcutRuns.reduce((sum, run) => sum + (run.total_items || 0), 0),
-    successRate: shortcutRuns.length > 0 
-      ? Math.round((shortcutRuns.reduce((sum, run) => sum + (run.completed_items || 0), 0) / shortcutRuns.reduce((sum, run) => sum + (run.total_items || 0), 0)) * 100) || 0
-      : 0,
+    successRate:
+      shortcutRuns.length > 0
+        ? Math.round(
+            (shortcutRuns.reduce((sum, run) => sum + (run.completed_items || 0), 0) /
+              shortcutRuns.reduce((sum, run) => sum + (run.total_items || 0), 0)) *
+              100
+          ) || 0
+        : 0,
     avgRuntime: (() => {
       if (shortcutRuns.length === 0) return 0;
-      
+
       // Calculate total execution time across all individual tests/tasks
       let totalExecutionTime = 0;
       let totalTestCount = 0;
-      
-      shortcutRuns.forEach(run => {
-        run.groups.forEach(group => {
-          group.items.forEach(item => {
+
+      shortcutRuns.forEach((run) => {
+        run.groups.forEach((group) => {
+          group.items.forEach((item) => {
             if (item.total_time_ms && item.total_time_ms > 0) {
               totalExecutionTime += item.total_time_ms;
               totalTestCount++;
@@ -649,7 +695,7 @@ export const BenchmarkDashboard = memo(function BenchmarkDashboard({
           });
         });
       });
-      
+
       // Return average execution time per test in seconds
       return totalTestCount > 0 ? Math.round(totalExecutionTime / totalTestCount / 1000) : 0;
     })()
@@ -679,10 +725,18 @@ export const BenchmarkDashboard = memo(function BenchmarkDashboard({
     onRunsUpdate();
   };
 
-  const handleStartBenchmarkRun = async (tests: Record<string, number>, targetUrl: string, prLink: string, model: string, numVerificationRuns: number, programmaticOnly?: boolean, agentMode?: string) => {
+  const handleStartBenchmarkRun = async (
+    tests: Record<string, number>,
+    targetUrl: string,
+    prLink: string,
+    model: string,
+    numVerificationRuns: number,
+    programmaticOnly?: boolean,
+    agentMode?: string
+  ) => {
     try {
       setLoading(true);
-      
+
       // Convert parameters to FormData
       const formData = new FormData();
       formData.append('tests', JSON.stringify(tests));
@@ -696,7 +750,7 @@ export const BenchmarkDashboard = memo(function BenchmarkDashboard({
       if (agentMode) {
         formData.append('agent_mode', agentMode);
       }
-      
+
       const response = await fetch(`${MODAL_API_BASE_URL}/start-benchmark-run`, {
         method: 'POST',
         body: formData
@@ -720,10 +774,16 @@ export const BenchmarkDashboard = memo(function BenchmarkDashboard({
     }
   };
 
-  const handleLongcutTest = async (tasks: Record<string, number>, vals: Record<string, number>, taskType: "name" | "tag", prLink: string, programmaticOnly?: boolean) => {
+  const handleLongcutTest = async (
+    tasks: Record<string, number>,
+    vals: Record<string, number>,
+    taskType: 'name' | 'tag',
+    prLink: string,
+    programmaticOnly?: boolean
+  ) => {
     try {
       setLoading(true);
-      
+
       // Convert parameters to FormData
       const formData = new FormData();
       formData.append('tasks', JSON.stringify(tasks));
@@ -733,7 +793,7 @@ export const BenchmarkDashboard = memo(function BenchmarkDashboard({
       if (programmaticOnly !== undefined) {
         formData.append('programmatic_only', programmaticOnly.toString());
       }
-      
+
       const response = await fetch(`${MODAL_API_BASE_URL}/longcut-test`, {
         method: 'POST',
         body: formData
@@ -872,7 +932,7 @@ export const BenchmarkDashboard = memo(function BenchmarkDashboard({
   return (
     <div className="space-y-6">
       {/* Overview Cards */}
-      <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-4">
         <Card>
           <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
             <CardTitle className="text-sm font-medium">Total Runs</CardTitle>

@@ -48,9 +48,15 @@ function isoToLocalTimestamp(iso?: string): string {
 }
 
 // Component for verification badge (matches LongcutVerifyRunBadge exactly)
-function VerificationBadge({ verification, isLongcut = false }: { verification: UnifiedVerification; isLongcut?: boolean }) {
+function VerificationBadge({
+  verification,
+  isLongcut = false
+}: {
+  verification: UnifiedVerification;
+  isLongcut?: boolean;
+}) {
   const score = verification.score ?? verification.golden_score;
-  
+
   // Determine badge color based on score or state (matches LongcutVerifyRunBadge exactly)
   const getBadgeColor = () => {
     if (score !== null && score !== undefined) {
@@ -99,29 +105,32 @@ function VerificationBadge({ verification, isLongcut = false }: { verification: 
   const badgeColor = getBadgeColor();
   const badgeText = getBadgeText();
 
-  return (
-    <span className={`px-1 py-0.5 rounded text-xs ${badgeColor}`}>
-      {badgeText}
-    </span>
-  );
+  return <span className={`rounded px-1 py-0.5 text-xs ${badgeColor}`}>{badgeText}</span>;
 }
 
 // Old UnifiedCard component - replaced by ConsistentUnifiedCard
 // Keeping this for reference but not using it
-function OldUnifiedCard({ run, availableTests, gradingData, setGradingData }: { 
-  run: UnifiedRun; 
-  availableTests: TestCase[]; 
+function OldUnifiedCard({
+  run,
+  availableTests,
+  gradingData,
+  setGradingData
+}: {
+  run: UnifiedRun;
+  availableTests: TestCase[];
   gradingData: Map<string, any>;
   setGradingData: React.Dispatch<React.SetStateAction<Map<string, any>>>;
 }) {
   const [isDetailsOpen, setIsDetailsOpen] = useState(false);
   const [selectedGradeRun, setSelectedGradeRun] = useState<string | null>(null);
-  const [expandedProgrammaticScores, setExpandedProgrammaticScores] = useState<Set<string>>(new Set());
+  const [expandedProgrammaticScores, setExpandedProgrammaticScores] = useState<Set<string>>(
+    new Set()
+  );
   const [expandedVerifications, setExpandedVerifications] = useState<Set<string>>(new Set());
   const [expandedErrors, setExpandedErrors] = useState<Set<string>>(new Set());
 
   const toggleProgrammaticScores = (runId: string) => {
-    setExpandedProgrammaticScores(prev => {
+    setExpandedProgrammaticScores((prev) => {
       const next = new Set(prev);
       if (next.has(runId)) {
         next.delete(runId);
@@ -133,7 +142,7 @@ function OldUnifiedCard({ run, availableTests, gradingData, setGradingData }: {
   };
 
   const toggleVerificationExpansion = (runId: string) => {
-    setExpandedVerifications(prev => {
+    setExpandedVerifications((prev) => {
       const next = new Set(prev);
       if (next.has(runId)) {
         next.delete(runId);
@@ -145,7 +154,7 @@ function OldUnifiedCard({ run, availableTests, gradingData, setGradingData }: {
   };
 
   const toggleErrorExpansion = (runId: string) => {
-    setExpandedErrors(prev => {
+    setExpandedErrors((prev) => {
       const next = new Set(prev);
       if (next.has(runId)) {
         next.delete(runId);
@@ -158,29 +167,46 @@ function OldUnifiedCard({ run, availableTests, gradingData, setGradingData }: {
 
   // Calculate metrics
   const totalRuns = run.groups.reduce((sum, group) => sum + group.items.length, 0);
-  const completedRuns = run.groups.reduce((sum, group) => 
-    sum + group.items.filter(item => item.state === 'SUCCESS').length, 0);
-  const failedRuns = run.groups.reduce((sum, group) => 
-    sum + group.items.filter(item => item.state === 'FAILED' || item.state === 'CRASHED').length, 0);
-  const runningRuns = run.groups.reduce((sum, group) => 
-    sum + group.items.filter(item => item.state === 'running').length, 0);
-  const verifyingRuns = run.groups.reduce((sum, group) => 
-    sum + group.items.filter(item => item.state === 'verifying').length, 0);
+  const completedRuns = run.groups.reduce(
+    (sum, group) => sum + group.items.filter((item) => item.state === 'SUCCESS').length,
+    0
+  );
+  const failedRuns = run.groups.reduce(
+    (sum, group) =>
+      sum +
+      group.items.filter((item) => item.state === 'FAILED' || item.state === 'CRASHED').length,
+    0
+  );
+  const runningRuns = run.groups.reduce(
+    (sum, group) => sum + group.items.filter((item) => item.state === 'running').length,
+    0
+  );
+  const verifyingRuns = run.groups.reduce(
+    (sum, group) => sum + group.items.filter((item) => item.state === 'verifying').length,
+    0
+  );
   // Calculate total validations with fallback logic - only count verifications from successful runs
-  const calculatedTotalVals = run.groups.reduce((sum, group) => 
-    sum + group.items.reduce((itemSum, item) => 
-      itemSum + (item.state === 'SUCCESS' ? (item.verifications?.length || 0) : 0), 0), 0);
-  
+  const calculatedTotalVals = run.groups.reduce(
+    (sum, group) =>
+      sum +
+      group.items.reduce(
+        (itemSum, item) =>
+          itemSum + (item.state === 'SUCCESS' ? item.verifications?.length || 0 : 0),
+        0
+      ),
+    0
+  );
+
   // Use the calculated value if available, otherwise fall back to the run's total_validations field
-  const totalVals = calculatedTotalVals > 0 ? calculatedTotalVals : (run.total_validations || 0);
+  const totalVals = calculatedTotalVals > 0 ? calculatedTotalVals : run.total_validations || 0;
 
   // Calculate overall average score
   const allScores: number[] = [];
   let isProgrammatic = false;
-  run.groups.forEach(group => {
-    group.items.forEach(item => {
+  run.groups.forEach((group) => {
+    group.items.forEach((item) => {
       if (item.verifications) {
-        item.verifications.forEach(v => {
+        item.verifications.forEach((v) => {
           if (v.programmatic) isProgrammatic = true;
           const score = v.score ?? v.golden_score;
           if (score !== undefined && score !== null) {
@@ -196,24 +222,25 @@ function OldUnifiedCard({ run, availableTests, gradingData, setGradingData }: {
       }
     });
   });
-  const avgScore = allScores.length > 0 
-    ? (allScores.reduce((sum, s) => sum + s, 0) / allScores.length) * 10
-    : 0;
+  const avgScore =
+    allScores.length > 0 ? (allScores.reduce((sum, s) => sum + s, 0) / allScores.length) * 10 : 0;
 
   return (
-    <div className="border rounded-lg">
+    <div className="rounded-lg border">
       <div className="p-4">
-        <div className="flex justify-between items-start">
+        <div className="flex items-start justify-between">
           <div className="space-y-2">
             <div className="flex items-center space-x-3">
-              <span className="font-mono text-sm bg-gray-100 px-2 py-1 rounded">
-                {run.id}
-              </span>
-              
+              <span className="rounded bg-gray-100 px-2 py-1 font-mono text-sm">{run.id}</span>
+
               {/* Type indicator badge */}
-              <span className={`px-2 py-1 rounded-full text-xs font-medium ${
-                run.kind === 'shortcut' ? 'bg-blue-100 text-blue-800' : 'bg-purple-100 text-purple-800'
-              }`}>
+              <span
+                className={`rounded-full px-2 py-1 text-xs font-medium ${
+                  run.kind === 'shortcut'
+                    ? 'bg-blue-100 text-blue-800'
+                    : 'bg-purple-100 text-purple-800'
+                }`}
+              >
                 {run.kind === 'shortcut' ? 'Shortcut' : 'Longcut'}
               </span>
 
@@ -223,9 +250,9 @@ function OldUnifiedCard({ run, availableTests, gradingData, setGradingData }: {
                   href={run.target_url}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="text-sm text-gray-600 hover:text-gray-800 hover:underline flex items-center gap-1"
+                  className="flex items-center gap-1 text-sm text-gray-600 hover:text-gray-800 hover:underline"
                 >
-                  <ExternalLink className="w-3 h-3" />
+                  <ExternalLink className="h-3 w-3" />
                   {run.target_url}
                 </a>
               )}
@@ -234,9 +261,9 @@ function OldUnifiedCard({ run, availableTests, gradingData, setGradingData }: {
                   href={run.api_url}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="text-sm text-gray-600 hover:text-gray-800 hover:underline flex items-center gap-1"
+                  className="flex items-center gap-1 text-sm text-gray-600 hover:text-gray-800 hover:underline"
                 >
-                  <ExternalLink className="w-3 h-3" />
+                  <ExternalLink className="h-3 w-3" />
                   {run.api_url}
                 </a>
               )}
@@ -247,67 +274,70 @@ function OldUnifiedCard({ run, availableTests, gradingData, setGradingData }: {
                   href={run.pr_link}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="text-sm text-blue-600 hover:underline flex items-center gap-1"
+                  className="flex items-center gap-1 text-sm text-blue-600 hover:underline"
                 >
-                  <ExternalLink className="w-3 h-3" />
+                  <ExternalLink className="h-3 w-3" />
                   PR #{run.pr_link.match(/\/pull\/(\d+)/)?.[1] || ''}
                 </a>
               )}
 
-              <span className="inline-flex items-center px-2 py-1 rounded-full text-xs font-medium bg-gray-100">
+              <span className="inline-flex items-center rounded-full bg-gray-100 px-2 py-1 text-xs font-medium">
                 {totalRuns} {run.kind === 'longcut' ? 'EC2 run(s)' : 'run(s)'}
               </span>
-              <span className="inline-flex items-center px-2 py-1 rounded-full text-xs font-medium bg-gray-100">
+              <span className="inline-flex items-center rounded-full bg-gray-100 px-2 py-1 text-xs font-medium">
                 {totalVals} val{totalVals !== 1 ? 's' : ''}
               </span>
             </div>
-            <div className="text-sm text-gray-600 flex items-center gap-4">
+            <div className="flex items-center gap-4 text-sm text-gray-600">
               <span>
                 Run Status:
                 <span className="text-green-600"> {completedRuns} ✓</span>
-                {failedRuns > 0 && (
-                  <span className="text-red-600"> | {failedRuns} ×</span>
-                )}
+                {failedRuns > 0 && <span className="text-red-600"> | {failedRuns} ×</span>}
                 {runningRuns > 0 && (
                   <span className="text-blue-600"> | {runningRuns} ↻</span>
-                )}
-                {' '}| {totalRuns} Total
+                )} | {totalRuns} Total
               </span>
               <span>
                 Validation Status:
                 <span className="text-green-600"> {completedRuns} ✓</span>
                 {verifyingRuns > 0 && (
                   <span className="text-purple-600"> | {verifyingRuns} ⟳</span>
-                )}
-                {' '}| {totalVals} Total
+                )}{' '}
+                | {totalVals} Total
               </span>
             </div>
           </div>
           <div className="flex flex-col items-end gap-2">
             <div className="flex gap-2">
               <button
-                className="px-3 py-1 text-sm border rounded hover:bg-gray-50 flex items-center"
+                className="flex items-center rounded border px-3 py-1 text-sm hover:bg-gray-50"
                 onClick={() => setIsDetailsOpen(!isDetailsOpen)}
               >
                 {isDetailsOpen ? (
-                  <>Hide Details <ChevronUp className="w-3 h-3 ml-1" /></>
+                  <>
+                    Hide Details <ChevronUp className="ml-1 h-3 w-3" />
+                  </>
                 ) : (
-                  <>View Details <ChevronDown className="w-3 h-3 ml-1" /></>
+                  <>
+                    View Details <ChevronDown className="ml-1 h-3 w-3" />
+                  </>
                 )}
               </button>
-              <button 
-                className="px-3 py-1 text-sm border rounded hover:bg-gray-50 flex items-center"
+              <button
+                className="flex items-center rounded border px-3 py-1 text-sm hover:bg-gray-50"
                 onClick={async () => {
                   try {
                     // Download CSV for this run
                     const csvUrl = `${MODAL_API_BASE_URL}/runs/${run.id}/task-details-csv?api_url=${encodeURIComponent(MODAL_API_BASE_URL)}`;
-                    
+
                     // Test if the endpoint is accessible first
                     const response = await fetch(csvUrl, { method: 'HEAD' });
                     if (response.ok) {
                       window.open(csvUrl, '_blank');
                     } else {
-                      alert(`Failed to download CSV: ${response.status} ${response.statusText}. Please try again.`);
+                      alert(
+                        `Failed to download CSV: ${response.status} ${response.statusText}. Please try again.`
+                      );
                     }
                   } catch (error) {
                     console.error('Error downloading CSV:', error);
@@ -315,13 +345,13 @@ function OldUnifiedCard({ run, availableTests, gradingData, setGradingData }: {
                   }
                 }}
               >
-                <Download className="w-3 h-3 mr-1" />
+                <Download className="mr-1 h-3 w-3" />
                 Download CSV
               </button>
               {/* Reverify button - Shortcut only, when no tasks are running */}
               {run.kind === 'shortcut' && runningRuns === 0 && (
-                <button 
-                  className="px-3 py-1 text-sm border rounded hover:bg-gray-50"
+                <button
+                  className="rounded border px-3 py-1 text-sm hover:bg-gray-50"
                   onClick={() => alert('Reverify would trigger re-running verifications')}
                 >
                   Reverify
@@ -335,12 +365,12 @@ function OldUnifiedCard({ run, availableTests, gradingData, setGradingData }: {
 
       {/* Expanded details section */}
       {isDetailsOpen && (
-        <div className="p-1.5 bg-gray-50 rounded">
-          <div className="font-medium mb-0.5 text-xs gap-1 flex items-center">
+        <div className="rounded bg-gray-50 p-1.5">
+          <div className="mb-0.5 flex items-center gap-1 text-xs font-medium">
             {run.kind === 'longcut' ? 'Longcut' : 'Shortcut'} Benchmark Details:
             {avgScore > 0 && !isProgrammatic && (
               <span
-                className={`inline-flex items-center px-2 py-1 rounded-full text-xs font-medium ${
+                className={`inline-flex items-center rounded-full px-2 py-1 text-xs font-medium ${
                   avgScore >= 8
                     ? 'bg-green-100 text-green-800'
                     : avgScore >= 5
@@ -352,21 +382,24 @@ function OldUnifiedCard({ run, availableTests, gradingData, setGradingData }: {
               </span>
             )}
             {isProgrammatic && (
-              <span className="inline-flex items-center px-2 py-1 rounded-full text-xs font-medium bg-purple-100">
+              <span className="inline-flex items-center rounded-full bg-purple-100 px-2 py-1 text-xs font-medium">
                 Avg. Prog: {avgScore.toFixed(2)}
               </span>
             )}
           </div>
-          
+
           {/* Task groups */}
           {run.groups.length === 0 ? (
-            <div className="text-gray-500 text-xs italic p-1">
+            <div className="p-1 text-xs text-gray-500 italic">
               No task data available yet. The benchmark may still be initializing.
             </div>
           ) : null}
           {run.groups.map((taskGroup) => (
-            <div key={taskGroup.id} className={`p-1 bg-white border mb-1 ${run.kind === 'shortcut' ? 'border-blue-200' : 'border-purple-200'}`}>
-              <div className="flex flex-row gap-1 items-center mb-0">
+            <div
+              key={taskGroup.id}
+              className={`mb-1 border bg-white p-1 ${run.kind === 'shortcut' ? 'border-blue-200' : 'border-purple-200'}`}
+            >
+              <div className="mb-0 flex flex-row items-center gap-1">
                 <span className="font-mono text-xs">{taskGroup.id}</span>
                 {run.kind === 'shortcut' && taskGroup.items.length > 1 && (
                   <span className="text-xs text-gray-500">
@@ -379,7 +412,7 @@ function OldUnifiedCard({ run, availableTests, gradingData, setGradingData }: {
                   // Calculate average score for this item
                   const itemScores: number[] = [];
                   if (item.verifications) {
-                    item.verifications.forEach(v => {
+                    item.verifications.forEach((v) => {
                       const score = v.score ?? v.golden_score;
                       if (score !== undefined && score !== null) {
                         itemScores.push(score);
@@ -391,38 +424,44 @@ function OldUnifiedCard({ run, availableTests, gradingData, setGradingData }: {
                       itemScores.push(item.programmatic_score.score);
                     }
                   }
-                  const itemAvgScore = itemScores.length > 0 
-                    ? itemScores.reduce((sum, s) => sum + s, 0) / itemScores.length
-                    : null;
+                  const itemAvgScore =
+                    itemScores.length > 0
+                      ? itemScores.reduce((sum, s) => sum + s, 0) / itemScores.length
+                      : null;
 
                   return (
-                    <div key={item.id} className={run.kind === 'shortcut' ? 'p-1.5 bg-white border rounded mb-0.5' : ''}>
-                      <div className={`${run.kind === 'longcut' ? 'ml-3' : ''} text-xs flex flex-row justify-between`}>
+                    <div
+                      key={item.id}
+                      className={
+                        run.kind === 'shortcut' ? 'mb-0.5 rounded border bg-white p-1.5' : ''
+                      }
+                    >
+                      <div
+                        className={`${run.kind === 'longcut' ? 'ml-3' : ''} flex flex-row justify-between text-xs`}
+                      >
                         <div className="flex flex-row items-center">
-                          <span className="font-mono text-xs">
-                            {item.id}
-                          </span>
+                          <span className="font-mono text-xs">{item.id}</span>
                           <span
-                            className={`ml-2 px-1 py-0.5 rounded text-xs ${
+                            className={`ml-2 rounded px-1 py-0.5 text-xs ${
                               item.state === 'SUCCESS'
                                 ? 'bg-green-100 text-green-800'
                                 : item.state === 'FAILED' || item.state === 'CRASHED'
                                   ? 'bg-red-100 text-red-800'
                                   : item.state === 'running'
-                                    ? 'bg-orange-100 text-orange-800 flex items-center'
+                                    ? 'flex items-center bg-orange-100 text-orange-800'
                                     : item.state === 'verifying'
-                                      ? 'bg-purple-100 text-purple-800 flex items-center'
+                                      ? 'flex items-center bg-purple-100 text-purple-800'
                                       : 'bg-orange-100 text-orange-800'
                             }`}
                           >
                             {item.state === 'running' ? (
                               <>
-                                <RefreshCw className="w-3 h-3 mr-1 animate-spin" />
+                                <RefreshCw className="mr-1 h-3 w-3 animate-spin" />
                                 Running
                               </>
                             ) : item.state === 'verifying' ? (
                               <>
-                                <RefreshCw className="w-3 h-3 mr-1 animate-spin" />
+                                <RefreshCw className="mr-1 h-3 w-3 animate-spin" />
                                 Verifying
                               </>
                             ) : (
@@ -431,34 +470,41 @@ function OldUnifiedCard({ run, availableTests, gradingData, setGradingData }: {
                           </span>
 
                           {/* For Longcut: Show inline programmatic scores */}
-                          {run.kind === 'longcut' && item.verifications && item.verifications.length > 0 && (
-                            <>
-                              <span className="ml-2 text-xs text-gray-600">
-                                Programmatic:&nbsp;
-                                <VerificationBadge verification={item.verifications[0]} isLongcut={run.kind === 'longcut'} />
-                              </span>
-                              {/* Show expandable details button only if we have valid scores */}
-                              {item.verifications[0].score !== -1 && item.verifications[0].score !== null && item.verifications[0].score !== undefined && (
-                              <button
-                                onClick={() => toggleProgrammaticScores(item.id)}
-                                className={`ml-2 px-2 py-1 rounded text-xs font-medium hover:opacity-80 transition-opacity flex items-center gap-1 ${
-                                  itemAvgScore && itemAvgScore >= 8
-                                    ? 'bg-blue-100 text-blue-800'
-                                    : itemAvgScore && itemAvgScore >= 5
-                                      ? 'bg-indigo-100 text-indigo-800'
-                                      : 'bg-purple-100 text-purple-800'
-                                }`}
-                              >
-                                Details: {itemAvgScore ? itemAvgScore.toFixed(1) : '0.0'}/10
-                                {expandedProgrammaticScores.has(item.id) ? (
-                                  <ChevronUp className="w-3 h-3" />
-                                ) : (
-                                  <ChevronDown className="w-3 h-3" />
-                                )}
-                              </button>
-                              )}
-                            </>
-                          )}
+                          {run.kind === 'longcut' &&
+                            item.verifications &&
+                            item.verifications.length > 0 && (
+                              <>
+                                <span className="ml-2 text-xs text-gray-600">
+                                  Programmatic:&nbsp;
+                                  <VerificationBadge
+                                    verification={item.verifications[0]}
+                                    isLongcut={run.kind === 'longcut'}
+                                  />
+                                </span>
+                                {/* Show expandable details button only if we have valid scores */}
+                                {item.verifications[0].score !== -1 &&
+                                  item.verifications[0].score !== null &&
+                                  item.verifications[0].score !== undefined && (
+                                    <button
+                                      onClick={() => toggleProgrammaticScores(item.id)}
+                                      className={`ml-2 flex items-center gap-1 rounded px-2 py-1 text-xs font-medium transition-opacity hover:opacity-80 ${
+                                        itemAvgScore && itemAvgScore >= 8
+                                          ? 'bg-blue-100 text-blue-800'
+                                          : itemAvgScore && itemAvgScore >= 5
+                                            ? 'bg-indigo-100 text-indigo-800'
+                                            : 'bg-purple-100 text-purple-800'
+                                      }`}
+                                    >
+                                      Details: {itemAvgScore ? itemAvgScore.toFixed(1) : '0.0'}/10
+                                      {expandedProgrammaticScores.has(item.id) ? (
+                                        <ChevronUp className="h-3 w-3" />
+                                      ) : (
+                                        <ChevronDown className="h-3 w-3" />
+                                      )}
+                                    </button>
+                                  )}
+                              </>
+                            )}
 
                           {/* For Shortcut: Show different info based on type */}
                           {run.kind === 'shortcut' && (
@@ -469,16 +515,16 @@ function OldUnifiedCard({ run, availableTests, gradingData, setGradingData }: {
                                   {(item.total_time_ms / 1000).toFixed(1)}s
                                 </span>
                               )}
-                              
+
                               {/* Programmatic score for Shortcut - both simple badge and details button */}
                               {item.programmatic_score && (
                                 <>
-                                  <span className="ml-2 px-2 py-1 rounded text-xs font-medium bg-blue-100 text-blue-800">
+                                  <span className="ml-2 rounded bg-blue-100 px-2 py-1 text-xs font-medium text-blue-800">
                                     P: {item.programmatic_score.score.toFixed(1)}/10
                                   </span>
                                   <button
                                     onClick={() => toggleProgrammaticScores(item.id)}
-                                    className={`ml-2 px-2 py-1 rounded text-xs font-medium hover:opacity-80 transition-opacity flex items-center gap-1 ${
+                                    className={`ml-2 flex items-center gap-1 rounded px-2 py-1 text-xs font-medium transition-opacity hover:opacity-80 ${
                                       item.programmatic_score.score >= 0.8
                                         ? 'bg-blue-100 text-blue-800'
                                         : item.programmatic_score.score >= 0.5
@@ -488,56 +534,64 @@ function OldUnifiedCard({ run, availableTests, gradingData, setGradingData }: {
                                   >
                                     Details: {(item.programmatic_score.score * 10).toFixed(1)}/10
                                     {expandedProgrammaticScores.has(item.id) ? (
-                                      <ChevronUp className="w-3 h-3" />
+                                      <ChevronUp className="h-3 w-3" />
                                     ) : (
-                                      <ChevronDown className="w-3 h-3" />
+                                      <ChevronDown className="h-3 w-3" />
                                     )}
                                   </button>
                                 </>
                               )}
 
                               {/* Verification results button for non-programmatic */}
-                              {item.verifications && item.verifications.length > 0 && !item.programmatic_score && (
-                                <button
-                                  onClick={() => toggleVerificationExpansion(item.id)}
-                                  className={`ml-2 px-2 py-1 rounded text-xs font-medium hover:opacity-80 transition-opacity flex items-center gap-1 ${
-                                    (() => {
-                                      const avgScore = item.verifications.reduce(
-                                        (sum, v) => sum + (v.golden_score || 0),
-                                        0
-                                      ) / item.verifications.length;
+                              {item.verifications &&
+                                item.verifications.length > 0 &&
+                                !item.programmatic_score && (
+                                  <button
+                                    onClick={() => toggleVerificationExpansion(item.id)}
+                                    className={`ml-2 flex items-center gap-1 rounded px-2 py-1 text-xs font-medium transition-opacity hover:opacity-80 ${(() => {
+                                      const avgScore =
+                                        item.verifications.reduce(
+                                          (sum, v) => sum + (v.golden_score || 0),
+                                          0
+                                        ) / item.verifications.length;
                                       return avgScore >= 0.8
                                         ? 'bg-green-100 text-green-800'
                                         : avgScore >= 0.5
                                           ? 'bg-yellow-100 text-yellow-800'
                                           : 'bg-red-100 text-red-800';
-                                    })()
-                                  }`}
-                                >
-                                  ✓ {item.verifications.length}/{item.num_verification_runs || item.verifications.length} Vals, Average{' '}
-                                  {((item.verifications.reduce(
-                                    (sum, v) => sum + (v.golden_score || 0),
-                                    0
-                                  ) / item.verifications.length) * 10).toFixed(1)}
-                                  {expandedVerifications.has(item.id) ? (
-                                    <ChevronUp className="w-3 h-3" />
-                                  ) : (
-                                    <ChevronDown className="w-3 h-3" />
-                                  )}
-                                </button>
-                              )}
+                                    })()}`}
+                                  >
+                                    ✓ {item.verifications.length}/
+                                    {item.num_verification_runs || item.verifications.length} Vals,
+                                    Average{' '}
+                                    {(
+                                      (item.verifications.reduce(
+                                        (sum, v) => sum + (v.golden_score || 0),
+                                        0
+                                      ) /
+                                        item.verifications.length) *
+                                      10
+                                    ).toFixed(1)}
+                                    {expandedVerifications.has(item.id) ? (
+                                      <ChevronUp className="h-3 w-3" />
+                                    ) : (
+                                      <ChevronDown className="h-3 w-3" />
+                                    )}
+                                  </button>
+                                )}
 
                               {/* Console errors button */}
                               {item.console_errors && item.console_errors.length > 0 && (
                                 <button
                                   onClick={() => toggleErrorExpansion(item.id)}
-                                  className="ml-2 px-2 py-1 rounded text-xs font-medium bg-orange-100 text-orange-800 hover:bg-orange-200 transition-colors flex items-center gap-1"
+                                  className="ml-2 flex items-center gap-1 rounded bg-orange-100 px-2 py-1 text-xs font-medium text-orange-800 transition-colors hover:bg-orange-200"
                                 >
-                                  ⚠️ {item.console_errors.length} error{item.console_errors.length > 1 ? 's' : ''}
+                                  ⚠️ {item.console_errors.length} error
+                                  {item.console_errors.length > 1 ? 's' : ''}
                                   {expandedErrors.has(item.id) ? (
-                                    <ChevronUp className="w-3 h-3" />
+                                    <ChevronUp className="h-3 w-3" />
                                   ) : (
-                                    <ChevronDown className="w-3 h-3" />
+                                    <ChevronDown className="h-3 w-3" />
                                   )}
                                 </button>
                               )}
@@ -551,61 +605,76 @@ function OldUnifiedCard({ run, availableTests, gradingData, setGradingData }: {
                               href={item.share_link}
                               target="_blank"
                               rel="noopener noreferrer"
-                              className="px-2 py-1 border rounded text-xs hover:bg-gray-50 flex items-center"
+                              className="flex items-center rounded border px-2 py-1 text-xs hover:bg-gray-50"
                             >
-                              <Share2 className="w-3 h-3 mr-1" />
+                              <Share2 className="mr-1 h-3 w-3" />
                               Share
                             </a>
                           )}
-                          
+
                           {/* Dropdown menu for Shortcut runs */}
-                          {run.kind === 'shortcut' && (item.modal_url || item.output_file || item.video_file) && (
-                            <DropdownMenu>
-                              <DropdownMenuTrigger asChild>
-                                <button className="px-2 py-1 border rounded text-xs hover:bg-gray-50">
-                                  <MoreHorizontal className="w-4 h-4" />
-                                </button>
-                              </DropdownMenuTrigger>
-                              <DropdownMenuContent align="end">
-                                {item.modal_url && (
-                                  <DropdownMenuItem asChild>
-                                    <a href={item.modal_url} target="_blank" rel="noopener noreferrer">
-                                      <ExternalLink className="w-4 h-4 mr-2" />
-                                      Logs
-                                    </a>
-                                  </DropdownMenuItem>
-                                )}
-                                {item.output_file && (
-                                  <DropdownMenuItem asChild>
-                                    <a href={`${MODAL_API_BASE_URL}/files${item.output_file.replace('/data/', '/')}`} target="_blank" rel="noopener noreferrer">
-                                      <FileSpreadsheet className="w-4 h-4 mr-2" />
-                                      Output
-                                    </a>
-                                  </DropdownMenuItem>
-                                )}
-                                {item.video_file && (
-                                  <DropdownMenuItem asChild>
-                                    <a href={`${MODAL_API_BASE_URL}/files${item.video_file.replace('/data/', '/')}`} target="_blank" rel="noopener noreferrer">
-                                      <Video className="w-4 h-4 mr-2" />
-                                      Video
-                                    </a>
-                                  </DropdownMenuItem>
-                                )}
-                              </DropdownMenuContent>
-                            </DropdownMenu>
-                          )}
-                          
+                          {run.kind === 'shortcut' &&
+                            (item.modal_url || item.output_file || item.video_file) && (
+                              <DropdownMenu>
+                                <DropdownMenuTrigger asChild>
+                                  <button className="rounded border px-2 py-1 text-xs hover:bg-gray-50">
+                                    <MoreHorizontal className="h-4 w-4" />
+                                  </button>
+                                </DropdownMenuTrigger>
+                                <DropdownMenuContent align="end">
+                                  {item.modal_url && (
+                                    <DropdownMenuItem asChild>
+                                      <a
+                                        href={item.modal_url}
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                      >
+                                        <ExternalLink className="mr-2 h-4 w-4" />
+                                        Logs
+                                      </a>
+                                    </DropdownMenuItem>
+                                  )}
+                                  {item.output_file && (
+                                    <DropdownMenuItem asChild>
+                                      <a
+                                        href={`${MODAL_API_BASE_URL}/files${item.output_file.replace('/data/', '/')}`}
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                      >
+                                        <FileSpreadsheet className="mr-2 h-4 w-4" />
+                                        Output
+                                      </a>
+                                    </DropdownMenuItem>
+                                  )}
+                                  {item.video_file && (
+                                    <DropdownMenuItem asChild>
+                                      <a
+                                        href={`${MODAL_API_BASE_URL}/files${item.video_file.replace('/data/', '/')}`}
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                      >
+                                        <Video className="mr-2 h-4 w-4" />
+                                        Video
+                                      </a>
+                                    </DropdownMenuItem>
+                                  )}
+                                </DropdownMenuContent>
+                              </DropdownMenu>
+                            )}
+
                           {/* Grade button */}
                           {item.verifications && item.verifications.length > 0 && (
                             <button
-                              className="px-2 py-1 border rounded text-xs hover:bg-gray-50 flex items-center"
-                              onClick={() => setSelectedGradeRun(selectedGradeRun === item.id ? null : item.id)}
+                              className="flex items-center rounded border px-2 py-1 text-xs hover:bg-gray-50"
+                              onClick={() =>
+                                setSelectedGradeRun(selectedGradeRun === item.id ? null : item.id)
+                              }
                             >
-                              <FileEdit className="w-3 h-3 mr-1" />
+                              <FileEdit className="mr-1 h-3 w-3" />
                               {selectedGradeRun === item.id ? 'Hide Grade' : 'Grade'}
                             </button>
                           )}
-                          
+
                           {/* For Longcut: Direct links */}
                           {run.kind === 'longcut' && (
                             <>
@@ -615,7 +684,7 @@ function OldUnifiedCard({ run, availableTests, gradingData, setGradingData }: {
                                 rel="noopener noreferrer"
                                 className="flex items-center hover:text-blue-600"
                               >
-                                <ExternalLink className="w-4 h-4 mr-2" />
+                                <ExternalLink className="mr-2 h-4 w-4" />
                                 Logs
                               </a>
                               <a
@@ -624,7 +693,7 @@ function OldUnifiedCard({ run, availableTests, gradingData, setGradingData }: {
                                 rel="noopener noreferrer"
                                 className="flex items-center hover:text-blue-600"
                               >
-                                <ExternalLink className="w-4 h-4 mr-2" />
+                                <ExternalLink className="mr-2 h-4 w-4" />
                                 Trace
                               </a>
                               {item.output_file && (
@@ -634,7 +703,7 @@ function OldUnifiedCard({ run, availableTests, gradingData, setGradingData }: {
                                   rel="noopener noreferrer"
                                   className="flex items-center hover:text-blue-600"
                                 >
-                                  <ExternalLink className="w-4 h-4 mr-2" />
+                                  <ExternalLink className="mr-2 h-4 w-4" />
                                   Output
                                 </a>
                               )}
@@ -642,162 +711,179 @@ function OldUnifiedCard({ run, availableTests, gradingData, setGradingData }: {
                           )}
                         </div>
                       </div>
-                      
+
                       {/* Expanded Console Errors for Shortcut */}
-                      {run.kind === 'shortcut' && item.console_errors && item.console_errors.length > 0 && expandedErrors.has(item.id) && (
-                        <div className="ml-8 mt-2 p-2 bg-orange-50 border border-orange-200 rounded">
-                          <div className="flex items-center mb-1">
-                            <span className="text-xs font-semibold text-orange-800">
-                              Console Errors ({item.console_errors.length})
-                            </span>
+                      {run.kind === 'shortcut' &&
+                        item.console_errors &&
+                        item.console_errors.length > 0 &&
+                        expandedErrors.has(item.id) && (
+                          <div className="mt-2 ml-8 rounded border border-orange-200 bg-orange-50 p-2">
+                            <div className="mb-1 flex items-center">
+                              <span className="text-xs font-semibold text-orange-800">
+                                Console Errors ({item.console_errors.length})
+                              </span>
+                            </div>
+                            <div className="max-h-32 space-y-0.5 overflow-y-auto">
+                              {item.console_errors.map((error, idx) => (
+                                <div
+                                  key={idx}
+                                  className="rounded border border-orange-100 bg-white p-0.5 font-mono text-xs text-orange-700"
+                                >
+                                  [{idx + 1}] {error}
+                                </div>
+                              ))}
+                            </div>
                           </div>
-                          <div className="space-y-0.5 max-h-32 overflow-y-auto">
-                            {item.console_errors.map((error, idx) => (
-                              <div key={idx} className="text-xs font-mono text-orange-700 p-0.5 bg-white rounded border border-orange-100">
-                                [{idx + 1}] {error}
-                              </div>
-                            ))}
-                          </div>
-                        </div>
-                      )}
+                        )}
 
                       {/* Expanded Verification Results for Shortcut */}
-                      {run.kind === 'shortcut' && item.verifications && item.verifications.length > 0 && expandedVerifications.has(item.id) && (
-                        <div className="ml-8 mt-3 p-3 bg-blue-50 border border-blue-200 rounded">
-                          <div className="flex items-center mb-2">
-                            <span className="text-xs font-semibold text-blue-800">
-                              Validation Results ({item.verifications.length}/{item.num_verification_runs || item.verifications.length} runs)
-                            </span>
-                          </div>
-                          <div className="space-y-2">
-                            {item.verifications.map((verification, idx) => (
-                              <div
-                                key={verification.id}
-                                className="p-2 bg-white rounded border border-blue-100"
-                              >
-                                <div className="flex justify-between items-center">
-                                  <div className="flex items-center gap-3">
-                                    <span className="text-xs font-mono">
-                                      Run #{idx + 1}
-                                    </span>
-                                    {verification.golden_score !== null && verification.golden_score !== undefined && (
+                      {run.kind === 'shortcut' &&
+                        item.verifications &&
+                        item.verifications.length > 0 &&
+                        expandedVerifications.has(item.id) && (
+                          <div className="mt-3 ml-8 rounded border border-blue-200 bg-blue-50 p-3">
+                            <div className="mb-2 flex items-center">
+                              <span className="text-xs font-semibold text-blue-800">
+                                Validation Results ({item.verifications.length}/
+                                {item.num_verification_runs || item.verifications.length} runs)
+                              </span>
+                            </div>
+                            <div className="space-y-2">
+                              {item.verifications.map((verification, idx) => (
+                                <div
+                                  key={verification.id}
+                                  className="rounded border border-blue-100 bg-white p-2"
+                                >
+                                  <div className="flex items-center justify-between">
+                                    <div className="flex items-center gap-3">
+                                      <span className="font-mono text-xs">Run #{idx + 1}</span>
+                                      {verification.golden_score !== null &&
+                                        verification.golden_score !== undefined && (
+                                          <span
+                                            className={`rounded px-2 py-0.5 text-xs font-medium ${
+                                              verification.golden_score >= 0.8
+                                                ? 'bg-green-100 text-green-800'
+                                                : verification.golden_score >= 0.5
+                                                  ? 'bg-yellow-100 text-yellow-800'
+                                                  : 'bg-red-100 text-red-800'
+                                            }`}
+                                          >
+                                            Score:{' '}
+                                            {run.kind === 'longcut'
+                                              ? verification.golden_score?.toFixed(1)
+                                              : (verification.golden_score * 10).toFixed(1)}
+                                            /10
+                                          </span>
+                                        )}
                                       <span
-                                        className={`px-2 py-0.5 rounded text-xs font-medium ${
-                                          verification.golden_score >= 0.8
+                                        className={`rounded px-2 py-0.5 text-xs ${
+                                          verification.success
                                             ? 'bg-green-100 text-green-800'
-                                            : verification.golden_score >= 0.5
-                                              ? 'bg-yellow-100 text-yellow-800'
-                                              : 'bg-red-100 text-red-800'
+                                            : 'bg-red-100 text-red-800'
                                         }`}
                                       >
-                                        Score: {run.kind === 'longcut' ? verification.golden_score?.toFixed(1) : (verification.golden_score * 10).toFixed(1)}/10
+                                        {verification.success ? 'Success' : 'Failed'}
                                       </span>
-                                    )}
+                                    </div>
+                                    <div className="flex gap-2">
+                                      {verification.share_link && (
+                                        <a
+                                          href={verification.share_link}
+                                          target="_blank"
+                                          rel="noopener noreferrer"
+                                          className="flex items-center rounded border px-2 py-0.5 text-xs hover:bg-gray-50"
+                                        >
+                                          <Share2 className="mr-1 h-3 w-3" />
+                                          Share
+                                        </a>
+                                      )}
+                                    </div>
+                                  </div>
+                                  {/* Verification Reason */}
+                                  {verification.golden_reason && (
+                                    <div className="mt-2 text-xs">
+                                      <span className="font-semibold text-gray-700">Reason:</span>
+                                      <div className="mt-1 leading-relaxed text-gray-600">
+                                        <p>{verification.golden_reason}</p>
+                                      </div>
+                                    </div>
+                                  )}
+                                </div>
+                              ))}
+                            </div>
+                          </div>
+                        )}
+
+                      {/* Expanded Programmatic Scores for Shortcut */}
+                      {run.kind === 'shortcut' &&
+                        item.programmatic_score &&
+                        expandedProgrammaticScores.has(item.id) && (
+                          <div className="mt-3 rounded border border-indigo-200 bg-indigo-50 p-3">
+                            <div className="mb-2 flex items-center">
+                              <span className="text-xs font-semibold text-indigo-800">
+                                Programmatic Verification Details (1 trial)
+                              </span>
+                            </div>
+                            <div className="space-y-2">
+                              <div className="rounded border border-indigo-100 bg-white p-2">
+                                <div className="flex items-center justify-between">
+                                  <div className="flex items-center gap-3">
+                                    <span className="font-mono text-xs">Trial #1</span>
                                     <span
-                                      className={`px-2 py-0.5 rounded text-xs ${
-                                        verification.success
+                                      className={`rounded px-2 py-0.5 text-xs font-medium ${
+                                        item.programmatic_score.score >= 0.8
                                           ? 'bg-green-100 text-green-800'
-                                          : 'bg-red-100 text-red-800'
+                                          : item.programmatic_score.score >= 0.5
+                                            ? 'bg-yellow-100 text-yellow-800'
+                                            : 'bg-red-100 text-red-800'
                                       }`}
                                     >
-                                      {verification.success ? 'Success' : 'Failed'}
+                                      Score: {(item.programmatic_score.score * 10).toFixed(1)}/10
                                     </span>
-                                  </div>
-                                  <div className="flex gap-2">
-                                    {verification.share_link && (
-                                      <a
-                                        href={verification.share_link}
-                                        target="_blank"
-                                        rel="noopener noreferrer"
-                                        className="px-2 py-0.5 text-xs border rounded hover:bg-gray-50 flex items-center"
-                                      >
-                                        <Share2 className="w-3 h-3 mr-1" />
-                                        Share
-                                      </a>
+                                    {item.programmatic_score.verification_type && (
+                                      <span className="text-xs text-gray-600">
+                                        Type: {item.programmatic_score.verification_type}
+                                      </span>
+                                    )}
+                                    {item.programmatic_score.execution_time_ms && (
+                                      <span className="text-xs text-gray-500">
+                                        {(item.programmatic_score.execution_time_ms / 1000).toFixed(
+                                          1
+                                        )}
+                                        s
+                                      </span>
                                     )}
                                   </div>
+                                  <span className="text-xs text-gray-500">
+                                    {isoToLocalTimestamp(item.programmatic_score.timestamp)}
+                                  </span>
                                 </div>
-                                {/* Verification Reason */}
-                                {verification.golden_reason && (
+                                {/* Display metadata information */}
+                                {item.programmatic_score.metadata && (
                                   <div className="mt-2 text-xs">
                                     <span className="font-semibold text-gray-700">
-                                      Reason:
+                                      Verification Details:
                                     </span>
-                                    <div className="mt-1 text-gray-600 leading-relaxed">
-                                      <p>{verification.golden_reason}</p>
+                                    <div className="mt-1 space-y-1 text-gray-600">
+                                      {Object.entries(item.programmatic_score.metadata).map(
+                                        ([key, value]) => (
+                                          <div key={key} className="pl-2">
+                                            • {key.replace(/_/g, ' ')}:{' '}
+                                            <span className="font-mono">{String(value)}</span>
+                                          </div>
+                                        )
+                                      )}
                                     </div>
                                   </div>
                                 )}
                               </div>
-                            ))}
-                          </div>
-                        </div>
-                      )}
-
-                      {/* Expanded Programmatic Scores for Shortcut */}
-                      {run.kind === 'shortcut' && item.programmatic_score && expandedProgrammaticScores.has(item.id) && (
-                        <div className="mt-3 p-3 bg-indigo-50 border border-indigo-200 rounded">
-                          <div className="flex items-center mb-2">
-                            <span className="text-xs font-semibold text-indigo-800">
-                              Programmatic Verification Details (1 trial)
-                            </span>
-                          </div>
-                          <div className="space-y-2">
-                            <div className="p-2 bg-white rounded border border-indigo-100">
-                              <div className="flex justify-between items-center">
-                                <div className="flex items-center gap-3">
-                                  <span className="text-xs font-mono">
-                                    Trial #1
-                                  </span>
-                                  <span
-                                    className={`px-2 py-0.5 rounded text-xs font-medium ${
-                                      item.programmatic_score.score >= 0.8
-                                        ? 'bg-green-100 text-green-800'
-                                        : item.programmatic_score.score >= 0.5
-                                          ? 'bg-yellow-100 text-yellow-800'
-                                          : 'bg-red-100 text-red-800'
-                                    }`}
-                                  >
-                                    Score: {(item.programmatic_score.score * 10).toFixed(1)}/10
-                                  </span>
-                                  {item.programmatic_score.verification_type && (
-                                    <span className="text-xs text-gray-600">
-                                      Type: {item.programmatic_score.verification_type}
-                                    </span>
-                                  )}
-                                  {item.programmatic_score.execution_time_ms && (
-                                    <span className="text-xs text-gray-500">
-                                      {(item.programmatic_score.execution_time_ms / 1000).toFixed(1)}s
-                                    </span>
-                                  )}
-                                </div>
-                                <span className="text-xs text-gray-500">
-                                  {isoToLocalTimestamp(item.programmatic_score.timestamp)}
-                                </span>
-                              </div>
-                              {/* Display metadata information */}
-                              {item.programmatic_score.metadata && (
-                                <div className="mt-2 text-xs">
-                                  <span className="font-semibold text-gray-700">
-                                    Verification Details:
-                                  </span>
-                                  <div className="mt-1 space-y-1 text-gray-600">
-                                    {Object.entries(item.programmatic_score.metadata).map(([key, value]) => (
-                                      <div key={key} className="pl-2">
-                                        • {key.replace(/_/g, ' ')}: <span className="font-mono">{String(value)}</span>
-                                      </div>
-                                    ))}
-                                  </div>
-                                </div>
-                              )}
                             </div>
                           </div>
-                        </div>
-                      )}
+                        )}
 
                       {/* Grading Form */}
                       {selectedGradeRun === item.id && (
-                        <div className="ml-8 mt-3 p-3 bg-white border border-gray-200 rounded">
+                        <div className="mt-3 ml-8 rounded border border-gray-200 bg-white p-3">
                           <SimpleGradingForm
                             taskId={`${run.id}_${taskGroup.id}_${item.id}`}
                             onSubmit={async (formData) => {
@@ -812,19 +898,38 @@ function OldUnifiedCard({ run, availableTests, gradingData, setGradingData }: {
                                 tags: [],
                                 // Convert form data
                                 tabs_graded: parseInt(formData.tabs_graded),
-                                accuracy_completeness_score: parseInt(formData.accuracy_completeness_score),
-                                accuracy_cell_contents_score: parseInt(formData.accuracy_cell_contents_score),
-                                accuracy_cell_placement_score: parseInt(formData.accuracy_cell_placement_score),
+                                accuracy_completeness_score: parseInt(
+                                  formData.accuracy_completeness_score
+                                ),
+                                accuracy_cell_contents_score: parseInt(
+                                  formData.accuracy_cell_contents_score
+                                ),
+                                accuracy_cell_placement_score: parseInt(
+                                  formData.accuracy_cell_placement_score
+                                ),
                                 accuracy_comments: formData.accuracy_comments || '',
-                                format_column_widths_score: parseInt(formData.format_column_widths_score),
+                                format_column_widths_score: parseInt(
+                                  formData.format_column_widths_score
+                                ),
                                 format_alignment_score: parseInt(formData.format_alignment_score),
-                                format_decimal_places_score: parseInt(formData.format_decimal_places_score),
+                                format_decimal_places_score: parseInt(
+                                  formData.format_decimal_places_score
+                                ),
                                 format_colors_score: parseInt(formData.format_colors_score),
-                                format_negative_numbers_score: parseInt(formData.format_negative_numbers_score),
-                                format_thousands_separator_score: parseInt(formData.format_thousands_separator_score),
+                                format_negative_numbers_score: parseInt(
+                                  formData.format_negative_numbers_score
+                                ),
+                                format_thousands_separator_score: parseInt(
+                                  formData.format_thousands_separator_score
+                                ),
                                 format_comments: formData.format_comments || ''
                               };
-                              setGradingData(prev => new Map(prev.set(`${run.id}_${taskGroup.id}_${item.id}`, gradingData)));
+                              setGradingData(
+                                (prev) =>
+                                  new Map(
+                                    prev.set(`${run.id}_${taskGroup.id}_${item.id}`, gradingData)
+                                  )
+                              );
                               setSelectedGradeRun(null);
                             }}
                             onCancel={() => setSelectedGradeRun(null)}
@@ -833,18 +938,19 @@ function OldUnifiedCard({ run, availableTests, gradingData, setGradingData }: {
                               run.kind === 'shortcut' && item.output_file
                                 ? `${MODAL_API_BASE_URL}/files${item.output_file.replace('/data/', '/')}`
                                 : run.kind === 'longcut' && item.output_file
-                                ? `${MODAL_API_BASE_URL}/files${item.output_file}`
-                                : undefined
+                                  ? `${MODAL_API_BASE_URL}/files${item.output_file}`
+                                  : undefined
                             }
                             testCase={(() => {
                               // Find test case for this task (like existing LongcutCard does)
-                              const testCase = availableTests.find((t: TestCase) => t.task_id === taskGroup.id);
-                              
+                              const testCase = availableTests.find(
+                                (t: TestCase) => t.task_id === taskGroup.id
+                              );
+
                               if (testCase) {
                                 return testCase;
                               }
-                              
-                              
+
                               // Fallback if no test case found
                               return {
                                 task_id: taskGroup.id,
@@ -864,7 +970,7 @@ Added ranges: TBD
 Deleted ranges: TBD  
 Formula changes: TBD  
 Formatting changes: TBD`,
-                                tags: ["task", taskGroup.id.split('_')[0] || "unknown"]
+                                tags: ['task', taskGroup.id.split('_')[0] || 'unknown']
                               };
                             })()}
                           />
@@ -872,74 +978,112 @@ Formatting changes: TBD`,
                       )}
 
                       {/* Expanded programmatic scores for Longcut - detailed display */}
-                      {run.kind === 'longcut' && expandedProgrammaticScores.has(item.id) && item.verifications && (
-                        <div className="ml-8 mt-2 p-3 bg-indigo-50 border border-indigo-200 rounded">
-                          <div className="text-xs font-semibold text-indigo-800 mb-2">
-                            Programmatic Verification Details ({item.verifications[0]?.metadata?.programmaticScores?.length || 0} trial{(item.verifications[0]?.metadata?.programmaticScores?.length || 0) > 1 ? 's' : ''})
-                          </div>
-                          <div className="space-y-2">
-                            {(item.verifications[0]?.metadata?.programmaticScores || []).map((ps: any, idx: number) => (
-                              <div key={ps.trial_number || idx} className="p-2 bg-white rounded border border-indigo-100">
-                                <div className="flex justify-between items-center mb-2">
-                                  <div className="flex items-center gap-3">
-                                    <span className="text-xs font-mono">Trial #{ps.trial_number || idx}</span>
-                                    <span className={`text-xs font-medium ${
-                                      ps.score && ps.score >= 8 ? 'text-green-600' :
-                                      ps.score && ps.score >= 5 ? 'text-yellow-600' :
-                                      'text-red-600'
-                                    }`}>
-                                      Score: {ps.score ? ps.score.toFixed(1) : '0'}/10
-                                    </span>
-                                    <span className="text-xs text-gray-600">
-                                      Type: accuracy_verification
-                                    </span>
-                                    {ps.execution_time_ms && (
-                                      <span className="text-xs text-gray-500">
-                                        {(ps.execution_time_ms / 1000).toFixed(1)}s
-                                      </span>
-                                    )}
-                                  </div>
-                                  <span className="text-xs text-gray-500">
-                                    {isoToLocalTimestamp(ps.timestamp || item.timestamp)}
-                                  </span>
-                                </div>
-                                <div className="text-xs">
-                                  <div className="font-semibold text-gray-700 mb-1">Verification Details:</div>
-                                  <div className="space-y-0.5 text-gray-600">
-                                    <div>• Method: {ps.metadata?.verification_method || 'accuracy_verification'}</div>
-                                    <div>• Test ID: {ps.metadata?.test_id || taskGroup.id}</div>
-                                    <div>• Input: {ps.metadata?.input_file ? ps.metadata.input_file.split('/').pop() : 'initial_file.xlsx'}</div>
-                                    <div>• Output: {ps.metadata?.output_file ? ps.metadata.output_file.split('/').pop() : 'output.xlsx'}</div>
-                                    {ps.metadata?.programmatic_details && (
-                                      <div>• Details: {' '}
-                                        <a
-                                          href={ps.metadata?.details_share_link || '#'}
-                                          target="_blank"
-                                          rel="noopener noreferrer"
-                                          className="font-mono text-xs text-blue-600 hover:text-blue-800 hover:underline inline-flex items-center gap-1"
+                      {run.kind === 'longcut' &&
+                        expandedProgrammaticScores.has(item.id) &&
+                        item.verifications && (
+                          <div className="mt-2 ml-8 rounded border border-indigo-200 bg-indigo-50 p-3">
+                            <div className="mb-2 text-xs font-semibold text-indigo-800">
+                              Programmatic Verification Details (
+                              {item.verifications[0]?.metadata?.programmaticScores?.length || 0}{' '}
+                              trial
+                              {(item.verifications[0]?.metadata?.programmaticScores?.length || 0) >
+                              1
+                                ? 's'
+                                : ''}
+                              )
+                            </div>
+                            <div className="space-y-2">
+                              {(item.verifications[0]?.metadata?.programmaticScores || []).map(
+                                (ps: any, idx: number) => (
+                                  <div
+                                    key={ps.trial_number || idx}
+                                    className="rounded border border-indigo-100 bg-white p-2"
+                                  >
+                                    <div className="mb-2 flex items-center justify-between">
+                                      <div className="flex items-center gap-3">
+                                        <span className="font-mono text-xs">
+                                          Trial #{ps.trial_number || idx}
+                                        </span>
+                                        <span
+                                          className={`text-xs font-medium ${
+                                            ps.score && ps.score >= 8
+                                              ? 'text-green-600'
+                                              : ps.score && ps.score >= 5
+                                                ? 'text-yellow-600'
+                                                : 'text-red-600'
+                                          }`}
                                         >
-                                          {ps.metadata.programmatic_details.split('/').pop()}
-                                          <ExternalLink className="w-3 h-3" />
-                                        </a>
+                                          Score: {ps.score ? ps.score.toFixed(1) : '0'}/10
+                                        </span>
+                                        <span className="text-xs text-gray-600">
+                                          Type: accuracy_verification
+                                        </span>
+                                        {ps.execution_time_ms && (
+                                          <span className="text-xs text-gray-500">
+                                            {(ps.execution_time_ms / 1000).toFixed(1)}s
+                                          </span>
+                                        )}
                                       </div>
-                                    )}
-                                    {!ps.metadata?.programmatic_details && (ps.metadata?.details || ps.reason) && (
-                                      <>
-                                        <div>• Details:</div>
-                                        <div className="ml-2 p-2 bg-blue-50 rounded text-xs leading-relaxed whitespace-pre-wrap">
-                                          <ReactMarkdown remarkPlugins={[remarkGfm]}>
-                                            {ps.metadata?.details || ps.reason}
-                                          </ReactMarkdown>
+                                      <span className="text-xs text-gray-500">
+                                        {isoToLocalTimestamp(ps.timestamp || item.timestamp)}
+                                      </span>
+                                    </div>
+                                    <div className="text-xs">
+                                      <div className="mb-1 font-semibold text-gray-700">
+                                        Verification Details:
+                                      </div>
+                                      <div className="space-y-0.5 text-gray-600">
+                                        <div>
+                                          • Method:{' '}
+                                          {ps.metadata?.verification_method ||
+                                            'accuracy_verification'}
                                         </div>
-                                      </>
-                                    )}
+                                        <div>• Test ID: {ps.metadata?.test_id || taskGroup.id}</div>
+                                        <div>
+                                          • Input:{' '}
+                                          {ps.metadata?.input_file
+                                            ? ps.metadata.input_file.split('/').pop()
+                                            : 'initial_file.xlsx'}
+                                        </div>
+                                        <div>
+                                          • Output:{' '}
+                                          {ps.metadata?.output_file
+                                            ? ps.metadata.output_file.split('/').pop()
+                                            : 'output.xlsx'}
+                                        </div>
+                                        {ps.metadata?.programmatic_details && (
+                                          <div>
+                                            • Details:{' '}
+                                            <a
+                                              href={ps.metadata?.details_share_link || '#'}
+                                              target="_blank"
+                                              rel="noopener noreferrer"
+                                              className="inline-flex items-center gap-1 font-mono text-xs text-blue-600 hover:text-blue-800 hover:underline"
+                                            >
+                                              {ps.metadata.programmatic_details.split('/').pop()}
+                                              <ExternalLink className="h-3 w-3" />
+                                            </a>
+                                          </div>
+                                        )}
+                                        {!ps.metadata?.programmatic_details &&
+                                          (ps.metadata?.details || ps.reason) && (
+                                            <>
+                                              <div>• Details:</div>
+                                              <div className="ml-2 rounded bg-blue-50 p-2 text-xs leading-relaxed whitespace-pre-wrap">
+                                                <ReactMarkdown remarkPlugins={[remarkGfm]}>
+                                                  {ps.metadata?.details || ps.reason}
+                                                </ReactMarkdown>
+                                              </div>
+                                            </>
+                                          )}
+                                      </div>
+                                    </div>
                                   </div>
-                                </div>
-                              </div>
-                            ))}
+                                )
+                              )}
+                            </div>
                           </div>
-                        </div>
-                      )}
+                        )}
                     </div>
                   );
                 })}
@@ -982,24 +1126,25 @@ export const BenchmarkRunsList = memo(function BenchmarkRunsList({
   // Filter runs based on search
   const filteredRuns = runs.filter((run) => {
     if (!searchFilter) return true;
-    
+
     const searchLower = searchFilter.toLowerCase();
-    
+
     // Get run identifier (handle different run types)
     const runId = run.id || (run as any).run_id || (run as any).benchmark_id || '';
-    
+
     return (
       runId.toLowerCase().includes(searchLower) ||
-      run.groups?.some(group => 
-        group.id?.toLowerCase().includes(searchLower) ||
-        group.items?.some(item => item.id?.toLowerCase().includes(searchLower))
+      run.groups?.some(
+        (group) =>
+          group.id?.toLowerCase().includes(searchLower) ||
+          group.items?.some((item) => item.id?.toLowerCase().includes(searchLower))
       )
     );
   });
 
   return (
     <Card className="mt-6">
-      <div className="p-4 border-b">
+      <div className="border-b p-4">
         <div className="flex items-center justify-between">
           <h3 className="text-lg font-semibold">All Benchmark Runs</h3>
           <div className="flex items-center gap-2">
@@ -1010,7 +1155,7 @@ export const BenchmarkRunsList = memo(function BenchmarkRunsList({
               className="w-64"
             />
             <Button onClick={onRefresh} variant="outline" size="sm">
-              <RefreshCw className="w-4 h-4" />
+              <RefreshCw className="h-4 w-4" />
             </Button>
           </div>
         </div>
@@ -1018,20 +1163,20 @@ export const BenchmarkRunsList = memo(function BenchmarkRunsList({
 
       <div className="p-4">
         {loading ? (
-          <div className="flex items-center justify-center h-64">
-            <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-600"></div>
+          <div className="flex h-64 items-center justify-center">
+            <div className="h-8 w-8 animate-spin rounded-full border-b-2 border-blue-600"></div>
           </div>
         ) : filteredRuns.length === 0 ? (
-          <div className="text-center py-12">
+          <div className="py-12 text-center">
             <p className="text-gray-500">No benchmark runs found</p>
           </div>
         ) : (
           <div className="space-y-3">
             {filteredRuns.map((run) => (
-              <ConsistentUnifiedCard 
-                key={run.id} 
-                run={run} 
-                availableTests={availableTests} 
+              <ConsistentUnifiedCard
+                key={run.id}
+                run={run}
+                availableTests={availableTests}
                 gradingData={gradingData}
                 setGradingData={setGradingData}
                 onLoadFullData={onLoadFullData}
