@@ -1,19 +1,24 @@
 """Execution queries (Layer 2) - Domain-specific query interface."""
 
-from typing import List, Dict, Any, Optional, Union
-from datetime import datetime
-from dataclasses import dataclass
 import json
+from dataclasses import dataclass
+from datetime import datetime
+from typing import Any, Dict, List, Optional, Union
 
-from fundamental_ocean.db.database import Database
 from fundamental_ocean.db.analyses import ExecutionAnalysisQueries
+from fundamental_ocean.db.database import Database
+from fundamental_ocean.db.helpers import (
+    filter_builder,
+    model_converter,
+    query_builder,
+    verification_operations,
+)
 from fundamental_ocean.models import (
-    BenchmarkExecutionResponse,
-    UserExecutionResponse,
-    AgentTrace,
-    VerificationResultResponse,
     BenchmarkExecution,
+    BenchmarkExecutionResponse,
     UserExecution,
+    UserExecutionResponse,
+    VerificationResult,
 )
 
 
@@ -26,7 +31,9 @@ class CreatedExecution:
     2. Pydantic models are immutable - we can't add the ID to them
     3. create_with_verifications() needs both the ID and original fields
     """
+
     id: str  # Database-generated UUID
+    trace_id: str  # Ocean trace ID
     benchmark_run_id: Optional[str]  # From BenchmarkExecution
     task_id: Optional[str]  # From both execution types
 
@@ -101,55 +108,26 @@ class ExecutionQueries:
                 if execution.execution_analyses:
                     print(f"Execution has {len(execution.execution_analyses)} analyses")
         """
-        # Build WHERE clauses for non-aggregate conditions
-        where_clauses = []
+        # Build WHERE and HAVING clauses using filter builder
+        where_clauses, having_clauses = filter_builder.build_filters(
+            benchmark_run_id=benchmark_run_id,
+            task_id=task_id,
+            agent_name=agent_name,
+            model=model,
+            code_execution_environment=code_execution_environment,
+            min_score=min_score,
+            max_score=max_score,
+            min_duration_ms=min_duration_ms,
+            max_duration_ms=max_duration_ms,
+            started_after=started_after,
+            started_before=started_before,
+            source=source,
+            trace_type=trace_type,
+            filter=filter,
+        )
 
-        if benchmark_run_id:
-            where_clauses.append(f"t.benchmark_run_id = '{benchmark_run_id}'")
-        if task_id:
-            where_clauses.append(f"t.task_id = '{task_id}'")
-        if agent_name:
-            where_clauses.append(f"at.agent_name = '{agent_name}'")
-        if model:
-            where_clauses.append(f"at.model = '{model}'")
-        if code_execution_environment:
-            where_clauses.append(
-                f"t.code_execution_environment = '{code_execution_environment}'"
-            )
-        if min_duration_ms:
-            where_clauses.append(f"t.duration_ms >= {min_duration_ms}")
-        if max_duration_ms:
-            where_clauses.append(f"t.duration_ms <= {max_duration_ms}")
-        if started_after:
-            where_clauses.append(f"t.started_at >= '{started_after.isoformat()}'")
-        if started_before:
-            where_clauses.append(f"t.started_at <= '{started_before.isoformat()}'")
-        if source:
-            where_clauses.append(f"t.source = '{source}'")
-        if trace_type:
-            where_clauses.append(f"t.trace_type = '{trace_type}'")
-
-        # Build HAVING clauses for aggregate conditions
-        having_clauses = []
-
-        if min_score is not None:
-            having_clauses.append(f"AVG(vr.score) >= {min_score}")
-        if max_score is not None:
-            having_clauses.append(f"AVG(vr.score) <= {max_score}")
-
-        # Add custom filter (can contain WHERE or HAVING conditions)
-        if filter:
-            # Simple heuristic: if it contains aggregates, add to HAVING, else WHERE
-            if any(
-                agg in filter.upper()
-                for agg in ["AVG(", "COUNT(", "SUM(", "MIN(", "MAX("]
-            ):
-                having_clauses.append(filter)
-            else:
-                where_clauses.append(filter)
-
-        # Build the query
-        query = self._build_query(where_clauses, having_clauses, limit)
+        # Build the query using query builder
+        query = query_builder.build_select_query(where_clauses, having_clauses, limit)
 
         # Execute main query
         results = self.db.execute(query)
@@ -157,131 +135,41 @@ class ExecutionQueries:
         # Fetch full verification details for each execution
         for result in results:
             if result.get("verification_ids"):
-                # Query for full verification details
-                verifications_query = """
-                SELECT
-                    vr.verification_id,
-                    vr.trace_id,
-                    vr.task_id,
-                    vr.benchmark_run_id,
-                    vr.type as verification_type,
-                    vr.score,
-                    vr.reason,
-                    vr.output_files,
-                    vr.started_at as verification_started_at,
-                    vr.ended_at as verification_ended_at,
-                    vr.duration_ms as verification_duration_ms,
-                    vr.metadata as verification_metadata,
-                    -- Include verifier agent trace if exists
-                    CASE
-                        WHEN vr.verifier_trace_id IS NOT NULL THEN
-                            jsonb_build_object(
-                                'id', vat.id,
-                                'agent_name', vat.agent_name,
-                                'trace_id', vat.trace_id,
-                                'message_history', vat.message_history,
-                                'tools', vat.tools,
-                                'model', vat.model,
-                                'langgraph_trace', vat.langgraph_trace,
-                                'created_at', vat.created_at
-                            )
-                        ELSE NULL
-                    END as verifier_agent_trace
-                FROM verification_results vr
-                LEFT JOIN agent_traces vat ON vr.verifier_trace_id = vat.id
-                WHERE vr.trace_id = %s
-                ORDER BY vr.verification_id
-                """
-
-                verifications = self.db.execute(
-                    verifications_query, (result["trace_id"],)
+                verifications = verification_operations.fetch_verifications(
+                    self.db, result["trace_id"]
                 )
                 result["verifications"] = verifications
             else:
                 result["verifications"] = []
 
-        # Convert results to model instances
-        return self._convert_to_models(results)
+        # Convert results to model instances using model converter
+        return model_converter.to_response_models(results, self.db, self.analyses)
 
-    def _build_query(
-        self, where_clauses: List[str], having_clauses: List[str], limit: Optional[int]
-    ) -> str:
-        """Build the SQL query for executions.
-
-        This query returns full data including agent traces and aggregated verification stats.
-        Full verification details are fetched separately.
-        """
-        query = """
-        SELECT
-            t.id as trace_id,
-            t.trace_type,
-            t.task_id,
-            t.benchmark_run_id,
-            t.agent_trace_id,
-            t.code_execution_environment,
-            t.started_at,
-            t.ended_at,
-            t.duration_ms,
-            t.source,
-            t.verification_ids,
-            -- Full agent trace content
-            jsonb_build_object(
-                'id', at.id,
-                'agent_name', at.agent_name,
-                'trace_id', at.trace_id,
-                'message_history', at.message_history,
-                'tools', at.tools,
-                'model', at.model,
-                'langgraph_trace', at.langgraph_trace,
-                'created_at', at.created_at
-            ) as agent_trace,
-            -- Aggregate verification scores
-            ROUND(AVG(vr.score)::numeric, 2) as avg_verification_score,
-            COUNT(vr.verification_id) as verification_count,
-            ROUND(MIN(vr.score)::numeric, 2) as min_verification_score,
-            ROUND(MAX(vr.score)::numeric, 2) as max_verification_score
-        FROM traces t
-        LEFT JOIN agent_traces at ON t.agent_trace_id = at.id
-        LEFT JOIN verification_results vr ON t.id = vr.trace_id
-        """
-
-        if where_clauses:
-            query += " WHERE " + " AND ".join(where_clauses)
-
-        query += """
-        GROUP BY t.id, t.trace_type, t.task_id, t.benchmark_run_id, t.agent_trace_id,
-                 t.code_execution_environment, t.started_at, t.ended_at, t.duration_ms,
-                 t.source, t.verification_ids, at.id, at.agent_name, at.trace_id,
-                 at.message_history, at.tools, at.model, at.langgraph_trace, at.created_at
-        """
-
-        if having_clauses:
-            query += " HAVING " + " AND ".join(having_clauses)
-
-        query += " ORDER BY avg_verification_score DESC NULLS LAST, t.started_at DESC"
-
-        if limit:
-            query += f" LIMIT {limit}"
-
-        return query
-
-    def get(self, trace_id: str) -> Optional[Union[BenchmarkExecutionResponse, UserExecutionResponse]]:
-        """Get a single execution by trace ID with execution analyses.
+    def get(
+        self, execution_id: Optional[str] = None, trace_id: Optional[str] = None
+    ) -> Optional[Union[BenchmarkExecutionResponse, UserExecutionResponse]]:
+        """Get a single execution by execution ID or trace ID with execution analyses.
 
         Args:
-            trace_id: The trace ID (UUID) to retrieve
+            execution_id: The execution ID (database UUID from traces table) to retrieve
+            trace_id: Alternative parameter name for execution_id (for backwards compatibility)
 
         Returns:
             Execution dictionary with execution analyses or None if not found
 
         Example:
-            execution = ocean.executions.get("abc-123-uuid")
+            execution = ocean.executions.get(execution_id="abc-123-uuid")
             if execution:
                 print(f"Score: {execution['avg_verification_score']}")
                 if execution.execution_analyses:
                     print(f"Found {len(execution.execution_analyses)} analyses")
         """
-        results = self.query(filter=f"t.id = '{trace_id}'", limit=1)
+        if not execution_id and not trace_id:
+            raise ValueError("Must specify either execution_id or trace_id")
+        if trace_id:
+            results = self.query(filter=f"t.id = '{trace_id}'", limit=1)
+        else:
+            results = self.query(filter=f"t.id = '{execution_id}'", limit=1)
         return results[0] if results else None
 
     def count(self, **kwargs) -> int:
@@ -299,57 +187,15 @@ class ExecutionQueries:
                 min_score=8.0
             )
         """
-        # Build WHERE and HAVING clauses same as query()
-        # But use COUNT query instead
-        where_clauses = []
-        having_clauses = []
+        # Extract limit before passing to build_filters (it's not a filter parameter)
+        kwargs_copy = kwargs.copy()
+        kwargs_copy.pop("limit", None)  # Remove limit if present
 
-        # Extract filter parameters (same logic as query())
-        if kwargs.get("benchmark_run_id"):
-            where_clauses.append(f"t.benchmark_run_id = '{kwargs['benchmark_run_id']}'")
-        if kwargs.get("task_id"):
-            where_clauses.append(f"t.task_id = '{kwargs['task_id']}'")
-        if kwargs.get("agent_name"):
-            where_clauses.append(f"at.agent_name = '{kwargs['agent_name']}'")
-        if kwargs.get("code_execution_environment"):
-            where_clauses.append(
-                f"t.code_execution_environment = '{kwargs['code_execution_environment']}'"
-            )
+        # Build WHERE and HAVING clauses using filter builder
+        where_clauses, having_clauses = filter_builder.build_filters(**kwargs_copy)
 
-        if kwargs.get("min_score") is not None:
-            having_clauses.append(f"AVG(vr.score) >= {kwargs['min_score']}")
-        if kwargs.get("max_score") is not None:
-            having_clauses.append(f"AVG(vr.score) <= {kwargs['max_score']}")
-
-        if kwargs.get("filter"):
-            filter_str = kwargs["filter"]
-            if any(
-                agg in filter_str.upper()
-                for agg in ["AVG(", "COUNT(", "SUM(", "MIN(", "MAX("]
-            ):
-                having_clauses.append(filter_str)
-            else:
-                where_clauses.append(filter_str)
-
-        # Build COUNT query
-        query = """
-        SELECT COUNT(*) as count
-        FROM (
-            SELECT t.id
-            FROM traces t
-            LEFT JOIN agent_traces at ON t.agent_trace_id = at.id
-            LEFT JOIN verification_results vr ON t.id = vr.trace_id
-        """
-
-        if where_clauses:
-            query += " WHERE " + " AND ".join(where_clauses)
-
-        query += " GROUP BY t.id"
-
-        if having_clauses:
-            query += " HAVING " + " AND ".join(having_clauses)
-
-        query += ") as subquery"
+        # Build COUNT query using query builder
+        query = query_builder.build_count_query(where_clauses, having_clauses)
 
         result = self.db.execute(query)
         return result[0]["count"] if result else 0
@@ -357,13 +203,13 @@ class ExecutionQueries:
     def create(
         self,
         execution: Union[BenchmarkExecution, UserExecution],
-        verifications: Optional[List[Dict[str, Any]]] = None
+        verifications: Optional[List[VerificationResult]] = None,
     ) -> CreatedExecution:
         """Create a new execution with optional verifications.
 
         Args:
-            execution: BenchmarkExecution or UserExecution model instance
-            verifications: Optional list of verification dicts to create atomically
+            execution: BenchmarkExecution or UserExecution model instance (must include agent_trace)
+            verifications: Optional list of VerificationResult model instances to create atomically
 
         Returns:
             CreatedExecution with database-generated ID and key fields
@@ -372,18 +218,27 @@ class ExecutionQueries:
             # Create execution without verifications
             execution = BenchmarkExecution(
                 benchmark_run_id="benchmark_20250101_120000_abc12345",
-                task_id="Task_1"
+                task_id="Task_1",
+                agent_trace=AgentTrace(
+                    agent_name="longcut",
+                    trace_id="trace_123",
+                    message_history=[],
+                    model="gpt-4"
+                )
             )
             result = ocean.executions.create(execution)
 
             # Create execution with verifications atomically
             verifications = [
-                {
-                    "verification_id": "v0",
-                    "type": "agent",
-                    "score": 9.5,
-                    "reason": "Correct implementation"
-                }
+                VerificationResult(
+                    verification_id="v0",
+                    task_id="Task_1",
+                    benchmark_run_id="benchmark_20250101_120000_abc12345",
+                    trace_id="",  # Will be auto-populated
+                    type="agent",
+                    score=9.5,
+                    reason="Correct implementation"
+                )
             ]
             result = ocean.executions.create(execution, verifications)
         """
@@ -394,98 +249,350 @@ class ExecutionQueries:
             trace_type = "benchmark"  # Automated benchmark run
             source = "benchmark"
         else:
-            trace_type = "user"       # Manual user interaction
+            trace_type = "user"  # Manual user interaction
             source = "user"
+
+        # Agent trace is required
+        if not execution.agent_trace:
+            raise ValueError("agent_trace is required for all executions")
+
+        # Extract agent_trace as a model before converting to dict
+        agent_trace = execution.agent_trace
 
         # Prepare data for insertion by converting the execution model to a dictionary
         # exclude_unset=True means only fields that were explicitly set are included
         data = execution.model_dump(exclude_unset=True)
-        data['trace_type'] = trace_type  # Add required database fields
-        data['source'] = source
+
+        # Remove agent_trace from data since it will be inserted separately
+        data.pop("agent_trace", None)
+
+        # Convert agent_trace model to dict for database insertion
+        agent_trace_data = agent_trace.model_dump(exclude_unset=True)
+
+        data["trace_type"] = trace_type  # Add required database fields
+        data["source"] = source
 
         # Handle optional fields - set defaults and convert dicts to JSON
         # These fields are optional in the database schema but required for the INSERT query
-        for field in ['code_execution_environment', 'output_files', 'metadata', 'execution_context']:
+        for field in [
+            "code_execution_environment",
+            "output_files",
+            "metadata",
+            "execution_context",
+        ]:
             if field not in data:
                 # Field is missing from the execution model - set to NULL for database
                 # This prevents KeyError when building the INSERT query
                 data[field] = None
-            elif field in ['metadata', 'execution_context'] and isinstance(data[field], dict):
+            elif field in ["metadata", "execution_context"] and isinstance(
+                data[field], dict
+            ):
                 # These fields are JSONB columns in PostgreSQL and require JSON strings, not Python dicts
                 # Convert Python dict to JSON string for database compatibility
                 data[field] = json.dumps(data[field])
 
-        # Build INSERT query with all required and optional fields
-        # The query uses parameterized placeholders (%(field_name)s) to prevent SQL injection
-        # RETURNING * gives us back the inserted row with generated ID and timestamps
-        query = """
-            INSERT INTO traces (
-                trace_type, source, benchmark_run_id, task_id,
-                code_execution_environment, output_files, metadata, execution_context
-            )
-            VALUES (
-                %(trace_type)s, %(source)s, %(benchmark_run_id)s, %(task_id)s,
-                %(code_execution_environment)s, %(output_files)s, %(metadata)s, %(execution_context)s
-            )
-            RETURNING *
-        """
+        # Always use a transaction since we need to insert agent_trace first
+        with self.db.transaction():
+            # Insert agent_trace first and get its ID
+            agent_trace_query = """
+                INSERT INTO agent_traces (
+                    agent_name, trace_id, message_history, tools, model, langgraph_trace
+                )
+                VALUES (
+                    %(agent_name)s, %(trace_id)s, %(message_history)s, %(tools)s, %(model)s, %(langgraph_trace)s
+                )
+                RETURNING id
+            """
 
-        # If verifications are provided, use a transaction for atomic operation
-        if verifications:
-            with self.db.transaction():
-                # Execute the INSERT query with the prepared data
-                result = self.db.execute(query, data)
-                if not result or len(result) == 0:
-                    raise Exception("Failed to create execution")
-
-                created_execution = CreatedExecution(
-                    id=result[0]['id'],
-                    benchmark_run_id=getattr(execution, 'benchmark_run_id', None),
-                    task_id=getattr(execution, 'task_id', None)
+            # Convert message_history and other JSONB fields to JSON strings
+            if isinstance(agent_trace_data.get("message_history"), list):
+                agent_trace_data["message_history"] = json.dumps(
+                    agent_trace_data["message_history"]
+                )
+            if isinstance(agent_trace_data.get("tools"), dict):
+                agent_trace_data["tools"] = json.dumps(agent_trace_data["tools"])
+            if agent_trace_data.get("langgraph_trace") and not isinstance(
+                agent_trace_data["langgraph_trace"], str
+            ):
+                agent_trace_data["langgraph_trace"] = json.dumps(
+                    agent_trace_data["langgraph_trace"]
                 )
 
-                # Create all verifications linked to this execution
-                for verification in verifications:
-                    # Prepare verification data (already a dict)
-                    v_data = verification.copy() if isinstance(verification, dict) else verification.model_dump(exclude_unset=True)
-                    v_data['trace_id'] = created_execution.id
+            # Handle optional fields for agent_trace
+            for field in ["tools", "langgraph_trace"]:
+                if field not in agent_trace_data:
+                    agent_trace_data[field] = None
 
-                    # Ensure required fields are present
-                    if 'task_id' not in v_data and hasattr(execution, 'task_id'):
-                        v_data['task_id'] = execution.task_id
-                    if 'benchmark_run_id' not in v_data and hasattr(execution, 'benchmark_run_id'):
-                        v_data['benchmark_run_id'] = execution.benchmark_run_id
+            agent_trace_result = self.db.execute(agent_trace_query, agent_trace_data)
+            if not agent_trace_result or len(agent_trace_result) == 0:
+                raise Exception("Failed to create agent trace")
 
-                    v_query = """
-                        INSERT INTO verification_results (
-                            verification_id, trace_id, task_id, benchmark_run_id,
-                            type, score, reason, output_files, metadata
-                        )
-                        VALUES (
-                            %(verification_id)s, %(trace_id)s, %(task_id)s, %(benchmark_run_id)s,
-                            %(type)s, %(score)s, %(reason)s, %(output_files)s, %(metadata)s
-                        )
-                    """
+            agent_trace_id = agent_trace_result[0]["id"]
 
-                    # Handle optional fields with defaults
-                    for field in ['output_files', 'metadata', 'reason']:
-                        if field not in v_data:
-                            v_data[field] = None
+            # Add agent_trace_id to the traces data
+            data["agent_trace_id"] = agent_trace_id
 
-                    self.db.execute(v_query, v_data)
+            # Build INSERT query with all required and optional fields including agent_trace_id
+            # The query uses parameterized placeholders (%(field_name)s) to prevent SQL injection
+            # RETURNING * gives us back the inserted row with generated ID and timestamps
+            query = """
+                INSERT INTO traces (
+                    trace_type, source, benchmark_run_id, task_id,
+                    agent_trace_id, code_execution_environment, output_files, metadata, execution_context
+                )
+                VALUES (
+                    %(trace_type)s, %(source)s, %(benchmark_run_id)s, %(task_id)s,
+                    %(agent_trace_id)s, %(code_execution_environment)s, %(output_files)s, %(metadata)s, %(execution_context)s
+                )
+                RETURNING *
+            """
 
-                return created_execution
-        else:
-            # No verifications - simple create without transaction
+            # Execute the INSERT query with the prepared data
             result = self.db.execute(query, data)
-            if result and len(result) > 0:
-                # Return a proper response object with the database-generated ID
-                return CreatedExecution(
-                    id=result[0]['id'],
-                    benchmark_run_id=getattr(execution, 'benchmark_run_id', None),
-                    task_id=getattr(execution, 'task_id', None)
+            if not result or len(result) == 0:
+                raise Exception("Failed to create execution")
+
+            created_execution = CreatedExecution(
+                id=result[0]["id"],
+                trace_id=agent_trace.trace_id,  # Ocean trace ID from agent_trace
+                benchmark_run_id=getattr(execution, "benchmark_run_id", None),
+                task_id=getattr(execution, "task_id", None),
+            )
+
+            # Create all verifications linked to this execution if provided
+            if verifications:
+                verification_operations.create_verifications(
+                    self.db, created_execution.id, verifications, execution
                 )
+
+            return created_execution
+
+    def update(
+        self,
+        execution_id: str,
+        *,
+        code_execution_environment: Optional[str] = None,
+        output_files: Optional[List[str]] = None,
+        metadata: Optional[Dict[str, Any]] = None,
+        execution_context: Optional[Dict[str, Any]] = None,
+        agent_trace_id: Optional[str] = None,
+        agent_trace: Optional[Any] = None,  # AgentTrace model instance
+        started_at: Optional[datetime] = None,
+        ended_at: Optional[datetime] = None,
+        duration_ms: Optional[int] = None,
+        verifications: Optional[List[VerificationResult]] = None,
+    ) -> Optional[Union[BenchmarkExecutionResponse, UserExecutionResponse]]:
+        """Update an execution by execution ID with optional verifications update.
+
+        Args:
+            execution_id: The execution ID (database UUID from traces.id)
+            code_execution_environment: Update execution environment (e.g., "excel", "spreadjs")
+            output_files: Update output files list
+            metadata: Update metadata (JSONB field)
+            execution_context: Update execution context (JSONB field)
+            agent_trace_id: Update agent trace ID reference (use this if you have an existing agent_trace_id)
+            agent_trace: Update with a new AgentTrace model instance (creates new agent trace and updates reference)
+            started_at: Update start timestamp
+            ended_at: Update end timestamp
+            duration_ms: Update duration in milliseconds
+            verifications: Optional list of VerificationResult model instances to replace existing verifications.
+                          If provided, all existing verifications will be deleted and replaced
+                          with the new ones atomically in a transaction.
+
+        Returns:
+            Updated execution model or None if not found
+
+        Example:
+            # Update execution environment and metadata
+            updated = ocean.executions.update(
+                "abc-123-uuid",
+                code_execution_environment="excel",
+                metadata={"version": "2.0", "notes": "Updated run"}
+            )
+
+            # Update timing information
+            updated = ocean.executions.update(
+                "abc-123-uuid",
+                ended_at=datetime.now(),
+                duration_ms=5000
+            )
+
+            # Update execution with new verifications (replaces all existing)
+            updated = ocean.executions.update(
+                "abc-123-uuid",
+                verifications=[
+                    VerificationResult(
+                        verification_id="v0",
+                        task_id="Task_1",
+                        benchmark_run_id="benchmark_20250101_120000_abc12345",
+                        trace_id="",  # Will be auto-populated
+                        type="agent",
+                        score=9.5,
+                        reason="Updated verification"
+                    )
+                ]
+            )
+
+            # Update with new agent trace
+            updated = ocean.executions.update(
+                "abc-123-uuid",
+                agent_trace=AgentTrace(
+                    agent_name="updated_agent",
+                    trace_id="trace_456",
+                    message_history=[],
+                    model="gpt-4o"
+                )
+            )
+        """
+        # Build UPDATE query dynamically based on provided parameters
+        update_fields = []
+        params = {"execution_id": execution_id}
+
+        # Handle agent_trace update if provided (creates new agent trace record)
+        new_agent_trace_id = None
+        if agent_trace is not None:
+            # Convert agent_trace model to dict
+            agent_trace_data = agent_trace.model_dump(exclude_unset=True)
+
+            # Convert JSONB fields to JSON strings
+            if isinstance(agent_trace_data.get("message_history"), list):
+                agent_trace_data["message_history"] = json.dumps(
+                    agent_trace_data["message_history"]
+                )
+            if isinstance(agent_trace_data.get("tools"), dict):
+                agent_trace_data["tools"] = json.dumps(agent_trace_data["tools"])
+            if agent_trace_data.get("langgraph_trace") and not isinstance(
+                agent_trace_data["langgraph_trace"], str
+            ):
+                agent_trace_data["langgraph_trace"] = json.dumps(
+                    agent_trace_data["langgraph_trace"]
+                )
+
+            # Handle optional fields
+            for field in ["tools", "langgraph_trace"]:
+                if field not in agent_trace_data:
+                    agent_trace_data[field] = None
+
+            # Insert new agent trace and get its ID
+            agent_trace_query = """
+                INSERT INTO agent_traces (
+                    agent_name, trace_id, message_history, tools, model, langgraph_trace
+                )
+                VALUES (
+                    %(agent_name)s, %(trace_id)s, %(message_history)s, %(tools)s, %(model)s, %(langgraph_trace)s
+                )
+                RETURNING id
+            """
+            agent_trace_result = self.db.execute(agent_trace_query, agent_trace_data)
+            if agent_trace_result and len(agent_trace_result) > 0:
+                new_agent_trace_id = agent_trace_result[0]["id"]
+                # Use this new agent_trace_id for the update
+                agent_trace_id = new_agent_trace_id
+
+        # Check which fields were provided and add them to the update
+        if code_execution_environment is not None:
+            update_fields.append(
+                "code_execution_environment = %(code_execution_environment)s"
+            )
+            params["code_execution_environment"] = code_execution_environment
+
+        if output_files is not None:
+            update_fields.append("output_files = %(output_files)s")
+            params["output_files"] = output_files
+
+        if metadata is not None:
+            update_fields.append("metadata = %(metadata)s")
+            # Convert dict to JSON string for JSONB column
+            params["metadata"] = (
+                json.dumps(metadata) if isinstance(metadata, dict) else metadata
+            )
+
+        if execution_context is not None:
+            update_fields.append("execution_context = %(execution_context)s")
+            # Convert dict to JSON string for JSONB column
+            params["execution_context"] = (
+                json.dumps(execution_context)
+                if isinstance(execution_context, dict)
+                else execution_context
+            )
+
+        if agent_trace_id is not None:
+            update_fields.append("agent_trace_id = %(agent_trace_id)s")
+            params["agent_trace_id"] = agent_trace_id
+
+        if started_at is not None:
+            update_fields.append("started_at = %(started_at)s")
+            params["started_at"] = started_at
+
+        if ended_at is not None:
+            update_fields.append("ended_at = %(ended_at)s")
+            params["ended_at"] = ended_at
+
+        if duration_ms is not None:
+            update_fields.append("duration_ms = %(duration_ms)s")
+            params["duration_ms"] = duration_ms
+
+        # If no fields to update and no verifications, return None
+        if not update_fields and verifications is None:
             return None
+
+        # If verifications are provided or agent_trace was created, use a transaction for atomic operation
+        if verifications is not None or new_agent_trace_id is not None:
+            with self.db.transaction():
+                # Update execution fields if any
+                if update_fields:
+                    query = f"""
+                        UPDATE traces
+                        SET {", ".join(update_fields)}
+                        WHERE id = %(execution_id)s
+                        RETURNING id, benchmark_run_id, task_id
+                    """
+                    result = self.db.execute(query, params)
+                    if not result or len(result) == 0:
+                        raise ValueError(
+                            f"Execution with execution_id '{execution_id}' not found. You can't update an execution that doesn't exist."
+                        )
+                    execution_data = result[0]
+                else:
+                    # Just fetch the execution data for verifications
+                    query = """
+                        SELECT id, benchmark_run_id, task_id
+                        FROM traces
+                        WHERE id = %(execution_id)s
+                    """
+                    result = self.db.execute(query, params)
+                    if not result or len(result) == 0:
+                        raise ValueError(
+                            f"Execution with execution_id '{execution_id}' not found. You can't update an execution that doesn't exist."
+                        )
+                    execution_data = result[0]
+
+                # Replace verifications using verification operations
+                verification_operations.replace_verifications(
+                    self.db, execution_id, verifications, execution_data
+                )
+
+                # Fetch and return the updated execution
+                return self.get(execution_id)
+        else:
+            # No verifications - simple update without transaction
+            query = f"""
+                UPDATE traces
+                SET {", ".join(update_fields)}
+                WHERE id = %(execution_id)s
+                RETURNING id
+            """
+
+            result = self.db.execute(query, params)
+
+            # If update was successful, fetch and return the updated execution
+            if result and len(result) > 0:
+                return self.get(execution_id)
+
+            # If we got here, the execution_id wasn't found
+            raise ValueError(
+                f"Execution with execution_id '{execution_id}' not found. You can't update an execution that doesn't exist."
+            )
 
     def delete(self, id: str) -> bool:
         """Delete an execution by ID.
@@ -503,99 +610,60 @@ class ExecutionQueries:
         result = self.db.execute(query, (id,))
         return len(result) > 0
 
-
-    def _convert_to_models(
-        self, results: List[Dict[str, Any]]
-    ) -> List[Union[BenchmarkExecutionResponse, UserExecutionResponse]]:
-        """Convert raw database results to model instances.
+    def add_verifications(
+        self,
+        execution_id: str,
+        verifications: List[VerificationResult],
+    ) -> Optional[Union[BenchmarkExecutionResponse, UserExecutionResponse]]:
+        """Add verifications to an existing execution without removing existing ones.
 
         Args:
-            results: List of raw database results
+            execution_id: The execution ID (database UUID from traces.id)
+            verifications: List of VerificationResult model instances to append
 
         Returns:
-            List of BenchmarkExecution or UserExecution model instances
-        """
-        model_instances = []
+            Updated execution model
 
-        for result in results:
-            # Convert agent_trace if present and contains actual data
-            # The LEFT JOIN with jsonb_build_object returns a JSON object even when no agent_trace exists,
-            # but all fields will be NULL. We check if 'id' is not NULL to determine if there's real data.
-            # Without this check, Pydantic validation fails because AgentTrace has required fields that
-            # cannot be None (agent_name, trace_id, message_history, model).
-            agent_trace = None
-            if result.get("agent_trace") and result["agent_trace"].get("id"):
-                # Only validate if we have a real agent_trace (id is not NULL)
-                agent_trace = AgentTrace.model_validate(result["agent_trace"])
+        Raises:
+            ValueError: If execution_id not found
 
-            # Convert verifications if present
-            verifications = []
-            if result.get("verifications"):
-                for v in result["verifications"]:
-                    # Handle nested verifier agent trace
-                    if v.get("verifier_agent_trace"):
-                        v["verifier_trace"] = AgentTrace.model_validate(
-                            v.pop("verifier_agent_trace")
-                        )
-                    # Map verification_metadata to metadata
-                    if "verification_metadata" in v:
-                        v["metadata"] = v.pop("verification_metadata")
-                    verifications.append(VerificationResultResponse.model_validate(v))
-
-
-            # Prepare base execution data
-            execution_data = {
-                "agent_trace": agent_trace,
-                "output_files": result.get("output_files"),
-                "code_execution_environment": result.get("code_execution_environment"),
-                "started_at": result.get("started_at"),
-                "ended_at": result.get("ended_at"),
-                "duration_ms": result.get("duration_ms"),
-                "metadata": result.get("metadata"),
-                "execution_context": result.get("execution_context"),
-            }
-
-            # Fetch execution analyses for this execution
-            execution_analyses = []
-            if result.get("source") == "benchmark":
-                # For benchmark executions, get analyses by benchmark_run_id and task_id
-                execution_analyses = self.analyses.query(
-                    benchmark_run_id=result.get("benchmark_run_id"),
-                    task_id=result.get("task_id")
-                )
-            else:  # source == "user"
-                # For user executions, get analyses by trace_id
-                if result.get("agent_trace") and result["agent_trace"].get("trace_id"):
-                    execution_analyses = self.analyses.get_by_trace(
-                        trace_id=result["agent_trace"]["trace_id"],
+        Example:
+            # Add new verifications while keeping existing ones
+            updated = ocean.executions.add_verifications(
+                "abc-123-uuid",
+                verifications=[
+                    VerificationResult(
+                        verification_id="v3",
+                        task_id="Task_1",
+                        benchmark_run_id="benchmark_20250101_120000_abc12345",
+                        trace_id="",
+                        type="human",
+                        score=9.0,
+                        reason="Additional verification"
                     )
+                ]
+            )
+        """
+        # Fetch execution data to verify it exists and get task_id/benchmark_run_id
+        query = """
+            SELECT id, benchmark_run_id, task_id
+            FROM traces
+            WHERE id = %(execution_id)s
+        """
+        result = self.db.execute(query, {"execution_id": execution_id})
 
-            # Create appropriate model based on source
-            if result.get("source") == "benchmark":
-                # Add verification statistics for benchmark executions
-                benchmark_data = {
-                    **execution_data,
-                    "benchmark_run_id": result.get("benchmark_run_id", ""),
-                    "task_id": result.get("task_id", ""),
-                    "verification_ids": result.get("verification_ids"),
-                    "verifications": verifications,
-                    "avg_verification_score": result.get("avg_verification_score"),
-                    "verification_count": result.get("verification_count"),
-                    "min_verification_score": result.get("min_verification_score"),
-                    "max_verification_score": result.get("max_verification_score"),
-                    "execution_analyses": execution_analyses if execution_analyses else None,
-                }
-                model = BenchmarkExecutionResponse(**benchmark_data)
-            else:  # source == "user"
-                model = UserExecutionResponse(
-                    **execution_data,
-                    initial_files=result.get("initial_files", []),
-                    execution_analyses=execution_analyses[0] if execution_analyses and len(execution_analyses) > 0 else None,
-                )
+        if not result or len(result) == 0:
+            raise ValueError(f"Execution with execution_id '{execution_id}' not found")
 
-            model_instances.append(model)
+        execution_data = result[0]
 
-        return model_instances
+        # Append verifications using helper function
+        verification_operations.append_verifications(
+            self.db, execution_id, verifications, execution_data
+        )
+
+        # Fetch and return the updated execution
+        return self.get(execution_id)
 
     def list_benchmark_runs(
         self,
@@ -630,7 +698,7 @@ class ExecutionQueries:
         # Build WHERE clauses
         where_clauses = [
             "t.trace_type = 'benchmark'",
-            f"(t.created_at >= '{start_date.isoformat()}')"
+            f"(t.created_at >= '{start_date.isoformat()}')",
         ]
 
         if benchmark_run_id:
@@ -639,36 +707,9 @@ class ExecutionQueries:
         if task_id:
             where_clauses.append(f"t.task_id = '{task_id}'")
 
-        # Build the query with verification joins and aggregations
-        query = """
-        SELECT
-            t.benchmark_run_id,
-            t.code_execution_environment,
-            COUNT(DISTINCT t.task_id) as task_count,
-            ROUND(AVG(vr.score)::numeric, 2) as avg_verification_score,
-            COUNT(vr.verification_id) as total_verifications,
-            ROUND(MIN(vr.score)::numeric, 2) as min_score,
-            ROUND(MAX(vr.score)::numeric, 2) as max_score,
-            MIN(t.started_at) as earliest_start,
-            MAX(t.ended_at) as latest_end
-        FROM traces t
-        LEFT JOIN verification_results vr ON t.id = vr.trace_id
-        """
-
-        if where_clauses:
-            query += " WHERE " + " AND ".join(where_clauses)
-
-        query += """
-        GROUP BY t.benchmark_run_id, t.code_execution_environment
-        ORDER BY t.benchmark_run_id DESC
-        """
-
-        if limit:
-            query += f" LIMIT {limit}"
-
-        # Execute the query
+        # Build and execute query using query builder
+        query = query_builder.build_benchmark_runs_query(where_clauses, limit)
         results = self.db.execute(query)
 
         # Convert to list of dictionaries for easier consumption
         return results
-

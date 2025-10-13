@@ -45,11 +45,11 @@ from fundamental_ocean.core.config import OceanConfig
 def ocean():
     """
     Provide Ocean SDK instance for entire test session.
-    
+
     USAGE: Tests inject this fixture to get a configured Ocean SDK instance
     SCOPE: Session-wide (shared across all tests for efficiency)
     PURPOSE: Avoids recreating the Ocean SDK for each test
-    
+
     Example usage in tests:
         def test_create_execution(self, ocean, test_execution_data):
             result = ocean.executions.create(execution)
@@ -61,11 +61,11 @@ def ocean():
 def unique_id():
     """
     Generate unique ID for each test to avoid conflicts.
-    
+
     USAGE: Tests use this to create unique identifiers for their data
     SCOPE: Function-scoped (new ID for each test)
     PURPOSE: Prevents test data conflicts when multiple tests run
-    
+
     Example usage in tests:
         def test_something(self, unique_id):
             execution = BenchmarkExecution(
@@ -80,19 +80,27 @@ def unique_id():
 def test_execution_data(unique_id):
     """
     Provide unique test execution data for each test.
-    
+
     USAGE: Tests inject this to get realistic execution data for testing
     DEPENDS ON: unique_id (for generating unique identifiers)
     PURPOSE: Provides consistent, realistic test data that matches production models
-    
+
     Example usage in tests:
         def test_create_execution(self, ocean, test_execution_data):
             execution = BenchmarkExecution(**test_execution_data)
             result = ocean.executions.create(execution)
     """
+    from fundamental_ocean.models import AgentTrace
+
     return {
         "benchmark_run_id": f"benchmark_20250101_120000_{unique_id}",
-        "task_id": f"Task_Test_{unique_id}"
+        "task_id": f"Task_Test_{unique_id}",
+        "agent_trace": AgentTrace(
+            agent_name="test_agent",
+            trace_id=f"trace_{unique_id}",
+            message_history=[{"role": "user", "content": "Test message"}],
+            model="gpt-4",
+        ),
     }
 
 
@@ -100,41 +108,46 @@ def test_execution_data(unique_id):
 def test_verification_data(test_execution_data, unique_id):
     """
     Provide test verification data matching the execution.
-    
+
     USAGE: Tests inject this to get realistic verification data for testing
     DEPENDS ON: test_execution_data, unique_id (for consistent data relationships)
     PURPOSE: Provides diverse verification types (agent, programmatic, human) with realistic scores
-    
+
     Example usage in tests:
         def test_create_with_verifications(self, ocean, test_execution_data, test_verification_data):
             execution = BenchmarkExecution(**test_execution_data)
             result = ocean.executions.create_with_verifications(execution, test_verification_data)
     """
+    from fundamental_ocean.models import VerificationResult
+
     return [
-        {
-            "verification_id": f"v0_{unique_id}",
-            "task_id": test_execution_data["task_id"],
-            "benchmark_run_id": test_execution_data["benchmark_run_id"],
-            "type": "agent",
-            "score": 9.5,
-            "reason": "Correct implementation"
-        },
-        {
-            "verification_id": f"v1_{unique_id}",
-            "task_id": test_execution_data["task_id"],
-            "benchmark_run_id": test_execution_data["benchmark_run_id"],
-            "type": "programmatic",
-            "score": 10.0,
-            "reason": "Exact match"
-        },
-        {
-            "verification_id": f"v2_{unique_id}",
-            "task_id": test_execution_data["task_id"],
-            "benchmark_run_id": test_execution_data["benchmark_run_id"],
-            "type": "human",
-            "score": 8.5,
-            "reason": "Good approach with minor issues"
-        }
+        VerificationResult(
+            verification_id=f"v0_{unique_id}",
+            trace_id="",  # Will be auto-populated by create method
+            task_id=test_execution_data["task_id"],
+            benchmark_run_id=test_execution_data["benchmark_run_id"],
+            type="agent",
+            score=9.5,
+            reason="Correct implementation",
+        ),
+        VerificationResult(
+            verification_id=f"v1_{unique_id}",
+            trace_id="",  # Will be auto-populated by create method
+            task_id=test_execution_data["task_id"],
+            benchmark_run_id=test_execution_data["benchmark_run_id"],
+            type="programmatic",
+            score=10.0,
+            reason="Exact match",
+        ),
+        VerificationResult(
+            verification_id=f"v2_{unique_id}",
+            trace_id="",  # Will be auto-populated by create method
+            task_id=test_execution_data["task_id"],
+            benchmark_run_id=test_execution_data["benchmark_run_id"],
+            type="human",
+            score=8.5,
+            reason="Good approach with minor issues",
+        ),
     ]
 
 
@@ -142,11 +155,11 @@ def test_verification_data(test_execution_data, unique_id):
 def cleanup_execution(ocean):
     """
     Cleanup fixture to delete test executions after test runs.
-    
+
     USAGE: Tests call this fixture to track execution IDs for automatic cleanup
     DEPENDS ON: ocean (for database access)
     PURPOSE: Prevents test data pollution by automatically deleting created data
-    
+
     Example usage in tests:
         def test_create_execution(self, ocean, test_execution_data, cleanup_execution):
             result = ocean.executions.create(execution)
@@ -173,11 +186,11 @@ def cleanup_execution(ocean):
 def test_db():
     """
     Provide direct database access for transaction tests.
-    
+
     USAGE: Tests inject this for low-level database operations and transaction testing
     DEPENDS ON: OceanConfig (for database connection configuration)
     PURPOSE: Enables testing of database transactions, rollbacks, and isolation
-    
+
     Example usage in tests:
         def test_transaction_rollback(self, test_db, unique_id):
             with test_db.transaction():
