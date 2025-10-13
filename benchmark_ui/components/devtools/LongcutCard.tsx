@@ -1,15 +1,6 @@
-import { Button } from "@/components/ui/button";
-import {
-  ChevronDown,
-  ChevronUp,
-  Download,
-  ExternalLink,
-  FileEdit,
-  RefreshCw,
-} from "lucide-react";
-import { useMemo, useState } from "react";
-import { fetchAgenticAnalyses } from "./agenticAnalysesUtils";
-import { AgenticAnalysisDisplay } from "./AgenticAnalysisDisplay";
+import { Button } from '@/components/ui/button';
+import { ChevronDown, ChevronUp, Download, ExternalLink, FileEdit, RefreshCw } from 'lucide-react';
+import { useMemo, useState } from 'react';
 import {
   AgenticAnalysis,
   LongcutBenchmarkRunHttp,
@@ -17,21 +8,23 @@ import {
   LongcutTaskGroupHttp,
   MODAL_API_BASE_URL,
   ProgrammaticScore,
-  TestCase,
-} from "./benchmark-types";
-import { LongcutVerifyRunBadge } from "./LongcutVerifyRunBadge";
-import { SimpleGradingForm } from "./SimpleGradingForm";
+  TestCase
+} from './benchmark-types';
+import { LongcutVerifyRunBadge } from './LongcutVerifyRunBadge';
+import { SimpleGradingForm } from './SimpleGradingForm';
+import { AgenticAnalysisDisplay } from './AgenticAnalysisDisplay';
+import { fetchAgenticAnalyses } from './agenticAnalysesUtils';
 
 function isoToLocalTimestamp(iso: string): string {
   // ex. Sep 14, 2025, 11:13 AM PDT
   return new Date(iso).toLocaleString(undefined, {
-    month: "short",
-    day: "numeric",
-    year: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
+    month: 'short',
+    day: 'numeric',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
     hour12: true,
-    timeZoneName: "short",
+    timeZoneName: 'short'
   });
 }
 
@@ -56,11 +49,7 @@ function averageScoreOfTaskGroup(task_groups: LongcutTaskGroupHttp[]): number {
 interface LongcutCardProps {
   run: LongcutBenchmarkRunHttp;
   availableTests?: TestCase[];
-  onGradeSubmit?: (
-    taskId: string,
-    runId: string,
-    formData: any,
-  ) => Promise<void>;
+  onGradeSubmit?: (taskId: string, runId: string, formData: any) => Promise<void>;
   existingGradingData?: Map<string, any>;
 }
 
@@ -68,26 +57,22 @@ export default function LongcutCard({
   run,
   availableTests = [],
   onGradeSubmit,
-  existingGradingData = new Map(),
+  existingGradingData = new Map()
 }: LongcutCardProps) {
   const { benchmark_id } = run;
   const [isDetailsOpen, setIsDetailsOpen] = useState(false);
   const [selectedGradeRun, setSelectedGradeRun] = useState<string | null>(null);
-  const [taskGroups, setTaskGroups] = useState<
-    LongcutTaskGroupHttp[] | undefined
-  >(run.task_groups);
+  const [taskGroups, setTaskGroups] = useState<LongcutTaskGroupHttp[] | undefined>(run.task_groups);
   const [isLoadingDetails, setIsLoadingDetails] = useState(false);
-  const [programmaticScores, setProgrammaticScores] = useState<
-    ProgrammaticScore[]
-  >([]);
+  const [programmaticScores, setProgrammaticScores] = useState<ProgrammaticScore[]>([]);
   const [agenticAnalyses, setAgenticAnalyses] = useState<AgenticAnalysis[]>([]);
-  const [expandedProgrammaticScores, setExpandedProgrammaticScores] = useState<
-    Set<string>
-  >(new Set());
+  const [expandedProgrammaticScores, setExpandedProgrammaticScores] = useState<Set<string>>(
+    new Set()
+  );
   const [downloadingCsv, setDownloadingCsv] = useState(false);
 
   // No email tracking needed anymore
-  const userEmail = "";
+  const userEmail = '';
 
   // Handler for CSV download
   const handleDownloadCsv = async () => {
@@ -98,12 +83,12 @@ export default function LongcutCard({
       const response = await fetch(url);
 
       if (!response.ok) {
-        throw new Error("Failed to download CSV");
+        throw new Error('Failed to download CSV');
       }
 
       const blob = await response.blob();
       const downloadUrl = window.URL.createObjectURL(blob);
-      const a = document.createElement("a");
+      const a = document.createElement('a');
       a.href = downloadUrl;
       a.download = `benchmark_${benchmark_id}_details.csv`;
       document.body.appendChild(a);
@@ -111,8 +96,8 @@ export default function LongcutCard({
       document.body.removeChild(a);
       window.URL.revokeObjectURL(downloadUrl);
     } catch (error) {
-      console.error("Error downloading CSV:", error);
-      alert("Failed to download CSV. Please try again.");
+      console.error('Error downloading CSV:', error);
+      alert('Failed to download CSV. Please try again.');
     } finally {
       setDownloadingCsv(false);
     }
@@ -126,16 +111,14 @@ export default function LongcutCard({
 
     setIsLoadingDetails(true);
     try {
-      const response = await fetch(
-        `${MODAL_API_BASE_URL}/runs/${benchmark_id}/longcut-details`,
-      );
+      const response = await fetch(`${MODAL_API_BASE_URL}/runs/${benchmark_id}/longcut-details`);
       if (!response.ok) {
-        throw new Error("Failed to load details");
+        throw new Error('Failed to load details');
       }
       const data = await response.json();
       setTaskGroups(data.task_groups || []);
     } catch (error) {
-      console.error("Failed to load task groups:", error);
+      console.error('Failed to load task groups:', error);
     } finally {
       setIsLoadingDetails(false);
     }
@@ -145,19 +128,20 @@ export default function LongcutCard({
   const fetchProgrammaticScores = async () => {
     try {
       const response = await fetch(
-        `${MODAL_API_BASE_URL}/runs/${benchmark_id}/programmatic-scores`,
+        `${MODAL_API_BASE_URL}/runs/${benchmark_id}/programmatic-scores`
       );
       if (response.ok) {
         const data = await response.json();
-        console.log("Programmatic scores fetched for longcut:", data);
+        console.log('Programmatic scores fetched for longcut:', data);
         if (data.programmatic_scores && data.programmatic_scores.length > 0) {
           setProgrammaticScores(data.programmatic_scores);
         }
       }
     } catch (error) {
-      console.error("Error fetching programmatic scores:", error);
+      console.error('Error fetching programmatic scores:', error);
     }
   };
+
 
   // Toggle programmatic scores display for a run
   const toggleProgrammaticScores = (runId: string) => {
@@ -187,8 +171,8 @@ export default function LongcutCard({
     taskGroups?.forEach((taskGroup) => {
       taskGroup.runs.forEach((r) => {
         totalRuns++;
-        if (r.state === "SUCCESS") successRuns++;
-        else if (r.state === "FAILED" || r.state === "CRASHED") failedRuns++;
+        if (r.state === 'SUCCESS') successRuns++;
+        else if (r.state === 'FAILED' || r.state === 'CRASHED') failedRuns++;
         else runningRuns++;
 
         if (r.vfs.some((vf) => vf.programmatic)) {
@@ -198,9 +182,8 @@ export default function LongcutCard({
         } else {
           r.vfs.forEach((vf) => {
             totalVfs++;
-            if (vf.state === "SUCCESS") successVfs++;
-            else if (vf.state === "FAILED" || vf.state === "CRASHED")
-              failedVfs++;
+            if (vf.state === 'SUCCESS') successVfs++;
+            else if (vf.state === 'FAILED' || vf.state === 'CRASHED') failedVfs++;
             else runningVfs++;
           });
         }
@@ -216,18 +199,18 @@ export default function LongcutCard({
       successVfs,
       failedVfs,
       runningVfs,
-      isProgrammatic,
+      isProgrammatic
     };
   }, [taskGroups]);
 
   const avgScore = useMemo(
     () => (taskGroups ? averageScoreOfTaskGroup(taskGroups) : 0),
-    [taskGroups],
+    [taskGroups]
   );
 
   const LongcutGradingForm = ({
     taskGroup,
-    r,
+    r
   }: {
     taskGroup: LongcutTaskGroupHttp;
     r: LongcutRunHttp;
@@ -236,13 +219,11 @@ export default function LongcutCard({
     const gradingKey = `${benchmark_id}_${taskGroup.task_id}_${r.run_id}`;
 
     // Find test case for this task
-    const testCase = availableTests.find(
-      (t) => t.task_id === taskGroup.task_id,
-    );
+    const testCase = availableTests.find((t) => t.task_id === taskGroup.task_id);
 
     return (
       <div className="mb-4">
-        <div className="mb-2 flex items-center gap-2 text-xs font-medium">
+        <div className="text-xs font-medium mb-2 flex items-center gap-2">
           Grading for Run: {r.run_id}
         </div>
         <SimpleGradingForm
@@ -251,7 +232,7 @@ export default function LongcutCard({
             // Create grading data similar to shortcut runs
             const gradingData = {
               // From context
-              environment: "longcut", // Longcut runs don't have target_url
+              environment: 'longcut', // Longcut runs don't have target_url
               tester_name: userEmail,
               benchmark_id: benchmark_id,
               task_id: taskGroup.task_id,
@@ -261,31 +242,17 @@ export default function LongcutCard({
               // From form (convert strings to numbers)
               run_number: r.run_index + 1, // Add 1 because DB expects run_number > 0 (1-indexed) wtf?
               tabs_graded: parseInt(formData.tabs_graded),
-              accuracy_completeness_score: parseInt(
-                formData.accuracy_completeness_score,
-              ),
-              accuracy_cell_contents_score: parseInt(
-                formData.accuracy_cell_contents_score,
-              ),
-              accuracy_cell_placement_score: parseInt(
-                formData.accuracy_cell_placement_score,
-              ),
-              accuracy_comments: formData.accuracy_comments || "",
-              format_column_widths_score: parseInt(
-                formData.format_column_widths_score,
-              ),
+              accuracy_completeness_score: parseInt(formData.accuracy_completeness_score),
+              accuracy_cell_contents_score: parseInt(formData.accuracy_cell_contents_score),
+              accuracy_cell_placement_score: parseInt(formData.accuracy_cell_placement_score),
+              accuracy_comments: formData.accuracy_comments || '',
+              format_column_widths_score: parseInt(formData.format_column_widths_score),
               format_alignment_score: parseInt(formData.format_alignment_score),
-              format_decimal_places_score: parseInt(
-                formData.format_decimal_places_score,
-              ),
+              format_decimal_places_score: parseInt(formData.format_decimal_places_score),
               format_colors_score: parseInt(formData.format_colors_score),
-              format_negative_numbers_score: parseInt(
-                formData.format_negative_numbers_score,
-              ),
-              format_thousands_separator_score: parseInt(
-                formData.format_thousands_separator_score,
-              ),
-              format_comments: formData.format_comments || "",
+              format_negative_numbers_score: parseInt(formData.format_negative_numbers_score),
+              format_thousands_separator_score: parseInt(formData.format_thousands_separator_score),
+              format_comments: formData.format_comments || ''
             };
 
             try {
@@ -293,10 +260,10 @@ export default function LongcutCard({
                 await onGradeSubmit(taskGroup.task_id, r.run_id, gradingData);
                 setSelectedGradeRun(null);
               } else {
-                throw new Error("onGradeSubmit is not defined");
+                throw new Error('onGradeSubmit is not defined');
               }
             } catch (error) {
-              console.error("Failed to submit grading:", error);
+              console.error('Failed to submit grading:', error);
             }
           }}
           onCancel={() => setSelectedGradeRun(null)}
@@ -309,12 +276,12 @@ export default function LongcutCard({
   };
 
   return (
-    <div className="rounded-lg border">
+    <div className="border rounded-lg">
       <div className="p-4">
-        <div className="flex items-start justify-between">
+        <div className="flex justify-between items-start">
           <div className="space-y-2">
             <div className="flex items-center space-x-3">
-              <span className="rounded bg-gray-100 px-2 py-1 font-mono text-sm">
+              <span className="font-mono text-sm bg-gray-100 px-2 py-1 rounded">
                 {benchmark_id}
               </span>
               {run.api_url && run.api_url.trim() && (
@@ -322,20 +289,20 @@ export default function LongcutCard({
                   href={run.api_url.trim()}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="flex items-center gap-1 text-sm text-gray-600 hover:text-gray-800 hover:underline"
+                  className="text-sm text-gray-600 hover:text-gray-800 hover:underline flex items-center gap-1"
                 >
-                  <ExternalLink className="h-3 w-3" />
+                  <ExternalLink className="w-3 h-3" />
                   {run.api_url.trim()}
                 </a>
               )}
-              <span className="inline-flex items-center rounded-full bg-gray-100 px-2 py-1 text-xs font-medium">
+              <span className="inline-flex items-center px-2 py-1 rounded-full text-xs font-medium bg-gray-100">
                 {run.total_runs} EC2 run(s)
               </span>
-              <span className="inline-flex items-center rounded-full bg-gray-100 px-2 py-1 text-xs font-medium">
+              <span className="inline-flex items-center px-2 py-1 rounded-full text-xs font-medium bg-gray-100">
                 {run.total_vals} val(s)
               </span>
             </div>
-            <div className="flex items-center gap-4 text-sm text-gray-600">
+            <div className="text-sm text-gray-600 flex items-center gap-4">
               <span>
                 Run Status:
                 <span className="text-green-600"> {run.completed_runs} ✓</span>
@@ -344,7 +311,7 @@ export default function LongcutCard({
                 )}
                 {run.running_runs > 0 && (
                   <span className="text-blue-600"> | {run.running_runs} ⟳</span>
-                )}{" "}
+                )}{' '}
                 | {run.total_runs} Total
               </span>
               <span>
@@ -354,11 +321,8 @@ export default function LongcutCard({
                   <span className="text-red-600"> | {stats.failedVfs} ✗</span>
                 )}
                 {run.verifying_runs > 0 && (
-                  <span className="text-blue-600">
-                    {" "}
-                    | {run.verifying_runs} ⟳
-                  </span>
-                )}{" "}
+                  <span className="text-blue-600"> | {run.verifying_runs} ⟳</span>
+                )}{' '}
                 | {run.total_vals} Total
               </span>
             </div>
@@ -375,12 +339,11 @@ export default function LongcutCard({
                       loadTaskGroupsDetails(),
                       fetchProgrammaticScores(),
                       (async () => {
-                        const analyses =
-                          await fetchAgenticAnalyses(benchmark_id);
+                        const analyses = await fetchAgenticAnalyses(benchmark_id);
                         if (analyses.length > 0) {
                           setAgenticAnalyses(analyses);
                         }
-                      })(),
+                      })()
                     ]);
                   }
                   setIsDetailsOpen(!isDetailsOpen);
@@ -391,11 +354,11 @@ export default function LongcutCard({
                   <>Loading...</>
                 ) : isDetailsOpen ? (
                   <>
-                    Hide Details <ChevronUp className="ml-1 h-3 w-3" />
+                    Hide Details <ChevronUp className="w-3 h-3 ml-1" />
                   </>
                 ) : (
                   <>
-                    View Details <ChevronDown className="ml-1 h-3 w-3" />
+                    View Details <ChevronDown className="w-3 h-3 ml-1" />
                   </>
                 )}
               </Button>
@@ -409,77 +372,68 @@ export default function LongcutCard({
               >
                 {downloadingCsv ? (
                   <>
-                    <RefreshCw className="mr-1 h-3 w-3 animate-spin" />
+                    <RefreshCw className="w-3 h-3 mr-1 animate-spin" />
                     Downloading...
                   </>
                 ) : (
                   <>
-                    <Download className="mr-1 h-3 w-3" />
+                    <Download className="w-3 h-3 mr-1" />
                     Download CSV
                   </>
                 )}
               </Button>
             </div>
-            <div className="text-xs text-gray-500">
-              {isoToLocalTimestamp(run.timestamp)}
-            </div>
+            <div className="text-xs text-gray-500">{isoToLocalTimestamp(run.timestamp)}</div>
           </div>
         </div>
       </div>
       {/* Expanded details section */}
       {isDetailsOpen && (
-        <div className="rounded bg-gray-50 p-3">
-          <div className="mb-2 flex items-center gap-2 text-sm font-medium">
+        <div className="p-3 bg-gray-50 rounded">
+          <div className="font-medium mb-2 text-sm gap-2 flex items-center">
             Longcut Benchmark Details:
             {stats.successVfs > 0 && !stats.isProgrammatic && (
               <span
-                className={`inline-flex items-center rounded-full px-2 py-1 text-xs font-medium ${
+                className={`inline-flex items-center px-2 py-1 rounded-full text-xs font-medium ${
                   avgScore >= 8
-                    ? "bg-green-100 text-green-800"
+                    ? 'bg-green-100 text-green-800'
                     : avgScore >= 5
-                      ? "bg-yellow-100 text-yellow-800"
-                      : "bg-red-100 text-red-800"
+                      ? 'bg-yellow-100 text-yellow-800'
+                      : 'bg-red-100 text-red-800'
                 }`}
               >
                 Avg Score: {avgScore.toFixed(2)}
               </span>
             )}
             {stats.isProgrammatic && (
-              <span className="inline-flex items-center rounded-full bg-purple-100 px-2 py-1 text-xs font-medium">
+              <span className="inline-flex items-center px-2 py-1 rounded-full text-xs font-medium bg-purple-100">
                 Avg. Prog: {avgScore.toFixed(2)}
               </span>
             )}
           </div>
           {isLoadingDetails ? (
-            <div className="p-4 text-sm text-gray-600">
-              Loading task details...
-            </div>
+            <div className="text-sm text-gray-600 p-4">Loading task details...</div>
           ) : !taskGroups || taskGroups.length === 0 ? (
-            <div className="p-4 text-sm text-gray-600">
-              No task groups available
-            </div>
+            <div className="text-sm text-gray-600 p-4">No task groups available</div>
           ) : (
             taskGroups.map((taskGroup) => (
-              <div
-                key={taskGroup.task_id}
-                className="border border-purple-200 bg-white p-2"
-              >
-                <div className="mb-1 flex flex-row items-center gap-2">
+              <div key={taskGroup.task_id} className="p-2 bg-white border border-purple-200">
+                <div className="flex flex-row gap-2 items-center mb-1">
                   <span className="font-mono text-sm">{taskGroup.task_id}</span>
                 </div>
                 <div className="space-y-1">
                   {taskGroup.runs.map((r) => (
                     <div key={r.run_id}>
-                      <div className="ml-4 flex flex-row justify-between text-sm">
+                      <div className="ml-4 text-sm flex flex-row justify-between">
                         <div className="flex flex-row items-center">
                           <span className="font-mono text-xs">{r.run_id}</span>
                           <span
-                            className={`ml-2 rounded px-1 py-0.5 text-xs ${
-                              r.state === "SUCCESS"
-                                ? "bg-green-100 text-green-800"
-                                : r.state === "FAILED" || r.state === "CRASHED"
-                                  ? "bg-red-100 text-red-800"
-                                  : "bg-blue-100 text-blue-800"
+                            className={`ml-2 px-1 py-0.5 rounded text-xs ${
+                              r.state === 'SUCCESS'
+                                ? 'bg-green-100 text-green-800'
+                                : r.state === 'FAILED' || r.state === 'CRASHED'
+                                  ? 'bg-red-100 text-red-800'
+                                  : 'bg-blue-100 text-blue-800'
                             }`}
                           >
                             {r.state}
@@ -492,28 +446,23 @@ export default function LongcutCard({
                                 .map((vf) => vf.score)
                                 .filter(
                                   (score): score is number =>
-                                    score !== null &&
-                                    score !== undefined &&
-                                    score !== -1,
+                                    score !== null && score !== undefined && score !== -1
                                 );
                               const avgScore =
                                 scores.length > 0
-                                  ? scores.reduce(
-                                      (sum, score) => sum + score,
-                                      0,
-                                    ) / scores.length
+                                  ? scores.reduce((sum, score) => sum + score, 0) / scores.length
                                   : null;
 
                               return avgScore !== null ? (
                                 <span className="ml-2 text-xs text-gray-600">
-                                  Avg:{" "}
+                                  Avg:{' '}
                                   <span
-                                    className={`rounded px-1 py-0.5 text-xs ${
+                                    className={`px-1 py-0.5 rounded text-xs ${
                                       avgScore >= 8
-                                        ? "bg-green-100 text-green-800"
+                                        ? 'bg-green-100 text-green-800'
                                         : avgScore >= 5
-                                          ? "bg-yellow-100 text-yellow-800"
-                                          : "bg-red-100 text-red-800"
+                                          ? 'bg-yellow-100 text-yellow-800'
+                                          : 'bg-red-100 text-red-800'
                                     }`}
                                   >
                                     {avgScore.toFixed(1)}
@@ -524,8 +473,7 @@ export default function LongcutCard({
                           {/* individual vals */}
                           {r.vfs.length > 0 && !stats.isProgrammatic && (
                             <span className="ml-2 text-xs text-gray-600">
-                              {r.vfs.length} verification
-                              {r.vfs.length > 1 ? "s" : ""}:
+                              {r.vfs.length} verification{r.vfs.length > 1 ? 's' : ''}:
                               {r.vfs.map((vf) => (
                                 <span key={vf.verify_id} className="ml-1">
                                   <LongcutVerifyRunBadge verification={vf} />
@@ -537,41 +485,33 @@ export default function LongcutCard({
                             <>
                               <span className="ml-2 text-xs text-gray-600">
                                 Programmatic:&nbsp;
-                                <LongcutVerifyRunBadge
-                                  verification={r.vfs[0]}
-                                />
+                                <LongcutVerifyRunBadge verification={r.vfs[0]} />
                               </span>
                               {/* Show programmatic scores button if available */}
                               {(() => {
                                 const runScores = programmaticScores.filter(
-                                  (s) => s.task_id === taskGroup.task_id,
+                                  (s) => s.task_id === taskGroup.task_id
                                 );
                                 if (runScores.length > 0) {
                                   const avgProgScore =
-                                    runScores.reduce(
-                                      (sum, s) => sum + s.score,
-                                      0,
-                                    ) / runScores.length;
+                                    runScores.reduce((sum, s) => sum + s.score, 0) /
+                                    runScores.length;
                                   return (
                                     <button
-                                      onClick={() =>
-                                        toggleProgrammaticScores(r.run_id)
-                                      }
-                                      className={`ml-2 flex items-center gap-1 rounded px-2 py-1 text-xs font-medium transition-opacity hover:opacity-80 ${
+                                      onClick={() => toggleProgrammaticScores(r.run_id)}
+                                      className={`ml-2 px-2 py-1 rounded text-xs font-medium hover:opacity-80 transition-opacity flex items-center gap-1 ${
                                         avgProgScore >= 8
-                                          ? "bg-blue-100 text-blue-800"
+                                          ? 'bg-blue-100 text-blue-800'
                                           : avgProgScore >= 5
-                                            ? "bg-indigo-100 text-indigo-800"
-                                            : "bg-purple-100 text-purple-800"
+                                            ? 'bg-indigo-100 text-indigo-800'
+                                            : 'bg-purple-100 text-purple-800'
                                       }`}
                                     >
                                       Details: {avgProgScore.toFixed(1)}/10
-                                      {expandedProgrammaticScores.has(
-                                        r.run_id,
-                                      ) ? (
-                                        <ChevronUp className="h-3 w-3" />
+                                      {expandedProgrammaticScores.has(r.run_id) ? (
+                                        <ChevronUp className="w-3 h-3" />
                                       ) : (
-                                        <ChevronDown className="h-3 w-3" />
+                                        <ChevronDown className="w-3 h-3" />
                                       )}
                                     </button>
                                   );
@@ -586,19 +526,13 @@ export default function LongcutCard({
                             <Button
                               variant="outline"
                               size="sm"
-                              className="h-6 px-2 text-xs"
+                              className="h-6 text-xs px-2"
                               onClick={() =>
-                                setSelectedGradeRun(
-                                  selectedGradeRun === r.run_id
-                                    ? null
-                                    : r.run_id,
-                                )
+                                setSelectedGradeRun(selectedGradeRun === r.run_id ? null : r.run_id)
                               }
                             >
-                              <FileEdit className="mr-1 h-3 w-3" />
-                              {selectedGradeRun === r.run_id
-                                ? "Hide Grade"
-                                : "Grade"}
+                              <FileEdit className="w-3 h-3 mr-1" />
+                              {selectedGradeRun === r.run_id ? 'Hide Grade' : 'Grade'}
                             </Button>
                           )}
                           {/* get output file button */}
@@ -608,7 +542,7 @@ export default function LongcutCard({
                             rel="noopener noreferrer"
                             className="flex items-center"
                           >
-                            <ExternalLink className="mr-2 h-4 w-4" />
+                            <ExternalLink className="w-4 h-4 mr-2" />
                             Logs
                           </a>
                           <a
@@ -617,7 +551,7 @@ export default function LongcutCard({
                             rel="noopener noreferrer"
                             className="flex items-center"
                           >
-                            <ExternalLink className="mr-2 h-4 w-4" />
+                            <ExternalLink className="w-4 h-4 mr-2" />
                             Trace
                           </a>
                           <a
@@ -626,20 +560,16 @@ export default function LongcutCard({
                             rel="noopener noreferrer"
                             className="flex items-center"
                           >
-                            <ExternalLink className="mr-2 h-4 w-4" />
+                            <ExternalLink className="w-4 h-4 mr-2" />
                             Output
                           </a>
-                          <span>
-                            {r.timestamp
-                              ? isoToLocalTimestamp(r.timestamp)
-                              : ""}
-                          </span>
+                          <span>{r.timestamp ? isoToLocalTimestamp(r.timestamp) : ''}</span>
                         </div>
                       </div>
 
                       {/* Show grading form for this run */}
                       {selectedGradeRun === r.run_id && onGradeSubmit && (
-                        <div className="mt-2 ml-8 rounded border border-gray-200 bg-white p-3">
+                        <div className="ml-8 mt-2 p-3 bg-white border border-gray-200 rounded">
                           <LongcutGradingForm taskGroup={taskGroup} r={r} />
                         </div>
                       )}
@@ -647,39 +577,35 @@ export default function LongcutCard({
                       {/* Programmatic Scores Section - Expandable */}
                       {(() => {
                         const runScores = programmaticScores.filter(
-                          (s) => s.task_id === taskGroup.task_id,
+                          (s) => s.task_id === taskGroup.task_id
                         );
-                        if (
-                          runScores.length > 0 &&
-                          expandedProgrammaticScores.has(r.run_id)
-                        ) {
+                        if (runScores.length > 0 && expandedProgrammaticScores.has(r.run_id)) {
                           return (
-                            <div className="mt-3 ml-8 rounded border border-indigo-200 bg-indigo-50 p-3">
-                              <div className="mb-2 flex items-center">
+                            <div className="ml-8 mt-3 p-3 bg-indigo-50 border border-indigo-200 rounded">
+                              <div className="flex items-center mb-2">
                                 <span className="text-xs font-semibold text-indigo-800">
-                                  Programmatic Verification Details (
-                                  {runScores.length} trial
-                                  {runScores.length > 1 ? "s" : ""})
+                                  Programmatic Verification Details ({runScores.length} trial
+                                  {runScores.length > 1 ? 's' : ''})
                                 </span>
                               </div>
                               <div className="space-y-2">
                                 {runScores.map((score, idx) => (
                                   <div
                                     key={idx}
-                                    className="rounded border border-indigo-100 bg-white p-2"
+                                    className="p-2 bg-white rounded border border-indigo-100"
                                   >
-                                    <div className="flex items-center justify-between">
+                                    <div className="flex justify-between items-center">
                                       <div className="flex items-center gap-3">
-                                        <span className="font-mono text-xs">
+                                        <span className="text-xs font-mono">
                                           Trial #{score.trial_number}
                                         </span>
                                         <span
-                                          className={`rounded px-2 py-0.5 text-xs font-medium ${
+                                          className={`px-2 py-0.5 rounded text-xs font-medium ${
                                             score.score >= 8
-                                              ? "bg-green-100 text-green-800"
+                                              ? 'bg-green-100 text-green-800'
                                               : score.score >= 5
-                                                ? "bg-yellow-100 text-yellow-800"
-                                                : "bg-red-100 text-red-800"
+                                                ? 'bg-yellow-100 text-yellow-800'
+                                                : 'bg-red-100 text-red-800'
                                           }`}
                                         >
                                           Score: {score.score}/10
@@ -691,17 +617,12 @@ export default function LongcutCard({
                                         )}
                                         {score.execution_time_ms && (
                                           <span className="text-xs text-gray-500">
-                                            {(
-                                              score.execution_time_ms / 1000
-                                            ).toFixed(1)}
-                                            s
+                                            {(score.execution_time_ms / 1000).toFixed(1)}s
                                           </span>
                                         )}
                                       </div>
                                       <span className="text-xs text-gray-500">
-                                        {new Date(
-                                          score.timestamp,
-                                        ).toLocaleString()}
+                                        {new Date(score.timestamp).toLocaleString()}
                                       </span>
                                     </div>
                                     {/* Display metadata information */}
@@ -711,21 +632,17 @@ export default function LongcutCard({
                                           Verification Details:
                                         </span>
                                         <div className="mt-1 space-y-1 text-gray-600">
-                                          {score.metadata
-                                            .verification_method && (
+                                          {score.metadata.verification_method && (
                                             <div className="pl-2">
-                                              • Method:{" "}
+                                              • Method:{' '}
                                               <span className="font-mono">
-                                                {
-                                                  score.metadata
-                                                    .verification_method
-                                                }
+                                                {score.metadata.verification_method}
                                               </span>
                                             </div>
                                           )}
                                           {score.metadata.test_id && (
                                             <div className="pl-2">
-                                              • Test ID:{" "}
+                                              • Test ID:{' '}
                                               <span className="font-mono">
                                                 {score.metadata.test_id}
                                               </span>
@@ -733,41 +650,33 @@ export default function LongcutCard({
                                           )}
                                           {score.metadata.input_file && (
                                             <div className="pl-2">
-                                              • Input:{" "}
+                                              • Input:{' '}
                                               <span className="font-mono text-xs">
-                                                {score.metadata.input_file
-                                                  .split("/")
-                                                  .pop()}
+                                                {score.metadata.input_file.split('/').pop()}
                                               </span>
                                             </div>
                                           )}
                                           {score.metadata.output_file && (
                                             <div className="pl-2">
-                                              • Output:{" "}
+                                              • Output:{' '}
                                               <span className="font-mono text-xs">
-                                                {score.metadata.output_file
-                                                  .split("/")
-                                                  .pop()}
+                                                {score.metadata.output_file.split('/').pop()}
                                               </span>
                                             </div>
                                           )}
-                                          {score.metadata
-                                            .programmatic_details && (
+                                          {score.metadata.programmatic_details && (
                                             <div className="pl-2">
-                                              • Details:{" "}
+                                              • Details:{' '}
                                               <a
-                                                href={
-                                                  score.metadata
-                                                    .details_share_link
-                                                }
+                                                href={score.metadata.details_share_link}
                                                 target="_blank"
                                                 rel="noopener noreferrer"
-                                                className="inline-flex items-center gap-1 font-mono text-xs text-blue-600 hover:text-blue-800 hover:underline"
+                                                className="font-mono text-xs text-blue-600 hover:text-blue-800 hover:underline inline-flex items-center gap-1"
                                               >
                                                 {score.metadata.programmatic_details
-                                                  .split("/")
+                                                  .split('/')
                                                   .pop()}
-                                                <ExternalLink className="h-3 w-3" />
+                                                <ExternalLink className="w-3 h-3" />
                                               </a>
                                             </div>
                                           )}
@@ -784,31 +693,22 @@ export default function LongcutCard({
                                           </span>
                                           <div className="mt-1 space-y-1">
                                             {score.ranges_compared.map(
-                                              (
-                                                range: any,
-                                                rangeIdx: number,
-                                              ) => (
-                                                <div
-                                                  key={rangeIdx}
-                                                  className="pl-2 text-gray-600"
-                                                >
+                                              (range: any, rangeIdx: number) => (
+                                                <div key={rangeIdx} className="pl-2 text-gray-600">
                                                   • {range.range || range}
-                                                  {range.match !==
-                                                    undefined && (
+                                                  {range.match !== undefined && (
                                                     <span
                                                       className={`ml-2 font-medium ${
                                                         range.match
-                                                          ? "text-green-600"
-                                                          : "text-red-600"
+                                                          ? 'text-green-600'
+                                                          : 'text-red-600'
                                                       }`}
                                                     >
-                                                      {range.match
-                                                        ? "✓ Match"
-                                                        : "✗ No match"}
+                                                      {range.match ? '✓ Match' : '✗ No match'}
                                                     </span>
                                                   )}
                                                 </div>
-                                              ),
+                                              )
                                             )}
                                           </div>
                                         </div>
@@ -825,12 +725,9 @@ export default function LongcutCard({
                       {/* Agentic Analysis Section - Show when programmatic scores are expanded */}
                       {(() => {
                         const runScores = programmaticScores.filter(
-                          (s) => s.task_id === taskGroup.task_id,
+                          (s) => s.task_id === taskGroup.task_id
                         );
-                        if (
-                          runScores.length > 0 &&
-                          expandedProgrammaticScores.has(r.run_id)
-                        ) {
+                        if (runScores.length > 0 && expandedProgrammaticScores.has(r.run_id)) {
                           return (
                             <AgenticAnalysisDisplay
                               analyses={agenticAnalyses}

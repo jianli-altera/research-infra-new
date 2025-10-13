@@ -1,14 +1,13 @@
-import * as ScrollAreaPrimitive from "@radix-ui/react-scroll-area";
-import * as React from "react";
+import * as ScrollAreaPrimitive from '@radix-ui/react-scroll-area';
+import * as React from 'react';
 
-import { cn } from "@/lib/utils";
+import { cn } from '@/lib/utils';
 
-interface ScrollAreaProps
-  extends React.ComponentPropsWithoutRef<typeof ScrollAreaPrimitive.Root> {
+interface ScrollAreaProps extends React.ComponentPropsWithoutRef<typeof ScrollAreaPrimitive.Root> {
   viewportRef?: React.RefObject<HTMLDivElement> | React.Ref<HTMLDivElement>;
   edgeGradient?: boolean;
   edgeGradientColor?: string;
-  orientation?: "vertical" | "horizontal" | "both";
+  orientation?: 'vertical' | 'horizontal' | 'both';
 }
 
 const ScrollArea = React.forwardRef<
@@ -21,11 +20,11 @@ const ScrollArea = React.forwardRef<
       children,
       viewportRef,
       edgeGradient = true,
-      edgeGradientColor = "white",
-      orientation = "vertical",
+      edgeGradientColor = 'white',
+      orientation = 'vertical',
       ...props
     },
-    ref,
+    ref
   ) => {
     const [canScrollTop, setCanScrollTop] = React.useState(false);
     const [canScrollBottom, setCanScrollBottom] = React.useState(false);
@@ -40,14 +39,14 @@ const ScrollArea = React.forwardRef<
 
         // Handle external refs
         if (viewportRef) {
-          if (typeof viewportRef === "function") {
+          if (typeof viewportRef === 'function') {
             viewportRef(node);
           } else {
             viewportRef.current = node;
           }
         }
       },
-      [viewportRef],
+      [viewportRef]
     );
 
     React.useEffect(() => {
@@ -55,23 +54,17 @@ const ScrollArea = React.forwardRef<
       if (!viewport || !edgeGradient) return;
 
       const checkScroll = () => {
-        const {
-          scrollTop,
-          scrollHeight,
-          clientHeight,
-          scrollLeft,
-          scrollWidth,
-          clientWidth,
-        } = viewport;
+        const { scrollTop, scrollHeight, clientHeight, scrollLeft, scrollWidth, clientWidth } =
+          viewport;
 
         // Vertical scroll detection
-        if (orientation === "vertical" || orientation === "both") {
+        if (orientation === 'vertical' || orientation === 'both') {
           setCanScrollTop(scrollTop > 0);
           setCanScrollBottom(scrollTop + clientHeight < scrollHeight - 1);
         }
 
         // Horizontal scroll detection
-        if (orientation === "horizontal" || orientation === "both") {
+        if (orientation === 'horizontal' || orientation === 'both') {
           setCanScrollLeft(scrollLeft > 0);
           setCanScrollRight(scrollLeft + clientWidth < scrollWidth - 1);
         }
@@ -81,7 +74,7 @@ const ScrollArea = React.forwardRef<
       checkScroll();
 
       // Add scroll listener
-      viewport.addEventListener("scroll", checkScroll);
+      viewport.addEventListener('scroll', checkScroll);
 
       // Also listen for content changes using ResizeObserver
       const resizeObserver = new ResizeObserver(checkScroll);
@@ -92,44 +85,42 @@ const ScrollArea = React.forwardRef<
       childObserver.observe(viewport, {
         childList: true,
         subtree: true,
-        attributes: true,
+        attributes: true
       });
 
       return () => {
-        viewport.removeEventListener("scroll", checkScroll);
+        viewport.removeEventListener('scroll', checkScroll);
         resizeObserver.disconnect();
         childObserver.disconnect();
       };
     }, [edgeGradient, orientation]);
 
     // Create gradient styles
-    const gradientSize = "10px";
+    const gradientSize = '10px';
     const createGradient = (direction: string) => {
-      const isHex = edgeGradientColor.startsWith("#");
-      const isRgb = edgeGradientColor.startsWith("rgb");
+      const isHex = edgeGradientColor.startsWith('#');
+      const isRgb = edgeGradientColor.startsWith('rgb');
       const colorValue =
-        isHex || isRgb
-          ? edgeGradientColor
-          : `var(--${edgeGradientColor}, ${edgeGradientColor})`;
+        isHex || isRgb ? edgeGradientColor : `var(--${edgeGradientColor}, ${edgeGradientColor})`;
 
       switch (direction) {
-        case "top":
+        case 'top':
           return `linear-gradient(to bottom, ${colorValue} 0%, transparent 100%)`;
-        case "bottom":
+        case 'bottom':
           return `linear-gradient(to top, ${colorValue} 0%, transparent 100%)`;
-        case "left":
+        case 'left':
           return `linear-gradient(to right, ${colorValue} 0%, transparent 100%)`;
-        case "right":
+        case 'right':
           return `linear-gradient(to left, ${colorValue} 0%, transparent 100%)`;
         default:
-          return "";
+          return '';
       }
     };
 
     return (
       <ScrollAreaPrimitive.Root
         ref={ref}
-        className={cn("relative overflow-hidden", className)}
+        className={cn('relative overflow-hidden', className)}
         {...props}
       >
         <ScrollAreaPrimitive.Viewport
@@ -143,60 +134,60 @@ const ScrollArea = React.forwardRef<
         {edgeGradient && (
           <>
             {/* Top gradient */}
-            {(orientation === "vertical" || orientation === "both") && (
+            {(orientation === 'vertical' || orientation === 'both') && (
               <div
                 className={cn(
-                  "pointer-events-none absolute top-0 right-0 left-0 z-10 transition-opacity duration-200",
-                  canScrollTop ? "opacity-100" : "opacity-0",
+                  'absolute top-0 left-0 right-0 pointer-events-none transition-opacity duration-200 z-10',
+                  canScrollTop ? 'opacity-100' : 'opacity-0'
                 )}
                 style={{
                   height: gradientSize,
-                  background: createGradient("top"),
+                  background: createGradient('top')
                 }}
                 aria-hidden="true"
               />
             )}
 
             {/* Bottom gradient */}
-            {(orientation === "vertical" || orientation === "both") && (
+            {(orientation === 'vertical' || orientation === 'both') && (
               <div
                 className={cn(
-                  "pointer-events-none absolute right-0 bottom-0 left-0 z-10 transition-opacity duration-200",
-                  canScrollBottom ? "opacity-100" : "opacity-0",
+                  'absolute bottom-0 left-0 right-0 pointer-events-none transition-opacity duration-200 z-10',
+                  canScrollBottom ? 'opacity-100' : 'opacity-0'
                 )}
                 style={{
                   height: gradientSize,
-                  background: createGradient("bottom"),
+                  background: createGradient('bottom')
                 }}
                 aria-hidden="true"
               />
             )}
 
             {/* Left gradient */}
-            {(orientation === "horizontal" || orientation === "both") && (
+            {(orientation === 'horizontal' || orientation === 'both') && (
               <div
                 className={cn(
-                  "pointer-events-none absolute top-0 bottom-0 left-0 z-10 transition-opacity duration-200",
-                  canScrollLeft ? "opacity-100" : "opacity-0",
+                  'absolute top-0 left-0 bottom-0 pointer-events-none transition-opacity duration-200 z-10',
+                  canScrollLeft ? 'opacity-100' : 'opacity-0'
                 )}
                 style={{
                   width: gradientSize,
-                  background: createGradient("left"),
+                  background: createGradient('left')
                 }}
                 aria-hidden="true"
               />
             )}
 
             {/* Right gradient */}
-            {(orientation === "horizontal" || orientation === "both") && (
+            {(orientation === 'horizontal' || orientation === 'both') && (
               <div
                 className={cn(
-                  "pointer-events-none absolute top-0 right-0 bottom-0 z-10 transition-opacity duration-200",
-                  canScrollRight ? "opacity-100" : "opacity-0",
+                  'absolute top-0 right-0 bottom-0 pointer-events-none transition-opacity duration-200 z-10',
+                  canScrollRight ? 'opacity-100' : 'opacity-0'
                 )}
                 style={{
                   width: gradientSize,
-                  background: createGradient("right"),
+                  background: createGradient('right')
                 }}
                 aria-hidden="true"
               />
@@ -208,24 +199,22 @@ const ScrollArea = React.forwardRef<
         <ScrollAreaPrimitive.Corner />
       </ScrollAreaPrimitive.Root>
     );
-  },
+  }
 );
 ScrollArea.displayName = ScrollAreaPrimitive.Root.displayName;
 
 const ScrollBar = React.forwardRef<
   React.ElementRef<typeof ScrollAreaPrimitive.ScrollAreaScrollbar>,
   React.ComponentPropsWithoutRef<typeof ScrollAreaPrimitive.ScrollAreaScrollbar>
->(({ className, orientation = "vertical", ...props }, ref) => (
+>(({ className, orientation = 'vertical', ...props }, ref) => (
   <ScrollAreaPrimitive.ScrollAreaScrollbar
     ref={ref}
     orientation={orientation}
     className={cn(
-      "flex touch-none transition-colors select-none",
-      orientation === "vertical" &&
-        "h-full w-2.5 border-l border-l-transparent p-[1px]",
-      orientation === "horizontal" &&
-        "h-2.5 flex-col border-t border-t-transparent p-[1px]",
-      className,
+      'flex touch-none transition-colors select-none',
+      orientation === 'vertical' && 'h-full w-2.5 border-l border-l-transparent p-[1px]',
+      orientation === 'horizontal' && 'h-2.5 flex-col border-t border-t-transparent p-[1px]',
+      className
     )}
     {...props}
   >

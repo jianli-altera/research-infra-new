@@ -1,4 +1,4 @@
-import { ModelName, PLAN_MODEL_MAPPING } from "./models";
+import { ModelName, PLAN_MODEL_MAPPING } from './models';
 
 /**
  * Centralized plan info and metadata
@@ -15,26 +15,25 @@ export interface PlanInfo {
 }
 
 // Plan types for UI display
-export type PlanType = "pro" | "max";
+export type PlanType = 'pro' | 'max';
 
 /**
  * Plan info for all plans
  */
 export const PLAN_INFO: Record<PlanType, PlanInfo> = {
   pro: {
-    label: "Pro",
-    tooltip:
-      "Smart and streamlined. Explores all angles while keeping outputs clear and concise.",
+    label: 'Pro',
+    tooltip: 'Smart and streamlined. Explores all angles while keeping outputs clear and concise.'
   },
   max: {
-    label: "Max",
+    label: 'Max',
     tooltip:
-      "Expansive and elaborate. Goes above and beyond to provide comprehensive and detailed outputs.",
+      'Expansive and elaborate. Goes above and beyond to provide comprehensive and detailed outputs.',
     quotaDescription: {
-      pro: "uses left today",
-      free: "free messages left",
-    },
-  },
+      pro: 'uses left today',
+      free: 'free messages left'
+    }
+  }
 };
 
 /**
@@ -49,15 +48,15 @@ export function getPlanLabel(planType: PlanType): string {
  */
 export function getPlanTooltip(
   planType: PlanType,
-  quotaInfo?: { remaining: number; total: number },
+  quotaInfo?: { remaining: number; total: number }
 ): string {
   const baseTooltip = PLAN_INFO[planType].tooltip;
 
-  if (planType === "max" && quotaInfo) {
+  if (planType === 'max' && quotaInfo) {
     const quotaText =
       quotaInfo.remaining > 0
-        ? `${quotaInfo.remaining} ${PLAN_INFO[planType].quotaDescription?.pro || "uses remaining"}`
-        : "Daily limit reached";
+        ? `${quotaInfo.remaining} ${PLAN_INFO[planType].quotaDescription?.pro || 'uses remaining'}`
+        : 'Daily limit reached';
     return `${baseTooltip} ${quotaText}`;
   }
 
@@ -76,7 +75,7 @@ export function getModelForPlan(planType: PlanType): ModelName {
  */
 export function getQuotaExhaustedMessage(isPro: boolean): string {
   if (isPro) {
-    return "You have used your 2 daily Max chats. Upgrade to Max for unlimited access.";
+    return 'You have used your 2 daily Max chats. Upgrade to Max for unlimited access.';
   }
-  return "You have used your free Max messages. Upgrade to get more access.";
+  return 'You have used your free Max messages. Upgrade to get more access.';
 }

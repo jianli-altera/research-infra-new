@@ -1,24 +1,12 @@
-"use client";
+'use client';
 
-import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import {
-  File,
-  FileSpreadsheet,
-  FolderOpen,
-  Plus,
-  RefreshCw,
-  X,
-} from "lucide-react";
-import { useCallback, useState } from "react";
-import { processTestFiles, TestCaseData } from "./utils";
+import { Button } from '@/components/ui/button';
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { File, FileSpreadsheet, FolderOpen, Plus, RefreshCw, X } from 'lucide-react';
+import { useCallback, useState } from 'react';
+import { processTestFiles, TestCaseData } from './utils';
 
 interface CreateTestDialogProps {
   open: boolean;
@@ -38,7 +26,7 @@ const validateTaskId = (value: string): boolean => {
 const FileDisplay = ({
   file,
   onRemove,
-  icon: Icon = File,
+  icon: Icon = File
 }: {
   file: File | null;
   onRemove: () => void;
@@ -47,20 +35,18 @@ const FileDisplay = ({
   if (!file) return null;
 
   return (
-    <div className="mt-2 flex items-center justify-between rounded-md border bg-gray-50 p-2">
+    <div className="flex items-center justify-between p-2 bg-gray-50 border rounded-md mt-2">
       <div className="flex items-center gap-2">
-        <Icon className="h-4 w-4 text-gray-500" />
+        <Icon className="w-4 h-4 text-gray-500" />
         <span className="text-sm text-gray-700">{file.name}</span>
-        <span className="text-xs text-gray-500">
-          ({(file.size / 1024).toFixed(1)} KB)
-        </span>
+        <span className="text-xs text-gray-500">({(file.size / 1024).toFixed(1)} KB)</span>
       </div>
       <button
         type="button"
         onClick={onRemove}
-        className="text-gray-500 transition-colors hover:text-red-500"
+        className="text-gray-500 hover:text-red-500 transition-colors"
       >
-        <X className="h-4 w-4" />
+        <X className="w-4 h-4" />
       </button>
     </div>
   );
@@ -70,27 +56,27 @@ export function CreateTestDialog({
   open,
   onOpenChange,
   onSave,
-  loading = false,
+  loading = false
 }: CreateTestDialogProps) {
   const [newTest, setNewTest] = useState<TestCaseData>({
-    taskId: "",
-    userQuery: "",
+    taskId: '',
+    userQuery: '',
     initialFile: null,
     supplementaryFiles: [],
     goldenFile: null,
-    goldenQuery: "",
-    tags: [],
+    goldenQuery: '',
+    tags: []
   });
 
-  const [taskIdError, setTaskIdError] = useState("");
-  const [tagInput, setTagInput] = useState("");
-  const [tagError, setTagError] = useState("");
+  const [taskIdError, setTaskIdError] = useState('');
+  const [tagInput, setTagInput] = useState('');
+  const [tagError, setTagError] = useState('');
   const [isDragging, setIsDragging] = useState(false);
 
   // Simplified drag-drop handler
   const processFolderDrop = useCallback(async (items: DataTransferItemList) => {
     const files: File[] = [];
-    let folderName = "";
+    let folderName = '';
 
     const processEntry = async (entry: any): Promise<void> => {
       if (entry.isFile) {
@@ -111,7 +97,7 @@ export function CreateTestDialog({
 
     for (let i = 0; i < items.length; i++) {
       const item = items[i];
-      if (item.kind === "file") {
+      if (item.kind === 'file') {
         const entry = item.webkitGetAsEntry();
         if (entry) {
           if (entry.isDirectory) {
@@ -125,11 +111,11 @@ export function CreateTestDialog({
     // Inline the processFiles logic here
     const updatedTest = await processTestFiles(files, folderName);
     if (!updatedTest) {
-      throw new Error("No valid test found in the dropped folder.");
+      throw new Error('No valid test found in the dropped folder.');
     }
     // Update form state
     setNewTest((prev) => ({ ...prev, ...updatedTest }));
-    setTaskIdError("");
+    setTaskIdError('');
   }, []);
 
   const handleDragOver = (e: React.DragEvent) => {
@@ -153,73 +139,73 @@ export function CreateTestDialog({
 
   const handleSave = async () => {
     if (!newTest.taskId || !newTest.userQuery) {
-      alert("Task ID and Query are required");
+      alert('Task ID and Query are required');
       return;
     }
 
     // Validate task ID format
     if (!validateTaskId(newTest.taskId)) {
-      alert("Task ID can only contain letters, numbers, and underscores");
+      alert('Task ID can only contain letters, numbers, and underscores');
       return;
     }
 
     const formData = new FormData();
-    formData.append("task_id", newTest.taskId);
-    formData.append("user_query", newTest.userQuery);
+    formData.append('task_id', newTest.taskId);
+    formData.append('user_query', newTest.userQuery);
 
     if (newTest.initialFile) {
-      formData.append("initial_file", newTest.initialFile);
+      formData.append('initial_file', newTest.initialFile);
     }
 
     newTest.supplementaryFiles.forEach((file) => {
-      formData.append("supplementary_files", file);
+      formData.append('supplementary_files', file);
     });
 
     if (newTest.goldenFile) {
-      formData.append("golden_file", newTest.goldenFile);
+      formData.append('golden_file', newTest.goldenFile);
     }
 
     if (newTest.goldenQuery) {
-      formData.append("golden_query", newTest.goldenQuery);
+      formData.append('golden_query', newTest.goldenQuery);
     }
 
     // Add tags to form data
     newTest.tags.forEach((tag) => {
-      formData.append("tags", tag);
+      formData.append('tags', tag);
     });
 
     await onSave(formData);
 
     // Reset form
     setNewTest({
-      taskId: "",
-      userQuery: "",
+      taskId: '',
+      userQuery: '',
       initialFile: null,
       supplementaryFiles: [],
       goldenFile: null,
-      goldenQuery: "",
-      tags: [],
+      goldenQuery: '',
+      tags: []
     });
-    setTaskIdError("");
-    setTagInput("");
-    setTagError("");
+    setTaskIdError('');
+    setTagInput('');
+    setTagError('');
     onOpenChange(false);
   };
 
   // Add a clear/reset function
   const handleClear = () => {
     setNewTest({
-      taskId: "",
-      userQuery: "",
+      taskId: '',
+      userQuery: '',
       initialFile: null,
       supplementaryFiles: [],
       goldenFile: null,
-      goldenQuery: "",
-      tags: [],
+      goldenQuery: '',
+      tags: []
     });
-    setTaskIdError("");
-    setTagInput("");
-    setTagError("");
+    setTaskIdError('');
+    setTagInput('');
+    setTagError('');
   };
 
   return (
@@ -234,60 +220,41 @@ export function CreateTestDialog({
         onOpenChange(newOpen);
       }}
     >
-      <DialogContent
-        className="max-h-[90vh]"
-        style={{ maxWidth: "1024px", width: "100%" }}
-      >
+      <DialogContent className="max-h-[90vh]" style={{ maxWidth: '1024px', width: '100%' }}>
         <DialogHeader>
           <DialogTitle>Create New Test Case</DialogTitle>
         </DialogHeader>
 
-        <div
-          className="space-y-4 overflow-y-auto py-4"
-          style={{ maxHeight: "calc(90vh - 200px)" }}
-        >
+        <div className="space-y-4 py-4 overflow-y-auto" style={{ maxHeight: 'calc(90vh - 200px)' }}>
           {/* Drag and Drop Zone */}
           <div
             onDragOver={handleDragOver}
             onDragLeave={handleDragLeave}
             onDrop={handleDrop}
-            className={`rounded-lg border-2 border-dashed p-6 text-center transition-colors ${
-              isDragging ? "border-blue-500 bg-blue-50" : "border-gray-300"
+            className={`border-2 border-dashed rounded-lg p-6 text-center transition-colors ${
+              isDragging ? 'border-blue-500 bg-blue-50' : 'border-gray-300'
             }`}
           >
-            <FolderOpen className="mx-auto mb-3 h-12 w-12 text-gray-400" />
+            <FolderOpen className="w-12 h-12 mx-auto mb-3 text-gray-400" />
             <p className="text-sm text-gray-600">
               Drag and drop a test folder here to auto-populate fields
             </p>
-            <p className="mt-2 text-xs text-gray-500">
-              Expected: prompt.txt, init/blank Excel, golden Excel, tags.txt,
-              etc.
+            <p className="text-xs text-gray-500 mt-2">
+              Expected: prompt.txt, init/blank Excel, golden Excel, tags.txt, etc.
             </p>
 
             {/* Show import status if files were loaded */}
-            {(newTest.initialFile ||
-              newTest.goldenFile ||
-              newTest.userQuery) && (
-              <div className="mt-4 rounded-md border border-green-200 bg-green-50 p-3">
-                <p className="mb-1 text-xs font-medium text-green-800">
-                  ✓ Imported from folder
-                </p>
-                <div className="space-y-0.5 text-left text-xs text-green-700">
+            {(newTest.initialFile || newTest.goldenFile || newTest.userQuery) && (
+              <div className="mt-4 p-3 bg-green-50 rounded-md border border-green-200">
+                <p className="text-xs font-medium text-green-800 mb-1">✓ Imported from folder</p>
+                <div className="text-xs text-green-700 space-y-0.5 text-left">
                   {newTest.userQuery && <div>• Query loaded</div>}
-                  {newTest.initialFile && (
-                    <div>• Initial file: {newTest.initialFile.name}</div>
-                  )}
-                  {newTest.goldenFile && (
-                    <div>• Golden file: {newTest.goldenFile.name}</div>
-                  )}
+                  {newTest.initialFile && <div>• Initial file: {newTest.initialFile.name}</div>}
+                  {newTest.goldenFile && <div>• Golden file: {newTest.goldenFile.name}</div>}
                   {newTest.supplementaryFiles.length > 0 && (
-                    <div>
-                      • {newTest.supplementaryFiles.length} supplementary files
-                    </div>
+                    <div>• {newTest.supplementaryFiles.length} supplementary files</div>
                   )}
-                  {newTest.tags.length > 0 && (
-                    <div>• {newTest.tags.length} tags</div>
-                  )}
+                  {newTest.tags.length > 0 && <div>• {newTest.tags.length} tags</div>}
                 </div>
               </div>
             )}
@@ -304,41 +271,33 @@ export function CreateTestDialog({
                 // Check if value is valid
                 if (validateTaskId(value)) {
                   setNewTest({ ...newTest, taskId: value });
-                  setTaskIdError("");
+                  setTaskIdError('');
                 } else {
                   // Still update the value but show error
                   setNewTest({ ...newTest, taskId: value });
-                  setTaskIdError(
-                    "Only letters, numbers, and underscores allowed",
-                  );
+                  setTaskIdError('Only letters, numbers, and underscores allowed');
                 }
               }}
               placeholder="test_11"
-              className={taskIdError ? "border-red-500" : ""}
+              className={taskIdError ? 'border-red-500' : ''}
             />
-            {taskIdError && (
-              <p className="mt-1 text-xs text-red-500">{taskIdError}</p>
-            )}
+            {taskIdError && <p className="text-xs text-red-500 mt-1">{taskIdError}</p>}
           </div>
 
           <div>
             <Label htmlFor="userQuery">User Query</Label>
             <textarea
               id="userQuery"
-              className="min-h-[100px] w-full rounded-md border px-3 py-2"
+              className="w-full min-h-[100px] px-3 py-2 border rounded-md"
               value={newTest.userQuery}
-              onChange={(e) =>
-                setNewTest({ ...newTest, userQuery: e.target.value })
-              }
+              onChange={(e) => setNewTest({ ...newTest, userQuery: e.target.value })}
               placeholder="Describe what the test should do..."
             />
           </div>
 
           {/* Initial Excel File */}
           <div>
-            <Label htmlFor="initialFile">
-              Initial File (Optional - Excel or JSON snapshot)
-            </Label>
+            <Label htmlFor="initialFile">Initial File (Optional - Excel or JSON snapshot)</Label>
             {newTest.initialFile ? (
               <FileDisplay
                 file={newTest.initialFile}
@@ -360,11 +319,9 @@ export function CreateTestDialog({
 
           {/* Supplementary Files */}
           <div>
-            <Label htmlFor="supplementaryFiles">
-              Supplementary Files (Optional)
-            </Label>
+            <Label htmlFor="supplementaryFiles">Supplementary Files (Optional)</Label>
             {newTest.supplementaryFiles.length > 0 ? (
-              <div className="mt-2 space-y-2">
+              <div className="space-y-2 mt-2">
                 {newTest.supplementaryFiles.map((file, index) => (
                   <FileDisplay
                     key={index}
@@ -372,9 +329,7 @@ export function CreateTestDialog({
                     onRemove={() => {
                       setNewTest({
                         ...newTest,
-                        supplementaryFiles: newTest.supplementaryFiles.filter(
-                          (_, i) => i !== index,
-                        ),
+                        supplementaryFiles: newTest.supplementaryFiles.filter((_, i) => i !== index)
                       });
                     }}
                   />
@@ -384,25 +339,20 @@ export function CreateTestDialog({
                   variant="outline"
                   size="sm"
                   onClick={() => {
-                    const input = document.createElement("input");
-                    input.type = "file";
+                    const input = document.createElement('input');
+                    input.type = 'file';
                     input.multiple = true;
                     input.onchange = (e) => {
-                      const files = Array.from(
-                        (e.target as HTMLInputElement).files || [],
-                      );
+                      const files = Array.from((e.target as HTMLInputElement).files || []);
                       setNewTest({
                         ...newTest,
-                        supplementaryFiles: [
-                          ...newTest.supplementaryFiles,
-                          ...files,
-                        ],
+                        supplementaryFiles: [...newTest.supplementaryFiles, ...files]
                       });
                     };
                     input.click();
                   }}
                 >
-                  <Plus className="mr-2 h-4 w-4" />
+                  <Plus className="w-4 h-4 mr-2" />
                   Add More Files
                 </Button>
               </div>
@@ -421,9 +371,7 @@ export function CreateTestDialog({
 
           {/* Golden File */}
           <div>
-            <Label htmlFor="goldenFile">
-              Golden File (Optional - Excel file for validation)
-            </Label>
+            <Label htmlFor="goldenFile">Golden File (Optional - Excel file for validation)</Label>
             {newTest.goldenFile ? (
               <FileDisplay
                 file={newTest.goldenFile}
@@ -444,16 +392,12 @@ export function CreateTestDialog({
           </div>
 
           <div>
-            <Label htmlFor="goldenQuery">
-              Golden Validation Query (Optional)
-            </Label>
+            <Label htmlFor="goldenQuery">Golden Validation Query (Optional)</Label>
             <textarea
               id="goldenQuery"
-              className="min-h-[60px] w-full rounded-md border px-3 py-2 text-sm"
+              className="w-full min-h-[60px] px-3 py-2 border rounded-md text-sm"
               value={newTest.goldenQuery}
-              onChange={(e) =>
-                setNewTest({ ...newTest, goldenQuery: e.target.value })
-              }
+              onChange={(e) => setNewTest({ ...newTest, goldenQuery: e.target.value })}
               placeholder="If provided with a golden file, will run a second validation stage in ASK mode (e.g., 'Compare the output against the golden file and identify any discrepancies')"
             />
           </div>
@@ -468,52 +412,42 @@ export function CreateTestDialog({
                   onChange={(e) => {
                     const value = e.target.value;
                     // Validate: lowercase, no spaces
-                    const validTag = value.toLowerCase().replace(/\s+/g, "");
+                    const validTag = value.toLowerCase().replace(/\s+/g, '');
                     if (value !== validTag) {
-                      setTagError("Tags must be lowercase with no spaces");
+                      setTagError('Tags must be lowercase with no spaces');
                     } else {
-                      setTagError("");
+                      setTagError('');
                     }
                     setTagInput(value);
                   }}
                   onKeyDown={(e) => {
-                    if (e.key === "Enter") {
+                    if (e.key === 'Enter') {
                       e.preventDefault();
-                      const cleanedTag = tagInput
-                        .toLowerCase()
-                        .replace(/\s+/g, "");
+                      const cleanedTag = tagInput.toLowerCase().replace(/\s+/g, '');
                       if (cleanedTag && !newTest.tags.includes(cleanedTag)) {
-                        setNewTest({
-                          ...newTest,
-                          tags: [...newTest.tags, cleanedTag],
-                        });
-                        setTagInput("");
-                        setTagError("");
+                        setNewTest({ ...newTest, tags: [...newTest.tags, cleanedTag] });
+                        setTagInput('');
+                        setTagError('');
                       }
                     }
                   }}
                   placeholder="Add a tag (lowercase, no spaces)"
-                  className={tagError ? "border-red-500" : ""}
+                  className={tagError ? 'border-red-500' : ''}
                 />
                 <Button
                   type="button"
                   variant="outline"
                   onClick={() => {
-                    const cleanedTag = tagInput
-                      .toLowerCase()
-                      .replace(/\s+/g, "");
+                    const cleanedTag = tagInput.toLowerCase().replace(/\s+/g, '');
                     if (cleanedTag && !newTest.tags.includes(cleanedTag)) {
-                      setNewTest({
-                        ...newTest,
-                        tags: [...newTest.tags, cleanedTag],
-                      });
-                      setTagInput("");
-                      setTagError("");
+                      setNewTest({ ...newTest, tags: [...newTest.tags, cleanedTag] });
+                      setTagInput('');
+                      setTagError('');
                     }
                   }}
                   disabled={!tagInput || !!tagError}
                 >
-                  <Plus className="h-4 w-4" />
+                  <Plus className="w-4 h-4" />
                   Add
                 </Button>
               </div>
@@ -523,7 +457,7 @@ export function CreateTestDialog({
                   {newTest.tags.map((tag, index) => (
                     <div
                       key={index}
-                      className="inline-flex items-center gap-1 rounded-md bg-gray-100 px-2 py-1 text-sm"
+                      className="inline-flex items-center gap-1 px-2 py-1 bg-gray-100 rounded-md text-sm"
                     >
                       <span>{tag}</span>
                       <button
@@ -531,12 +465,12 @@ export function CreateTestDialog({
                         onClick={() => {
                           setNewTest({
                             ...newTest,
-                            tags: newTest.tags.filter((_, i) => i !== index),
+                            tags: newTest.tags.filter((_, i) => i !== index)
                           });
                         }}
                         className="text-gray-500 hover:text-red-500"
                       >
-                        <X className="h-3 w-3" />
+                        <X className="w-3 h-3" />
                       </button>
                     </div>
                   ))}
@@ -547,12 +481,7 @@ export function CreateTestDialog({
         </div>
 
         <div className="flex justify-between">
-          <Button
-            type="button"
-            variant="ghost"
-            onClick={handleClear}
-            disabled={loading}
-          >
+          <Button type="button" variant="ghost" onClick={handleClear} disabled={loading}>
             Clear All
           </Button>
 
@@ -568,17 +497,12 @@ export function CreateTestDialog({
             </Button>
             <Button
               onClick={handleSave}
-              disabled={
-                loading ||
-                !newTest.taskId ||
-                !newTest.userQuery ||
-                !!taskIdError
-              }
+              disabled={loading || !newTest.taskId || !newTest.userQuery || !!taskIdError}
             >
               {loading ? (
-                <RefreshCw className="mr-2 h-4 w-4 animate-spin" />
+                <RefreshCw className="w-4 h-4 mr-2 animate-spin" />
               ) : (
-                <Plus className="mr-2 h-4 w-4" />
+                <Plus className="w-4 h-4 mr-2" />
               )}
               Create Test
             </Button>
