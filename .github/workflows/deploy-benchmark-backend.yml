@@ -1,0 +1,26 @@
+name: Deploy Benchmark Backend
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      # Deploy when any cron job files change
+      - "benchmarking/**"
+  workflow_dispatch:
+
+jobs:
+  deploy-benchmark-backend:
+    runs-on: ubuntu-latest
+    env:
+      MODAL_TOKEN_ID: ${{ secrets.MODAL_TOKEN_ID }}
+      MODAL_TOKEN_SECRET: ${{ secrets.MODAL_TOKEN_SECRET }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install the latest version of uv
+        uses: astral-sh/setup-uv@v6
+        with:
+          version: "latest"
+
+      - run: uv run --directory benchmarking bash ./service/deploy_dev.sh

@@ -6,7 +6,19 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { AGENT_NAMES } from '@/lib/constants/agent-names';
 import { MODEL_NAMES } from '@/lib/constants/models';
-import { ChevronLeft, ChevronRight, Download, Edit, FileSearch, Play, RefreshCw, Search, Tag, Trash2, X } from 'lucide-react';
+import {
+  ChevronLeft,
+  ChevronRight,
+  Download,
+  Edit,
+  FileSearch,
+  Play,
+  RefreshCw,
+  Search,
+  Tag,
+  Trash2,
+  X
+} from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import type { TestCase } from './benchmark-types';
 import { MODAL_API_BASE_URL } from './benchmark-types';
@@ -144,7 +156,7 @@ export function NewRunDialog({
   // Debounced search handler
   const handleSearchChange = (value: string) => {
     setSearchText(value);
-    
+
     // Clear existing timer
     if (searchDebounceTimer.current) {
       clearTimeout(searchDebounceTimer.current);
@@ -171,7 +183,6 @@ export function NewRunDialog({
   // Filter tests client-side (supplementary files, golden queries, golden diffs)
   // Tag filtering and search are done server-side
   const filteredTests = availableTests.filter((test) => {
-
     // Supplementary files filter
     if (
       supplementaryFilesFilter === 'with' &&
@@ -322,9 +333,7 @@ export function NewRunDialog({
       const data = await response.json();
 
       if (response.ok) {
-        alert(
-          `Successfully deleted ${data.deleted_count} test(s) with tags: "${tagsStr}"`
-        );
+        alert(`Successfully deleted ${data.deleted_count} test(s) with tags: "${tagsStr}"`);
 
         setSelectedTagFilters(new Set());
         const deletedIds = new Set(data.deleted_tests.map((t: any) => t.task_id));
@@ -556,29 +565,29 @@ export function NewRunDialog({
 
         <div className="space-y-4 overflow-y-auto" style={{ maxHeight: 'calc(90vh - 200px)' }}>
           {/* Run Configuration */}
-          <div className="border rounded-lg p-4 bg-gray-50" style={{ minHeight: '280px' }}>
-            <h3 className="text-sm font-semibold mb-3">Run Configuration</h3>
-            
+          <div className="rounded-lg border bg-gray-50 p-4" style={{ minHeight: '280px' }}>
+            <h3 className="mb-3 text-sm font-semibold">Run Configuration</h3>
+
             {/* Mode Selection */}
             <div className="mb-3">
               <Label>Run Mode</Label>
-              <div className="flex gap-2 mt-1">
+              <div className="mt-1 flex gap-2">
                 <button
                   onClick={() => setNewRun({ ...newRun, runMode: 'shortcut' })}
-                  className={`px-4 py-2 rounded text-sm ${
+                  className={`rounded px-4 py-2 text-sm ${
                     newRun.runMode === 'shortcut'
                       ? 'bg-blue-500 text-white'
-                      : 'bg-white border hover:bg-gray-50'
+                      : 'border bg-white hover:bg-gray-50'
                   }`}
                 >
                   Shortcut
                 </button>
                 <button
                   onClick={() => setNewRun({ ...newRun, runMode: 'longcut' })}
-                  className={`px-4 py-2 rounded text-sm ${
+                  className={`rounded px-4 py-2 text-sm ${
                     newRun.runMode === 'longcut'
                       ? 'bg-blue-500 text-white'
-                      : 'bg-white border hover:bg-gray-50'
+                      : 'border bg-white hover:bg-gray-50'
                   }`}
                 >
                   Longcut
@@ -588,7 +597,11 @@ export function NewRunDialog({
 
             <div className="grid grid-cols-2 gap-3">
               {/* Environment URL - always rendered but hidden for longcut mode */}
-              <div style={{ visibility: newRun.runMode === 'shortcut' ? 'visible' : 'hidden' }}>
+              <div
+                style={{
+                  visibility: newRun.runMode === 'shortcut' ? 'visible' : 'hidden'
+                }}
+              >
                 <Label htmlFor="targetUrl">Environment URL (Previously Target URL)</Label>
                 <Input
                   id="targetUrl"
@@ -606,14 +619,16 @@ export function NewRunDialog({
                   className={urlError ? 'border-red-500' : ''}
                   disabled={newRun.runMode !== 'shortcut'}
                 />
-                {urlError && <p className="text-xs text-red-500 mt-1">{urlError}</p>}
+                {urlError && <p className="mt-1 text-xs text-red-500">{urlError}</p>}
               </div>
 
               {/* PR Link (optional) - always rendered but hidden for longcut mode */}
-              <div style={{ visibility: newRun.runMode === 'shortcut' ? 'visible' : 'hidden' }}>
-                <Label htmlFor="prLink">
-                  PR Link (optional)
-                </Label>
+              <div
+                style={{
+                  visibility: newRun.runMode === 'shortcut' ? 'visible' : 'hidden'
+                }}
+              >
+                <Label htmlFor="prLink">PR Link (optional)</Label>
                 <Input
                   id="prLink"
                   value={newRun.prLink}
@@ -652,7 +667,11 @@ export function NewRunDialog({
               </div>
 
               {/* Agent Mode - always rendered but hidden for longcut mode */}
-              <div style={{ visibility: newRun.runMode === 'shortcut' ? 'visible' : 'hidden' }}>
+              <div
+                style={{
+                  visibility: newRun.runMode === 'shortcut' ? 'visible' : 'hidden'
+                }}
+              >
                 <Label htmlFor="agentMode">Agent Mode</Label>
                 <select
                   id="agentMode"
@@ -688,9 +707,7 @@ export function NewRunDialog({
 
               {/* Verifications per Trial */}
               <div>
-                <Label htmlFor="numVerifications">
-                  Verifications per Trial
-                </Label>
+                <Label htmlFor="numVerifications">Verifications per Trial</Label>
                 <Input
                   id="numVerifications"
                   type="number"
@@ -708,7 +725,7 @@ export function NewRunDialog({
             </div>
 
             {/* Programmatic Only Checkbox */}
-            <div className="flex items-center space-x-2 mt-3">
+            <div className="mt-3 flex items-center space-x-2">
               <input
                 type="checkbox"
                 id="programmaticOnly"
@@ -732,7 +749,7 @@ export function NewRunDialog({
               <div>
                 <Label>Search</Label>
                 <div className="relative">
-                  <Search className="absolute left-2 top-1/2 transform -translate-y-1/2 text-gray-400 w-4 h-4" />
+                  <Search className="absolute top-1/2 left-2 h-4 w-4 -translate-y-1/2 transform text-gray-400" />
                   <Input
                     type="text"
                     value={searchText}
@@ -743,14 +760,14 @@ export function NewRunDialog({
                       }
                     }}
                     placeholder="Search tests..."
-                    className="pl-8 pr-8 h-8"
+                    className="h-8 pr-8 pl-8"
                   />
                   {searchText && (
                     <button
                       onClick={() => handleSearchChange('')}
-                      className="absolute right-2 top-1/2 transform -translate-y-1/2 text-gray-400 hover:text-gray-600"
+                      className="absolute top-1/2 right-2 -translate-y-1/2 transform text-gray-400 hover:text-gray-600"
                     >
-                      <X className="w-4 h-4" />
+                      <X className="h-4 w-4" />
                     </button>
                   )}
                 </div>
@@ -758,7 +775,7 @@ export function NewRunDialog({
 
               {/* Filter by Tags */}
               <div>
-                <div className="flex items-center justify-between mb-1">
+                <div className="mb-1 flex items-center justify-between">
                   <Label>Filter by Tags</Label>
                   {selectedTagFilters.size > 0 && (
                     <button
@@ -786,21 +803,21 @@ export function NewRunDialog({
                       }
                     }}
                     placeholder="Search tags..."
-                    className="w-full h-7 text-xs pr-6"
+                    className="h-7 w-full pr-6 text-xs"
                   />
                   {tagSearchText && (
                     <button
                       onClick={() => setTagSearchText('')}
-                      className="absolute right-1.5 top-1/2 transform -translate-y-1/2 text-gray-400 hover:text-gray-600"
+                      className="absolute top-1/2 right-1.5 -translate-y-1/2 transform text-gray-400 hover:text-gray-600"
                     >
-                      <X className="w-3 h-3" />
+                      <X className="h-3 w-3" />
                     </button>
                   )}
                 </div>
-                <div className="border rounded-md p-2 max-h-32 overflow-y-auto bg-white">
+                <div className="max-h-32 overflow-y-auto rounded-md border bg-white p-2">
                   <div className="flex flex-wrap gap-1">
                     {filteredTags.length === 0 ? (
-                      <div className="text-xs text-gray-500 py-1">No tags found</div>
+                      <div className="py-1 text-xs text-gray-500">No tags found</div>
                     ) : (
                       filteredTags.map((tag) => {
                         const isSelected = selectedTagFilters.has(tag);
@@ -818,10 +835,14 @@ export function NewRunDialog({
                               // Apply tag filter server-side (OR mode)
                               if (onPageChange) {
                                 const filterArray = Array.from(newFilters);
-                                onPageChange(1, filterArray.length > 0 ? filterArray : undefined, searchText || undefined);
+                                onPageChange(
+                                  1,
+                                  filterArray.length > 0 ? filterArray : undefined,
+                                  searchText || undefined
+                                );
                               }
                             }}
-                            className={`text-xs px-2 py-1 rounded ${
+                            className={`rounded px-2 py-1 text-xs ${
                               isSelected
                                 ? 'bg-blue-500 text-white'
                                 : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
@@ -888,7 +909,7 @@ export function NewRunDialog({
               </div>
 
               {/* Filter Summary */}
-              <div className="text-xs text-gray-500 pt-2 border-t">
+              <div className="border-t pt-2 text-xs text-gray-500">
                 Showing {filteredTests.length} tests on this page
                 {newRun.selectedTests.size > 0 && (
                   <div className="mt-1 font-semibold text-blue-600">
@@ -902,8 +923,8 @@ export function NewRunDialog({
             <div className="col-span-2 space-y-2">
               {/* All Selected Tests (Cross-Page) */}
               {newRun.selectedTests.size > 0 && (
-                <div className="border rounded-lg bg-blue-50 p-3">
-                  <div className="flex items-center justify-between mb-2">
+                <div className="rounded-lg border bg-blue-50 p-3">
+                  <div className="mb-2 flex items-center justify-between">
                     <h4 className="text-xs font-semibold text-blue-900">
                       Selected Tests Across All Pages ({newRun.selectedTests.size})
                     </h4>
@@ -911,7 +932,7 @@ export function NewRunDialog({
                       variant="ghost"
                       size="sm"
                       onClick={() => setNewRun({ ...newRun, selectedTests: new Set() })}
-                      className="h-6 text-xs text-red-600 hover:text-red-700 hover:bg-red-100"
+                      className="h-6 text-xs text-red-600 hover:bg-red-100 hover:text-red-700"
                     >
                       Clear All
                     </Button>
@@ -921,7 +942,7 @@ export function NewRunDialog({
                       {Array.from(newRun.selectedTests).map((testId) => (
                         <span
                           key={testId}
-                          className="inline-flex items-center gap-1 px-2 py-1 bg-blue-100 text-blue-900 rounded text-xs"
+                          className="inline-flex items-center gap-1 rounded bg-blue-100 px-2 py-1 text-xs text-blue-900"
                         >
                           {testId}
                           <button
@@ -941,7 +962,7 @@ export function NewRunDialog({
                             }}
                             className="hover:text-red-600"
                           >
-                            <X className="w-3 h-3" />
+                            <X className="h-3 w-3" />
                           </button>
                         </span>
                       ))}
@@ -954,12 +975,12 @@ export function NewRunDialog({
                 <div className="flex items-center gap-2">
                   <h3 className="text-sm font-semibold">Test Cases (Current Page)</h3>
                   {(() => {
-                    const selectedOnPage = filteredTests.filter((t) => 
+                    const selectedOnPage = filteredTests.filter((t) =>
                       newRun.selectedTests.has(t.task_id)
                     ).length;
                     if (selectedOnPage > 0) {
                       return (
-                        <span className="text-xs text-blue-600 font-medium">
+                        <span className="text-xs font-medium text-blue-600">
                           {selectedOnPage}/{filteredTests.length} selected
                         </span>
                       );
@@ -985,11 +1006,9 @@ export function NewRunDialog({
                       }}
                       disabled={!hasPrev || testsLoading}
                     >
-                      <ChevronLeft className="w-4 h-4" />
+                      <ChevronLeft className="h-4 w-4" />
                     </Button>
-                    <span className="text-xs text-gray-600">
-                      Page {currentPage}
-                    </span>
+                    <span className="text-xs text-gray-600">Page {currentPage}</span>
                     <Button
                       variant="outline"
                       size="sm"
@@ -1005,7 +1024,7 @@ export function NewRunDialog({
                       }}
                       disabled={!hasNext || testsLoading}
                     >
-                      <ChevronRight className="w-4 h-4" />
+                      <ChevronRight className="h-4 w-4" />
                     </Button>
                   </div>
                 )}
@@ -1013,13 +1032,13 @@ export function NewRunDialog({
 
               {/* Test Grid */}
               <div
-                className="border rounded-lg bg-white overflow-y-auto"
+                className="overflow-y-auto rounded-lg border bg-white"
                 style={{ height: 'calc(90vh - 500px)' }}
               >
                 {testsLoading ? (
-                  <div className="text-sm text-gray-500 p-4 text-center">Loading tests...</div>
+                  <div className="p-4 text-center text-sm text-gray-500">Loading tests...</div>
                 ) : filteredTests.length === 0 ? (
-                  <div className="text-sm text-gray-500 p-4 text-center">
+                  <div className="p-4 text-center text-sm text-gray-500">
                     {selectedTagFilters.size > 0 || searchText
                       ? 'No tests found matching filters'
                       : 'No tests available'}
@@ -1029,9 +1048,9 @@ export function NewRunDialog({
                     {filteredTests.map((test) => (
                       <div
                         key={test.task_id}
-                        className="border rounded p-2 hover:bg-gray-50 flex items-start"
+                        className="flex items-start rounded border p-2 hover:bg-gray-50"
                       >
-                        <label className="flex items-start space-x-2 cursor-pointer flex-1">
+                        <label className="flex flex-1 cursor-pointer items-start space-x-2">
                           <input
                             type="checkbox"
                             className="mt-1"
@@ -1065,19 +1084,22 @@ export function NewRunDialog({
                               });
                             }}
                           />
-                          <div className="flex-1 min-w-0">
-                            <div className="font-medium text-xs truncate" title={test.task_id}>
+                          <div className="min-w-0 flex-1">
+                            <div className="truncate text-xs font-medium" title={test.task_id}>
                               {test.task_id}
                             </div>
-                            <div className="text-xs text-gray-600 mt-1 line-clamp-2" title={test.user_query}>
+                            <div
+                              className="mt-1 line-clamp-2 text-xs text-gray-600"
+                              title={test.user_query}
+                            >
                               {test.user_query}
                             </div>
                             {test.tags && test.tags.length > 0 && (
-                              <div className="flex flex-wrap gap-1 mt-1">
+                              <div className="mt-1 flex flex-wrap gap-1">
                                 {test.tags.slice(0, 3).map((tag, idx) => (
                                   <span
                                     key={idx}
-                                    className="inline-flex items-center px-1.5 py-0.5 bg-gray-100 rounded text-xs"
+                                    className="inline-flex items-center rounded bg-gray-100 px-1.5 py-0.5 text-xs"
                                   >
                                     {tag}
                                   </span>
@@ -1098,7 +1120,7 @@ export function NewRunDialog({
                             className="h-6 w-6 p-0"
                             onClick={() => exportTest(test.task_id)}
                           >
-                            <Download className="w-3 h-3 text-green-500" />
+                            <Download className="h-3 w-3 text-green-500" />
                           </Button>
                           <Button
                             variant="ghost"
@@ -1107,7 +1129,7 @@ export function NewRunDialog({
                             onClick={() => onEditTest(test)}
                             disabled={loading}
                           >
-                            <Edit className="w-3 h-3 text-blue-500" />
+                            <Edit className="h-3 w-3 text-blue-500" />
                           </Button>
                           <Button
                             variant="ghost"
@@ -1116,7 +1138,7 @@ export function NewRunDialog({
                             onClick={() => onDeleteTest(test.task_id, false)}
                             disabled={loading}
                           >
-                            <Trash2 className="w-3 h-3 text-red-500" />
+                            <Trash2 className="h-3 w-3 text-red-500" />
                           </Button>
                         </div>
                       </div>
@@ -1127,14 +1149,17 @@ export function NewRunDialog({
 
               {/* Selected Tests in Longcut Mode */}
               {newRun.runMode === 'longcut' && newRun.selectedTests.size > 0 && (
-                <div className="border rounded-lg bg-white p-2">
-                  <div className="text-xs font-semibold mb-2">
+                <div className="rounded-lg border bg-white p-2">
+                  <div className="mb-2 text-xs font-semibold">
                     Selected Tests - Customize Runs/Vals
                   </div>
-                  <div className="max-h-32 overflow-y-auto space-y-1">
+                  <div className="max-h-32 space-y-1 overflow-y-auto">
                     {Array.from(newRun.selectedTests).map((testId) => (
-                      <div key={testId} className="flex items-center justify-between text-xs p-1 hover:bg-gray-50 rounded">
-                        <span className="truncate flex-1" title={testId}>
+                      <div
+                        key={testId}
+                        className="flex items-center justify-between rounded p-1 text-xs hover:bg-gray-50"
+                      >
+                        <span className="flex-1 truncate" title={testId}>
                           {testId}
                         </span>
                         <div className="flex items-center gap-1">
@@ -1144,7 +1169,10 @@ export function NewRunDialog({
                             max="10"
                             value={newRun.runsPerTask?.[testId] ?? newRun.trialsPerTest}
                             onChange={(e) => {
-                              const value = Math.max(1, Math.min(10, parseInt(e.target.value) || 1));
+                              const value = Math.max(
+                                1,
+                                Math.min(10, parseInt(e.target.value) || 1)
+                              );
                               setNewRun({
                                 ...newRun,
                                 runsPerTask: {
@@ -1153,7 +1181,7 @@ export function NewRunDialog({
                                 }
                               });
                             }}
-                            className="w-10 h-5 text-xs text-center border rounded px-0.5"
+                            className="h-5 w-10 rounded border px-0.5 text-center text-xs"
                           />
                           <span className="text-gray-500">×</span>
                           <input
@@ -1162,7 +1190,10 @@ export function NewRunDialog({
                             max="10"
                             value={newRun.valsPerTask?.[testId] ?? newRun.numVerificationRuns}
                             onChange={(e) => {
-                              const value = Math.max(0, Math.min(10, parseInt(e.target.value) || 0));
+                              const value = Math.max(
+                                0,
+                                Math.min(10, parseInt(e.target.value) || 0)
+                              );
                               setNewRun({
                                 ...newRun,
                                 valsPerTask: {
@@ -1171,7 +1202,7 @@ export function NewRunDialog({
                                 }
                               });
                             }}
-                            className="w-10 h-5 text-xs text-center border rounded px-0.5"
+                            className="h-5 w-10 rounded border px-0.5 text-center text-xs"
                             disabled={newRun.programmaticOnly}
                           />
                         </div>
@@ -1185,7 +1216,7 @@ export function NewRunDialog({
         </div>
 
         {/* Footer Actions */}
-        <div className="flex justify-between items-center pt-4 border-t">
+        <div className="flex items-center justify-between border-t pt-4">
           <div className="flex flex-wrap gap-2">
             <Button
               variant="outline"
@@ -1215,7 +1246,7 @@ export function NewRunDialog({
                   variant="outline"
                   size="sm"
                   onClick={() => setNewRun({ ...newRun, selectedTests: new Set() })}
-                  className="text-red-600 border-red-300"
+                  className="border-red-300 text-red-600"
                 >
                   Clear All ({newRun.selectedTests.size})
                 </Button>
@@ -1224,12 +1255,12 @@ export function NewRunDialog({
                   size="sm"
                   onClick={handleGenerateGoldenDiffs}
                   disabled={isGeneratingDiffs || loading}
-                  className="text-blue-600 border-blue-300"
+                  className="border-blue-300 text-blue-600"
                 >
                   {isGeneratingDiffs ? (
-                    <RefreshCw className="w-4 h-4 mr-2 animate-spin" />
+                    <RefreshCw className="mr-2 h-4 w-4 animate-spin" />
                   ) : (
-                    <FileSearch className="w-4 h-4 mr-2" />
+                    <FileSearch className="mr-2 h-4 w-4" />
                   )}
                   Golden Diffs
                 </Button>
@@ -1238,12 +1269,12 @@ export function NewRunDialog({
                   size="sm"
                   onClick={handleDeleteSelected}
                   disabled={isDeleting || loading}
-                  className="text-red-600 border-red-300"
+                  className="border-red-300 text-red-600"
                 >
                   {isDeleting ? (
-                    <RefreshCw className="w-4 h-4 mr-2 animate-spin" />
+                    <RefreshCw className="mr-2 h-4 w-4 animate-spin" />
                   ) : (
-                    <Trash2 className="w-4 h-4 mr-2" />
+                    <Trash2 className="mr-2 h-4 w-4" />
                   )}
                   Delete
                 </Button>
@@ -1267,7 +1298,7 @@ export function NewRunDialog({
                       }
                     }}
                     placeholder="Add tag"
-                    className={`w-32 h-8 ${bulkTagError ? 'border-red-500' : ''}`}
+                    className={`h-8 w-32 ${bulkTagError ? 'border-red-500' : ''}`}
                     disabled={isAddingTags || loading}
                   />
                   <Button
@@ -1275,12 +1306,12 @@ export function NewRunDialog({
                     size="sm"
                     onClick={handleAddTagToSelected}
                     disabled={isAddingTags || loading || !bulkTagInput || !!bulkTagError}
-                    className="text-purple-600 border-purple-300"
+                    className="border-purple-300 text-purple-600"
                   >
                     {isAddingTags ? (
-                      <RefreshCw className="w-4 h-4 mr-2 animate-spin" />
+                      <RefreshCw className="mr-2 h-4 w-4 animate-spin" />
                     ) : (
-                      <Tag className="w-4 h-4 mr-2" />
+                      <Tag className="mr-2 h-4 w-4" />
                     )}
                     Tag
                   </Button>
@@ -1308,9 +1339,9 @@ export function NewRunDialog({
                     form.submit();
                     document.body.removeChild(form);
                   }}
-                  className="text-green-600 border-green-300"
+                  className="border-green-300 text-green-600"
                 >
-                  <Download className="w-4 h-4 mr-2" />
+                  <Download className="mr-2 h-4 w-4" />
                   Export by Tags
                 </Button>
                 <Button
@@ -1318,12 +1349,12 @@ export function NewRunDialog({
                   size="sm"
                   onClick={handleDeleteByTag}
                   disabled={isDeleting || loading}
-                  className="text-red-600 border-red-300"
+                  className="border-red-300 text-red-600"
                 >
                   {isDeleting ? (
-                    <RefreshCw className="w-4 h-4 mr-2 animate-spin" />
+                    <RefreshCw className="mr-2 h-4 w-4 animate-spin" />
                   ) : (
-                    <Trash2 className="w-4 h-4 mr-2" />
+                    <Trash2 className="mr-2 h-4 w-4" />
                   )}
                   Delete by Tags
                 </Button>
@@ -1333,7 +1364,7 @@ export function NewRunDialog({
 
           <div className="flex items-center gap-2">
             {newRun.selectedTests.size > 0 && (
-              <div className="text-xs text-gray-500 whitespace-nowrap">
+              <div className="text-xs whitespace-nowrap text-gray-500">
                 {(() => {
                   let totalRuns = 0;
                   let totalVals = 0;
@@ -1363,9 +1394,9 @@ export function NewRunDialog({
               disabled={loading || !!urlError || newRun.selectedTests.size === 0}
             >
               {loading ? (
-                <RefreshCw className="w-4 h-4 mr-2 animate-spin" />
+                <RefreshCw className="mr-2 h-4 w-4 animate-spin" />
               ) : (
-                <Play className="w-4 h-4 mr-2" />
+                <Play className="mr-2 h-4 w-4" />
               )}
               Start Benchmark ({newRun.selectedTests.size})
             </Button>

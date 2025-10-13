@@ -137,7 +137,7 @@ const ScrollArea = React.forwardRef<
             {(orientation === 'vertical' || orientation === 'both') && (
               <div
                 className={cn(
-                  'absolute top-0 left-0 right-0 pointer-events-none transition-opacity duration-200 z-10',
+                  'pointer-events-none absolute top-0 right-0 left-0 z-10 transition-opacity duration-200',
                   canScrollTop ? 'opacity-100' : 'opacity-0'
                 )}
                 style={{
@@ -152,7 +152,7 @@ const ScrollArea = React.forwardRef<
             {(orientation === 'vertical' || orientation === 'both') && (
               <div
                 className={cn(
-                  'absolute bottom-0 left-0 right-0 pointer-events-none transition-opacity duration-200 z-10',
+                  'pointer-events-none absolute right-0 bottom-0 left-0 z-10 transition-opacity duration-200',
                   canScrollBottom ? 'opacity-100' : 'opacity-0'
                 )}
                 style={{
@@ -167,7 +167,7 @@ const ScrollArea = React.forwardRef<
             {(orientation === 'horizontal' || orientation === 'both') && (
               <div
                 className={cn(
-                  'absolute top-0 left-0 bottom-0 pointer-events-none transition-opacity duration-200 z-10',
+                  'pointer-events-none absolute top-0 bottom-0 left-0 z-10 transition-opacity duration-200',
                   canScrollLeft ? 'opacity-100' : 'opacity-0'
                 )}
                 style={{
@@ -182,7 +182,7 @@ const ScrollArea = React.forwardRef<
             {(orientation === 'horizontal' || orientation === 'both') && (
               <div
                 className={cn(
-                  'absolute top-0 right-0 bottom-0 pointer-events-none transition-opacity duration-200 z-10',
+                  'pointer-events-none absolute top-0 right-0 bottom-0 z-10 transition-opacity duration-200',
                   canScrollRight ? 'opacity-100' : 'opacity-0'
                 )}
                 style={{

@@ -156,22 +156,22 @@ export function SimpleGradingForm({
   };
 
   return (
-    <div className="mt-4 p-4 bg-blue-50 border border-blue-200 rounded">
-      <h4 className="font-bold mb-4 text-lg">Grade Task: {taskId}</h4>
+    <div className="mt-4 rounded border border-blue-200 bg-blue-50 p-4">
+      <h4 className="mb-4 text-lg font-bold">Grade Task: {taskId}</h4>
 
       {/* Test Context */}
       {testCase && (
-        <div className="mb-4 p-3 bg-gray-50 border border-gray-200 rounded text-sm space-y-2">
+        <div className="mb-4 space-y-2 rounded border border-gray-200 bg-gray-50 p-3 text-sm">
           <div>
             <span className="font-medium">Query:</span> {testCase.user_query}
           </div>
           {testCase.golden_diff && (
             <div>
               <span className="font-medium text-blue-600">Expected Changes:</span>
-              <div className="mt-1 p-3 bg-white border border-gray-200 rounded">
+              <div className="mt-1 rounded border border-gray-200 bg-white p-3">
                 <ReactMarkdown
                   remarkPlugins={[remarkGfm]}
-                  className="prose prose-sm max-w-none prose-headings:text-blue-900 prose-headings:font-bold prose-h1:text-lg prose-h2:text-base prose-h3:text-sm prose-strong:text-gray-900 [&>*:first-child]:mt-0 [&>*:last-child]:mb-0"
+                  className="prose prose-sm prose-headings:text-blue-900 prose-headings:font-bold prose-h1:text-lg prose-h2:text-base prose-h3:text-sm prose-strong:text-gray-900 max-w-none [&>*:first-child]:mt-0 [&>*:last-child]:mb-0"
                 >
                   {testCase.golden_diff}
                 </ReactMarkdown>
@@ -183,7 +183,7 @@ export function SimpleGradingForm({
       )}
 
       {/* Download buttons */}
-      <div className="flex gap-2 mb-4">
+      <div className="mb-4 flex gap-2">
         {testCase?.initial_file && (
           <Button variant="outline" size="sm" asChild>
             <a
@@ -191,7 +191,7 @@ export function SimpleGradingForm({
               target="_blank"
               download
             >
-              <FileSpreadsheet className="w-4 h-4 mr-2" />
+              <FileSpreadsheet className="mr-2 h-4 w-4" />
               Download Initial File
             </a>
           </Button>
@@ -199,7 +199,7 @@ export function SimpleGradingForm({
         {outputFileUrl && (
           <Button variant="outline" size="sm" asChild>
             <a href={outputFileUrl} target="_blank" download>
-              <FileSpreadsheet className="w-4 h-4 mr-2" />
+              <FileSpreadsheet className="mr-2 h-4 w-4" />
               Download Agent Output
             </a>
           </Button>
@@ -211,7 +211,7 @@ export function SimpleGradingForm({
               target="_blank"
               download
             >
-              <FileSpreadsheet className="w-4 h-4 mr-2" />
+              <FileSpreadsheet className="mr-2 h-4 w-4" />
               Download Golden
             </a>
           </Button>
@@ -222,7 +222,7 @@ export function SimpleGradingForm({
         {/* Tabs count */}
         <div className="flex flex-col gap-1">
           <Label className="font-medium">Tabs</Label>
-          <p className="text-xs text-gray-600 mb-1">Number of tabs requires grading</p>
+          <p className="mb-1 text-xs text-gray-600">Number of tabs requires grading</p>
           <Input
             type="number"
             min="1"
@@ -235,11 +235,11 @@ export function SimpleGradingForm({
 
         {/* Accuracy Section */}
         <div className="border-t pt-4">
-          <h5 className="font-semibold mb-3">Accuracy (1-10)</h5>
+          <h5 className="mb-3 font-semibold">Accuracy (1-10)</h5>
           {ACCURACY_FIELDS.map((field) => (
             <div key={field.key} className="mb-3">
-              <Label className="text-sm font-medium block mb-0.5">{field.label}</Label>
-              <p className="text-xs text-gray-600 mb-2">{field.description}</p>
+              <Label className="mb-0.5 block text-sm font-medium">{field.label}</Label>
+              <p className="mb-2 text-xs text-gray-600">{field.description}</p>
               <div className="flex items-center gap-2">
                 <Slider
                   value={[formData[field.key]]}
@@ -271,11 +271,11 @@ export function SimpleGradingForm({
 
         {/* Format Section */}
         <div className="border-t pt-4">
-          <h5 className="font-semibold mb-3">Formatting (1-3)</h5>
+          <h5 className="mb-3 font-semibold">Formatting (1-3)</h5>
           {FORMAT_FIELDS.map((field) => (
             <div key={field.key} className="mb-3">
-              <Label className="text-sm font-medium block mb-0.5">{field.label}</Label>
-              <p className="text-xs text-gray-600 mb-2">{field.description}</p>
+              <Label className="mb-0.5 block text-sm font-medium">{field.label}</Label>
+              <p className="mb-2 text-xs text-gray-600">{field.description}</p>
               <div className="flex items-center gap-2">
                 <Slider
                   value={[formData[field.key]]}
@@ -306,7 +306,7 @@ export function SimpleGradingForm({
         </div>
 
         {/* Actions */}
-        <div className="flex gap-2 pt-4 border-t">
+        <div className="flex gap-2 border-t pt-4">
           <Button onClick={handleSubmit} className="flex-1">
             {existingGrading ? 'Update Grade' : 'Submit Grade'}
           </Button>

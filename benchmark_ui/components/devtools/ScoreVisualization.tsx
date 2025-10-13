@@ -117,23 +117,23 @@ function FilterPanel({
   loading: boolean;
 }) {
   return (
-    <div className="h-full bg-white flex flex-col border-l">
-      <div className="p-4 border-b bg-gray-50">
+    <div className="flex h-full flex-col border-l bg-white">
+      <div className="border-b bg-gray-50 p-4">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2">
-            <Filter className="w-4 h-4 text-gray-600" />
+            <Filter className="h-4 w-4 text-gray-600" />
             <h3 className="font-medium text-gray-900">Filters</h3>
           </div>
           {loading && (
             <div className="flex items-center gap-1">
-              <div className="animate-spin rounded-full h-3 w-3 border-b-2 border-blue-600"></div>
+              <div className="h-3 w-3 animate-spin rounded-full border-b-2 border-blue-600"></div>
               <span className="text-xs text-gray-500">Loading...</span>
             </div>
           )}
         </div>
       </div>
 
-      <div className="flex-1 overflow-y-auto p-4 space-y-4 bg-gray-50/50">
+      <div className="flex-1 space-y-4 overflow-y-auto bg-gray-50/50 p-4">
         {/* Run ID Filter */}
         <div className="space-y-2">
           <Label htmlFor="run-id-select">Run ID (Specific Run)</Label>
@@ -144,14 +144,14 @@ function FilterPanel({
               value={selectedRunId}
               onChange={(e) => setSelectedRunId(e.target.value)}
               placeholder="Type or paste run ID (e.g., benchmark_20250815_203232_316b96bf)"
-              className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white text-sm"
+              className="w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-sm focus:ring-2 focus:ring-blue-500 focus:outline-none"
             />
             <div className="relative">
               <select
                 id="run-id-select"
                 value={selectedRunId}
                 onChange={(e) => setSelectedRunId(e.target.value)}
-                className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white text-sm appearance-none pr-8"
+                className="w-full appearance-none rounded-md border border-gray-300 bg-white px-3 py-2 pr-8 text-sm focus:ring-2 focus:ring-blue-500 focus:outline-none"
               >
                 <option value="">Select from available runs...</option>
                 {availableRunIds.map((runId) => (
@@ -165,13 +165,13 @@ function FilterPanel({
         </div>
 
         {/* Task Filter - Hidden when run_id is selected */}
-        <div className={`space-y-2 ${selectedRunId ? 'opacity-50 pointer-events-none' : ''}`}>
+        <div className={`space-y-2 ${selectedRunId ? 'pointer-events-none opacity-50' : ''}`}>
           <Label htmlFor="task-select">Task</Label>
           <select
             id="task-select"
             value={selectedTask}
             onChange={(e) => setSelectedTask(e.target.value)}
-            className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white text-sm"
+            className="w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-sm focus:ring-2 focus:ring-blue-500 focus:outline-none"
           >
             <option value="all">All Tasks</option>
             {availableTasks.map((task) => (
@@ -183,13 +183,13 @@ function FilterPanel({
         </div>
 
         {/* Model Filter - Hidden when run_id is selected */}
-        <div className={`space-y-2 ${selectedRunId ? 'opacity-50 pointer-events-none' : ''}`}>
+        <div className={`space-y-2 ${selectedRunId ? 'pointer-events-none opacity-50' : ''}`}>
           <Label htmlFor="model-select">Model</Label>
           <select
             id="model-select"
             value={selectedModel}
             onChange={(e) => setSelectedModel(e.target.value)}
-            className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white text-sm"
+            className="w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-sm focus:ring-2 focus:ring-blue-500 focus:outline-none"
           >
             <option value="all">All Models</option>
             {availableModels.map((model) => (
@@ -201,7 +201,7 @@ function FilterPanel({
         </div>
 
         {/* Quick Date Range Presets - Hidden when run_id is selected */}
-        <div className={`space-y-2 ${selectedRunId ? 'opacity-50 pointer-events-none' : ''}`}>
+        <div className={`space-y-2 ${selectedRunId ? 'pointer-events-none opacity-50' : ''}`}>
           <Label>Quick Presets</Label>
           <div className="grid grid-cols-2 gap-2">
             <Button
@@ -265,7 +265,7 @@ function FilterPanel({
                     setSelectedTags([...selectedTags, tag]);
                   }
                 }}
-                className={`px-2 py-1 rounded-full text-xs font-medium transition-colors ${
+                className={`rounded-full px-2 py-1 text-xs font-medium transition-colors ${
                   selectedTags.includes(tag)
                     ? 'bg-blue-600 text-white'
                     : 'bg-gray-200 text-gray-700 hover:bg-gray-300'
@@ -486,7 +486,10 @@ export function ScoreVisualization({ initialTests, initialRuns }: BenchmarkVisua
           const dateKey = new Date(point.timestamp).toDateString();
 
           if (!groupedData[dateKey]) {
-            groupedData[dateKey] = { scores: [], originalTimestamp: point.timestamp };
+            groupedData[dateKey] = {
+              scores: [],
+              originalTimestamp: point.timestamp
+            };
           }
 
           // Only include valid scores
@@ -564,7 +567,10 @@ export function ScoreVisualization({ initialTests, initialRuns }: BenchmarkVisua
           const dateKey = new Date(point.timestamp).toDateString();
 
           if (!groupedData[dateKey]) {
-            groupedData[dateKey] = { scores: [], originalTimestamp: point.timestamp };
+            groupedData[dateKey] = {
+              scores: [],
+              originalTimestamp: point.timestamp
+            };
           }
 
           // Only include valid scores
@@ -635,14 +641,20 @@ export function ScoreVisualization({ initialTests, initialRuns }: BenchmarkVisua
       if (xAxisUnit === 'date') {
         // Group by date and average scores by tag
         const groupedData: {
-          [date: string]: { tags: { [tag: string]: number[] }; originalTimestamp: string };
+          [date: string]: {
+            tags: { [tag: string]: number[] };
+            originalTimestamp: string;
+          };
         } = {};
 
         sortedPoints.forEach((point) => {
           const dateKey = new Date(point.timestamp).toDateString();
 
           if (!groupedData[dateKey]) {
-            groupedData[dateKey] = { tags: {}, originalTimestamp: point.timestamp };
+            groupedData[dateKey] = {
+              tags: {},
+              originalTimestamp: point.timestamp
+            };
           }
 
           // Add score to each tag this point belongs to (only if score >= 0)
@@ -742,14 +754,20 @@ export function ScoreVisualization({ initialTests, initialRuns }: BenchmarkVisua
       if (xAxisUnit === 'date') {
         // Group by date and average scores
         const groupedData: {
-          [date: string]: { tasks: { [task: string]: number[] }; originalTimestamp: string };
+          [date: string]: {
+            tasks: { [task: string]: number[] };
+            originalTimestamp: string;
+          };
         } = {};
 
         sortedPoints.forEach((point) => {
           const dateKey = new Date(point.timestamp).toDateString();
 
           if (!groupedData[dateKey]) {
-            groupedData[dateKey] = { tasks: {}, originalTimestamp: point.timestamp };
+            groupedData[dateKey] = {
+              tasks: {},
+              originalTimestamp: point.timestamp
+            };
           }
 
           // Only add valid scores (>= 0)
@@ -1275,11 +1293,11 @@ export function ScoreVisualization({ initialTests, initialRuns }: BenchmarkVisua
   const CustomTooltip = ({ active, payload, label }: any) => {
     if (active && payload && payload.length) {
       return (
-        <div className="bg-white p-3 border border-gray-200 rounded-lg shadow-lg">
-          <p className="text-sm font-semibold mb-2">{label}</p>
+        <div className="rounded-lg border border-gray-200 bg-white p-3 shadow-lg">
+          <p className="mb-2 text-sm font-semibold">{label}</p>
           {payload.map((entry: any, index: number) => (
             <div key={index} className="flex items-center gap-2 text-xs">
-              <div className="w-3 h-3 rounded-full" style={{ backgroundColor: entry.color }} />
+              <div className="h-3 w-3 rounded-full" style={{ backgroundColor: entry.color }} />
               <span className="font-medium">{entry.name}:</span>
               <span>{entry.value.toFixed(2)}</span>
             </div>
@@ -1292,8 +1310,8 @@ export function ScoreVisualization({ initialTests, initialRuns }: BenchmarkVisua
 
   if (loading && !data) {
     return (
-      <div className="flex items-center justify-center h-96">
-        <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-600"></div>
+      <div className="flex h-96 items-center justify-center">
+        <div className="h-8 w-8 animate-spin rounded-full border-b-2 border-blue-600"></div>
       </div>
     );
   }
@@ -1302,7 +1320,7 @@ export function ScoreVisualization({ initialTests, initialRuns }: BenchmarkVisua
     <ResizablePanelGroup direction="horizontal" className="h-full w-full">
       <ResizablePanel defaultSize={75} minSize={50}>
         <div className="h-full overflow-y-auto bg-gray-50">
-          <div className="p-6 space-y-6">
+          <div className="space-y-6 p-6">
             {/* Chart Card */}
             <Card>
               <CardHeader>
@@ -1310,12 +1328,12 @@ export function ScoreVisualization({ initialTests, initialRuns }: BenchmarkVisua
                   <CardTitle className="flex items-center gap-2">
                     {selectedRunId ? (
                       <>
-                        <BarChart3 className="w-5 h-5" />
+                        <BarChart3 className="h-5 w-5" />
                         Benchmark Scores for Run: {selectedRunId}
                       </>
                     ) : (
                       <>
-                        <TrendingUp className="w-5 h-5" />
+                        <TrendingUp className="h-5 w-5" />
                         Score Trends Over Time
                       </>
                     )}
@@ -1331,7 +1349,7 @@ export function ScoreVisualization({ initialTests, initialRuns }: BenchmarkVisua
                             id="x-axis-unit"
                             value={xAxisUnit}
                             onChange={(e) => setXAxisUnit(e.target.value as typeof xAxisUnit)}
-                            className="px-2 py-1 border border-gray-300 rounded text-sm"
+                            className="rounded border border-gray-300 px-2 py-1 text-sm"
                           >
                             <option value="date">Date</option>
                             <option value="datetime">Date & Time</option>
@@ -1344,7 +1362,7 @@ export function ScoreVisualization({ initialTests, initialRuns }: BenchmarkVisua
                             onClick={exportSimpleCSV}
                             className="flex items-center gap-2"
                           >
-                            <Download className="w-4 h-4" />
+                            <Download className="h-4 w-4" />
                             Export CSV
                           </Button>
                         )}
@@ -1360,7 +1378,7 @@ export function ScoreVisualization({ initialTests, initialRuns }: BenchmarkVisua
                             id="chart-mode"
                             value={showAverageInBarChart ? 'average' : 'all'}
                             onChange={(e) => setShowAverageInBarChart(e.target.value === 'average')}
-                            className="px-2 py-1 border border-gray-300 rounded text-sm"
+                            className="rounded border border-gray-300 px-2 py-1 text-sm"
                           >
                             <option value="average">Average</option>
                             <option value="all">All Runs</option>
@@ -1376,7 +1394,7 @@ export function ScoreVisualization({ initialTests, initialRuns }: BenchmarkVisua
                             onChange={(e) =>
                               setErrorBarMethod(e.target.value as typeof errorBarMethod)
                             }
-                            className="px-2 py-1 border border-gray-300 rounded text-sm"
+                            className="rounded border border-gray-300 px-2 py-1 text-sm"
                             title="Method for calculating error bars"
                           >
                             <option value="std" title="Standard Deviation - Shows data spread">
@@ -1410,9 +1428,9 @@ export function ScoreVisualization({ initialTests, initialRuns }: BenchmarkVisua
               <CardContent className="relative">
                 {/* Loading overlay */}
                 {loading && (
-                  <div className="absolute inset-0 bg-white/80 z-10 flex items-center justify-center rounded-lg">
+                  <div className="absolute inset-0 z-10 flex items-center justify-center rounded-lg bg-white/80">
                     <div className="flex items-center gap-2">
-                      <div className="animate-spin rounded-full h-6 w-6 border-b-2 border-blue-600"></div>
+                      <div className="h-6 w-6 animate-spin rounded-full border-b-2 border-blue-600"></div>
                       <span className="text-sm text-gray-600">Loading...</span>
                     </div>
                   </div>
@@ -1432,7 +1450,11 @@ export function ScoreVisualization({ initialTests, initialRuns }: BenchmarkVisua
                         <YAxis
                           domain={[0, 10]}
                           ticks={[0, 2, 4, 6, 8, 10]}
-                          label={{ value: 'Score', angle: -90, position: 'insideLeft' }}
+                          label={{
+                            value: 'Score',
+                            angle: -90,
+                            position: 'insideLeft'
+                          }}
                         />
                         <Tooltip />
                         <Bar dataKey="score" fill="#3B82F6">
@@ -1452,7 +1474,11 @@ export function ScoreVisualization({ initialTests, initialRuns }: BenchmarkVisua
                         <YAxis
                           domain={[0, 10]}
                           ticks={[0, 2, 4, 6, 8, 10]}
-                          label={{ value: 'Score', angle: -90, position: 'insideLeft' }}
+                          label={{
+                            value: 'Score',
+                            angle: -90,
+                            position: 'insideLeft'
+                          }}
                         />
                         <Tooltip content={<CustomTooltip />} />
                         <Legend />
@@ -1515,7 +1541,7 @@ export function ScoreVisualization({ initialTests, initialRuns }: BenchmarkVisua
                     )}
                   </ResponsiveContainer>
                 ) : (
-                  <div className="flex items-center justify-center h-96 text-gray-500">
+                  <div className="flex h-96 items-center justify-center text-gray-500">
                     No data available for the selected filters
                   </div>
                 )}
@@ -1531,11 +1557,11 @@ export function ScoreVisualization({ initialTests, initialRuns }: BenchmarkVisua
                         id="average-toggle"
                         checked={showAverageScores}
                         onChange={(e) => setShowAverageScores(e.target.checked)}
-                        className="h-4 w-4 text-blue-600 rounded border-gray-300 focus:ring-blue-500"
+                        className="h-4 w-4 rounded border-gray-300 text-blue-600 focus:ring-blue-500"
                       />
                       <Label
                         htmlFor="average-toggle"
-                        className="text-sm cursor-pointer select-none"
+                        className="cursor-pointer text-sm select-none"
                       >
                         Show average of all scores
                       </Label>
@@ -1546,14 +1572,14 @@ export function ScoreVisualization({ initialTests, initialRuns }: BenchmarkVisua
 
             {/* Summary Statistics and Detailed Results side by side */}
             {data && data.data_points.length > 0 && (
-              <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+              <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
                 {/* Summary Statistics */}
                 <Card className="relative">
                   {/* Loading overlay for summary card */}
                   {loading && (
-                    <div className="absolute inset-0 bg-white/80 z-10 flex items-center justify-center rounded-lg">
+                    <div className="absolute inset-0 z-10 flex items-center justify-center rounded-lg bg-white/80">
                       <div className="flex items-center gap-2">
-                        <div className="animate-spin rounded-full h-6 w-6 border-b-2 border-blue-600"></div>
+                        <div className="h-6 w-6 animate-spin rounded-full border-b-2 border-blue-600"></div>
                         <span className="text-sm text-gray-600">Updating...</span>
                       </div>
                     </div>
@@ -1562,7 +1588,7 @@ export function ScoreVisualization({ initialTests, initialRuns }: BenchmarkVisua
                     <CardTitle>Summary Statistics</CardTitle>
                   </CardHeader>
                   <CardContent>
-                    <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+                    <div className="grid grid-cols-1 gap-4 md:grid-cols-4">
                       <div className="text-center">
                         <p className="text-sm text-gray-600">Total Data Points</p>
                         <p className="text-2xl font-bold">{data.data_points.length}</p>
@@ -1607,7 +1633,7 @@ export function ScoreVisualization({ initialTests, initialRuns }: BenchmarkVisua
 
                     {/* Task-specific statistics */}
                     <div className="mt-6">
-                      <h4 className="text-sm font-semibold mb-3">Performance by Task</h4>
+                      <h4 className="mb-3 text-sm font-semibold">Performance by Task</h4>
                       <div className="space-y-2">
                         {(() => {
                           const taskStats = new Map<string, { scores: number[]; count: number }>();
@@ -1615,7 +1641,10 @@ export function ScoreVisualization({ initialTests, initialRuns }: BenchmarkVisua
                             // Only include valid scores (>= 0)
                             if (p.score >= 0) {
                               if (!taskStats.has(p.task_id)) {
-                                taskStats.set(p.task_id, { scores: [], count: 0 });
+                                taskStats.set(p.task_id, {
+                                  scores: [],
+                                  count: 0
+                                });
                               }
                               const stat = taskStats.get(p.task_id)!;
                               stat.scores.push(p.score);
@@ -1654,9 +1683,9 @@ export function ScoreVisualization({ initialTests, initialRuns }: BenchmarkVisua
                               return (
                                 <div
                                   key={taskId}
-                                  className="flex justify-between items-center p-2 bg-gray-50 rounded"
+                                  className="flex items-center justify-between rounded bg-gray-50 p-2"
                                 >
-                                  <span className="text-sm font-medium truncate max-w-[200px]">
+                                  <span className="max-w-[200px] truncate text-sm font-medium">
                                     {taskId.replace(/_/g, ' ')}
                                   </span>
                                   <div className="flex gap-4 text-xs">
@@ -1676,7 +1705,7 @@ export function ScoreVisualization({ initialTests, initialRuns }: BenchmarkVisua
                     {/* Model comparison */}
                     {data.available_models.length > 1 && (
                       <div className="mt-6">
-                        <h4 className="text-sm font-semibold mb-3">Performance by Model</h4>
+                        <h4 className="mb-3 text-sm font-semibold">Performance by Model</h4>
                         <div className="space-y-2">
                           {(() => {
                             const modelStats = new Map<
@@ -1687,7 +1716,10 @@ export function ScoreVisualization({ initialTests, initialRuns }: BenchmarkVisua
                               // Only include valid scores (>= 0)
                               if (p.score >= 0) {
                                 if (!modelStats.has(p.model)) {
-                                  modelStats.set(p.model, { scores: [], count: 0 });
+                                  modelStats.set(p.model, {
+                                    scores: [],
+                                    count: 0
+                                  });
                                 }
                                 const stat = modelStats.get(p.model)!;
                                 stat.scores.push(p.score);
@@ -1722,7 +1754,7 @@ export function ScoreVisualization({ initialTests, initialRuns }: BenchmarkVisua
                                 return (
                                   <div
                                     key={model}
-                                    className="flex justify-between items-center p-2 bg-gray-50 rounded"
+                                    className="flex items-center justify-between rounded bg-gray-50 p-2"
                                   >
                                     <span className="text-sm font-medium">{model}</span>
                                     <div className="flex gap-4 text-xs">
@@ -1743,15 +1775,15 @@ export function ScoreVisualization({ initialTests, initialRuns }: BenchmarkVisua
                 <Card className="relative">
                   {/* Loading overlay for details table */}
                   {loading && (
-                    <div className="absolute inset-0 bg-white/80 z-10 flex items-center justify-center rounded-lg">
+                    <div className="absolute inset-0 z-10 flex items-center justify-center rounded-lg bg-white/80">
                       <div className="flex items-center gap-2">
-                        <div className="animate-spin rounded-full h-6 w-6 border-b-2 border-blue-600"></div>
+                        <div className="h-6 w-6 animate-spin rounded-full border-b-2 border-blue-600"></div>
                         <span className="text-sm text-gray-600">Updating...</span>
                       </div>
                     </div>
                   )}
                   <CardHeader>
-                    <div className="flex justify-between items-center">
+                    <div className="flex items-center justify-between">
                       <CardTitle>Detailed Results</CardTitle>
                       {selectedRunId && data && data.data_points.length > 0 && (
                         <Button
@@ -1760,14 +1792,14 @@ export function ScoreVisualization({ initialTests, initialRuns }: BenchmarkVisua
                           onClick={exportToCSV}
                           className="flex items-center gap-2"
                         >
-                          <Download className="w-4 h-4" />
+                          <Download className="h-4 w-4" />
                           Export CSV
                         </Button>
                       )}
                     </div>
                   </CardHeader>
                   <CardContent>
-                    <div className="space-y-2 max-h-[600px] overflow-y-auto">
+                    <div className="max-h-[600px] space-y-2 overflow-y-auto">
                       {(() => {
                         // Group data points by task, then by run (trial), then verifications
                         const groupedData: {
@@ -1803,20 +1835,20 @@ export function ScoreVisualization({ initialTests, initialRuns }: BenchmarkVisua
                           const isTaskExpanded = expandedTasks.has(taskId);
 
                           return (
-                            <div key={taskId} className="border rounded-lg overflow-hidden">
+                            <div key={taskId} className="overflow-hidden rounded-lg border">
                               {/* Task Header */}
                               <div
-                                className="p-3 bg-gray-50 cursor-pointer hover:bg-gray-100"
+                                className="cursor-pointer bg-gray-50 p-3 hover:bg-gray-100"
                                 onClick={() => toggleTask(taskId)}
                               >
-                                <div className="flex justify-between items-center">
+                                <div className="flex items-center justify-between">
                                   <div className="flex items-center space-x-4">
                                     <ChevronDown
-                                      className={`w-4 h-4 transition-transform ${isTaskExpanded ? '' : '-rotate-90'}`}
+                                      className={`h-4 w-4 transition-transform ${isTaskExpanded ? '' : '-rotate-90'}`}
                                     />
                                     <span className="font-mono text-sm font-medium">{taskId}</span>
                                     <span
-                                      className={`px-2 py-1 rounded text-xs font-medium ${
+                                      className={`rounded px-2 py-1 text-xs font-medium ${
                                         avgScore >= 8
                                           ? 'bg-green-100 text-green-800'
                                           : avgScore >= 5
@@ -1860,16 +1892,16 @@ export function ScoreVisualization({ initialTests, initialRuns }: BenchmarkVisua
                                             hasMultipleVerifications && toggleRun(runKey)
                                           }
                                         >
-                                          <div className="flex justify-between items-center">
+                                          <div className="flex items-center justify-between">
                                             <div className="flex items-center space-x-4">
                                               {hasMultipleVerifications && (
                                                 <ChevronDown
-                                                  className={`w-4 h-4 transition-transform ${isRunExpanded ? '' : '-rotate-90'}`}
+                                                  className={`h-4 w-4 transition-transform ${isRunExpanded ? '' : '-rotate-90'}`}
                                                 />
                                               )}
                                               <span className="text-sm">Trial {trialNum}</span>
                                               <span
-                                                className={`px-2 py-1 rounded text-xs font-medium ${
+                                                className={`rounded px-2 py-1 text-xs font-medium ${
                                                   runAvgScore >= 8
                                                     ? 'bg-green-100 text-green-800'
                                                     : runAvgScore >= 5
@@ -1901,7 +1933,7 @@ export function ScoreVisualization({ initialTests, initialRuns }: BenchmarkVisua
                                                     target="_blank"
                                                     rel="noopener noreferrer"
                                                   >
-                                                    <ExternalLink className="w-3 h-3 mr-1" />
+                                                    <ExternalLink className="mr-1 h-3 w-3" />
                                                     PR
                                                   </a>
                                                 </Button>
@@ -1913,7 +1945,7 @@ export function ScoreVisualization({ initialTests, initialRuns }: BenchmarkVisua
                                                     target="_blank"
                                                     rel="noopener noreferrer"
                                                   >
-                                                    <ExternalLink className="w-3 h-3 mr-1" />
+                                                    <ExternalLink className="mr-1 h-3 w-3" />
                                                     URL
                                                   </a>
                                                 </Button>
@@ -1935,7 +1967,7 @@ export function ScoreVisualization({ initialTests, initialRuns }: BenchmarkVisua
                                               )}
                                               {verifications[0].golden_reason && (
                                                 <span
-                                                  className="truncate max-w-[300px]"
+                                                  className="max-w-[300px] truncate"
                                                   title={verifications[0].golden_reason}
                                                 >
                                                   {verifications[0].golden_reason}
@@ -1947,7 +1979,7 @@ export function ScoreVisualization({ initialTests, initialRuns }: BenchmarkVisua
 
                                         {/* Verification Details */}
                                         {hasMultipleVerifications && isRunExpanded && (
-                                          <div className="bg-gray-50 px-6 py-2 space-y-2">
+                                          <div className="space-y-2 bg-gray-50 px-6 py-2">
                                             {verifications
                                               .sort(
                                                 (a, b) =>
@@ -1957,7 +1989,7 @@ export function ScoreVisualization({ initialTests, initialRuns }: BenchmarkVisua
                                               .map((verification, idx) => (
                                                 <div
                                                   key={idx}
-                                                  className="flex items-center justify-between p-2 bg-white rounded border"
+                                                  className="flex items-center justify-between rounded border bg-white p-2"
                                                 >
                                                   <div className="flex items-center space-x-4">
                                                     <span className="text-xs text-gray-600">
@@ -1965,7 +1997,7 @@ export function ScoreVisualization({ initialTests, initialRuns }: BenchmarkVisua
                                                       {(verification.verifier_run_number || 0) + 1}
                                                     </span>
                                                     <span
-                                                      className={`px-2 py-0.5 rounded text-xs ${
+                                                      className={`rounded px-2 py-0.5 text-xs ${
                                                         verification.score >= 8
                                                           ? 'bg-green-100 text-green-800'
                                                           : verification.score >= 5
@@ -1985,7 +2017,7 @@ export function ScoreVisualization({ initialTests, initialRuns }: BenchmarkVisua
                                                     )}
                                                     {verification.golden_reason && (
                                                       <span
-                                                        className="text-xs text-gray-600 truncate max-w-[200px]"
+                                                        className="max-w-[200px] truncate text-xs text-gray-600"
                                                         title={verification.golden_reason}
                                                       >
                                                         {verification.golden_reason}

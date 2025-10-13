@@ -78,7 +78,14 @@ export function RunVisualization({ initialRuns }: RunVisualizationProps) {
         grouped[originalId] = {
           originalTaskId: originalId,
           runs: [],
-          stats: { mean: 0, stdDev: 0, min: 0, max: 0, successRate: 0, count: 0 }
+          stats: {
+            mean: 0,
+            stdDev: 0,
+            min: 0,
+            max: 0,
+            successRate: 0,
+            count: 0
+          }
         };
       }
 
@@ -237,7 +244,7 @@ export function RunVisualization({ initialRuns }: RunVisualizationProps) {
     : null;
 
   return (
-    <div className="p-6 space-y-6">
+    <div className="space-y-6 p-6">
       {/* Run Selector */}
       <Card>
         <CardHeader>
@@ -250,7 +257,7 @@ export function RunVisualization({ initialRuns }: RunVisualizationProps) {
               id="run-select"
               value={selectedRunId}
               onChange={(e) => setSelectedRunId(e.target.value)}
-              className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+              className="w-full rounded-md border border-gray-300 px-3 py-2 focus:ring-2 focus:ring-blue-500 focus:outline-none"
             >
               <option value="">Select a run...</option>
               {initialRuns.map((run) => (
@@ -265,11 +272,11 @@ export function RunVisualization({ initialRuns }: RunVisualizationProps) {
 
       {/* Metrics Display */}
       {loading ? (
-        <div className="flex justify-center items-center h-64">
-          <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-600"></div>
+        <div className="flex h-64 items-center justify-center">
+          <div className="h-8 w-8 animate-spin rounded-full border-b-2 border-blue-600"></div>
         </div>
       ) : runData && metrics ? (
-        <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-4">
           <Card>
             <CardHeader className="pb-2">
               <CardTitle className="text-sm">Total Tasks</CardTitle>
@@ -313,17 +320,17 @@ export function RunVisualization({ initialRuns }: RunVisualizationProps) {
           </Card>
         </div>
       ) : selectedRunId ? (
-        <div className="text-center text-gray-500 py-8">No data available for selected run</div>
+        <div className="py-8 text-center text-gray-500">No data available for selected run</div>
       ) : (
-        <div className="text-center text-gray-500 py-8">Select a run to view metrics</div>
+        <div className="py-8 text-center text-gray-500">Select a run to view metrics</div>
       )}
 
       {/* Tab Navigation */}
       {runData && (
-        <div className="flex space-x-1 bg-gray-100 p-1 rounded-lg">
+        <div className="flex space-x-1 rounded-lg bg-gray-100 p-1">
           <button
             onClick={() => setActiveTab('timing')}
-            className={`flex-1 px-4 py-2 rounded-md text-sm font-medium transition-colors ${
+            className={`flex-1 rounded-md px-4 py-2 text-sm font-medium transition-colors ${
               activeTab === 'timing'
                 ? 'bg-white text-gray-900 shadow-sm'
                 : 'text-gray-600 hover:text-gray-900'
@@ -333,7 +340,7 @@ export function RunVisualization({ initialRuns }: RunVisualizationProps) {
           </button>
           <button
             onClick={() => setActiveTab('conversation')}
-            className={`flex-1 px-4 py-2 rounded-md text-sm font-medium transition-colors ${
+            className={`flex-1 rounded-md px-4 py-2 text-sm font-medium transition-colors ${
               activeTab === 'conversation'
                 ? 'bg-white text-gray-900 shadow-sm'
                 : 'text-gray-600 hover:text-gray-900'
@@ -343,7 +350,7 @@ export function RunVisualization({ initialRuns }: RunVisualizationProps) {
           </button>
           <button
             onClick={() => setActiveTab('network')}
-            className={`flex-1 px-4 py-2 rounded-md text-sm font-medium transition-colors ${
+            className={`flex-1 rounded-md px-4 py-2 text-sm font-medium transition-colors ${
               activeTab === 'network'
                 ? 'bg-white text-gray-900 shadow-sm'
                 : 'text-gray-600 hover:text-gray-900'

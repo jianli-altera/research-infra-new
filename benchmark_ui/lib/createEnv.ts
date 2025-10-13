@@ -1,18 +1,14 @@
 import { z } from 'zod';
 
-interface CreateEnvConfig<
-  TServer extends z.ZodObject<any>,
-  TClient extends z.ZodObject<any>
-> {
+interface CreateEnvConfig<TServer extends z.ZodObject<any>, TClient extends z.ZodObject<any>> {
   serverSchema: TServer;
   clientSchema: TClient;
   runtimeEnv: Record<string, string | undefined>;
 }
 
-export function createEnv<
-  TServer extends z.ZodObject<any>,
-  TClient extends z.ZodObject<any>
->(config: CreateEnvConfig<TServer, TClient>) {
+export function createEnv<TServer extends z.ZodObject<any>, TClient extends z.ZodObject<any>>(
+  config: CreateEnvConfig<TServer, TClient>
+) {
   const { serverSchema, clientSchema, runtimeEnv } = config;
 
   const isServer = typeof window === 'undefined';

@@ -67,7 +67,7 @@ export function BenchmarkDashboard({
   testsPagination,
   onTestsPageChange,
   allTags = [],
-  onTagsUpdate,
+  onTagsUpdate
 }: BenchmarkDashboardProps) {
   const searchParams = useSearchParams();
   const [runs, setRuns] = useState<(BenchmarkRun | LongcutBenchmarkRunHttp)[]>(initialRuns);
@@ -402,54 +402,54 @@ export function BenchmarkDashboard({
   return (
     <div className="space-y-6">
       {/* Metrics Dashboard */}
-      <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-4">
         <Card>
           <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
             <CardTitle className="text-sm font-medium">Total Runs</CardTitle>
-            <ChevronDown className="h-4 w-4 text-muted-foreground" />
+            <ChevronDown className="text-muted-foreground h-4 w-4" />
           </CardHeader>
           <CardContent>
             <div className="text-2xl font-bold">{metrics.totalRuns}</div>
-            <p className="text-xs text-muted-foreground">Benchmark runs loaded</p>
+            <p className="text-muted-foreground text-xs">Benchmark runs loaded</p>
           </CardContent>
         </Card>
 
         <Card>
           <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
             <CardTitle className="text-sm font-medium">Total Test Cases</CardTitle>
-            <ChevronDown className="h-4 w-4 text-muted-foreground" />
+            <ChevronDown className="text-muted-foreground h-4 w-4" />
           </CardHeader>
           <CardContent>
             <div className="text-2xl font-bold">{metrics.totalTestCases}</div>
-            <p className="text-xs text-muted-foreground">Across all benchmark runs</p>
+            <p className="text-muted-foreground text-xs">Across all benchmark runs</p>
           </CardContent>
         </Card>
 
         <Card>
           <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
             <CardTitle className="text-sm font-medium">Success Rate</CardTitle>
-            <ChevronDown className="h-4 w-4 text-muted-foreground" />
+            <ChevronDown className="text-muted-foreground h-4 w-4" />
           </CardHeader>
           <CardContent>
             <div className="text-2xl font-bold">{metrics.successRate}%</div>
-            <p className="text-xs text-muted-foreground">Overall test success rate</p>
+            <p className="text-muted-foreground text-xs">Overall test success rate</p>
           </CardContent>
         </Card>
 
         <Card>
           <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
             <CardTitle className="text-sm font-medium">Avg Runtime</CardTitle>
-            <ChevronDown className="h-4 w-4 text-muted-foreground" />
+            <ChevronDown className="text-muted-foreground h-4 w-4" />
           </CardHeader>
           <CardContent>
             <div className="text-2xl font-bold">{metrics.avgRuntime}s</div>
-            <p className="text-xs text-muted-foreground">Average test execution time</p>
+            <p className="text-muted-foreground text-xs">Average test execution time</p>
           </CardContent>
         </Card>
       </div>
 
       {/* New Run Section - Add hours selector here */}
-      <div className="flex justify-between items-center">
+      <div className="flex items-center justify-between">
         <div className="flex items-center gap-4">
           <h2 className="text-2xl font-bold">Benchmark Runs</h2>
           {/* Add hours selector */}
@@ -463,17 +463,23 @@ export function BenchmarkDashboard({
               </DropdownMenuTrigger>
               <DropdownMenuContent>
                 <DropdownMenuItem onClick={() => onHoursChange?.(6)}>Last 6 hours</DropdownMenuItem>
-                <DropdownMenuItem onClick={() => onHoursChange?.(12)}>Last 12 hours</DropdownMenuItem>
-                <DropdownMenuItem onClick={() => onHoursChange?.(24)}>Last 24 hours</DropdownMenuItem>
+                <DropdownMenuItem onClick={() => onHoursChange?.(12)}>
+                  Last 12 hours
+                </DropdownMenuItem>
+                <DropdownMenuItem onClick={() => onHoursChange?.(24)}>
+                  Last 24 hours
+                </DropdownMenuItem>
                 <DropdownMenuItem onClick={() => onHoursChange?.(48)}>Last 2 days</DropdownMenuItem>
                 <DropdownMenuItem onClick={() => onHoursChange?.(72)}>Last 3 days</DropdownMenuItem>
                 <DropdownMenuItem onClick={() => onHoursChange?.(168)}>Last week</DropdownMenuItem>
-                <DropdownMenuItem onClick={() => onHoursChange?.(336)}>Last 2 weeks</DropdownMenuItem>
+                <DropdownMenuItem onClick={() => onHoursChange?.(336)}>
+                  Last 2 weeks
+                </DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>
             {/* Show small loading indicator when fetching */}
             {initialRunsLoading && (
-              <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-blue-600"></div>
+              <div className="h-4 w-4 animate-spin rounded-full border-b-2 border-blue-600"></div>
             )}
           </div>
           {/* Longcut runs toggle */}
@@ -485,7 +491,7 @@ export function BenchmarkDashboard({
             />
             <label
               htmlFor="longcut-runs"
-              className="text-sm text-gray-600 cursor-pointer select-none"
+              className="cursor-pointer text-sm text-gray-600 select-none"
             >
               Longcut Runs
             </label>
@@ -496,21 +502,21 @@ export function BenchmarkDashboard({
         {canEdit ? (
           <div className="flex gap-2">
             <Button onClick={() => setShowBatchImportDialog(true)} variant="outline">
-              <FolderOpen className="w-4 h-4 mr-2" />
+              <FolderOpen className="mr-2 h-4 w-4" />
               Batch Import
             </Button>
             <Button onClick={() => setShowCreateTestDialog(true)} variant="outline">
-              <Plus className="w-4 h-4 mr-2" />
+              <Plus className="mr-2 h-4 w-4" />
               Create Test
             </Button>
             <Button onClick={() => setShowNewRunDialog(true)} className="flex items-center gap-2">
-              <Play className="w-4 h-4" />
+              <Play className="h-4 w-4" />
               New Benchmark Run
             </Button>
           </div>
         ) : (
-          <div className="flex gap-2 items-center">
-            <span className="text-sm text-gray-500 px-3 py-2 bg-gray-100 rounded-md">
+          <div className="flex items-center gap-2">
+            <span className="rounded-md bg-gray-100 px-3 py-2 text-sm text-gray-500">
               View-only access • Only @altera.al users can create tests or run benchmarks
             </span>
           </div>
@@ -567,14 +573,14 @@ export function BenchmarkDashboard({
       <div className="relative">
         {/* Loading overlay - shown on top of existing data, but hidden when dialog is open */}
         {(loading || initialRunsLoading) && runs.length > 0 && !showNewRunDialog && (
-          <div className="absolute inset-0 bg-white/50 backdrop-blur-sm z-10 flex items-start justify-center pt-8">
-            <div className="bg-white rounded-lg shadow-lg px-4 py-3 flex items-center gap-3">
-              <div className="animate-spin rounded-full h-5 w-5 border-b-2 border-blue-600"></div>
+          <div className="absolute inset-0 z-10 flex items-start justify-center bg-white/50 pt-8 backdrop-blur-sm">
+            <div className="flex items-center gap-3 rounded-lg bg-white px-4 py-3 shadow-lg">
+              <div className="h-5 w-5 animate-spin rounded-full border-b-2 border-blue-600"></div>
               <span className="text-sm font-medium text-gray-700">Loading benchmark runs...</span>
             </div>
           </div>
         )}
-        
+
         <BenchmarkRunsList
           runs={runs}
           loading={loading || initialRunsLoading}

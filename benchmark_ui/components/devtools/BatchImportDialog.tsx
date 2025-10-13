@@ -28,7 +28,11 @@ export function BatchImportDialog({
   const [isProcessing, setIsProcessing] = useState(false);
   const [loading, setLoading] = useState(false);
   // Add new state for upload progress
-  const [uploadProgress, setUploadProgress] = useState({ current: 0, total: 0, taskId: '' });
+  const [uploadProgress, setUploadProgress] = useState({
+    current: 0,
+    total: 0,
+    taskId: ''
+  });
   const [requireGoldenQuery, setRequireGoldenQuery] = useState(true);
   const [totalSubdirectories, setTotalSubdirectories] = useState(0);
 
@@ -261,30 +265,30 @@ export function BatchImportDialog({
           <DialogTitle>Batch Import Test Cases</DialogTitle>
         </DialogHeader>
 
-        <div className="space-y-4 py-4 overflow-y-auto" style={{ maxHeight: 'calc(90vh - 200px)' }}>
+        <div className="space-y-4 overflow-y-auto py-4" style={{ maxHeight: 'calc(90vh - 200px)' }}>
           {/* Drag and Drop Zone */}
           <div
             onDragOver={handleDragOver}
             onDragLeave={handleDragLeave}
             onDrop={handleDrop}
-            className={`border-2 border-dashed rounded-lg p-6 text-center transition-colors ${
+            className={`rounded-lg border-2 border-dashed p-6 text-center transition-colors ${
               isDragging ? 'border-blue-500 bg-blue-50' : 'border-gray-300'
             }`}
           >
-            <div className="w-12 h-12 mx-auto mb-3 text-gray-400 flex items-center justify-center">
+            <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center text-gray-400">
               {/* Simple folder icon using emojis or text */}
               <span className="text-3xl">📁</span>
             </div>
             <p className="text-sm text-gray-600">Drop a folder containing multiple test folders</p>
-            <p className="text-xs text-gray-400 mt-2">
+            <p className="mt-2 text-xs text-gray-400">
               Each subfolder should contain: prompt.txt, init/blank Excel, golden Excel, etc.
             </p>
           </div>
 
           {/* Processing indicator */}
           {isProcessing && (
-            <div className="text-center py-4">
-              <RefreshCw className="w-6 h-6 animate-spin mx-auto mb-2" />
+            <div className="py-4 text-center">
+              <RefreshCw className="mx-auto mb-2 h-6 w-6 animate-spin" />
               <p className="text-sm text-gray-600">Processing folders...</p>
             </div>
           )}
@@ -292,7 +296,7 @@ export function BatchImportDialog({
           {/* Test cases found */}
           {testCases.length > 0 && (
             <div>
-              <div className="flex items-center justify-between mb-2">
+              <div className="mb-2 flex items-center justify-between">
                 <Label>
                   Found {testCases.length} valid test case(s) out of {totalSubdirectories}{' '}
                   subdirectories
@@ -310,18 +314,18 @@ export function BatchImportDialog({
                   </label>
                 </div>
               </div>
-              <div className="space-y-2 mt-2 max-h-48 overflow-y-auto border rounded-md p-3">
+              <div className="mt-2 max-h-48 space-y-2 overflow-y-auto rounded-md border p-3">
                 {testCases.map((testCase, index) => (
                   <div
                     key={index}
-                    className="flex items-center justify-between p-2 bg-gray-50 rounded"
+                    className="flex items-center justify-between rounded bg-gray-50 p-2"
                   >
                     <div className="flex-1">
-                      <div className="font-medium text-sm">{testCase.taskId}</div>
-                      <div className="text-xs text-gray-500 truncate">
+                      <div className="text-sm font-medium">{testCase.taskId}</div>
+                      <div className="truncate text-xs text-gray-500">
                         {testCase.userQuery.substring(0, 100)}...
                       </div>
-                      <div className="text-xs text-gray-400 mt-1">
+                      <div className="mt-1 text-xs text-gray-400">
                         {testCase.initialFile && '📊 Init'}
                         {testCase.goldenFile && ' 🏆 Golden'}
                         {testCase.goldenQuery ? ' ✓ Golden Query' : ' ⚠️ No Golden Query'}
@@ -335,9 +339,9 @@ export function BatchImportDialog({
                       onClick={() => {
                         setTestCases(testCases.filter((_, i) => i !== index));
                       }}
-                      className="text-gray-500 hover:text-red-500 ml-2"
+                      className="ml-2 text-gray-500 hover:text-red-500"
                     >
-                      <X className="w-4 h-4" />
+                      <X className="h-4 w-4" />
                     </button>
                   </div>
                 ))}
@@ -378,7 +382,7 @@ export function BatchImportDialog({
                     }}
                     disabled={!tagInput}
                   >
-                    <Plus className="w-4 h-4" />
+                    <Plus className="h-4 w-4" />
                     Add
                   </Button>
                 </div>
@@ -387,7 +391,7 @@ export function BatchImportDialog({
                     {commonTags.map((tag, index) => (
                       <div
                         key={index}
-                        className="inline-flex items-center gap-1 px-2 py-1 bg-blue-100 rounded-md text-sm"
+                        className="inline-flex items-center gap-1 rounded-md bg-blue-100 px-2 py-1 text-sm"
                       >
                         <span>{tag}</span>
                         <button
@@ -397,7 +401,7 @@ export function BatchImportDialog({
                           }}
                           className="text-gray-500 hover:text-red-500"
                         >
-                          <X className="w-3 h-3" />
+                          <X className="h-3 w-3" />
                         </button>
                       </div>
                     ))}
@@ -410,7 +414,7 @@ export function BatchImportDialog({
           {/* Simple Upload Progress */}
           {uploadProgress.total > 0 && (
             <div className="space-y-2">
-              <div className="flex justify-between items-center text-sm">
+              <div className="flex items-center justify-between text-sm">
                 <span className="font-medium">
                   Uploading: {uploadProgress.current} of {uploadProgress.total}
                 </span>
@@ -418,10 +422,12 @@ export function BatchImportDialog({
                   {Math.round((uploadProgress.current / uploadProgress.total) * 100)}%
                 </span>
               </div>
-              <div className="w-full bg-gray-200 rounded-full h-2.5">
+              <div className="h-2.5 w-full rounded-full bg-gray-200">
                 <div
-                  className="bg-blue-600 h-2.5 rounded-full transition-all duration-300"
-                  style={{ width: `${(uploadProgress.current / uploadProgress.total) * 100}%` }}
+                  className="h-2.5 rounded-full bg-blue-600 transition-all duration-300"
+                  style={{
+                    width: `${(uploadProgress.current / uploadProgress.total) * 100}%`
+                  }}
                 />
               </div>
               {uploadProgress.taskId && (
@@ -442,9 +448,9 @@ export function BatchImportDialog({
             </Button>
             <Button onClick={handleSave} disabled={loading || testCases.length === 0}>
               {loading ? (
-                <RefreshCw className="w-4 h-4 mr-2 animate-spin" />
+                <RefreshCw className="mr-2 h-4 w-4 animate-spin" />
               ) : (
-                <Plus className="w-4 h-4 mr-2" />
+                <Plus className="mr-2 h-4 w-4" />
               )}
               Import {testCases.length} Test{testCases.length !== 1 ? 's' : ''}
             </Button>

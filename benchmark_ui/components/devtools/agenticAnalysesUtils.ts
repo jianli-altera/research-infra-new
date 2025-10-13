@@ -1,5 +1,4 @@
-import { AgenticAnalysis } from './benchmark-types';
-import { MODAL_API_BASE_URL } from './benchmark-types';
+import { AgenticAnalysis, MODAL_API_BASE_URL } from './benchmark-types';
 
 /**
  * Fetches agentic analyses for a given run ID

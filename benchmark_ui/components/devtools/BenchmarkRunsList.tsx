@@ -32,19 +32,19 @@ import {
   Video
 } from 'lucide-react';
 import { useState } from 'react';
+import { fetchAgenticAnalyses } from './agenticAnalysesUtils';
+import { AgenticAnalysisDisplay } from './AgenticAnalysisDisplay';
 import type {
+  AgenticAnalysis,
   BenchmarkRun,
   LongcutBenchmarkRunHttp,
   ProgrammaticScore,
-  AgenticAnalysis,
   TaskResult,
   TestCase
 } from './benchmark-types';
 import { MODAL_API_BASE_URL } from './benchmark-types';
 import LongcutCard from './LongcutCard';
 import { SimpleGradingForm } from './SimpleGradingForm';
-import { AgenticAnalysisDisplay } from './AgenticAnalysisDisplay';
-import { fetchAgenticAnalyses } from './agenticAnalysesUtils';
 
 interface BenchmarkRunsListProps {
   runs: (BenchmarkRun | LongcutBenchmarkRunHttp)[];
@@ -169,17 +169,17 @@ const ConsoleErrorsDisplay: React.FC<{
   if (!errors || errors.length === 0) return null;
 
   return (
-    <div className="mt-2 p-2 bg-orange-50 border border-orange-200 rounded">
-      <div className="flex items-center mb-1">
+    <div className="mt-2 rounded border border-orange-200 bg-orange-50 p-2">
+      <div className="mb-1 flex items-center">
         <span className="text-xs font-semibold text-orange-800">
           {title} ({errors.length})
         </span>
       </div>
-      <div className="space-y-0.5 max-h-32 overflow-y-auto">
+      <div className="max-h-32 space-y-0.5 overflow-y-auto">
         {errors.map((error, idx) => (
           <div
             key={idx}
-            className="text-xs font-mono text-orange-700 p-0.5 bg-white rounded border border-orange-100"
+            className="rounded border border-orange-100 bg-white p-0.5 font-mono text-xs text-orange-700"
           >
             [{idx + 1}] {error}
           </div>
@@ -201,18 +201,17 @@ const ConsoleErrorButton: React.FC<{
   return (
     <button
       onClick={onToggle}
-      className={`${sizeClasses} rounded bg-orange-100 text-orange-800 font-medium hover:bg-orange-200 transition-colors flex items-center gap-1`}
+      className={`${sizeClasses} flex items-center gap-1 rounded bg-orange-100 font-medium text-orange-800 transition-colors hover:bg-orange-200`}
     >
       ⚠️ {errorCount} error{errorCount > 1 ? 's' : ''}
       {isExpanded ? (
-        <ChevronUp className={size === 'xs' ? 'w-2 h-2' : 'w-3 h-3'} />
+        <ChevronUp className={size === 'xs' ? 'h-2 w-2' : 'h-3 w-3'} />
       ) : (
-        <ChevronDown className={size === 'xs' ? 'w-2 h-2' : 'w-3 h-3'} />
+        <ChevronDown className={size === 'xs' ? 'h-2 w-2' : 'h-3 w-3'} />
       )}
     </button>
   );
 };
-
 
 export function BenchmarkRunsList({
   runs,
@@ -235,9 +234,7 @@ export function BenchmarkRunsList({
     new Map()
   );
   // Track agentic analyses for runs
-  const [agenticAnalyses, setAgenticAnalyses] = useState<Map<string, AgenticAnalysis[]>>(
-    new Map()
-  );
+  const [agenticAnalyses, setAgenticAnalyses] = useState<Map<string, AgenticAnalysis[]>>(new Map());
 
   // ADD: Track which tasks have expanded verification results
   const [expandedVerifications, setExpandedVerifications] = useState<Set<string>>(new Set());
@@ -522,7 +519,6 @@ export function BenchmarkRunsList({
     }
   };
 
-
   // Function to check if task is graded
   const checkExistingGrading = async (task: TaskResult, run: BenchmarkRun): Promise<any> => {
     const parts = task.task_id.split('_run_');
@@ -696,7 +692,7 @@ export function BenchmarkRunsList({
                 disabled={fetchingRun}
               />
               {fetchingRun && (
-                <div className="absolute right-2 top-1/2 -translate-y-1/2">
+                <div className="absolute top-1/2 right-2 -translate-y-1/2">
                   <RefreshCw className="h-4 w-4 animate-spin text-gray-500" />
                 </div>
               )}
@@ -707,12 +703,12 @@ export function BenchmarkRunsList({
                 target="_blank"
                 rel="noopener noreferrer"
               >
-                <ExternalLink className="w-4 h-4 mr-2" />
+                <ExternalLink className="mr-2 h-4 w-4" />
                 Modal App
               </a>
             </Button>
             <Button variant="outline" size="sm" onClick={onRefresh} disabled={loading}>
-              <RefreshCw className={`w-4 h-4 mr-2 ${loading ? 'animate-spin' : ''}`} />
+              <RefreshCw className={`mr-2 h-4 w-4 ${loading ? 'animate-spin' : ''}`} />
               Refresh
             </Button>
           </div>
@@ -723,12 +719,12 @@ export function BenchmarkRunsList({
 
       <CardContent>
         {runs.length === 0 && loading ? (
-          <div className="text-center py-8">
-            <RefreshCw className="w-8 h-8 mx-auto mb-3 animate-spin text-gray-400" />
+          <div className="py-8 text-center">
+            <RefreshCw className="mx-auto mb-3 h-8 w-8 animate-spin text-gray-400" />
             <p className="text-gray-500">Loading benchmark runs...</p>
           </div>
         ) : filteredRuns.length === 0 ? (
-          <div className="text-center py-8 text-gray-500">
+          <div className="py-8 text-center text-gray-500">
             {searchFilter
               ? `No benchmark runs matching "${searchFilter}"`
               : 'No benchmark runs yet. Start your first run!'}
@@ -786,13 +782,13 @@ export function BenchmarkRunsList({
               const tasksToDisplay = filteredTasks;
 
               return (
-                <div key={shortcutRun.run_id} className="border rounded-lg">
-                  <div className="p-4 relative">
-                    <div className="flex justify-between items-start">
+                <div key={shortcutRun.run_id} className="rounded-lg border">
+                  <div className="relative p-4">
+                    <div className="flex items-start justify-between">
                       <div className="space-y-2">
                         <div className="flex items-center space-x-3">
                           <div className="flex flex-col">
-                            <span className="font-mono text-sm bg-gray-100 px-2 py-1 rounded">
+                            <span className="rounded bg-gray-100 px-2 py-1 font-mono text-sm">
                               {shortcutRun.run_id}
                             </span>
                           </div>
@@ -801,9 +797,9 @@ export function BenchmarkRunsList({
                               href={shortcutRun.target_url.trim()}
                               target="_blank"
                               rel="noopener noreferrer"
-                              className="text-sm text-gray-600 hover:text-gray-800 hover:underline flex items-center gap-1"
+                              className="flex items-center gap-1 text-sm text-gray-600 hover:text-gray-800 hover:underline"
                             >
-                              <ExternalLink className="w-3 h-3" />
+                              <ExternalLink className="h-3 w-3" />
                               {(() => {
                                 try {
                                   return new URL(shortcutRun.target_url.trim()).hostname;
@@ -818,9 +814,9 @@ export function BenchmarkRunsList({
                               href={shortcutRun.pr_link}
                               target="_blank"
                               rel="noopener noreferrer"
-                              className="text-sm text-blue-600 hover:underline flex items-center gap-1"
+                              className="flex items-center gap-1 text-sm text-blue-600 hover:underline"
                             >
-                              <ExternalLink className="w-3 h-3" />
+                              <ExternalLink className="h-3 w-3" />
                               PR{' '}
                               {extractPRNumber(shortcutRun.pr_link)
                                 ? `#${extractPRNumber(shortcutRun.pr_link)}`
@@ -828,7 +824,7 @@ export function BenchmarkRunsList({
                             </a>
                           )}
                           <span
-                            className={`inline-flex items-center px-2 py-1 rounded-full text-xs font-medium ${
+                            className={`inline-flex items-center rounded-full px-2 py-1 text-xs font-medium ${
                               shortcutRun.running_tasks > 0
                                 ? 'bg-blue-100 text-blue-800'
                                 : shortcutRun.verifying_tasks && shortcutRun.verifying_tasks > 0
@@ -840,12 +836,12 @@ export function BenchmarkRunsList({
                           >
                             {shortcutRun.running_tasks > 0 ? (
                               <>
-                                <RefreshCw className="w-3 h-3 mr-1 animate-spin" />
+                                <RefreshCw className="mr-1 h-3 w-3 animate-spin" />
                                 {shortcutRun.running_tasks} Running
                               </>
                             ) : shortcutRun.verifying_tasks && shortcutRun.verifying_tasks > 0 ? (
                               <>
-                                <RefreshCw className="w-3 h-3 mr-1 animate-spin" />
+                                <RefreshCw className="mr-1 h-3 w-3 animate-spin" />
                                 {shortcutRun.verifying_tasks} Verifying
                               </>
                             ) : (
@@ -885,7 +881,7 @@ export function BenchmarkRunsList({
                         >
                           {isLoadingDetails ? (
                             <>
-                              <RefreshCw className="w-3 h-3 mr-1 animate-spin" />
+                              <RefreshCw className="mr-1 h-3 w-3 animate-spin" />
                               Loading...
                             </>
                           ) : selectedRun === shortcutRun.run_id ? (
@@ -904,12 +900,12 @@ export function BenchmarkRunsList({
                         >
                           {downloadingCsv.has(shortcutRun.run_id) ? (
                             <>
-                              <RefreshCw className="w-3 h-3 mr-1 animate-spin" />
+                              <RefreshCw className="mr-1 h-3 w-3 animate-spin" />
                               Downloading...
                             </>
                           ) : (
                             <>
-                              <Download className="w-3 h-3 mr-1" />
+                              <Download className="mr-1 h-3 w-3" />
                               Download CSV
                             </>
                           )}
@@ -927,7 +923,7 @@ export function BenchmarkRunsList({
                             >
                               {reverifyingRuns.has(shortcutRun.run_id) ? (
                                 <>
-                                  <RefreshCw className="w-3 h-3 mr-1 animate-spin" />
+                                  <RefreshCw className="mr-1 h-3 w-3 animate-spin" />
                                   Reverifying...
                                 </>
                               ) : (
@@ -940,7 +936,7 @@ export function BenchmarkRunsList({
 
                     {/* Add timestamp at bottom right */}
                     {formatBenchmarkTimestamp(shortcutRun.run_id) && (
-                      <div className="absolute bottom-4 right-4 text-xs text-gray-500">
+                      <div className="absolute right-4 bottom-4 text-xs text-gray-500">
                         {formatBenchmarkTimestamp(shortcutRun.run_id)}
                       </div>
                     )}
@@ -950,12 +946,12 @@ export function BenchmarkRunsList({
                   {selectedRun === shortcutRun.run_id && (
                     <div className="border-t bg-gray-50 p-4">
                       {isLoadingDetails ? (
-                        <div className="text-center py-8">
-                          <RefreshCw className="w-6 h-6 mx-auto mb-2 animate-spin text-gray-400" />
+                        <div className="py-8 text-center">
+                          <RefreshCw className="mx-auto mb-2 h-6 w-6 animate-spin text-gray-400" />
                           <p className="text-sm text-gray-500">Loading task details...</p>
                         </div>
                       ) : !fullRun.tasks ? (
-                        <div className="text-center py-4 text-gray-500">
+                        <div className="py-4 text-center text-gray-500">
                           <p className="text-sm">Failed to load task details. Please try again.</p>
                           <Button
                             variant="outline"
@@ -968,8 +964,8 @@ export function BenchmarkRunsList({
                         </div>
                       ) : (
                         <>
-                          <div className="flex justify-between items-center mb-3">
-                            <div className="flex flex-row gap-4 items-center">
+                          <div className="mb-3 flex items-center justify-between">
+                            <div className="flex flex-row items-center gap-4">
                               <h4 className="text-sm font-medium">Test Results</h4>
                               {(() => {
                                 const scoreData = calculateAverageScore(fullRun);
@@ -978,7 +974,7 @@ export function BenchmarkRunsList({
                                 const { avgScore, count } = scoreData;
                                 return (
                                   <span
-                                    className={`px-2 py-0.5 rounded-full text-xs font-medium ${
+                                    className={`rounded-full px-2 py-0.5 text-xs font-medium ${
                                       avgScore >= 8
                                         ? 'bg-green-100 text-green-800'
                                         : avgScore >= 5
@@ -1003,7 +999,7 @@ export function BenchmarkRunsList({
 
                           <div className="space-y-2">
                             {tasksToDisplay.length === 0 ? (
-                              <div className="text-center py-4 text-gray-500">
+                              <div className="py-4 text-center text-gray-500">
                                 {taskSearchFilter
                                   ? `No tasks matching "${taskSearchFilter}"`
                                   : 'No tasks found'}
@@ -1012,17 +1008,17 @@ export function BenchmarkRunsList({
                               tasksToDisplay.map((task) => (
                                 <div
                                   key={task.task_id}
-                                  className="flex flex-col p-3 bg-white border rounded"
+                                  className="flex flex-col rounded border bg-white p-3"
                                 >
-                                  <div className="flex justify-between items-center">
+                                  <div className="flex items-center justify-between">
                                     <div className="flex items-center space-x-4">
                                       <span className="font-mono text-sm">{task.task_id}</span>
                                       <span
-                                        className={`px-2 py-1 rounded text-xs ${
+                                        className={`rounded px-2 py-1 text-xs ${
                                           task.status === 'running'
-                                            ? 'bg-blue-100 text-blue-800 flex items-center'
+                                            ? 'flex items-center bg-blue-100 text-blue-800'
                                             : task.status === 'verifying'
-                                              ? 'bg-purple-100 text-purple-800 flex items-center'
+                                              ? 'flex items-center bg-purple-100 text-purple-800'
                                               : task.success
                                                 ? 'bg-green-100 text-green-800'
                                                 : 'bg-red-100 text-red-800'
@@ -1030,12 +1026,12 @@ export function BenchmarkRunsList({
                                       >
                                         {task.status === 'running' ? (
                                           <>
-                                            <RefreshCw className="w-3 h-3 mr-1 animate-spin" />
+                                            <RefreshCw className="mr-1 h-3 w-3 animate-spin" />
                                             Running
                                           </>
                                         ) : task.status === 'verifying' ? (
                                           <>
-                                            <RefreshCw className="w-3 h-3 mr-1 animate-spin" />
+                                            <RefreshCw className="mr-1 h-3 w-3 animate-spin" />
                                             Verifying
                                           </>
                                         ) : task.success ? (
@@ -1066,7 +1062,7 @@ export function BenchmarkRunsList({
                                           return (
                                             <button
                                               onClick={() => toggleProgrammaticScores(task.task_id)}
-                                              className={`px-2 py-1 rounded text-xs font-medium hover:opacity-80 transition-opacity flex items-center gap-1 ${
+                                              className={`flex items-center gap-1 rounded px-2 py-1 text-xs font-medium transition-opacity hover:opacity-80 ${
                                                 avgProgScore >= 8
                                                   ? 'bg-blue-100 text-blue-800'
                                                   : avgProgScore >= 5
@@ -1076,9 +1072,9 @@ export function BenchmarkRunsList({
                                             >
                                               P: {avgProgScore.toFixed(1)}/10
                                               {expandedProgrammaticScores.has(task.task_id) ? (
-                                                <ChevronUp className="w-3 h-3" />
+                                                <ChevronUp className="h-3 w-3" />
                                               ) : (
-                                                <ChevronDown className="w-3 h-3" />
+                                                <ChevronDown className="h-3 w-3" />
                                               )}
                                             </button>
                                           );
@@ -1108,7 +1104,7 @@ export function BenchmarkRunsList({
                                           return (
                                             <button
                                               onClick={() => toggleVerifications(task.task_id)}
-                                              className={`px-2 py-1 rounded text-xs font-medium hover:opacity-80 transition-opacity flex items-center gap-1 ${(() => {
+                                              className={`flex items-center gap-1 rounded px-2 py-1 text-xs font-medium transition-opacity hover:opacity-80 ${(() => {
                                                 // Calculate color based on available results
                                                 if (
                                                   !task.verification_results ||
@@ -1135,9 +1131,9 @@ export function BenchmarkRunsList({
                                                 0
                                               ) / task.verification_results?.length || 0}
                                               {expandedVerifications.has(task.task_id) ? (
-                                                <ChevronUp className="w-3 h-3" />
+                                                <ChevronUp className="h-3 w-3" />
                                               ) : (
-                                                <ChevronDown className="w-3 h-3" />
+                                                <ChevronDown className="h-3 w-3" />
                                               )}
                                             </button>
                                           );
@@ -1156,7 +1152,7 @@ export function BenchmarkRunsList({
 
                                       {task.error && (
                                         <span
-                                          className="text-sm text-red-600 truncate max-w-xs"
+                                          className="max-w-xs truncate text-sm text-red-600"
                                           title={task.error}
                                         >
                                           Error: {task.error}
@@ -1173,7 +1169,7 @@ export function BenchmarkRunsList({
                                             target="_blank"
                                             rel="noopener noreferrer"
                                           >
-                                            <Share2 className="w-3 h-3 mr-1" />
+                                            <Share2 className="mr-1 h-3 w-3" />
                                             Share Link
                                           </a>
                                         </Button>
@@ -1199,10 +1195,10 @@ export function BenchmarkRunsList({
                                               onClick={() => handleGradeClick(task, fullRun)}
                                               disabled={loadingGrading}
                                               className={
-                                                hasGradings ? 'text-gray-600 border-gray-400' : ''
+                                                hasGradings ? 'border-gray-400 text-gray-600' : ''
                                               }
                                             >
-                                              <ClipboardCheck className="w-3 h-3 mr-1" />
+                                              <ClipboardCheck className="mr-1 h-3 w-3" />
                                               {loadingGrading
                                                 ? 'Loading...'
                                                 : hasGradings
@@ -1220,7 +1216,7 @@ export function BenchmarkRunsList({
                                         <DropdownMenu>
                                           <DropdownMenuTrigger asChild>
                                             <Button variant="outline" size="sm">
-                                              <MoreHorizontal className="w-4 h-4" />
+                                              <MoreHorizontal className="h-4 w-4" />
                                             </Button>
                                           </DropdownMenuTrigger>
                                           <DropdownMenuContent align="end">
@@ -1233,7 +1229,7 @@ export function BenchmarkRunsList({
                                                   rel="noopener noreferrer"
                                                   className="flex items-center"
                                                 >
-                                                  <ExternalLink className="w-4 h-4 mr-2" />
+                                                  <ExternalLink className="mr-2 h-4 w-4" />
                                                   Modal Logs
                                                 </a>
                                               </DropdownMenuItem>
@@ -1247,7 +1243,7 @@ export function BenchmarkRunsList({
                                                   rel="noopener noreferrer"
                                                   className="flex items-center"
                                                 >
-                                                  <FileSpreadsheet className="w-4 h-4 mr-2" />
+                                                  <FileSpreadsheet className="mr-2 h-4 w-4" />
                                                   Excel File
                                                 </a>
                                               </DropdownMenuItem>
@@ -1261,7 +1257,7 @@ export function BenchmarkRunsList({
                                                   rel="noopener noreferrer"
                                                   className="flex items-center"
                                                 >
-                                                  <Video className="w-4 h-4 mr-2" />
+                                                  <Video className="mr-2 h-4 w-4" />
                                                   Video Recording
                                                 </a>
                                               </DropdownMenuItem>
@@ -1275,7 +1271,7 @@ export function BenchmarkRunsList({
                                                   rel="noopener noreferrer"
                                                   className="flex items-center"
                                                 >
-                                                  <FileJson className="w-4 h-4 mr-2" />
+                                                  <FileJson className="mr-2 h-4 w-4" />
                                                   Result JSON
                                                 </a>
                                               </DropdownMenuItem>
@@ -1296,8 +1292,8 @@ export function BenchmarkRunsList({
                                   {/* Verification Results Section - Expandable */}
                                   {task.verification_results?.some((v) => v.success !== null) &&
                                     expandedVerifications.has(task.task_id) && (
-                                      <div className="mt-3 p-3 bg-blue-50 border border-blue-200 rounded">
-                                        <div className="flex items-center mb-2">
+                                      <div className="mt-3 rounded border border-blue-200 bg-blue-50 p-3">
+                                        <div className="mb-2 flex items-center">
                                           <span className="text-xs font-semibold text-blue-800">
                                             Verification Results (
                                             {task.verification_results?.length || 0}/
@@ -1310,25 +1306,25 @@ export function BenchmarkRunsList({
                                             task.verification_results.map((verification) => (
                                               <div
                                                 key={verification.verification_number}
-                                                className="p-2 bg-white rounded border border-blue-100"
+                                                className="rounded border border-blue-100 bg-white p-2"
                                               >
-                                                <div className="flex justify-between items-center">
+                                                <div className="flex items-center justify-between">
                                                   <div className="flex items-center gap-3">
-                                                    <span className="text-xs font-mono">
+                                                    <span className="font-mono text-xs">
                                                       Run #{verification.verification_number + 1}
                                                     </span>
 
                                                     {/* Show status based on whether success is null (running) or has a value */}
                                                     {verification.success === null ? (
-                                                      <span className="px-2 py-0.5 rounded text-xs bg-blue-100 text-blue-800 flex items-center">
-                                                        <RefreshCw className="w-2 h-2 mr-1 animate-spin" />
+                                                      <span className="flex items-center rounded bg-blue-100 px-2 py-0.5 text-xs text-blue-800">
+                                                        <RefreshCw className="mr-1 h-2 w-2 animate-spin" />
                                                         Running
                                                       </span>
                                                     ) : (
                                                       <>
                                                         {verification.golden_score !== null && (
                                                           <span
-                                                            className={`px-2 py-0.5 rounded text-xs font-medium ${
+                                                            className={`rounded px-2 py-0.5 text-xs font-medium ${
                                                               verification.golden_score >= 8
                                                                 ? 'bg-green-100 text-green-800'
                                                                 : verification.golden_score >= 5
@@ -1336,11 +1332,12 @@ export function BenchmarkRunsList({
                                                                   : 'bg-red-100 text-red-800'
                                                             }`}
                                                           >
-                                                            Score: {verification.golden_score}/10
+                                                            Score: {verification.golden_score}
+                                                            /10
                                                           </span>
                                                         )}
                                                         <span
-                                                          className={`px-2 py-0.5 rounded text-xs ${
+                                                          className={`rounded px-2 py-0.5 text-xs ${
                                                             verification.success
                                                               ? 'bg-green-100 text-green-800'
                                                               : 'bg-red-100 text-red-800'
@@ -1386,7 +1383,7 @@ export function BenchmarkRunsList({
                                                           target="_blank"
                                                           rel="noopener noreferrer"
                                                         >
-                                                          <ExternalLink className="w-3 h-3 mr-1" />
+                                                          <ExternalLink className="mr-1 h-3 w-3" />
                                                           Logs
                                                         </a>
                                                       </Button>
@@ -1403,7 +1400,7 @@ export function BenchmarkRunsList({
                                                           target="_blank"
                                                           rel="noopener noreferrer"
                                                         >
-                                                          <Share2 className="w-3 h-3 mr-1" />
+                                                          <Share2 className="mr-1 h-3 w-3" />
                                                           Share
                                                         </a>
                                                       </Button>
@@ -1476,26 +1473,27 @@ export function BenchmarkRunsList({
                                       expandedProgrammaticScores.has(task.task_id)
                                     ) {
                                       return (
-                                        <div className="mt-3 p-3 bg-indigo-50 border border-indigo-200 rounded">
-                                          <div className="flex items-center mb-2">
+                                        <div className="mt-3 rounded border border-indigo-200 bg-indigo-50 p-3">
+                                          <div className="mb-2 flex items-center">
                                             <span className="text-xs font-semibold text-indigo-800">
                                               Programmatic Verification Details ({taskScores.length}{' '}
-                                              trial{taskScores.length > 1 ? 's' : ''})
+                                              trial
+                                              {taskScores.length > 1 ? 's' : ''})
                                             </span>
                                           </div>
                                           <div className="space-y-2">
                                             {taskScores.map((score, idx) => (
                                               <div
                                                 key={idx}
-                                                className="p-2 bg-white rounded border border-indigo-100"
+                                                className="rounded border border-indigo-100 bg-white p-2"
                                               >
-                                                <div className="flex justify-between items-center">
+                                                <div className="flex items-center justify-between">
                                                   <div className="flex items-center gap-3">
-                                                    <span className="text-xs font-mono">
+                                                    <span className="font-mono text-xs">
                                                       Trial #{score.trial_number}
                                                     </span>
                                                     <span
-                                                      className={`px-2 py-0.5 rounded text-xs font-medium ${
+                                                      className={`rounded px-2 py-0.5 text-xs font-medium ${
                                                         score.score >= 8
                                                           ? 'bg-green-100 text-green-800'
                                                           : score.score >= 5
@@ -1576,7 +1574,7 @@ export function BenchmarkRunsList({
                                                               }
                                                               target="_blank"
                                                               rel="noopener noreferrer"
-                                                              className="text-blue-600 hover:text-blue-800 hover:underline inline-flex items-center gap-1"
+                                                              className="inline-flex items-center gap-1 text-blue-600 hover:text-blue-800 hover:underline"
                                                             >
                                                               {score.metadata.programmatic_details
                                                                 .split('/')
@@ -1667,15 +1665,9 @@ export function BenchmarkRunsList({
                             const runAnalyses = agenticAnalyses.get(fullRun.run_id);
 
                             // Show agentic analysis when programmatic scores are expanded
-                            if (
-                              runAnalyses &&
-                              runAnalyses.length > 0
-                            ) {
+                            if (runAnalyses && runAnalyses.length > 0) {
                               return (
-                                <AgenticAnalysisDisplay
-                                  analyses={runAnalyses}
-                                  taskId={null}
-                                />
+                                <AgenticAnalysisDisplay analyses={runAnalyses} taskId={null} />
                               );
                             }
                             return null;
@@ -1730,7 +1722,7 @@ export function BenchmarkRunsList({
             >
               {selectedRunForReverify && reverifyingRuns.has(selectedRunForReverify) ? (
                 <>
-                  <RefreshCw className="w-3 h-3 mr-1 animate-spin" />
+                  <RefreshCw className="mr-1 h-3 w-3 animate-spin" />
                   Starting...
                 </>
               ) : (

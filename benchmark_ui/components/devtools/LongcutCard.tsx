@@ -1,6 +1,8 @@
 import { Button } from '@/components/ui/button';
 import { ChevronDown, ChevronUp, Download, ExternalLink, FileEdit, RefreshCw } from 'lucide-react';
 import { useMemo, useState } from 'react';
+import { fetchAgenticAnalyses } from './agenticAnalysesUtils';
+import { AgenticAnalysisDisplay } from './AgenticAnalysisDisplay';
 import {
   AgenticAnalysis,
   LongcutBenchmarkRunHttp,
@@ -12,8 +14,6 @@ import {
 } from './benchmark-types';
 import { LongcutVerifyRunBadge } from './LongcutVerifyRunBadge';
 import { SimpleGradingForm } from './SimpleGradingForm';
-import { AgenticAnalysisDisplay } from './AgenticAnalysisDisplay';
-import { fetchAgenticAnalyses } from './agenticAnalysesUtils';
 
 function isoToLocalTimestamp(iso: string): string {
   // ex. Sep 14, 2025, 11:13 AM PDT
@@ -142,7 +142,6 @@ export default function LongcutCard({
     }
   };
 
-
   // Toggle programmatic scores display for a run
   const toggleProgrammaticScores = (runId: string) => {
     setExpandedProgrammaticScores((prev) => {
@@ -223,7 +222,7 @@ export default function LongcutCard({
 
     return (
       <div className="mb-4">
-        <div className="text-xs font-medium mb-2 flex items-center gap-2">
+        <div className="mb-2 flex items-center gap-2 text-xs font-medium">
           Grading for Run: {r.run_id}
         </div>
         <SimpleGradingForm
@@ -276,12 +275,12 @@ export default function LongcutCard({
   };
 
   return (
-    <div className="border rounded-lg">
+    <div className="rounded-lg border">
       <div className="p-4">
-        <div className="flex justify-between items-start">
+        <div className="flex items-start justify-between">
           <div className="space-y-2">
             <div className="flex items-center space-x-3">
-              <span className="font-mono text-sm bg-gray-100 px-2 py-1 rounded">
+              <span className="rounded bg-gray-100 px-2 py-1 font-mono text-sm">
                 {benchmark_id}
               </span>
               {run.api_url && run.api_url.trim() && (
@@ -289,20 +288,20 @@ export default function LongcutCard({
                   href={run.api_url.trim()}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="text-sm text-gray-600 hover:text-gray-800 hover:underline flex items-center gap-1"
+                  className="flex items-center gap-1 text-sm text-gray-600 hover:text-gray-800 hover:underline"
                 >
-                  <ExternalLink className="w-3 h-3" />
+                  <ExternalLink className="h-3 w-3" />
                   {run.api_url.trim()}
                 </a>
               )}
-              <span className="inline-flex items-center px-2 py-1 rounded-full text-xs font-medium bg-gray-100">
+              <span className="inline-flex items-center rounded-full bg-gray-100 px-2 py-1 text-xs font-medium">
                 {run.total_runs} EC2 run(s)
               </span>
-              <span className="inline-flex items-center px-2 py-1 rounded-full text-xs font-medium bg-gray-100">
+              <span className="inline-flex items-center rounded-full bg-gray-100 px-2 py-1 text-xs font-medium">
                 {run.total_vals} val(s)
               </span>
             </div>
-            <div className="text-sm text-gray-600 flex items-center gap-4">
+            <div className="flex items-center gap-4 text-sm text-gray-600">
               <span>
                 Run Status:
                 <span className="text-green-600"> {run.completed_runs} ✓</span>
@@ -354,11 +353,11 @@ export default function LongcutCard({
                   <>Loading...</>
                 ) : isDetailsOpen ? (
                   <>
-                    Hide Details <ChevronUp className="w-3 h-3 ml-1" />
+                    Hide Details <ChevronUp className="ml-1 h-3 w-3" />
                   </>
                 ) : (
                   <>
-                    View Details <ChevronDown className="w-3 h-3 ml-1" />
+                    View Details <ChevronDown className="ml-1 h-3 w-3" />
                   </>
                 )}
               </Button>
@@ -372,12 +371,12 @@ export default function LongcutCard({
               >
                 {downloadingCsv ? (
                   <>
-                    <RefreshCw className="w-3 h-3 mr-1 animate-spin" />
+                    <RefreshCw className="mr-1 h-3 w-3 animate-spin" />
                     Downloading...
                   </>
                 ) : (
                   <>
-                    <Download className="w-3 h-3 mr-1" />
+                    <Download className="mr-1 h-3 w-3" />
                     Download CSV
                   </>
                 )}
@@ -389,12 +388,12 @@ export default function LongcutCard({
       </div>
       {/* Expanded details section */}
       {isDetailsOpen && (
-        <div className="p-3 bg-gray-50 rounded">
-          <div className="font-medium mb-2 text-sm gap-2 flex items-center">
+        <div className="rounded bg-gray-50 p-3">
+          <div className="mb-2 flex items-center gap-2 text-sm font-medium">
             Longcut Benchmark Details:
             {stats.successVfs > 0 && !stats.isProgrammatic && (
               <span
-                className={`inline-flex items-center px-2 py-1 rounded-full text-xs font-medium ${
+                className={`inline-flex items-center rounded-full px-2 py-1 text-xs font-medium ${
                   avgScore >= 8
                     ? 'bg-green-100 text-green-800'
                     : avgScore >= 5
@@ -406,29 +405,29 @@ export default function LongcutCard({
               </span>
             )}
             {stats.isProgrammatic && (
-              <span className="inline-flex items-center px-2 py-1 rounded-full text-xs font-medium bg-purple-100">
+              <span className="inline-flex items-center rounded-full bg-purple-100 px-2 py-1 text-xs font-medium">
                 Avg. Prog: {avgScore.toFixed(2)}
               </span>
             )}
           </div>
           {isLoadingDetails ? (
-            <div className="text-sm text-gray-600 p-4">Loading task details...</div>
+            <div className="p-4 text-sm text-gray-600">Loading task details...</div>
           ) : !taskGroups || taskGroups.length === 0 ? (
-            <div className="text-sm text-gray-600 p-4">No task groups available</div>
+            <div className="p-4 text-sm text-gray-600">No task groups available</div>
           ) : (
             taskGroups.map((taskGroup) => (
-              <div key={taskGroup.task_id} className="p-2 bg-white border border-purple-200">
-                <div className="flex flex-row gap-2 items-center mb-1">
+              <div key={taskGroup.task_id} className="border border-purple-200 bg-white p-2">
+                <div className="mb-1 flex flex-row items-center gap-2">
                   <span className="font-mono text-sm">{taskGroup.task_id}</span>
                 </div>
                 <div className="space-y-1">
                   {taskGroup.runs.map((r) => (
                     <div key={r.run_id}>
-                      <div className="ml-4 text-sm flex flex-row justify-between">
+                      <div className="ml-4 flex flex-row justify-between text-sm">
                         <div className="flex flex-row items-center">
                           <span className="font-mono text-xs">{r.run_id}</span>
                           <span
-                            className={`ml-2 px-1 py-0.5 rounded text-xs ${
+                            className={`ml-2 rounded px-1 py-0.5 text-xs ${
                               r.state === 'SUCCESS'
                                 ? 'bg-green-100 text-green-800'
                                 : r.state === 'FAILED' || r.state === 'CRASHED'
@@ -457,7 +456,7 @@ export default function LongcutCard({
                                 <span className="ml-2 text-xs text-gray-600">
                                   Avg:{' '}
                                   <span
-                                    className={`px-1 py-0.5 rounded text-xs ${
+                                    className={`rounded px-1 py-0.5 text-xs ${
                                       avgScore >= 8
                                         ? 'bg-green-100 text-green-800'
                                         : avgScore >= 5
@@ -473,7 +472,8 @@ export default function LongcutCard({
                           {/* individual vals */}
                           {r.vfs.length > 0 && !stats.isProgrammatic && (
                             <span className="ml-2 text-xs text-gray-600">
-                              {r.vfs.length} verification{r.vfs.length > 1 ? 's' : ''}:
+                              {r.vfs.length} verification
+                              {r.vfs.length > 1 ? 's' : ''}:
                               {r.vfs.map((vf) => (
                                 <span key={vf.verify_id} className="ml-1">
                                   <LongcutVerifyRunBadge verification={vf} />
@@ -499,7 +499,7 @@ export default function LongcutCard({
                                   return (
                                     <button
                                       onClick={() => toggleProgrammaticScores(r.run_id)}
-                                      className={`ml-2 px-2 py-1 rounded text-xs font-medium hover:opacity-80 transition-opacity flex items-center gap-1 ${
+                                      className={`ml-2 flex items-center gap-1 rounded px-2 py-1 text-xs font-medium transition-opacity hover:opacity-80 ${
                                         avgProgScore >= 8
                                           ? 'bg-blue-100 text-blue-800'
                                           : avgProgScore >= 5
@@ -509,9 +509,9 @@ export default function LongcutCard({
                                     >
                                       Details: {avgProgScore.toFixed(1)}/10
                                       {expandedProgrammaticScores.has(r.run_id) ? (
-                                        <ChevronUp className="w-3 h-3" />
+                                        <ChevronUp className="h-3 w-3" />
                                       ) : (
-                                        <ChevronDown className="w-3 h-3" />
+                                        <ChevronDown className="h-3 w-3" />
                                       )}
                                     </button>
                                   );
@@ -526,12 +526,12 @@ export default function LongcutCard({
                             <Button
                               variant="outline"
                               size="sm"
-                              className="h-6 text-xs px-2"
+                              className="h-6 px-2 text-xs"
                               onClick={() =>
                                 setSelectedGradeRun(selectedGradeRun === r.run_id ? null : r.run_id)
                               }
                             >
-                              <FileEdit className="w-3 h-3 mr-1" />
+                              <FileEdit className="mr-1 h-3 w-3" />
                               {selectedGradeRun === r.run_id ? 'Hide Grade' : 'Grade'}
                             </Button>
                           )}
@@ -542,7 +542,7 @@ export default function LongcutCard({
                             rel="noopener noreferrer"
                             className="flex items-center"
                           >
-                            <ExternalLink className="w-4 h-4 mr-2" />
+                            <ExternalLink className="mr-2 h-4 w-4" />
                             Logs
                           </a>
                           <a
@@ -551,7 +551,7 @@ export default function LongcutCard({
                             rel="noopener noreferrer"
                             className="flex items-center"
                           >
-                            <ExternalLink className="w-4 h-4 mr-2" />
+                            <ExternalLink className="mr-2 h-4 w-4" />
                             Trace
                           </a>
                           <a
@@ -560,7 +560,7 @@ export default function LongcutCard({
                             rel="noopener noreferrer"
                             className="flex items-center"
                           >
-                            <ExternalLink className="w-4 h-4 mr-2" />
+                            <ExternalLink className="mr-2 h-4 w-4" />
                             Output
                           </a>
                           <span>{r.timestamp ? isoToLocalTimestamp(r.timestamp) : ''}</span>
@@ -569,7 +569,7 @@ export default function LongcutCard({
 
                       {/* Show grading form for this run */}
                       {selectedGradeRun === r.run_id && onGradeSubmit && (
-                        <div className="ml-8 mt-2 p-3 bg-white border border-gray-200 rounded">
+                        <div className="mt-2 ml-8 rounded border border-gray-200 bg-white p-3">
                           <LongcutGradingForm taskGroup={taskGroup} r={r} />
                         </div>
                       )}
@@ -581,8 +581,8 @@ export default function LongcutCard({
                         );
                         if (runScores.length > 0 && expandedProgrammaticScores.has(r.run_id)) {
                           return (
-                            <div className="ml-8 mt-3 p-3 bg-indigo-50 border border-indigo-200 rounded">
-                              <div className="flex items-center mb-2">
+                            <div className="mt-3 ml-8 rounded border border-indigo-200 bg-indigo-50 p-3">
+                              <div className="mb-2 flex items-center">
                                 <span className="text-xs font-semibold text-indigo-800">
                                   Programmatic Verification Details ({runScores.length} trial
                                   {runScores.length > 1 ? 's' : ''})
@@ -592,15 +592,15 @@ export default function LongcutCard({
                                 {runScores.map((score, idx) => (
                                   <div
                                     key={idx}
-                                    className="p-2 bg-white rounded border border-indigo-100"
+                                    className="rounded border border-indigo-100 bg-white p-2"
                                   >
-                                    <div className="flex justify-between items-center">
+                                    <div className="flex items-center justify-between">
                                       <div className="flex items-center gap-3">
-                                        <span className="text-xs font-mono">
+                                        <span className="font-mono text-xs">
                                           Trial #{score.trial_number}
                                         </span>
                                         <span
-                                          className={`px-2 py-0.5 rounded text-xs font-medium ${
+                                          className={`rounded px-2 py-0.5 text-xs font-medium ${
                                             score.score >= 8
                                               ? 'bg-green-100 text-green-800'
                                               : score.score >= 5
@@ -671,12 +671,12 @@ export default function LongcutCard({
                                                 href={score.metadata.details_share_link}
                                                 target="_blank"
                                                 rel="noopener noreferrer"
-                                                className="font-mono text-xs text-blue-600 hover:text-blue-800 hover:underline inline-flex items-center gap-1"
+                                                className="inline-flex items-center gap-1 font-mono text-xs text-blue-600 hover:text-blue-800 hover:underline"
                                               >
                                                 {score.metadata.programmatic_details
                                                   .split('/')
                                                   .pop()}
-                                                <ExternalLink className="w-3 h-3" />
+                                                <ExternalLink className="h-3 w-3" />
                                               </a>
                                             </div>
                                           )}

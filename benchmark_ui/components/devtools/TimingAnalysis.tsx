@@ -77,7 +77,7 @@ export function TimingAnalysis({ runData, processedTasks }: TimingAnalysisProps)
         <Card>
           <CardHeader>
             <CardTitle>Task Execution Times</CardTitle>
-            <p className="text-sm text-gray-500 mt-1">
+            <p className="mt-1 text-sm text-gray-500">
               {Object.values(processedTasks).some((g) => g.stats.count > 1)
                 ? 'Showing average times across multiple runs with standard deviation'
                 : 'Showing individual task times'}
@@ -129,14 +129,18 @@ export function TimingAnalysis({ runData, processedTasks }: TimingAnalysisProps)
                           tick={{ fontSize: 10 }}
                         />
                         <YAxis
-                          label={{ value: 'Time (minutes)', angle: -90, position: 'insideLeft' }}
+                          label={{
+                            value: 'Time (minutes)',
+                            angle: -90,
+                            position: 'insideLeft'
+                          }}
                         />
                         <Tooltip
                           content={({ active, payload }) => {
                             if (active && payload && payload[0]) {
                               const data = payload[0].payload;
                               return (
-                                <div className="bg-white p-3 border border-gray-300 rounded shadow">
+                                <div className="rounded border border-gray-300 bg-white p-3 shadow">
                                   <p className="text-xs font-semibold">{data.fullTaskId}</p>
                                   <p className="text-xs">Mean: {data.mean} min</p>
                                   <p className="text-xs">Std Dev: ±{data.stdDev} min</p>
@@ -164,18 +168,18 @@ export function TimingAnalysis({ runData, processedTasks }: TimingAnalysisProps)
                   </div>
 
                   {/* Legend */}
-                  <div className="space-y-2 text-xs mt-0">
-                    <div className="flex gap-4 justify-center">
+                  <div className="mt-0 space-y-2 text-xs">
+                    <div className="flex justify-center gap-4">
                       <div className="flex items-center gap-1">
-                        <div className="w-3 h-3 bg-green-500 rounded"></div>
+                        <div className="h-3 w-3 rounded bg-green-500"></div>
                         <span>≥80% Success Rate</span>
                       </div>
                       <div className="flex items-center gap-1">
-                        <div className="w-3 h-3 bg-amber-500 rounded"></div>
+                        <div className="h-3 w-3 rounded bg-amber-500"></div>
                         <span>50-79% Success Rate</span>
                       </div>
                       <div className="flex items-center gap-1">
-                        <div className="w-3 h-3 bg-red-500 rounded"></div>
+                        <div className="h-3 w-3 rounded bg-red-500"></div>
                         <span>&lt;50% Success Rate</span>
                       </div>
                     </div>
@@ -195,7 +199,7 @@ export function TimingAnalysis({ runData, processedTasks }: TimingAnalysisProps)
         <Card>
           <CardHeader>
             <CardTitle>AI Agent Step-by-Step Execution</CardTitle>
-            <p className="text-sm text-gray-500 mt-1">
+            <p className="mt-1 text-sm text-gray-500">
               Detailed timing breakdown of AI agent iterations (VercelLoop)
             </p>
           </CardHeader>
@@ -207,7 +211,7 @@ export function TimingAnalysis({ runData, processedTasks }: TimingAnalysisProps)
                 id="vercel-task-select"
                 value={selectedTaskForVercel}
                 onChange={(e) => setSelectedTaskForVercel(e.target.value)}
-                className="w-full px-3 py-2 border border-gray-300 rounded-md"
+                className="w-full rounded-md border border-gray-300 px-3 py-2"
               >
                 <option value="">Select a task to view step timings...</option>
                 {tasksWithVercelTimings.map((task) => (
@@ -220,7 +224,7 @@ export function TimingAnalysis({ runData, processedTasks }: TimingAnalysisProps)
 
             {/* Summary Stats */}
             {vercelStats && (
-              <div className="grid grid-cols-2 md:grid-cols-4 gap-4 p-4 bg-gray-50 rounded-lg">
+              <div className="grid grid-cols-2 gap-4 rounded-lg bg-gray-50 p-4 md:grid-cols-4">
                 <div>
                   <div className="text-sm text-gray-500">Total Time</div>
                   <div className="text-xl font-semibold">{vercelStats.totalTime.toFixed(2)}s</div>
@@ -246,20 +250,24 @@ export function TimingAnalysis({ runData, processedTasks }: TimingAnalysisProps)
             {/* Execution Timeline - KEEP AND ENHANCE THIS */}
             {vercelChartData.length > 0 && (
               <div>
-                <h4 className="text-sm font-medium mb-2">Execution Timeline</h4>
+                <h4 className="mb-2 text-sm font-medium">Execution Timeline</h4>
                 <ResponsiveContainer width="100%" height={300}>
                   <LineChart data={vercelChartData}>
                     <CartesianGrid strokeDasharray="3 3" />
                     <XAxis dataKey="step" angle={-45} textAnchor="end" height={60} />
                     <YAxis
-                      label={{ value: 'Elapsed Time (s)', angle: -90, position: 'insideLeft' }}
+                      label={{
+                        value: 'Elapsed Time (s)',
+                        angle: -90,
+                        position: 'insideLeft'
+                      }}
                     />
                     <Tooltip
                       content={({ active, payload }) => {
                         if (active && payload && payload.length) {
                           const data = payload[0].payload;
                           return (
-                            <div className="bg-white p-3 border rounded shadow-lg">
+                            <div className="rounded border bg-white p-3 shadow-lg">
                               <p className="font-semibold">
                                 {data.isStep ? `Step ${data.step}` : data.step}
                               </p>
@@ -267,7 +275,7 @@ export function TimingAnalysis({ runData, processedTasks }: TimingAnalysisProps)
                               <p className="text-sm text-purple-600">
                                 Duration: +{data.delta.toFixed(2)}s
                               </p>
-                              <p className="text-xs text-gray-500 mt-1">{data.message}</p>
+                              <p className="mt-1 text-xs text-gray-500">{data.message}</p>
                             </div>
                           );
                         }
@@ -296,7 +304,7 @@ export function TimingAnalysis({ runData, processedTasks }: TimingAnalysisProps)
           <CardTitle>Run Details</CardTitle>
         </CardHeader>
         <CardContent>
-          <dl className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <dl className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div>
               <dt className="text-sm font-medium text-gray-500">Run ID</dt>
               <dd className="text-sm text-gray-900">{runData.run_id}</dd>

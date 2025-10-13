@@ -58,7 +58,7 @@ export function NetworkAnalysis({ networkAnalysis, runData }: NetworkAnalysisPro
                 try {
                   const url = new URL(firstUrl);
                   return (
-                    <span className="text-sm font-normal text-gray-500 ml-2">({url.origin})</span>
+                    <span className="ml-2 text-sm font-normal text-gray-500">({url.origin})</span>
                   );
                 } catch {
                   return null;
@@ -72,26 +72,26 @@ export function NetworkAnalysis({ networkAnalysis, runData }: NetworkAnalysisPro
               <table className="w-full text-sm">
                 <thead>
                   <tr className="border-b">
-                    <th className="text-left py-2">Endpoint</th>
+                    <th className="py-2 text-left">Endpoint</th>
                     {networkAnalysis.uniqueStatusCodes.map((status) => (
-                      <th key={status} className="text-center px-2 py-2">
+                      <th key={status} className="px-2 py-2 text-center">
                         {status}
                       </th>
                     ))}
-                    <th className="text-right py-2">Total</th>
+                    <th className="py-2 text-right">Total</th>
                   </tr>
                 </thead>
                 <tbody>
                   {networkAnalysis.stackedData.map((row, idx) => (
                     <tr key={idx} className="border-b hover:bg-gray-50">
-                      <td className="py-2 pr-4 truncate max-w-xs" title={row.fullUrl}>
+                      <td className="max-w-xs truncate py-2 pr-4" title={row.fullUrl}>
                         {row.url}
                       </td>
                       {networkAnalysis.uniqueStatusCodes.map((status) => (
-                        <td key={status} className="text-center px-2 py-2">
+                        <td key={status} className="px-2 py-2 text-center">
                           {row[`status_${status}`] ? (
                             <span
-                              className={`inline-block px-2 py-1 text-xs rounded ${
+                              className={`inline-block rounded px-2 py-1 text-xs ${
                                 status >= 500
                                   ? 'bg-red-100 text-red-700'
                                   : 'bg-amber-100 text-amber-700'
@@ -104,7 +104,7 @@ export function NetworkAnalysis({ networkAnalysis, runData }: NetworkAnalysisPro
                           )}
                         </td>
                       ))}
-                      <td className="text-right py-2 font-semibold">{row.total}</td>
+                      <td className="py-2 text-right font-semibold">{row.total}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -123,31 +123,31 @@ export function NetworkAnalysis({ networkAnalysis, runData }: NetworkAnalysisPro
             <CardTitle>Error Breakdown by Task</CardTitle>
           </CardHeader>
           <CardContent>
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
               {/* Left Panel - Task List */}
-              <div className="border rounded-lg p-4">
-                <h3 className="text-sm font-semibold mb-3">Tasks with Errors</h3>
-                <div className="space-y-2 max-h-96 overflow-y-auto">
+              <div className="rounded-lg border p-4">
+                <h3 className="mb-3 text-sm font-semibold">Tasks with Errors</h3>
+                <div className="max-h-96 space-y-2 overflow-y-auto">
                   {networkAnalysis.taskErrorAnalysis.map((task) => (
                     <div
                       key={task.taskId}
                       onClick={() => setSelectedNetworkTask(task.taskId)}
-                      className={`p-3 rounded cursor-pointer transition-colors ${
+                      className={`cursor-pointer rounded p-3 transition-colors ${
                         selectedNetworkTask === task.taskId
-                          ? 'bg-blue-50 border border-blue-300'
+                          ? 'border border-blue-300 bg-blue-50'
                           : 'bg-gray-50 hover:bg-gray-100'
                       }`}
                     >
-                      <div className="flex justify-between items-start mb-2">
+                      <div className="mb-2 flex items-start justify-between">
                         <div className="flex-1">
-                          <div className="text-sm font-medium truncate">
+                          <div className="truncate text-sm font-medium">
                             {task.taskId.length > 30
                               ? task.taskId.slice(0, 27) + '...'
                               : task.taskId}
                           </div>
-                          <div className="flex items-center gap-2 mt-1">
+                          <div className="mt-1 flex items-center gap-2">
                             <span
-                              className={`text-xs px-1.5 py-0.5 rounded ${
+                              className={`rounded px-1.5 py-0.5 text-xs ${
                                 task.success
                                   ? 'bg-green-100 text-green-700'
                                   : 'bg-red-100 text-red-700'
@@ -167,7 +167,7 @@ export function NetworkAnalysis({ networkAnalysis, runData }: NetworkAnalysisPro
                       </div>
 
                       {/* Mini bar chart of error distribution */}
-                      <div className="flex gap-1 h-6">
+                      <div className="flex h-6 gap-1">
                         {Object.entries(task.errorsByStatus)
                           .sort(([a], [b]) => Number(a) - Number(b))
                           .map(([status, count]) => {
@@ -183,7 +183,7 @@ export function NetworkAnalysis({ networkAnalysis, runData }: NetworkAnalysisPro
                                 }}
                                 title={`${status}: ${count}`}
                               >
-                                <span className="absolute top-0 left-0 text-xs text-white px-1 whitespace-nowrap overflow-hidden">
+                                <span className="absolute top-0 left-0 overflow-hidden px-1 text-xs whitespace-nowrap text-white">
                                   {Number(status)}
                                 </span>
                               </div>
@@ -196,8 +196,8 @@ export function NetworkAnalysis({ networkAnalysis, runData }: NetworkAnalysisPro
               </div>
 
               {/* Right Panel - Task Details */}
-              <div className="border rounded-lg p-4">
-                <h3 className="text-sm font-semibold mb-3">Error Details</h3>
+              <div className="rounded-lg border p-4">
+                <h3 className="mb-3 text-sm font-semibold">Error Details</h3>
                 {selectedNetworkTask ? (
                   (() => {
                     const selectedTask = runData.tasks.find(
@@ -232,12 +232,12 @@ export function NetworkAnalysis({ networkAnalysis, runData }: NetworkAnalysisPro
                     return (
                       <div className="space-y-3">
                         {/* Task Summary */}
-                        <div className="bg-gray-50 p-3 rounded">
-                          <div className="text-xs text-gray-600 mb-1">Task ID</div>
+                        <div className="rounded bg-gray-50 p-3">
+                          <div className="mb-1 text-xs text-gray-600">Task ID</div>
                           <div className="text-sm font-medium break-all">
                             {selectedTask.task_id}
                           </div>
-                          <div className="grid grid-cols-2 gap-2 mt-2">
+                          <div className="mt-2 grid grid-cols-2 gap-2">
                             <div>
                               <span className="text-xs text-gray-600">Total Errors: </span>
                               <span className="text-sm font-semibold text-red-600">
@@ -255,7 +255,7 @@ export function NetworkAnalysis({ networkAnalysis, runData }: NetworkAnalysisPro
 
                         {/* Error breakdown by status */}
                         <div>
-                          <div className="text-xs font-semibold text-gray-700 mb-2">
+                          <div className="mb-2 text-xs font-semibold text-gray-700">
                             By Status Code
                           </div>
                           <div className="space-y-1">
@@ -265,7 +265,7 @@ export function NetworkAnalysis({ networkAnalysis, runData }: NetworkAnalysisPro
                                 <div key={status} className="flex items-center justify-between">
                                   <div className="flex items-center gap-2">
                                     <div
-                                      className="w-3 h-3 rounded"
+                                      className="h-3 w-3 rounded"
                                       style={{
                                         backgroundColor:
                                           Number(status) >= 500 ? '#ef4444' : '#f59e0b'
@@ -281,10 +281,10 @@ export function NetworkAnalysis({ networkAnalysis, runData }: NetworkAnalysisPro
 
                         {/* Error breakdown by URL */}
                         <div>
-                          <div className="text-xs font-semibold text-gray-700 mb-2">
+                          <div className="mb-2 text-xs font-semibold text-gray-700">
                             By Endpoint
                           </div>
-                          <div className="space-y-1 max-h-48 overflow-y-auto">
+                          <div className="max-h-48 space-y-1 overflow-y-auto">
                             {Object.entries(errorDetails)
                               .sort(([, a], [, b]) => {
                                 const totalA = Object.values(a).reduce((sum, c) => sum + c, 0);
@@ -297,15 +297,15 @@ export function NetworkAnalysis({ networkAnalysis, runData }: NetworkAnalysisPro
                                   0
                                 );
                                 return (
-                                  <div key={url} className="text-xs p-2 bg-gray-50 rounded">
-                                    <div className="font-medium truncate">{url}</div>
-                                    <div className="flex gap-2 mt-1">
+                                  <div key={url} className="rounded bg-gray-50 p-2 text-xs">
+                                    <div className="truncate font-medium">{url}</div>
+                                    <div className="mt-1 flex gap-2">
                                       {Object.entries(statuses).map(([status, count]) => (
                                         <span key={status} className="text-gray-600">
                                           {status}: {count}
                                         </span>
                                       ))}
-                                      <span className="font-semibold ml-auto">Total: {total}</span>
+                                      <span className="ml-auto font-semibold">Total: {total}</span>
                                     </div>
                                   </div>
                                 );
@@ -316,7 +316,7 @@ export function NetworkAnalysis({ networkAnalysis, runData }: NetworkAnalysisPro
                     );
                   })()
                 ) : (
-                  <div className="text-center text-gray-500 py-8">
+                  <div className="py-8 text-center text-gray-500">
                     Select a task to view error details
                   </div>
                 )}

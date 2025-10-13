@@ -128,7 +128,11 @@ export function ConversationAnalysis({ runData }: ConversationAnalysisProps) {
 
               // Initialize or increment total count
               if (!toolStats[item.toolName]) {
-                toolStats[item.toolName] = { total: 0, errors: 0, errorList: [] };
+                toolStats[item.toolName] = {
+                  total: 0,
+                  errors: 0,
+                  errorList: []
+                };
               }
               toolStats[item.toolName].total++;
             }
@@ -193,7 +197,7 @@ export function ConversationAnalysis({ runData }: ConversationAnalysisProps) {
       <Card>
         <CardHeader>
           <CardTitle>Agent Activity by Task</CardTitle>
-          <p className="text-sm text-gray-500 mt-1">Tool usage patterns across benchmark tasks</p>
+          <p className="mt-1 text-sm text-gray-500">Tool usage patterns across benchmark tasks</p>
         </CardHeader>
         <CardContent>
           {toolUsageAnalysis.length > 0 && (
@@ -226,16 +230,22 @@ export function ConversationAnalysis({ runData }: ConversationAnalysisProps) {
                         );
                       }}
                     />
-                    <YAxis label={{ value: 'Message Count', angle: -90, position: 'insideLeft' }} />
+                    <YAxis
+                      label={{
+                        value: 'Message Count',
+                        angle: -90,
+                        position: 'insideLeft'
+                      }}
+                    />
                     <Tooltip
                       content={({ active, payload }) => {
                         if (active && payload && payload.length > 0) {
                           const data = payload[0].payload;
                           return (
-                            <div className="bg-white p-3 border border-gray-300 rounded shadow">
-                              <p className="text-xs font-semibold mb-2">{data.fullTaskId}</p>
+                            <div className="rounded border border-gray-300 bg-white p-3 shadow">
+                              <p className="mb-2 text-xs font-semibold">{data.fullTaskId}</p>
                               <p
-                                className={`text-xs font-bold mb-1 ${data.success ? 'text-green-600' : 'text-red-600'}`}
+                                className={`mb-1 text-xs font-bold ${data.success ? 'text-green-600' : 'text-red-600'}`}
                               >
                                 {data.success ? 'SUCCESS' : 'FAILED'}
                               </p>
@@ -252,7 +262,7 @@ export function ConversationAnalysis({ runData }: ConversationAnalysisProps) {
                                     </p>
                                   )
                               )}
-                              <p className="text-xs font-semibold mt-1 pt-1 border-t">
+                              <p className="mt-1 border-t pt-1 text-xs font-semibold">
                                 Total: {data.total}
                               </p>
                             </div>
@@ -275,20 +285,22 @@ export function ConversationAnalysis({ runData }: ConversationAnalysisProps) {
               </div>
 
               {/* Legend */}
-              <div className="mt-4 flex flex-wrap gap-3 justify-center">
+              <div className="mt-4 flex flex-wrap justify-center gap-3">
                 <div className="text-xs font-semibold">Messages:</div>
                 {messageTypeKeys.map((key) => (
                   <div key={key} className="flex items-center gap-1">
-                    <div className="w-3 h-3 rounded" style={{ backgroundColor: colors[key] }} />
+                    <div className="h-3 w-3 rounded" style={{ backgroundColor: colors[key] }} />
                     <span className="text-xs">{key}</span>
                   </div>
                 ))}
-                <div className="text-xs font-semibold ml-2">Tools:</div>
+                <div className="ml-2 text-xs font-semibold">Tools:</div>
                 {toolKeys.map((tool) => (
                   <div key={tool} className="flex items-center gap-1">
                     <div
-                      className="w-3 h-3 rounded"
-                      style={{ backgroundColor: colors[tool] || colors.unknown }}
+                      className="h-3 w-3 rounded"
+                      style={{
+                        backgroundColor: colors[tool] || colors.unknown
+                      }}
                     />
                     <span className="text-xs">{tool}</span>
                   </div>
@@ -304,7 +316,7 @@ export function ConversationAnalysis({ runData }: ConversationAnalysisProps) {
         <Card>
           <CardHeader>
             <CardTitle>Tool Execution Errors</CardTitle>
-            <p className="text-sm text-gray-500 mt-1">
+            <p className="mt-1 text-sm text-gray-500">
               Total Errors: {totalErrors} / {totalToolCalls} tool calls ({overallErrorRate}%)
             </p>
           </CardHeader>
@@ -314,36 +326,36 @@ export function ConversationAnalysis({ runData }: ConversationAnalysisProps) {
               <table className="min-w-full divide-y divide-gray-200">
                 <thead className="bg-gray-50">
                   <tr>
-                    <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                    <th className="px-6 py-3 text-left text-xs font-medium tracking-wider text-gray-500 uppercase">
                       Tool
                     </th>
-                    <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                    <th className="px-6 py-3 text-left text-xs font-medium tracking-wider text-gray-500 uppercase">
                       Errors
                     </th>
-                    <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                    <th className="px-6 py-3 text-left text-xs font-medium tracking-wider text-gray-500 uppercase">
                       Total Calls
                     </th>
-                    <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                    <th className="px-6 py-3 text-left text-xs font-medium tracking-wider text-gray-500 uppercase">
                       Error Rate
                     </th>
                   </tr>
                 </thead>
-                <tbody className="bg-white divide-y divide-gray-200">
+                <tbody className="divide-y divide-gray-200 bg-white">
                   {Object.entries(toolErrorStats)
                     .filter(([_, stats]) => stats.errors > 0)
                     .sort((a, b) => b[1].errors - a[1].errors)
                     .map(([toolName, stats]) => (
                       <tr key={toolName}>
-                        <td className="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900">
+                        <td className="px-6 py-4 text-sm font-medium whitespace-nowrap text-gray-900">
                           {toolName}
                         </td>
-                        <td className="px-6 py-4 whitespace-nowrap text-sm text-red-600 font-semibold">
+                        <td className="px-6 py-4 text-sm font-semibold whitespace-nowrap text-red-600">
                           {stats.errors}
                         </td>
-                        <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
+                        <td className="px-6 py-4 text-sm whitespace-nowrap text-gray-500">
                           {stats.total}
                         </td>
-                        <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900">
+                        <td className="px-6 py-4 text-sm whitespace-nowrap text-gray-900">
                           {((stats.errors / stats.total) * 100).toFixed(1)}%
                         </td>
                       </tr>
@@ -356,7 +368,7 @@ export function ConversationAnalysis({ runData }: ConversationAnalysisProps) {
             <div className="mt-4">
               <button
                 onClick={() => setShowErrorDetails(!showErrorDetails)}
-                className="flex items-center gap-2 text-sm font-medium text-blue-600 hover:text-blue-800 transition-colors"
+                className="flex items-center gap-2 text-sm font-medium text-blue-600 transition-colors hover:text-blue-800"
               >
                 {showErrorDetails ? (
                   <>
@@ -372,19 +384,19 @@ export function ConversationAnalysis({ runData }: ConversationAnalysisProps) {
               </button>
 
               {showErrorDetails && (
-                <div className="mt-4 space-y-3 max-h-96 overflow-y-auto border rounded-lg p-4 bg-gray-50">
+                <div className="mt-4 max-h-96 space-y-3 overflow-y-auto rounded-lg border bg-gray-50 p-4">
                   {Object.entries(toolErrorStats)
                     .filter(([_, stats]) => stats.errors > 0)
                     .map(([toolName, stats]) => (
                       <div key={toolName}>
-                        <h4 className="font-semibold text-sm text-gray-700 mb-2">
+                        <h4 className="mb-2 text-sm font-semibold text-gray-700">
                           {toolName} errors:
                         </h4>
                         <div className="space-y-2">
                           {stats.errorList.map((error, idx) => (
                             <div
                               key={`${error.toolCallId}-${idx}`}
-                              className="ml-4 pb-2 border-b border-gray-200 last:border-0"
+                              className="ml-4 border-b border-gray-200 pb-2 last:border-0"
                             >
                               <div className="flex items-start justify-between">
                                 <div className="flex-1">
@@ -399,7 +411,7 @@ export function ConversationAnalysis({ runData }: ConversationAnalysisProps) {
                                   </button>
                                 </div>
                               </div>
-                              <div className="mt-1 text-xs text-red-600 font-mono bg-red-50 p-2 rounded overflow-x-auto">
+                              <div className="mt-1 overflow-x-auto rounded bg-red-50 p-2 font-mono text-xs text-red-600">
                                 {error.errorMessage}
                               </div>
                             </div>
@@ -418,7 +430,7 @@ export function ConversationAnalysis({ runData }: ConversationAnalysisProps) {
       <Card>
         <CardHeader>
           <CardTitle>Conversation Flow</CardTitle>
-          <p className="text-sm text-gray-500 mt-1">
+          <p className="mt-1 text-sm text-gray-500">
             View conversation messages for individual tasks
           </p>
         </CardHeader>
@@ -432,7 +444,7 @@ export function ConversationAnalysis({ runData }: ConversationAnalysisProps) {
                   id="task-select"
                   value={selectedTaskId}
                   onChange={(e) => setSelectedTaskId(e.target.value)}
-                  className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  className="w-full rounded-md border border-gray-300 px-3 py-2 focus:ring-2 focus:ring-blue-500 focus:outline-none"
                 >
                   <option value="">Choose a task to view conversation...</option>
                   {runData.tasks
@@ -455,8 +467,8 @@ export function ConversationAnalysis({ runData }: ConversationAnalysisProps) {
 
                   return (
                     <div className="space-y-4">
-                      <div className="flex items-center justify-between mb-2">
-                        <h4 className="font-semibold text-sm text-gray-700">
+                      <div className="mb-2 flex items-center justify-between">
+                        <h4 className="text-sm font-semibold text-gray-700">
                           Task: {task.task_id}
                         </h4>
                         <div className="flex items-center gap-2">
@@ -465,7 +477,7 @@ export function ConversationAnalysis({ runData }: ConversationAnalysisProps) {
                               href={task.modal_url}
                               target="_blank"
                               rel="noopener noreferrer"
-                              className="px-3 py-1 text-xs bg-purple-100 text-purple-700 rounded hover:bg-purple-200 transition-colors"
+                              className="rounded bg-purple-100 px-3 py-1 text-xs text-purple-700 transition-colors hover:bg-purple-200"
                             >
                               📋 Modal Logs
                             </a>
@@ -475,13 +487,13 @@ export function ConversationAnalysis({ runData }: ConversationAnalysisProps) {
                               href={task.share_link}
                               target="_blank"
                               rel="noopener noreferrer"
-                              className="px-3 py-1 text-xs bg-blue-100 text-blue-700 rounded hover:bg-blue-200 transition-colors"
+                              className="rounded bg-blue-100 px-3 py-1 text-xs text-blue-700 transition-colors hover:bg-blue-200"
                             >
                               🔗 View Share Link
                             </a>
                           )}
                           <span
-                            className={`px-2 py-1 text-xs rounded ${
+                            className={`rounded px-2 py-1 text-xs ${
                               task.success
                                 ? 'bg-green-100 text-green-700'
                                 : 'bg-red-100 text-red-700'
@@ -492,22 +504,22 @@ export function ConversationAnalysis({ runData }: ConversationAnalysisProps) {
                         </div>
                       </div>
 
-                      <div className="space-y-2 max-h-[500px] overflow-y-auto">
+                      <div className="max-h-[500px] space-y-2 overflow-y-auto">
                         {(task.conversation_parts as ModelMessage[]).map((msg, msgIdx) => (
                           <div
                             key={msgIdx}
                             data-message-index={msgIdx} // Add this attribute for jump-to functionality
-                            className={`p-3 rounded-lg text-sm ${
+                            className={`rounded-lg p-3 text-sm ${
                               msg.role === 'user'
-                                ? 'bg-blue-50 border-l-4 border-blue-400'
+                                ? 'border-l-4 border-blue-400 bg-blue-50'
                                 : msg.role === 'assistant'
-                                  ? 'bg-green-50 border-l-4 border-green-400'
+                                  ? 'border-l-4 border-green-400 bg-green-50'
                                   : msg.role === 'system'
-                                    ? 'bg-gray-50 border-l-4 border-gray-400'
-                                    : 'bg-yellow-50 border-l-4 border-yellow-400'
+                                    ? 'border-l-4 border-gray-400 bg-gray-50'
+                                    : 'border-l-4 border-yellow-400 bg-yellow-50'
                             }`}
                           >
-                            <div className="flex justify-between items-start mb-2">
+                            <div className="mb-2 flex items-start justify-between">
                               <div className="font-semibold text-gray-700">
                                 {msg.role.toUpperCase()}
                               </div>
@@ -520,7 +532,7 @@ export function ConversationAnalysis({ runData }: ConversationAnalysisProps) {
                                 // Handle string content
                                 if (typeof msg.content === 'string') {
                                   return (
-                                    <div className="whitespace-pre-wrap break-words text-gray-800">
+                                    <div className="break-words whitespace-pre-wrap text-gray-800">
                                       {msg.content}
                                     </div>
                                   );
@@ -531,15 +543,15 @@ export function ConversationAnalysis({ runData }: ConversationAnalysisProps) {
                                   return msg.content.map((item: any, itemIdx: number) => (
                                     <div
                                       key={itemIdx}
-                                      className="border-l-2 border-gray-200 pl-3 ml-2"
+                                      className="ml-2 border-l-2 border-gray-200 pl-3"
                                     >
                                       {/* Content type label */}
-                                      <div className="text-xs font-medium text-gray-500 mb-1">
+                                      <div className="mb-1 text-xs font-medium text-gray-500">
                                         {item.type ? `[${item.type}]` : '[unknown]'}
                                       </div>
 
                                       {/* Content based on type */}
-                                      <div className="whitespace-pre-wrap break-words text-gray-800">
+                                      <div className="break-words whitespace-pre-wrap text-gray-800">
                                         {item.type === 'text' ? (
                                           item.text || ''
                                         ) : item.type === 'tool-call' ? (
@@ -548,7 +560,7 @@ export function ConversationAnalysis({ runData }: ConversationAnalysisProps) {
                                               Tool: {item.toolName}
                                             </div>
                                             <div className="text-xs">ID: {item.toolCallId}</div>
-                                            <div className="bg-gray-100 p-2 rounded text-xs font-mono overflow-x-auto">
+                                            <div className="overflow-x-auto rounded bg-gray-100 p-2 font-mono text-xs">
                                               {(() => {
                                                 // Special handling for executeCode tool with functionToExecute
                                                 if (
@@ -576,7 +588,7 @@ export function ConversationAnalysis({ runData }: ConversationAnalysisProps) {
                                             <div className="text-xs text-gray-600">
                                               Result for: {item.toolCallId}
                                             </div>
-                                            <div className="bg-gray-100 p-2 rounded text-xs overflow-x-auto">
+                                            <div className="overflow-x-auto rounded bg-gray-100 p-2 text-xs">
                                               {(() => {
                                                 // Handle tool result with value property
                                                 if (
@@ -587,7 +599,7 @@ export function ConversationAnalysis({ runData }: ConversationAnalysisProps) {
                                                   // If output.value is a string, display it with formatting preserved
                                                   if (typeof item.output.value === 'string') {
                                                     return (
-                                                      <div className="whitespace-pre-wrap font-mono">
+                                                      <div className="font-mono whitespace-pre-wrap">
                                                         {item.output.value}
                                                       </div>
                                                     );
@@ -631,7 +643,7 @@ export function ConversationAnalysis({ runData }: ConversationAnalysisProps) {
 
                                 // Fallback for other types
                                 return (
-                                  <div className="whitespace-pre-wrap break-words text-gray-800">
+                                  <div className="break-words whitespace-pre-wrap text-gray-800">
                                     {JSON.stringify(msg.content, null, 2)}
                                   </div>
                                 );
@@ -645,13 +657,13 @@ export function ConversationAnalysis({ runData }: ConversationAnalysisProps) {
                 })()}
 
               {!selectedTaskId && (
-                <div className="text-center text-gray-500 py-8">
+                <div className="py-8 text-center text-gray-500">
                   Select a task above to view its conversation
                 </div>
               )}
             </>
           ) : (
-            <div className="text-center text-gray-500 py-8">
+            <div className="py-8 text-center text-gray-500">
               No conversation data available. This run may have been cached without conversation
               details.
             </div>
