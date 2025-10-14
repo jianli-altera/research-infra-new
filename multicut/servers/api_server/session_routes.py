@@ -14,14 +14,13 @@ from pydantic import BaseModel
 from multicut.servers.api_server.data_stores import session_store, vm_store
 from multicut.servers.api_server.event_queue import (
     enqueue_session_request,
-    notify_watch_subscribers,
+    notify_vm,
 )
 
 logger = logging.getLogger(__name__)
 session_router = APIRouter(prefix="/sessions")
 
 session_lease_ttl = 30  # seconds - for liveness detection
-session_status_report_interval = 60  # seconds - how often status reports expected
 
 
 class SessionCreateRequest(BaseModel):
@@ -76,7 +75,6 @@ async def create_session(request: SessionCreateRequest):
             "spreadsheet_type": request.spreadsheet_type,
             "created_at": datetime.utcnow().isoformat(),
             "last_lease": None,
-            "last_status_report": None,
             "init_file_url": request.init_file_url,
             "api_url": request.api_url,
             "agent_url": request.agent_url,
@@ -90,7 +88,7 @@ async def create_session(request: SessionCreateRequest):
         # TODO: there is a LOT to be done for AWS
 
         # Notify watch subscribers
-        await notify_watch_subscribers(
+        await notify_vm(
             request.vm_id,
             {
                 "type": "START",
@@ -182,15 +180,6 @@ async def activate_session(session_id: str):
 
     session_data = session_store[session_id]
 
-    # Notify watch subscribers
-    await notify_watch_subscribers(
-        session_data["vm_id"],
-        {
-            "type": "MODIFIED",
-            "session": session_data,
-        },
-    )
-
     return ORJSONResponse(status_code=200, content=session_data)
 
 
@@ -204,15 +193,6 @@ async def stop_session(session_id: str):
     logger.info(f"Stopped session {session_id}")
 
     session_data = session_store[session_id]
-
-    # Notify watch subscribers
-    await notify_watch_subscribers(
-        session_data["vm_id"],
-        {
-            "type": "MODIFIED",
-            "session": session_data,
-        },
-    )
 
     return ORJSONResponse(status_code=200, content=session_data)
 
@@ -234,10 +214,10 @@ async def delete_session(session_id: str):
     logger.info(f"Deleted session {session_id}")
 
     # Notify watch subscribers
-    await notify_watch_subscribers(
+    await notify_vm(
         vm_id,
         {
-            "type": "DELETED",
+            "type": "STOP",
             "session": session_data,
         },
     )

@@ -16,6 +16,7 @@ import random
 import httpx
 from appium.webdriver.appium_service import AppiumService
 
+from cutlet.libs.cloud_metadata import get_vm_metadata
 from cutlet.libs.config import CutletConfig, ExcelPoolConfig, SessionConfig
 from cutlet.libs.constants import HEARTBEAT_INTERVAL
 from cutlet.libs.events import EventType
@@ -36,6 +37,10 @@ class Cutlet:
         self.config = config
         self.vm_id = config.vm_id
 
+        # Get VM metadata (instance_type, region, etc.)
+        self.vm_metadata = get_vm_metadata()
+        logger.info(f"VM metadata: {self.vm_metadata}")
+
         # HTTP client for SSE and heartbeat
         self.client = httpx.AsyncClient(timeout=30.0)
 
@@ -44,6 +49,7 @@ class Cutlet:
         pool_config = ExcelPoolConfig(
             max_pool_size=config.max_pool_size,
             work_dir=config.work_dir,
+            api_server_url=config.api_server_url,
         )
         self.excel_pool = ExcelPool(config=pool_config)
 
@@ -75,6 +81,16 @@ class Cutlet:
 
         # Start components
         await self.excel_pool.start()
+
+        # Send initial heartbeat to register VM BEFORE connecting to watch
+        # This ensures vm_store entry exists before watch endpoint check
+        logger.info("Cutlet: Sending initial heartbeat to register VM...")
+        try:
+            await self._send_heartbeat()
+            logger.info("Cutlet: Initial heartbeat sent successfully")
+        except Exception as e:
+            logger.error(f"Cutlet: Failed to send initial heartbeat: {e}")
+            # Continue anyway - heartbeat loop will retry
 
         # Start orchestrator tasks
         tasks = [
@@ -128,6 +144,19 @@ class Cutlet:
                 # Reconnect after error with jitter
                 jitter = random.uniform(1, 4)
                 await asyncio.sleep(2 + jitter)
+            except httpx.HTTPStatusError as e:
+                # HTTP errors (like 404 if VM not registered yet)
+                if e.response.status_code == 404:
+                    logger.warning(
+                        "Cutlet: VM not registered yet (404) - waiting for heartbeat registration..."
+                    )
+                else:
+                    logger.error(
+                        f"Cutlet: HTTP error in SSE stream: {e.response.status_code} - {e}"
+                    )
+                # Reconnect after error with jitter
+                jitter = random.uniform(1, 4)
+                await asyncio.sleep(2 + jitter)
             except Exception as e:
                 # Unexpected errors get full traceback
                 logger.error(
@@ -139,18 +168,29 @@ class Cutlet:
 
     async def _connect_sse_stream(self):
         """Connect to SSE endpoint and receive events"""
-        logger.info("Cutlet: Connecting to SSE stream...")
+        watch_url = f"{self.config.api_server_url}/internal/v1/nodes/{self.vm_id}/watch"
+        logger.info(f"Cutlet: Connecting to SSE stream at {watch_url}...")
 
         async with self.client.stream(
             "GET",
-            f"{self.config.api_server_url}/internal/v1/nodes/{self.vm_id}/watch",
+            watch_url,
             timeout=None,
         ) as response:
+            logger.info(f"Cutlet: Received response status: {response.status_code}")
             response.raise_for_status()
-            logger.info("Cutlet: Connected to SSE stream")
+            logger.info(
+                "Cutlet: Connected to SSE stream successfully, starting to read lines..."
+            )
 
+            line_count = 0
             async for line in response.aiter_lines():
+                line_count += 1
+                logger.info(
+                    f"Cutlet: Received line {line_count}: {line[:100] if line else '(empty)'}"
+                )
+
                 if not self.running:
+                    logger.info("Cutlet: Stopping SSE stream (running=False)")
                     break
 
                 # SSE format: "data: {...}\n\n"
@@ -158,9 +198,16 @@ class Cutlet:
                     event_json = line[6:]  # Remove "data: " prefix
                     try:
                         event_data = json.loads(event_json)
+                        logger.info(
+                            f"Cutlet: Received SSE event type: {event_data.get('type')}"
+                        )
                         await self._handle_external_event(event_data)
                     except Exception as e:
                         logger.error(f"Cutlet: Failed to parse SSE event: {e}")
+
+            logger.warning(
+                f"Cutlet: SSE stream ended after {line_count} lines (connection closed)"
+            )
 
     async def _handle_external_event(self, event_data: dict):
         """
@@ -244,8 +291,10 @@ class Cutlet:
             logger.info(
                 f"Cutlet: Session {session_id} allocated to actor {actor.actor_id}"
             )
+            # Session status will be reported in VM heartbeat
         else:
             logger.error(f"Cutlet: Failed to allocate actor for session {session_id}")
+            # Actor failure will be reported in VM heartbeat
 
     async def _handle_stop_session(self, event_data: dict):
         """Handle STOP_SESSION event"""
@@ -317,17 +366,25 @@ class Cutlet:
             await asyncio.sleep(HEARTBEAT_INTERVAL)
 
     async def _send_heartbeat(self):
-        """Send heartbeat with detailed pool stats"""
+        """Send lightweight heartbeat with VM metadata and capacity stats"""
         try:
-            # Get detailed stats from pool (polling approach)
+            # Get pool stats and remove heavy actor details
             pool_stats = self.excel_pool.get_stats()
+            # Remove actors dict (heavy, not needed for liveness)
+            pool_stats.pop("actors", None)
 
-            # NOTE: this payload is going to be a pain to figure out the type...
+            # Build lightweight payload
+            # Note: Individual actor status is reported via session heartbeats
             payload = {
                 "vm_id": self.vm_id,
                 "version": __version__,
-                **pool_stats,
+                **self.vm_metadata,  # instance_type, region, availability_zone, provider
+                **pool_stats,  # capacity, pool_config, active_sessions
             }
+
+            logger.debug(
+                f"Cutlet: Sending heartbeat with payload keys: {list(payload.keys())}"
+            )
 
             response = await self.client.put(
                 f"{self.config.api_server_url}/internal/v1/nodes/{self.vm_id}/lease",
@@ -339,7 +396,7 @@ class Cutlet:
             response_data = response.json()
             await self._process_heartbeat_response(response_data)
 
-            logger.debug(f"Cutlet: Heartbeat sent, pool_stats={pool_stats}")
+            logger.debug("Cutlet: Heartbeat sent successfully")
 
         except httpx.ConnectError:
             # Connection errors are expected when API server is down

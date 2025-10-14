@@ -75,6 +75,7 @@ class ExcelPoolConfig:
     min_pool_size: int = DEFAULT_MIN_POOL_SIZE
     heartbeat_interval: int = DEFAULT_HEARTBEAT_INTERVAL
     work_dir: Path = field(default_factory=lambda: Path(DEFAULT_WORK_DIR))
+    api_server_url: str = ""  # For session heartbeats
 
     def __post_init__(self):
         """Ensure work_dir is a Path object"""
@@ -90,4 +91,5 @@ class ExcelActorConfig:
     actor_id: str
     work_dir: Path
     http_client: httpx.AsyncClient
+    api_server_url: str  # For session heartbeats
     visible: bool = True

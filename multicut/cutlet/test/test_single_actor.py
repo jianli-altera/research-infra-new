@@ -22,6 +22,7 @@ import httpx
 from appium.webdriver.appium_service import AppiumService
 from cutlet.libs.config import ExcelActorConfig, SessionConfig
 from cutlet.libs.excel_actor import ExcelActor
+from cutlet.libs.excel_session import ExcelSession
 
 # Configure logging
 logging.basicConfig(
@@ -60,6 +61,7 @@ async def main():
             work_dir=work_dir,
             http_client=http_client,
             visible=True,  # Make Excel visible for debugging
+            api_server_url="http://localhost:8000",
         )
 
         logger.info("Creating Excel Actor...")
@@ -91,10 +93,19 @@ async def main():
                 agent_url="https://longcut-xkfx.onrender.com/",
             )
 
+            # Create ExcelSession and start heartbeat
+            session = ExcelSession(
+                config=session_config,
+                http_client=http_client,
+                api_server_url="http://localhost:8000",
+            )
+            session.assign_to_actor(actor.actor_id)
+            session.start_heartbeat()
+
             # Start the session with timing
             logger.info(f"Starting session {i + 1}...")
             start_time = time.time()
-            success = await actor.start_session(session_config)
+            success = await actor.start_session(session)
             session_start_time = time.time() - start_time
 
             if not success:
@@ -109,6 +120,8 @@ async def main():
             # Stop the session with timing
             logger.info(f"Stopping session {i + 1}...")
             stop_start_time = time.time()
+            session.set_state("stopped")
+            await session.stop_heartbeat()
             await actor.stop_session()
             session_stop_time = time.time() - stop_start_time
 

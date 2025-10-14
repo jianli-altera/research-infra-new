@@ -148,6 +148,111 @@ def get_cloud_instance_id() -> Optional[tuple[str, str]]:
     return None
 
 
+def get_aws_metadata(key: str) -> Optional[str]:
+    """
+    Get AWS EC2 metadata using IMDSv2 (more secure)
+
+    Args:
+        key: Metadata key (e.g., 'instance-type', 'placement/availability-zone')
+
+    Returns:
+        Metadata value or None
+    """
+    try:
+        import httpx
+
+        # Try IMDSv2 first
+        try:
+            # Get session token
+            token_response = httpx.put(
+                "http://169.254.169.254/latest/api/token",
+                headers={"X-aws-ec2-metadata-token-ttl-seconds": "21600"},
+                timeout=1.0,
+            )
+            if token_response.status_code == 200:
+                token = token_response.text
+
+                # Use token to get metadata
+                response = httpx.get(
+                    f"http://169.254.169.254/latest/meta-data/{key}",
+                    headers={"X-aws-ec2-metadata-token": token},
+                    timeout=1.0,
+                )
+                if response.status_code == 200:
+                    return response.text.strip()
+        except Exception as e:
+            logger.debug(f"IMDSv2 failed for {key}, trying IMDSv1: {e}")
+
+        # Fall back to IMDSv1
+        response = httpx.get(
+            f"http://169.254.169.254/latest/meta-data/{key}",
+            timeout=1.0,
+        )
+        if response.status_code == 200:
+            return response.text.strip()
+
+    except Exception as e:
+        logger.debug(f"Failed to get AWS metadata {key}: {e}")
+
+    return None
+
+
+def get_vm_metadata() -> dict:
+    """
+    Get comprehensive VM metadata including cloud provider, instance type, region
+
+    Returns:
+        Dictionary with:
+        - provider: "aws", "gcp", "azure", or "local"
+        - instance_type: Instance type/size or "unknown"
+        - region: Region/zone or "unknown"
+        - availability_zone: AZ or "unknown"
+    """
+    metadata = {
+        "provider": "local",
+        "instance_type": "unknown",
+        "region": "unknown",
+        "availability_zone": "unknown",
+    }
+
+    # Try AWS
+    aws_id = get_aws_instance_id()
+    if aws_id:
+        metadata["provider"] = "aws"
+
+        # Get instance type
+        instance_type = get_aws_metadata("instance-type")
+        if instance_type:
+            metadata["instance_type"] = instance_type
+
+        # Get availability zone (e.g., us-west-1a)
+        az = get_aws_metadata("placement/availability-zone")
+        if az:
+            metadata["availability_zone"] = az
+            # Extract region from AZ (remove last character)
+            metadata["region"] = az[:-1]
+
+        logger.info(f"AWS metadata: {metadata}")
+        return metadata
+
+    # Try GCP
+    gcp_id = get_gcp_instance_id()
+    if gcp_id:
+        metadata["provider"] = "gcp"
+        # TODO: Add GCP metadata extraction if needed
+        return metadata
+
+    # Try Azure
+    azure_id = get_azure_vm_id()
+    if azure_id:
+        metadata["provider"] = "azure"
+        # TODO: Add Azure metadata extraction if needed
+        return metadata
+
+    # Local/unknown
+    return metadata
+
+
 def get_vm_id() -> str:
     """
     Get VM ID with intelligent fallback

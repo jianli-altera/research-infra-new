@@ -23,3 +23,8 @@ HEARTBEAT_INTERVAL = 10  # seconds - constant default
 DEFAULT_MAX_POOL_SIZE = 8
 DEFAULT_MIN_POOL_SIZE = 4
 DEFAULT_HEARTBEAT_INTERVAL = 10  # seconds
+
+# Remote API Server
+DEFAULT_API_SERVER_URL = (
+    "https://fairies-training2--multicut-server-multicut-server.modal.run"
+)

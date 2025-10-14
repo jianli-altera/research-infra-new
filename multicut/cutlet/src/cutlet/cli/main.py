@@ -12,7 +12,7 @@ from pathlib import Path
 
 from cutlet.libs.cloud_metadata import get_vm_id
 from cutlet.libs.config import CutletConfig
-from cutlet.libs.constants import DEFAULT_WORK_DIR
+from cutlet.libs.constants import DEFAULT_API_SERVER_URL, DEFAULT_WORK_DIR
 from cutlet.libs.orchestrator import Cutlet
 from cutlet.libs.version import __version__
 from cutlet.utils import initialize_com_environment
@@ -34,7 +34,11 @@ def load_config_from_args() -> CutletConfig:
     """Parse command line arguments and create config"""
     parser = argparse.ArgumentParser(description="Cutlet - Excel automation agent")
 
-    parser.add_argument("--api-server-url", required=True, help="API server URL")
+    parser.add_argument(
+        "--api-server-url",
+        help="API server URL",
+        default=DEFAULT_API_SERVER_URL,
+    )
 
     # Pool configuration
     parser.add_argument(

@@ -20,17 +20,15 @@ from typing import Optional
 import xlwings as xw
 from appium import webdriver
 
-from cutlet.libs.config import ExcelActorConfig, SessionConfig
+from cutlet.libs.config import ExcelActorConfig
 from cutlet.libs.constants import APPIUM_URL
 from cutlet.libs.events import ActorState
+from cutlet.libs.excel_session import ExcelSession
 from cutlet.utils.registry import update_office_allowed_domain
 from cutlet.utils.ui_automation import get_element_with_retry, wait_for_status
 
 logger = logging.getLogger(__name__)
 
-# Global lock for UI automation operations using pyautogui
-# This prevents race conditions when multiple actors use global keyboard/mouse
-_UI_AUTOMATION_LOCK = threading.Lock()
 
 # Optional import for COM initialization
 try:
@@ -83,7 +81,7 @@ class ExcelActor:
 
         # Session tracking
         self.current_session_id: Optional[str] = None
-        self.current_session_config: Optional[SessionConfig] = None
+        self.current_session: Optional[ExcelSession] = None
         self.session_start_time: Optional[float] = None
 
         # Work directory for this actor
@@ -203,16 +201,15 @@ class ExcelActor:
 
     async def start_session(
         self,
-        session_config: SessionConfig,
+        session: ExcelSession,
     ) -> bool:
         """
         Start a new session with this actor
 
+        Note: Called within ExcelPool's _session_lock for thread safety.
+
         Args:
-            session_id: Session identifier
-            init_file_url: Path to initial Excel file
-            api_url: API URL for the session
-            agent_url: Agent URL for the session
+            session: ExcelSession object containing configuration
 
         Returns:
             True if session started successfully
@@ -224,42 +221,58 @@ class ExcelActor:
             return False
 
         logger.info(
-            f"ExcelActor {self.actor_id}: Starting session {session_config.session_id}"
+            f"ExcelActor {self.actor_id}: Starting session {session.session_id}"
         )
         self.state = ActorState.BUSY
-        self.current_session_id = session_config.session_id
-        self.current_session_config = session_config
+        self.current_session_id = session.session_id
+        self.current_session = session
         self.session_start_time = time.time()
 
         try:
             # Download init file
-            init_file = await self._download_init_file(session_config.init_file_url)
+            self.current_session.set_state("downloading_file")
+            init_file = await self._download_init_file(session.config.init_file_url)
 
             # Open workbook on dedicated COM thread
+            self.current_session.set_state("opening_workbook")
             loop = asyncio.get_event_loop()
             await loop.run_in_executor(
                 self._com_executor, self._open_workbook_sync, init_file
             )
 
+            # Activate window to bring Excel to front after opening workbook
+            self.current_session.set_state("activating_window")
+            await loop.run_in_executor(self._com_executor, self._activate_window)
+
+            # Small delay to ensure window activation completes
+            await asyncio.sleep(0.3)
+            logger.info(
+                f"ExcelActor {self.actor_id}: Window activated after opening workbook"
+            )
+
             # Update registry to allow add-in domain
+            self.current_session.set_state("updating_registry")
             await loop.run_in_executor(
-                None, update_office_allowed_domain, session_config.api_url
+                None, update_office_allowed_domain, session.config.api_url
             )
 
             # Configure add-on
+            self.current_session.set_state("configuring_addon")
             await self._configure_addon()
 
             # Verify add-on is ready
+            self.current_session.set_state("verifying_addon")
             await self._verify_addon_ready()
 
+            self.current_session.set_state("active")
             logger.info(
-                f"ExcelActor {self.actor_id}: Session {session_config.session_id} started"
+                f"ExcelActor {self.actor_id}: Session {session.session_id} started"
             )
             return True
 
         except Exception as e:
             logger.error(
-                f"ExcelActor {self.actor_id}: Failed to start session {session_config.session_id}: {e}",
+                f"ExcelActor {self.actor_id}: Failed to start session {session.session_id}: {e}",
                 exc_info=True,
             )
             self.state = ActorState.FAILED
@@ -307,8 +320,7 @@ class ExcelActor:
         Configure Shortcut add-on with API and Agent URLs
         This uses UI automation to paste URLs into the add-on interface
 
-        Note: Uses global lock to prevent race conditions with pyautogui
-        operations when multiple actors are running.
+        Note: Protected by ExcelPool's _session_lock for thread safety.
         """
         logger.info(f"ExcelActor {self.actor_id}: Configuring add-on")
 
@@ -323,55 +335,49 @@ class ExcelActor:
 
         loop = asyncio.get_event_loop()
 
-        # Acquire global lock for UI operations (prevents race conditions)
-        with _UI_AUTOMATION_LOCK:
-            logger.debug(f"ExcelActor {self.actor_id}: Acquired UI automation lock")
+        # Activate window to ensure focus (critical for multi-actor pools)
+        await loop.run_in_executor(self._com_executor, self._activate_window)
 
-            # Activate window to ensure focus (critical for multi-actor pools)
-            await loop.run_in_executor(self._com_executor, self._activate_window)
+        # Small delay to ensure activation completes
+        await asyncio.sleep(0.2)
 
-            # Small delay to ensure activation completes
-            await asyncio.sleep(0.2)
+        # Driver already attached during initialize() - reusing across sessions
+        logger.debug(
+            f"ExcelActor {self.actor_id}: Reusing driver session {self.driver.session_id}"
+        )
 
-            # Driver already attached during initialize() - reusing across sessions
-            logger.debug(
-                f"ExcelActor {self.actor_id}: Reusing driver session {self.driver.session_id}"
-            )
+        # Click Shortcut button on ribbon
+        await loop.run_in_executor(None, click_ribbon_button)
 
-            # Click Shortcut button on ribbon
-            await loop.run_in_executor(None, click_ribbon_button)
+        # Wait for Shortcut pane to appear
+        found_shortcut, self.shortcut_pane = await loop.run_in_executor(
+            None, lambda: try_detect_shortcut(self.driver)
+        )
+        if not found_shortcut:
+            raise RuntimeError("Could not find Shortcut pane")
+        logger.info(f"ExcelActor {self.actor_id}: Shortcut pane found")
 
-            # Wait for Shortcut pane to appear
-            found_shortcut, self.shortcut_pane = await loop.run_in_executor(
-                None, lambda: try_detect_shortcut(self.driver)
-            )
-            if not found_shortcut:
-                raise RuntimeError("Could not find Shortcut pane")
-            logger.info(f"ExcelActor {self.actor_id}: Shortcut pane found")
+        # Find URL input element with retry for robustness
+        found_url, url_el = await loop.run_in_executor(
+            None, lambda: get_element_with_retry(self.shortcut_pane, "urlInput")
+        )
+        if not found_url:
+            raise RuntimeError("Could not find URL input")
 
-            # Find URL input element with retry for robustness
-            found_url, url_el = await loop.run_in_executor(
-                None, lambda: get_element_with_retry(self.shortcut_pane, "urlInput")
-            )
-            if not found_url:
-                raise RuntimeError("Could not find URL input")
+        # Construct redirect URL
+        from urllib.parse import quote
 
-            # Construct redirect URL
-            from urllib.parse import quote
+        redirect_url = f"{self.current_session.config.api_url}/automation?apiUrl={quote(self.current_session.config.agent_url, safe='')}&clientId={quote(self.current_session_id)}"
 
-            redirect_url = f"{self.current_session_config.api_url}/automation?apiUrl={quote(self.current_session_config.agent_url, safe='')}&clientId={quote(self.current_session_id)}"
-
-            # Paste URL (uses global pyautogui - must have focus)
-            await loop.run_in_executor(
-                None,
-                lambda: (
-                    url_el.click(),
-                    paste_into_focused(redirect_url),
-                    send_enter(),
-                ),
-            )
-
-            logger.debug(f"ExcelActor {self.actor_id}: Released UI automation lock")
+        # Paste URL (uses global pyautogui - must have focus)
+        await loop.run_in_executor(
+            None,
+            lambda: (
+                url_el.click(),
+                paste_into_focused(redirect_url),
+                send_enter(),
+            ),
+        )
 
         logger.info(
             f"ExcelActor {self.actor_id}: Add-on configured with {redirect_url}"
@@ -409,15 +415,48 @@ class ExcelActor:
         return driver
 
     def _activate_window(self):
-        """Bring this Excel window to the front and activate it (runs in COM executor thread)"""
+        """
+        Bring this Excel window to the front and activate it (runs in COM executor thread)
+
+        Note: Protected by ExcelPool's _session_lock to prevent interference from other actors
+        """
         try:
+            import pyautogui
+            import win32con
+            import win32gui
+
             xl_app = self.app.api
-            # Activate the first window (brings Excel to front)
-            if xl_app.Windows.Count > 0:
-                xl_app.Windows(1).Activate()
-                logger.info(f"ExcelActor {self.actor_id}: Window activated")
+            hwnd = xl_app.Hwnd
+
+            # Restore if minimized
+            if win32gui.IsIconic(hwnd):
+                win32gui.ShowWindow(hwnd, win32con.SW_RESTORE)
+
+            # Workaround for Windows SetForegroundWindow restrictions:
+            # Simulate Alt key press to enable foreground window changes
+            # This is required when running as a service or non-focused process
+            try:
+                pyautogui.press("alt")
+                time.sleep(0.05)  # Small delay for key to register
+            except Exception as e:
+                logger.debug(f"ExcelActor {self.actor_id}: Could not send Alt key: {e}")
+
+            # Bring to front and activate
+            win32gui.ShowWindow(hwnd, win32con.SW_SHOW)
+            win32gui.SetForegroundWindow(hwnd)
+
+            # Verify that the window is now in the foreground
+            foreground_hwnd = win32gui.GetForegroundWindow()
+            if foreground_hwnd == hwnd:
+                logger.info(
+                    f"ExcelActor {self.actor_id}: Window activated successfully (hwnd={hex(hwnd)})"
+                )
             else:
-                logger.warning(f"ExcelActor {self.actor_id}: No windows to activate")
+                logger.warning(
+                    f"ExcelActor {self.actor_id}: Window activation incomplete - "
+                    f"Expected hwnd={hex(hwnd)}, but foreground is hwnd={hex(foreground_hwnd)}"
+                )
+
         except Exception as e:
             logger.warning(
                 f"ExcelActor {self.actor_id}: Failed to activate window: {e}"
@@ -450,6 +489,8 @@ class ExcelActor:
         """
         Stop current session and return to ready state
 
+        Note: Called within ExcelPool's _session_lock for thread safety.
+
         Returns:
             True if stopped successfully
         """
@@ -462,12 +503,21 @@ class ExcelActor:
         )
         self.state = ActorState.STOPPING
 
+        if self.current_session is None:
+            logger.warning(
+                f"ExcelActor {self.actor_id}: Stale session reference detected "
+                f"({self.current_session_id}), likely from previous run before restart"
+            )
+            return True
+
         try:
             # Save workbook on dedicated COM thread
+            self.current_session.set_state("saving_workbook")
             loop = asyncio.get_event_loop()
             await loop.run_in_executor(self._com_executor, self._save_workbook_sync)
 
             # Close workbook on dedicated COM thread
+            self.current_session.set_state("closing_workbook")
             await loop.run_in_executor(self._com_executor, self._close_workbook_sync)
 
             # Driver remains attached for next session (not quit here)
@@ -476,7 +526,7 @@ class ExcelActor:
 
             # Clear session tracking
             self.current_session_id = None
-            self.current_session_config = None
+            self.current_session = None
             self.session_start_time = None
 
             self.state = ActorState.READY
@@ -511,6 +561,13 @@ class ExcelActor:
         """
         logger.info(f"ExcelActor {self.actor_id}: Cleaning up...")
 
+        if self.current_session is None:
+            logger.warning(
+                f"ExcelActor {self.actor_id}: Stale session reference detected "
+                f"({self.current_session_id}), likely from previous run before restart"
+            )
+            return
+
         try:
             # Stop any active session first
             if self.current_session_id:
@@ -518,10 +575,20 @@ class ExcelActor:
 
             # Quit WinAppDriver session (only once during cleanup)
             if self.driver:
-                loop = asyncio.get_event_loop()
-                await loop.run_in_executor(None, self.driver.quit)
-                self.driver = None
-                logger.info(f"ExcelActor {self.actor_id}: WinAppDriver session closed")
+                try:
+                    loop = asyncio.get_event_loop()
+                    await loop.run_in_executor(None, self.driver.quit)
+                    logger.info(
+                        f"ExcelActor {self.actor_id}: WinAppDriver session closed"
+                    )
+                except Exception as e:
+                    # Session may already be terminated (e.g., after restart)
+                    # This is harmless - the session is gone, which is what we want
+                    logger.debug(
+                        f"ExcelActor {self.actor_id}: WinAppDriver session already terminated: {e}"
+                    )
+                finally:
+                    self.driver = None
 
             # Quit Excel on dedicated COM thread
             loop = asyncio.get_event_loop()

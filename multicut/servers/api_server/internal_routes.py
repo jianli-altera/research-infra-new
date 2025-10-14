@@ -19,7 +19,7 @@ from fastapi.responses import ORJSONResponse, StreamingResponse
 from pydantic import BaseModel
 
 from multicut.servers.api_server.data_stores import session_store, vm_store
-from multicut.servers.api_server.event_queue import watch_subscribers
+from multicut.servers.api_server.event_queue import get_events_queue
 
 logger = logging.getLogger(__name__)
 
@@ -28,7 +28,7 @@ internal_router = APIRouter(prefix="/internal/v1")
 
 # Sub-routers for node and session (no tags - inherit from parent)
 node_internal_router = APIRouter(prefix="/nodes")
-session_internal_router = APIRouter(prefix="/sessionss")
+session_internal_router = APIRouter(prefix="/sessions")
 
 
 # ============================================================================
@@ -36,29 +36,55 @@ session_internal_router = APIRouter(prefix="/sessionss")
 # ============================================================================
 
 
+class NodeLeaseRequest(BaseModel):
+    """Lightweight node lease update (heartbeat)"""
+
+    instance_type: str | None = None
+    region: str | None = None
+    availability_zone: str | None = None
+    provider: str | None = None
+    version: str | None = None
+    # Pool capacity stats (lightweight)
+    capacity: dict | None = None  # {total, idle, busy, failed, available}
+    pool_config: dict | None = None  # {max_pool_size, min_pool_size}
+    active_sessions: int | None = None
+    # Note: Individual actor status reported via session heartbeats
+
+
 @node_internal_router.put("/{vm_id}/lease")
-async def update_node_lease(vm_id: str):
+async def update_node_lease(vm_id: str, request: NodeLeaseRequest | None = None):
     """
     Update node lease (heartbeat from cutlet)
 
     Similar to kubelet updating node lease in Kubernetes.
     Auto-creates VM entry if it doesn't exist (self-reporting).
+    Accepts VM metadata and pool stats for monitoring.
     """
     if vm_id not in vm_store:
         # Auto-create VM entry on first heartbeat (self-reporting)
         logger.info(f"Auto-creating VM entry for {vm_id} on first heartbeat")
         vm_store[vm_id] = {
             "vm_id": vm_id,
-            "status": "running",
-            "instance_type": "unknown",  # Will be updated via status report
+            "status": "registering",
+            "instance_type": "unknown",
             "region": "unknown",
             "created_at": datetime.utcnow().isoformat(),
             "last_lease": None,
-            "last_status_report": None,
             "sessions": [],
         }
 
-    vm_store[vm_id]["last_lease"] = datetime.utcnow().isoformat()
+    vm_data = vm_store[vm_id]
+    vm_data["last_lease"] = datetime.utcnow().isoformat()
+    vm_data["status"] = "running"  # VM is running if sending heartbeat
+
+    # Update VM metadata if provided
+    if request:
+        # Only update fields that were actually provided (exclude None values)
+        updates = request.model_dump(exclude_none=True)
+        logger.debug(f"Node {vm_id} lease update with metadata: {updates}")
+        vm_data.update(updates)
+    else:
+        logger.debug(f"Node {vm_id} lease update without metadata (request is None)")
 
     return ORJSONResponse(
         status_code=200,
@@ -66,75 +92,31 @@ async def update_node_lease(vm_id: str):
     )
 
 
-class NodeStatusReportRequest(BaseModel):
-    """Periodic status report with detailed metadata"""
-
-    metadata: dict | None = None
-
-
-@node_internal_router.post("/{vm_id}/status")
-async def update_node_status(vm_id: str, report: NodeStatusReportRequest):
-    """
-    Update node status with detailed metadata
-
-    Similar to kubelet posting node status in Kubernetes.
-    Not used for liveness (that's the lease), but for monitoring.
-    """
-    if vm_id not in vm_store:
-        # Create VM if not exists
-        vm_store[vm_id] = {
-            "vm_id": vm_id,
-            "status": "running",
-            "instance_type": "unknown",
-            "region": "unknown",
-            "created_at": datetime.utcnow().isoformat(),
-            "last_lease": None,
-            "last_status_report": None,
-            "sessions": [],
-        }
-
-    vm_data = vm_store[vm_id]
-    vm_data["last_status_report"] = datetime.utcnow().isoformat()
-
-    if report.metadata:
-        vm_data["metadata"] = report.metadata
-
-    logger.info(f"Node {vm_id} status report received")
-
-    return ORJSONResponse(
-        status_code=200,
-        content={"message": "status report received"},
-    )
-
-
 @node_internal_router.get("/{vm_id}/watch")
 async def watch_node_sessions(vm_id: str):
     """
-    Watch for session changes on this node (like k8s watch API)
-    Uses SSE/chunked HTTP streaming to push events to cutlet
+    Watch for session changes via SSE (Server-Sent Events)
 
-    Like k8s, this streams events with types:
-    - START: new session assigned to this node
-    - MODIFIED: session state changed
-    - DELETED: session removed from this node
+    Events are pulled from VM's partition in Modal Queue and pushed via SSE.
+    This combines persistence (Modal Queue) with streaming (SSE).
+
+    The Modal Queue survives server restarts, so events are never lost.
     """
-    # Create a queue for this watch client
-    queue = asyncio.Queue()
-
     if vm_id not in vm_store:
         raise HTTPException(
             status_code=404,
             detail=f"VM {vm_id} not found. Should have been auto-created on first heartbeat.",
         )
 
-    # Register this watch subscriber
-    if vm_id not in watch_subscribers:
-        watch_subscribers[vm_id] = []
-    watch_subscribers[vm_id].append(queue)
-
-    async def event_stream():
+    async def event_generator():
+        """Generate SSE events by polling Modal Queue"""
         try:
-            # Send initial list of sessions (like k8s watch does)
+            queue = get_events_queue()
+            logger.info(
+                f"Watch client connected for VM {vm_id}, streaming from Modal Queue partition"
+            )
+
+            # Send initial sessions (if any exist)
             for session_data in session_store.values():
                 if session_data["vm_id"] == vm_id:
                     event = {
@@ -143,21 +125,34 @@ async def watch_node_sessions(vm_id: str):
                     }
                     yield f"data: {json.dumps(event)}\n\n"
 
-            # Stream updates as they come
+            logger.info(f"Watch client for VM {vm_id} entering event loop")
+
+            # Stream events from Modal Queue partition
             while True:
-                event = await queue.get()
-                yield f"data: {json.dumps(event)}\n\n"
+                try:
+                    # Poll Modal Queue with timeout (non-blocking)
+                    event = await asyncio.wait_for(
+                        queue.get.aio(partition=vm_id, block=False), timeout=5.0
+                    )
+                    logger.info(
+                        f"Sending event to watch client for VM {vm_id}: {event.get('type')}"
+                    )
+                    yield f"data: {json.dumps(event)}\n\n"
+                except asyncio.TimeoutError:
+                    # No events, send keep-alive comment
+                    yield ": keep-alive\n\n"
+                except Exception as e:
+                    logger.error(f"Error reading from Modal Queue for VM {vm_id}: {e}")
+                    yield ": keep-alive\n\n"
+                    await asyncio.sleep(1)
 
         except asyncio.CancelledError:
-            # Client disconnected
             logger.info(f"Watch client disconnected for VM {vm_id}")
-        finally:
-            # Cleanup: remove from subscribers
-            if vm_id in watch_subscribers and queue in watch_subscribers[vm_id]:
-                watch_subscribers[vm_id].remove(queue)
+        except Exception as e:
+            logger.error(f"Watch stream error for VM {vm_id}: {e}", exc_info=True)
 
     return StreamingResponse(
-        event_stream(),
+        event_generator(),
         media_type="text/event-stream",
         headers={
             "Cache-Control": "no-cache",
@@ -171,13 +166,25 @@ async def watch_node_sessions(vm_id: str):
 # ============================================================================
 
 
+class SessionLeaseRequest(BaseModel):
+    """Session lease update with state metadata"""
+
+    actor_state: str | None = None  # Actor state (READY, BUSY, etc.)
+    session_step: str | None = None  # Current step in session lifecycle
+    metadata: dict | None = None  # Additional metadata
+
+
 @session_internal_router.put("/{session_id}/lease")
-async def update_session_lease(session_id: str):
+async def update_session_lease(
+    session_id: str, request: SessionLeaseRequest | None = None
+):
     """
-    Update session lease (heartbeat from CutletSession)
+    Update session lease (heartbeat from ExcelActor)
 
     Similar to pod updating its lease in Kubernetes.
-    Returns 404 if session doesn't exist (triggers CutletSession to stop).
+    Returns 404 if session doesn't exist (triggers ExcelActor to stop).
+
+    Accepts optional metadata about the session state for monitoring.
     """
     if session_id not in session_store:
         return ORJSONResponse(
@@ -187,41 +194,26 @@ async def update_session_lease(session_id: str):
     session_data = session_store[session_id]
     session_data["last_lease"] = datetime.utcnow().isoformat()
 
+    # Update state metadata if provided
+    if request:
+        if request.actor_state:
+            session_data["actor_state"] = request.actor_state
+        if request.session_step:
+            session_data["session_step"] = request.session_step
+        if request.metadata:
+            # Merge metadata, don't replace
+            if "runtime_metadata" not in session_data:
+                session_data["runtime_metadata"] = {}
+            session_data["runtime_metadata"].update(request.metadata)
+
+        logger.debug(
+            f"Session {session_id} lease updated: "
+            f"actor_state={request.actor_state}, step={request.session_step}"
+        )
+
     return ORJSONResponse(
         status_code=200,
         content={"message": "lease updated"},
-    )
-
-
-class SessionStatusReportRequest(BaseModel):
-    """Periodic status report with detailed metadata"""
-
-    metadata: dict | None = None
-
-
-@session_internal_router.post("/{session_id}/status")
-async def update_session_status(session_id: str, report: SessionStatusReportRequest):
-    """
-    Update session status with detailed metadata
-
-    Not used for liveness (that's the lease), but for monitoring.
-    """
-    if session_id not in session_store:
-        return ORJSONResponse(
-            status_code=404, content={"message": f"Session {session_id} not found"}
-        )
-
-    session_data = session_store[session_id]
-    session_data["last_status_report"] = datetime.utcnow().isoformat()
-
-    if report.metadata:
-        session_data["metadata"] = report.metadata
-
-    logger.info(f"Session {session_id} status report received")
-
-    return ORJSONResponse(
-        status_code=200,
-        content={"message": "status report received"},
     )
 
 
