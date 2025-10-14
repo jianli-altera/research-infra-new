@@ -92,7 +92,7 @@ class Scheduler:
         agent_url = session_request.get("agent_url")
 
         # Select a VM using round-robin
-        vm_id = self._select_vm_round_robin()
+        vm_id = await self._select_vm_round_robin()
 
         if not vm_id:
             logger.error(
@@ -119,11 +119,13 @@ class Scheduler:
             "agent_url": agent_url,
         }
 
-        session_store[session_id] = session_data
+        await session_store.put.aio(session_id, session_data)
 
         # Add session to VM's session list
-        if vm_id in vm_store:
-            vm_store[vm_id]["sessions"].append(session_id)
+        if await vm_store.contains.aio(vm_id):
+            vm_data = await vm_store.get.aio(vm_id)
+            vm_data["sessions"].append(session_id)
+            await vm_store.put.aio(vm_id, vm_data)
 
         logger.info(f"Session {session_id} scheduled to VM {vm_id}")
 
@@ -136,7 +138,7 @@ class Scheduler:
             },
         )
 
-    def _select_vm_round_robin(self) -> Optional[str]:
+    async def _select_vm_round_robin(self) -> Optional[str]:
         """
         Select a VM using round-robin scheduling
 
@@ -144,7 +146,7 @@ class Scheduler:
         """
         # Get list of alive VMs
         alive_vms = []
-        for vm_id, vm_data in vm_store.items():
+        async for vm_id, vm_data in vm_store.items.aio():
             if vm_data.get("status") == "running":
                 # Check if VM is alive (has recent lease)
                 if vm_data.get("last_lease"):
@@ -192,7 +194,11 @@ class Scheduler:
         now = datetime.utcnow()
 
         # Check each session in the store
-        for session_id, session_data in list(session_store.items()):
+        session_items = []
+        async for session_id, session_data in session_store.items.aio():
+            session_items.append((session_id, session_data))
+
+        for session_id, session_data in session_items:
             session_status = session_data.get("status")
 
             # Only check sessions in creating state
@@ -220,7 +226,11 @@ class Scheduler:
         """
         now = datetime.utcnow()
 
-        for session_id, session_data in list(session_store.items()):
+        session_items = []
+        async for session_id, session_data in session_store.items.aio():
+            session_items.append((session_id, session_data))
+
+        for session_id, session_data in session_items:
             status = session_data.get("status")
 
             # Only monitor active sessions
@@ -264,8 +274,11 @@ class Scheduler:
         )
 
         # Clean up old placement
-        if old_vm_id in vm_store and session_id in vm_store[old_vm_id]["sessions"]:
-            vm_store[old_vm_id]["sessions"].remove(session_id)
+        if await vm_store.contains.aio(old_vm_id):
+            vm_data = await vm_store.get.aio(old_vm_id)
+            if session_id in vm_data["sessions"]:
+                vm_data["sessions"].remove(session_id)
+                await vm_store.put.aio(old_vm_id, vm_data)
 
         # Notify old VM to stop the session (send DELETED event)
         await notify_vm(
@@ -294,4 +307,4 @@ class Scheduler:
         session_data["status"] = "pending"
         session_data["vm_id"] = None
         session_data["last_lease"] = None
-        session_store[session_id] = session_data
+        await session_store.put.aio(session_id, session_data)

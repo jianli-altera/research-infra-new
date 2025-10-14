@@ -54,7 +54,7 @@ class VMStatusReportRequest(BaseModel):
 @vm_router.post("")
 async def create_vm(request: VMCreateRequest):
     """Create a new Windows VM in AWS"""
-    if request.vm_id in vm_store:
+    if await vm_store.contains.aio(request.vm_id):
         raise HTTPException(
             status_code=400, detail=f"VM {request.vm_id} already exists"
         )
@@ -104,10 +104,10 @@ async def list_aws_instances(provider_id: str = "aws", key_name: str | None = No
 @vm_router.get("/{vm_id}")
 async def get_vm(vm_id: str):
     """Get VM status and details"""
-    if vm_id not in vm_store:
+    if not await vm_store.contains.aio(vm_id):
         raise HTTPException(status_code=404, detail=f"VM {vm_id} not found")
 
-    vm_data = vm_store[vm_id].copy()
+    vm_data = (await vm_store.get.aio(vm_id)).copy()
 
     # Check if lease is stale (determines liveness)
     if vm_data.get("last_lease"):
@@ -124,7 +124,7 @@ async def get_vm(vm_id: str):
 async def list_vms():
     """List all VMs with liveness info"""
     vms = []
-    for vm_data in vm_store.values():
+    async for vm_data in vm_store.values.aio():
         vm = vm_data.copy()
         # Check if lease is stale (determines liveness)
         if vm.get("last_lease"):
@@ -144,10 +144,10 @@ async def list_vms():
 @vm_router.post("/{vm_id}/start")
 async def start_vm(vm_id: str):
     """Start a VM"""
-    if vm_id not in vm_store:
+    if not await vm_store.contains.aio(vm_id):
         raise HTTPException(status_code=404, detail=f"VM {vm_id} not found")
 
-    vm_data = vm_store[vm_id]
+    vm_data = await vm_store.get.aio(vm_id)
     aws_instance_id = vm_data.get("aws_instance_id")
 
     if not aws_instance_id:
@@ -164,6 +164,7 @@ async def start_vm(vm_id: str):
 
         if success:
             vm_data["status"] = "running"
+            await vm_store.put.aio(vm_id, vm_data)
             logger.info(f"Started VM {vm_id} (AWS instance {aws_instance_id})")
             return ORJSONResponse(status_code=200, content=vm_data)
         else:
@@ -180,10 +181,10 @@ async def start_vm(vm_id: str):
 @vm_router.post("/{vm_id}/stop")
 async def stop_vm(vm_id: str):
     """Stop a VM"""
-    if vm_id not in vm_store:
+    if not await vm_store.contains.aio(vm_id):
         raise HTTPException(status_code=404, detail=f"VM {vm_id} not found")
 
-    vm_data = vm_store[vm_id]
+    vm_data = await vm_store.get.aio(vm_id)
     aws_instance_id = vm_data.get("aws_instance_id")
 
     if not aws_instance_id:
@@ -200,6 +201,7 @@ async def stop_vm(vm_id: str):
 
         if success:
             vm_data["status"] = "stopped"
+            await vm_store.put.aio(vm_id, vm_data)
             logger.info(f"Stopped VM {vm_id} (AWS instance {aws_instance_id})")
             return ORJSONResponse(status_code=200, content=vm_data)
         else:
@@ -216,10 +218,10 @@ async def stop_vm(vm_id: str):
 @vm_router.delete("/{vm_id}")
 async def delete_vm(vm_id: str):
     """Terminate and delete a VM"""
-    if vm_id not in vm_store:
+    if not await vm_store.contains.aio(vm_id):
         raise HTTPException(status_code=404, detail=f"VM {vm_id} not found")
 
-    vm_data = vm_store[vm_id]
+    vm_data = await vm_store.get.aio(vm_id)
     if vm_data["sessions"]:
         raise HTTPException(
             status_code=400,
@@ -249,7 +251,7 @@ async def delete_vm(vm_id: str):
             )
             # Continue with local cleanup even if AWS termination fails
 
-    del vm_store[vm_id]
+    await vm_store.delete.aio(vm_id)
     logger.info(f"Deleted VM {vm_id}")
 
     return ORJSONResponse(

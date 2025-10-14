@@ -60,10 +60,10 @@ async def update_node_lease(vm_id: str, request: NodeLeaseRequest | None = None)
     Auto-creates VM entry if it doesn't exist (self-reporting).
     Accepts VM metadata and pool stats for monitoring.
     """
-    if vm_id not in vm_store:
+    if not await vm_store.contains.aio(vm_id):
         # Auto-create VM entry on first heartbeat (self-reporting)
         logger.info(f"Auto-creating VM entry for {vm_id} on first heartbeat")
-        vm_store[vm_id] = {
+        vm_data = {
             "vm_id": vm_id,
             "status": "registering",
             "instance_type": "unknown",
@@ -72,8 +72,9 @@ async def update_node_lease(vm_id: str, request: NodeLeaseRequest | None = None)
             "last_lease": None,
             "sessions": [],
         }
-
-    vm_data = vm_store[vm_id]
+        await vm_store.put.aio(vm_id, vm_data)
+    else:
+        vm_data = await vm_store.get.aio(vm_id)
     vm_data["last_lease"] = datetime.utcnow().isoformat()
     vm_data["status"] = "running"  # VM is running if sending heartbeat
 
@@ -85,6 +86,8 @@ async def update_node_lease(vm_id: str, request: NodeLeaseRequest | None = None)
         vm_data.update(updates)
     else:
         logger.debug(f"Node {vm_id} lease update without metadata (request is None)")
+
+    await vm_store.put.aio(vm_id, vm_data)
 
     return ORJSONResponse(
         status_code=200,
@@ -102,7 +105,7 @@ async def watch_node_sessions(vm_id: str):
 
     The Modal Queue survives server restarts, so events are never lost.
     """
-    if vm_id not in vm_store:
+    if not await vm_store.contains.aio(vm_id):
         raise HTTPException(
             status_code=404,
             detail=f"VM {vm_id} not found. Should have been auto-created on first heartbeat.",
@@ -117,7 +120,7 @@ async def watch_node_sessions(vm_id: str):
             )
 
             # Send initial sessions (if any exist)
-            for session_data in session_store.values():
+            async for session_data in session_store.values.aio():
                 if session_data["vm_id"] == vm_id:
                     event = {
                         "type": "START",
@@ -186,12 +189,12 @@ async def update_session_lease(
 
     Accepts optional metadata about the session state for monitoring.
     """
-    if session_id not in session_store:
+    if not await session_store.contains.aio(session_id):
         return ORJSONResponse(
             status_code=404, content={"message": f"Session {session_id} not found"}
         )
 
-    session_data = session_store[session_id]
+    session_data = await session_store.get.aio(session_id)
     session_data["last_lease"] = datetime.utcnow().isoformat()
 
     # Update state metadata if provided
@@ -210,6 +213,8 @@ async def update_session_lease(
             f"Session {session_id} lease updated: "
             f"actor_state={request.actor_state}, step={request.session_step}"
         )
+
+    await session_store.put.aio(session_id, session_data)
 
     return ORJSONResponse(
         status_code=200,

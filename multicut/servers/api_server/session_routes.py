@@ -50,7 +50,7 @@ async def create_session(request: SessionCreateRequest):
     If vm_id is provided: directly assign to that VM (manual placement)
     If vm_id is None: enqueue for scheduler to assign (automatic placement)
     """
-    if request.session_id in session_store:
+    if await session_store.contains.aio(request.session_id):
         raise HTTPException(
             status_code=400, detail=f"Session {request.session_id} already exists"
         )
@@ -58,10 +58,10 @@ async def create_session(request: SessionCreateRequest):
     # If vm_id is provided, do manual placement (old behavior)
     if request.vm_id:
         # Check if VM exists and is running
-        if request.vm_id not in vm_store:
+        if not await vm_store.contains.aio(request.vm_id):
             raise HTTPException(status_code=404, detail=f"VM {request.vm_id} not found")
 
-        vm_data = vm_store[request.vm_id]
+        vm_data = await vm_store.get.aio(request.vm_id)
         if vm_data["status"] != "running":
             raise HTTPException(
                 status_code=400,
@@ -80,8 +80,9 @@ async def create_session(request: SessionCreateRequest):
             "agent_url": request.agent_url,
         }
 
-        session_store[request.session_id] = session_data
-        vm_store[request.vm_id]["sessions"].append(request.session_id)
+        await session_store.put.aio(request.session_id, session_data)
+        vm_data["sessions"].append(request.session_id)
+        await vm_store.put.aio(request.vm_id, vm_data)
 
         logger.info(f"Created session {request.session_id} on VM {request.vm_id}")
 
@@ -127,10 +128,10 @@ async def create_session(request: SessionCreateRequest):
 @session_router.get("/{session_id}")
 async def get_session(session_id: str):
     """Get session status and details"""
-    if session_id not in session_store:
+    if not await session_store.contains.aio(session_id):
         raise HTTPException(status_code=404, detail=f"Session {session_id} not found")
 
-    session_data = session_store[session_id].copy()
+    session_data = (await session_store.get.aio(session_id)).copy()
 
     # Check if lease is stale (determines liveness)
     if session_data.get("last_lease"):
@@ -147,7 +148,7 @@ async def get_session(session_id: str):
 async def list_sessions(vm_id: Optional[str] = None):
     """List all sessions with liveness info, optionally filtered by VM"""
     sessions = []
-    for session_data in session_store.values():
+    async for session_data in session_store.values.aio():
         session = session_data.copy()
         # Check if lease is stale (determines liveness)
         if session.get("last_lease"):
@@ -172,13 +173,13 @@ async def list_sessions(vm_id: Optional[str] = None):
 @session_router.post("/{session_id}/activate")
 async def activate_session(session_id: str):
     """Activate a session"""
-    if session_id not in session_store:
+    if not await session_store.contains.aio(session_id):
         raise HTTPException(status_code=404, detail=f"Session {session_id} not found")
 
-    session_store[session_id]["status"] = "active"
+    session_data = await session_store.get.aio(session_id)
+    session_data["status"] = "active"
+    await session_store.put.aio(session_id, session_data)
     logger.info(f"Activated session {session_id}")
-
-    session_data = session_store[session_id]
 
     return ORJSONResponse(status_code=200, content=session_data)
 
@@ -186,13 +187,13 @@ async def activate_session(session_id: str):
 @session_router.post("/{session_id}/stop")
 async def stop_session(session_id: str):
     """Stop a session"""
-    if session_id not in session_store:
+    if not await session_store.contains.aio(session_id):
         raise HTTPException(status_code=404, detail=f"Session {session_id} not found")
 
-    session_store[session_id]["status"] = "stopped"
+    session_data = await session_store.get.aio(session_id)
+    session_data["status"] = "stopped"
+    await session_store.put.aio(session_id, session_data)
     logger.info(f"Stopped session {session_id}")
-
-    session_data = session_store[session_id]
 
     return ORJSONResponse(status_code=200, content=session_data)
 
@@ -200,17 +201,20 @@ async def stop_session(session_id: str):
 @session_router.delete("/{session_id}")
 async def delete_session(session_id: str):
     """Delete a session"""
-    if session_id not in session_store:
+    if not await session_store.contains.aio(session_id):
         raise HTTPException(status_code=404, detail=f"Session {session_id} not found")
 
-    session_data = session_store[session_id]
+    session_data = await session_store.get.aio(session_id)
     vm_id = session_data["vm_id"]
 
     # Remove session from VM's session list
-    if vm_id in vm_store and session_id in vm_store[vm_id]["sessions"]:
-        vm_store[vm_id]["sessions"].remove(session_id)
+    if await vm_store.contains.aio(vm_id):
+        vm_data = await vm_store.get.aio(vm_id)
+        if session_id in vm_data["sessions"]:
+            vm_data["sessions"].remove(session_id)
+            await vm_store.put.aio(vm_id, vm_data)
 
-    del session_store[session_id]
+    await session_store.delete.aio(session_id)
     logger.info(f"Deleted session {session_id}")
 
     # Notify watch subscribers
