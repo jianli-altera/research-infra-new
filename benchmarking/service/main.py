@@ -243,7 +243,6 @@ def benchmark_api():
     """
     from benchmarking.service.routes.benchmark_routes import benchmark_router
     from benchmarking.service.routes.helper_routes import helper_router
-    from benchmarking.service.routes.learning_routes import learning_router
     from benchmarking.service.routes.test_handler_routes import test_handler_router
     from benchmarking.service.routes.visualization_routes import visualization_router
 
@@ -254,7 +253,6 @@ def benchmark_api():
             helper_router,
             test_handler_router,
             visualization_router,
-            learning_router,
         ],
     )
 
