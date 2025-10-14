@@ -1,3 +1,4 @@
+import asyncio
 import json
 import logging
 import os
@@ -40,6 +41,8 @@ logging.basicConfig(
 )
 
 app = modal.App(name=SHORTCUT_RUNNER_APP_NAME)
+# Create a separate app for verification endpoints
+verification_app = modal.App(name="verification-api")
 proxy = modal.Proxy.from_name("shortcut-benchmark", environment_name="staging")
 
 COOKIE_FILE = "/data/metadata/cookie/cookie.json"
@@ -146,54 +149,40 @@ def release_playwright_slot(token: int):
         print(f"⚠️ Error releasing playwright slot (token: {token}): {str(e)}")
 
 
-@app.function(
-    image=image,
-    volumes={"/data": gcp_test_bucket},
-    secrets=[gcs_secret],  # For PostgreSQL access
-    min_containers=10,  # Keep 10 containers always warm
-    max_containers=20,  # Cap maximum containers to avoid runaway scaling
-    scaledown_window=600,  # Keep containers alive for 10 minutes after last request
-    proxy=proxy,
-    timeout=1800,  # 30 minutes timeout to handle large golden diff generation
-)
-@modal.concurrent(
-    max_inputs=100, target_inputs=30
-)  # Enable concurrent request handling
-@modal.asgi_app()
-def benchmark_api():
+def create_fastapi_app(title: str, routers: list):
     """
-    Minimal FastAPI app for listing benchmark runs in /data/task/benchmark*
-    Uses FastAPI's lifespan context manager to initialize DB pool once per container.
+    Create a FastAPI app with common middleware and database pool setup.
+
+    Args:
+        title: The title for the FastAPI app
+        routers: List of routers to include in the app
+
+    Returns:
+        FastAPI application instance
     """
     from contextlib import asynccontextmanager
 
     from fastapi import FastAPI
     from fastapi.middleware.cors import CORSMiddleware
 
-    from benchmarking.service.routes.benchmark_routes import benchmark_router
-    from benchmarking.service.routes.helper_routes import helper_router
-    from benchmarking.service.routes.learning_routes import learning_router
-    from benchmarking.service.routes.test_handler_routes import test_handler_router
-    from benchmarking.service.routes.visualization_routes import visualization_router
-
     @asynccontextmanager
     async def lifespan(app: FastAPI):
         """FastAPI lifespan - runs once per Modal container"""
         # Startup: Initialize database pool
-        logging.info("🚀 [Lifespan startup] Initializing database connection pool...")
+        logging.info(f"🚀 [{title} startup] Initializing database connection pool...")
         await BenchmarkDatabase.initialize_pool()
         logging.info(
-            "✅ [Lifespan startup] Database pool ready for concurrent requests"
+            f"✅ [{title} startup] Database pool ready for concurrent requests"
         )
 
         yield  # App runs here
 
         # Shutdown: Close database pool
-        logging.info("🛑 [Lifespan shutdown] Closing database connection pool...")
+        logging.info(f"🛑 [{title} shutdown] Closing database connection pool...")
         await BenchmarkDatabase.close_pool()
-        logging.info("✅ [Lifespan shutdown] Database pool closed")
+        logging.info(f"✅ [{title} shutdown] Database pool closed")
 
-    web_app = FastAPI(title="Benchmark API", lifespan=lifespan)
+    web_app = FastAPI(title=title, lifespan=lifespan)
 
     web_app.add_middleware(
         CORSMiddleware,
@@ -217,25 +206,81 @@ def benchmark_api():
         allow_headers=["*"],
     )
 
-    web_app.include_router(benchmark_router)
-    web_app.include_router(helper_router)
-    web_app.include_router(learning_router)
-    web_app.include_router(test_handler_router)
-    web_app.include_router(visualization_router)
+    for router in routers:
+        web_app.include_router(router)
 
+    # Setup GCP credentials
     credentials_json = os.environ.get("GCP_CREDENTIALS_JSON", "")
-
     if credentials_json:
         with tempfile.NamedTemporaryFile(mode="w", suffix=".json", delete=False) as f:
             f.write(credentials_json)
             credentials_path = f.name
-
-        # Set the environment variable for the SDK
         os.environ["GOOGLE_APPLICATION_CREDENTIALS"] = credentials_path
     else:
         raise Exception("no google credentials json found")
 
     return web_app
+
+
+@app.function(
+    image=image,
+    volumes={"/data": gcp_test_bucket},
+    secrets=[gcs_secret],  # For PostgreSQL access
+    min_containers=10,  # Keep 10 containers always warm
+    max_containers=20,  # Cap maximum containers to avoid runaway scaling
+    scaledown_window=600,  # Keep containers alive for 10 minutes after last request
+    proxy=proxy,
+    timeout=1800,  # 30 minutes timeout to handle large golden diff generation
+)
+@modal.concurrent(
+    max_inputs=100, target_inputs=30
+)  # Enable concurrent request handling
+@modal.asgi_app()
+def benchmark_api():
+    """
+    Main FastAPI app for benchmark operations (excluding learning/verification endpoints).
+    Uses FastAPI's lifespan context manager to initialize DB pool once per container.
+    """
+    from benchmarking.service.routes.benchmark_routes import benchmark_router
+    from benchmarking.service.routes.helper_routes import helper_router
+    from benchmarking.service.routes.learning_routes import learning_router
+    from benchmarking.service.routes.test_handler_routes import test_handler_router
+    from benchmarking.service.routes.visualization_routes import visualization_router
+
+    return create_fastapi_app(
+        title="Benchmark API",
+        routers=[
+            benchmark_router,
+            helper_router,
+            test_handler_router,
+            visualization_router,
+            learning_router,
+        ],
+    )
+
+
+@verification_app.function(
+    image=image,
+    volumes={"/data": gcp_test_bucket},
+    secrets=[gcs_secret],  # For PostgreSQL access
+    min_containers=5,  # Keep 5 containers always warm for verification
+    max_containers=50,  # Higher max for burst verification loads
+    scaledown_window=300,  # Keep containers alive for 5 minutes after last request
+    proxy=proxy,
+    timeout=1800,  # 30 minutes timeout to handle verification operations
+)
+@modal.concurrent(
+    max_inputs=100, target_inputs=30
+)  # Enable concurrent request handling
+@modal.asgi_app()
+def verification_api():
+    """
+    Dedicated FastAPI app for learning/verification endpoints (/verify, /verify-with-file).
+    This is separated to allow independent scaling and deployment from the main benchmark API.
+    """
+    from benchmarking.service.routes.learning_routes import learning_router
+
+    return create_fastapi_app(title="Verification API", routers=[learning_router])
 
 
 @app.function(
