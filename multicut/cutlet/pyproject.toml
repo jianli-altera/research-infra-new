@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "cutlet"
-version = "0.1.0"
+version = "0.1.1"
 description = "Excel automation orchestrator for managing Excel actor pools"
 readme = "README.md"
 requires-python = ">=3.11"

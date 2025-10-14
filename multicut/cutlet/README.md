@@ -36,3 +36,11 @@ uv run test/test_single_actor.py
 The cutlet tool is intended to be independently packaged, build, and shipped to any windows VM and I (Feitong Yang) wanted not to import anything outside this directory, and hold a relative independency. That's why, you would see the import is `from cutlet.libs.version import __version__`, instead of `from multicut.cutlet.libs.version import __version__`. Due to my intention of the import path, it turns out I cannot figure out how to have a flat code structure. After a few iteration with GPT and Claude, I ended up with following another conventional python package structure: `src/cutlet` to easy the independency.
 
 Maybe there is a way to configure the `pyproject.toml` with a flat code structure while maintaining the independence of the `cutlet`. However, that would be another time. Your refactorization is warmly welcomed, my dear reader of this README!
+
+## Version Bump for `cutlet`
+
+```bash
+cd multicut/cutlet
+# this needs uv 0.9.0+
+uv version --bump patch
+```
