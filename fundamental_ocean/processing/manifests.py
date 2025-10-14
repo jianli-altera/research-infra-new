@@ -76,6 +76,13 @@ class ManifestInterface:
             )
         """
         # Query data
+        # WARNING: This calls executions.query() which has performance issues with 20k+ rows
+        # The query method does GROUP BY on 20+ columns and ORDER BY avg_verification_score
+        # which causes timeouts on large datasets.
+        # TODO: Consider using a different approach like:
+        #   1. Create a new list_executions() method without GROUP BY
+        #   2. Use raw SQL for simple listings
+        #   3. Implement pagination for large result sets
         results = self.executions.query(
             benchmark_run_id=benchmark_run_id,
             task_id=task_id,

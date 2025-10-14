@@ -270,13 +270,18 @@ def benchmark_runs(
         if format == "json":
             output = []
             for execution in execution_list:
+                # Convert Decimal to float for JSON serialization
+                avg_score = execution.get("avg_verification_score")
+                if avg_score is not None:
+                    avg_score = float(avg_score)
+
                 execution_data = {
                     "benchmark_run_id": execution.get("benchmark_run_id"),
                     "code_execution_environment": execution.get(
                         "code_execution_environment"
                     ),
                     "task_count": execution.get("task_count"),
-                    "avg_verification_score": execution.get("avg_verification_score"),
+                    "avg_verification_score": avg_score,
                 }
                 output.append(execution_data)
             typer.echo(json.dumps(output, indent=2))

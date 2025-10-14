@@ -63,7 +63,8 @@ def create_gcs_client() -> storage.Client:
             print("Falling back to default authentication...")
 
     # Fall back to default authentication (GOOGLE_APPLICATION_CREDENTIALS or ADC)
-    print("🔐 Using default GCS authentication (GOOGLE_APPLICATION_CREDENTIALS or ADC)")
+    # Note: Removed print statement that was corrupting JSON output to stdout
+    # If debugging is needed, use: print("...", file=sys.stderr)
     return storage.Client()
 
 

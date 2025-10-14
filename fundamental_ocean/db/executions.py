@@ -76,6 +76,17 @@ class ExecutionQueries:
     ) -> List[Union[BenchmarkExecutionResponse, UserExecutionResponse]]:
         """Query executions with common filters and execution analyses.
 
+        WARNING: This method has known performance issues with large datasets (20k+ rows).
+        The issue is caused by:
+        1. GROUP BY on 20+ columns (see _build_query lines 245-248)
+        2. ORDER BY avg_verification_score which requires computing aggregates for ALL rows
+        3. Heavy JSON data including full agent traces with message history
+
+        For summary statistics, use list_benchmark_runs() instead which is optimized for aggregations.
+
+        TODO: Consider creating a list_executions() method that returns individual records
+        without GROUP BY for use cases that need detailed data but not aggregations.
+
         Args:
             benchmark_run_id: Filter by benchmark run ID (from traces table)
             task_id: Filter by task ID (from traces table)

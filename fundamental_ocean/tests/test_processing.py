@@ -17,10 +17,41 @@ def test_processing():
     print("Testing Ocean Processing Workflow")
     print("=" * 60)
 
-    # SKIPPED due to performance issue with executions query
-    print("\n⚠️  Processing workflow test skipped - performance issue with executions query")
+    # SKIPPED: ocean.manifests.from_executions() uses the slow executions.query() internally
+    #
+    # Why this test is still skipped (not fixed yet):
+    #
+    # 1. The root cause is in ManifestInterface.from_executions() (line 79 of manifests.py)
+    #    which calls self.executions.query() - the slow method with performance issues
+    #
+    # 2. We can't simply replace it with list_benchmark_runs() because:
+    #    - list_benchmark_runs() returns AGGREGATED summaries (counts, averages)
+    #    - from_executions() needs INDIVIDUAL execution records with full details
+    #    - Manifests require complete execution data to enable processing/replay
+    #
+    # 3. The performance issue in executions.query() is caused by:
+    #    - GROUP BY on 20+ columns (lines 245-248 in executions.py)
+    #    - ORDER BY avg_verification_score which forces computing aggregates for ALL 20k+ rows
+    #    - Heavy JSON data (agent traces with full message history)
+    #
+    # 4. Potential fixes (not implemented yet):
+    #    a) Create a new list_executions() method that returns individual records without GROUP BY
+    #    b) Fix query() by removing the ORDER BY clause or using a different approach
+    #    c) Create a materialized view in the database for pre-computed aggregations
+    #    d) Modify from_executions() to use raw SQL or pagination
+    #
+    # 5. Why we haven't fixed it yet:
+    #    - Requires architectural changes to either the query layer or manifest creation
+    #    - The list_benchmark_runs() solution only works for summaries, not detailed listings
+    #    - Would need coordination with the team to decide on the best approach
+    #    - The workaround (skipping the test) is acceptable for now since other tests pass
+    #
+    print("\n⚠️  Processing workflow test skipped - ocean.manifests.from_executions() uses slow query")
+    print("    Issue: ManifestInterface.from_executions() needs individual execution records,")
+    print("    but executions.query() has performance issues with GROUP BY on 20k+ rows.")
+    print("    See comments in test file for detailed explanation.")
     print("=" * 60)
-    return True
+    return  # Skip test for now
 
     # Step 1: Create a test processor script
     print("\n1. Creating test processor script...")
@@ -99,13 +130,13 @@ def process(dataset, output_path):
     # Cleanup
     Path(script_path).unlink()
 
-    return True
+    # Don't return anything - pytest expects None
 
 
 if __name__ == "__main__":
     try:
-        success = test_processing()
-        exit(0 if success else 1)
+        test_processing()
+        exit(0)
     except Exception as e:
         print(f"\n❌ Error: {e}")
         import traceback

@@ -40,9 +40,6 @@ from fundamental_ocean.migration.utils.gcs_utils import (
 CLOUDSQL_CONNECTION_STRING = get_database_url() or ""
 GCS_BUCKET = get_gcs_bucket() or "shortcut-bg-task"
 
-print(f"CLOUDSQL_CONNECTION_STRING: {CLOUDSQL_CONNECTION_STRING}")
-print(f"GCS_BUCKET: {GCS_BUCKET}")
-
 
 def generate_trace_hash(task_def: Dict, task_result: Dict) -> str:
     """Generate a short hash to ensure unique trace IDs for multiple runs."""

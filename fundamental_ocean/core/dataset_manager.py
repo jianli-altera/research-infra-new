@@ -91,7 +91,8 @@ class DatasetManager:
             return list(datasets.values())
 
         except Exception as e:
-            print(f"Error listing datasets: {e}")
+            import sys
+            print(f"Error listing datasets: {e}", file=sys.stderr)
             return []
 
     def list_manifests(
@@ -160,7 +161,8 @@ class DatasetManager:
                                 manifests.append(manifest_info)
 
                             except Exception as e:
-                                print(f"Error reading manifest {manifest_uri}: {e}")
+                                import sys
+                                print(f"Error reading manifest {manifest_uri}: {e}", file=sys.stderr)
 
                 except Exception:
                     # Directory might not exist
