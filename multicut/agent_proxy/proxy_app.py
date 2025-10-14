@@ -1,7 +1,7 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from multicut.agent_proxy.agent_routes import agent_router
+from multicut.agent_proxy.agent_routes import agent_router, run_router
 
 web_app = FastAPI(title="Agent Proxy Server")
 
@@ -28,6 +28,7 @@ web_app.add_middleware(
 )
 
 web_app.include_router(agent_router)
+web_app.include_router(run_router)
 
 
 @web_app.get("/")

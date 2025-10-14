@@ -20,7 +20,13 @@ from fastapi import (
 )
 from fastapi.responses import StreamingResponse
 from modal import Dict, Queue  # type: ignore
-from pydantic import BaseModel
+
+from agent_proxy.data_models import (
+    ClientToolResult,
+    CustomEvent,
+    StreamRunRequest,
+    UserInfo,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -36,24 +42,8 @@ custom_events_queue = Queue.from_name(
 )
 
 
-class ClientToolResult(BaseModel):
-    content: dict  # Tool results to return to the agent
-    artifact: dict | None = None  # Additional artifacts not shown the agent
-
-
-class UserInfo(BaseModel):
-    identity: str
-    is_authenticated: bool
-    email: Optional[str] = None
-    name: Optional[str] = None
-
-
-class CustomEvent(BaseModel):
-    name: str
-    data: dict
-
-
 agent_router = APIRouter(prefix="/agents")
+run_router = APIRouter(prefix="/runs")
 
 
 async def get_user(
@@ -336,3 +326,109 @@ async def post_custom_event(
     except Exception as e:
         logger.error(f"Error posting event for client {client_id}: {e}")
         raise HTTPException(status_code=500, detail=f"Failed to post event: {str(e)}")
+
+
+# NOTE: this may not be needed as we are using the LangGraph/Longcut server streaming API.
+@run_router.post("/stream")
+async def stream_run(
+    request: StreamRunRequest,
+    user: UserInfo = Depends(get_user),
+):
+    """
+    Stream agent execution results via Server-Sent Events (SSE).
+
+    This endpoint mimics the LangGraph/Longcut server streaming API.
+    """
+
+    async def event_stream() -> AsyncGenerator[str, None]:
+        """Generate SSE events for agent execution"""
+        try:
+            # Get client_id from config
+            client_id = request.config.configurable.get("client_id", "unknown")
+
+            # Send initial metadata event
+            metadata = {
+                "run_id": f"run_{client_id}_{datetime.now().timestamp()}",
+                "thread_id": client_id,
+            }
+            yield "event: metadata\n"
+            yield f"data: {orjson.dumps(metadata).decode()}\n\n"
+
+            # Process messages
+            for message in request.input.messages:
+                # Echo the input message
+                message_event = {
+                    "type": "message",
+                    "message": {
+                        "id": message.id,
+                        "type": message.type,
+                        "content": [c.model_dump() for c in message.content],
+                        "additional_kwargs": message.additional_kwargs,
+                    },
+                }
+                yield "event: messages\n"
+                yield f"data: {orjson.dumps(message_event).decode()}\n\n"
+
+            # Simulate agent processing
+            logger.info(f"Processing agent request for client {client_id}")
+
+            # Send a processing status update
+            status_event = {
+                "type": "status",
+                "status": "processing",
+                "message": "Agent is processing your request",
+            }
+            yield "event: values\n"
+            yield f"data: {orjson.dumps(status_event).decode()}\n\n"
+
+            # In a real implementation, this would invoke the actual agent
+            # For now, we'll simulate a simple response
+            await asyncio.sleep(0.5)
+
+            # Send agent response
+            response_message = {
+                "type": "message",
+                "message": {
+                    "id": f"msg_{datetime.now().timestamp()}",
+                    "type": "ai",
+                    "content": [
+                        {
+                            "type": "text",
+                            "text": f"Received your request: {request.input.messages[0].content[0].text}",
+                        }
+                    ],
+                    "additional_kwargs": {},
+                },
+            }
+            yield "event: messages\n"
+            yield f"data: {orjson.dumps(response_message).decode()}\n\n"
+
+            # Send completion event
+            completion_event = {
+                "type": "end",
+                "status": "completed",
+            }
+            yield "event: end\n"
+            yield f"data: {orjson.dumps(completion_event).decode()}\n\n"
+
+            logger.info(f"Completed agent request for client {client_id}")
+
+        except asyncio.CancelledError:
+            logger.info("Stream cancelled for client")
+            yield "event: error\n"
+            yield f"data: {orjson.dumps({'type': 'cancelled', 'message': 'Stream cancelled'}).decode()}\n\n"
+        except Exception as e:
+            logger.error(f"Error in agent stream: {e}")
+            yield "event: error\n"
+            yield f"data: {orjson.dumps({'type': 'error', 'message': str(e)}).decode()}\n\n"
+
+    return StreamingResponse(
+        event_stream(),
+        media_type="text/event-stream",
+        headers={
+            "Cache-Control": "no-cache",
+            "Connection": "keep-alive",
+            "X-Accel-Buffering": "no",
+            "Access-Control-Allow-Origin": "*",
+        },
+    )
