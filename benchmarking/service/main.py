@@ -150,9 +150,9 @@ def release_playwright_slot(token: int):
     image=image,
     volumes={"/data": gcp_test_bucket},
     secrets=[gcs_secret],  # For PostgreSQL access
-    keep_warm=10,  # Keep 3 containers always warm (replaces min_containers)
+    min_containers=10,  # Keep 10 containers always warm
     max_containers=20,  # Cap maximum containers to avoid runaway scaling
-    container_idle_timeout=600,  # Keep containers alive for 10 minutes after last request
+    scaledown_window=600,  # Keep containers alive for 10 minutes after last request
     proxy=proxy,
     timeout=1800,  # 30 minutes timeout to handle large golden diff generation
 )
@@ -679,6 +679,7 @@ async def run_shortcut(
         )
 
     output_file = result.output_file
+
     return {"status": "success", "output_file": output_file}
 
 
@@ -1555,24 +1556,25 @@ async def run_programmatic_verification(
                 logging.error(f"Failed to summarize programmatic score: {e}")
 
         # Save score to database using the new programmatic scores table
+        score_data = ScoreDataPoint(
+            **task_definition.model_dump(),
+            score=score,  # run_task_verifier already returns 0-10 scale
+            timestamp=datetime.now(timezone.utc),
+            execution_time_ms=None,
+            target_url=url,
+            golden_reason=f"Programmatic verification: {task_definition.original_task_id}",
+            verifier_run_number=0,
+            annotated_output_file=annotated_output_file_path,
+            metadata={
+                "output_file": output_file,
+                "input_file": input_file,
+                "verification_method": verification_type,
+                "test_id": task_definition.original_task_id,
+                **metadata,
+            },
+        )
         await db.save_programmatic_score(
-            score_data=ScoreDataPoint(
-                **task_definition.model_dump(),
-                score=score,  # run_task_verifier already returns 0-10 scale
-                timestamp=datetime.now(timezone.utc),
-                execution_time_ms=None,
-                target_url=url,
-                golden_reason=f"Programmatic verification: {task_definition.original_task_id}",
-                verifier_run_number=0,
-                annotated_output_file=annotated_output_file_path,
-                metadata={
-                    "output_file": output_file,
-                    "input_file": input_file,
-                    "verification_method": verification_type,
-                    "test_id": task_definition.original_task_id,
-                    **metadata,
-                },
-            ),
+            score_data=score_data,
             verification_type=verification_type,  # Use the actual verification type from run_task_verifier
         )
 
@@ -1701,7 +1703,7 @@ async def summarize_programmatic_score(
     if not cookie:
         cookie = await renew_cookie.local(url)
 
-    return await run_programmatic_diff_summary(
+    result = await run_programmatic_diff_summary(
         output_file,
         golden_file,
         task_definition,
@@ -1709,6 +1711,23 @@ async def summarize_programmatic_score(
         cookie,
         os.getenv("VERCEL_BYPASS_HEADER"),
     )
+
+    # Lazy import to work around Modal limitation that this file is imported
+    # during deployment, before fundamental_ocean is installed
+    # TODO: Figure out a better way to handle this
+    from fundamental_ocean.analyze.kraken_client import KrakenAgentClient
+
+    kraken_client = KrakenAgentClient()
+    kraken_client_result = kraken_client.task_process(
+        benchmark_run_id=task_definition.request_id,
+        task_id=task_definition.original_task_id,
+    )
+    # TODO: Figure out where to move summary process
+    kraken_client.summary_process(
+        benchmark_run_id=task_definition.request_id,
+    )
+
+    return result
 
 
 def create_golden_validation_prompt(

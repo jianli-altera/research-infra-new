@@ -75,8 +75,6 @@ def summary(
     model_name: Annotated[
         Optional[str], typer.Option("--model", help="Model name to use")
     ] = None,
-    profile: ProfileOption = None,
-    config: ConfigOption = None,
 ):
     """Generate a comprehensive summary analysis for a benchmark run."""
     try:

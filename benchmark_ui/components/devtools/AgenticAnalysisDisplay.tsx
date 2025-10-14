@@ -32,9 +32,9 @@ export const AgenticAnalysisDisplay: React.FC<AgenticAnalysisDisplayProps> = ({
           <div className="mb-2 flex items-center justify-between">
             <div className="flex items-center gap-3">
               <span className="text-xs text-gray-500">Task: {analysis.task_id}</span>
-              {analysis.trace_id && (
+              {analysis.trace_ids && analysis.trace_ids.length > 0 && (
                 <span className="text-xs text-gray-400">
-                  Trace: {analysis.trace_id.substring(0, 8)}...
+                  Traces: {analysis.trace_ids.map((id) => id.substring(0, 8)).join(', ')}...
                 </span>
               )}
             </div>
