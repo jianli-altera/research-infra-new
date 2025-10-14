@@ -4,10 +4,10 @@ Helper function to extract cell values from a WorkbookProxy using native range a
 
 from typing import Tuple
 
-from programmatic_verification.verifier_utils.excel_address_utils import (
+from benchmarking.programmatic_verification.verifier_utils.excel_address_utils import (
     parse_excel_range,
 )
-from programmatic_verification.workbook_proxy import Cell, WorkbookProxy
+from benchmarking.programmatic_verification.workbook_proxy import Cell, WorkbookProxy
 
 
 def get_range_tuple(

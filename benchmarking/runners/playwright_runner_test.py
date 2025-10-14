@@ -5,8 +5,8 @@ if __name__ == "__main__":
     VERCEL_BYPASS_HEADER = os.getenv("VERCEL_BYPASS_HEADER")
     print(f"VERCEL_BYPASS_HEADER: {VERCEL_BYPASS_HEADER}")
 
-    from runners.fetch_cookie import get_better_auth_cookie
-    from runners.playwright_runner import ShortcutRunner
+    from benchmarking.runners.fetch_cookie import get_better_auth_cookie
+    from benchmarking.runners.playwright_runner import ShortcutRunner
 
     url = "https://www.tryshortcut.ai"  # you have to keep www.
     url = "https://staging.tryshortcut.ai"

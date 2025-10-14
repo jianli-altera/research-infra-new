@@ -18,13 +18,14 @@ from fundamental_ocean.cli.summary import (
 )
 from fundamental_ocean.cli.types import ConfigOption, ProfileOption
 from fundamental_ocean.core.ocean import Ocean
-
+import uuid
 app = typer.Typer(help="Query database (display results)", no_args_is_help=True)
 console = Console()
 
 
 @app.command("executions")
 def executions(
+    execution_id: Annotated[Optional[str], typer.Option("--id")] = None,
     benchmark_run_id: Annotated[
         Optional[str], typer.Option("--benchmark-run-id", "-r")
     ] = None,
@@ -40,15 +41,41 @@ def executions(
 ):
     """Query execution traces."""
     with Ocean(profile=profile, config_path=config) as ocean:
-        results = ocean.executions.query(
-            benchmark_run_id=benchmark_run_id,
-            task_id=task_id,
-            agent_name=agent_name,
-            code_execution_environment=code_execution_environment,
-            min_score=min_score,
-            filter=filter,
-            limit=limit,
-        )
+        # If execution_id provided, use get() for direct lookup
+        if execution_id:
+            # Validate UUID format
+            try:
+                uuid.UUID(execution_id)
+            except ValueError:
+                typer.echo(
+                    f"❌ Invalid execution ID format: '{execution_id}'\n"
+                    f"   Expected: UUID format (e.g., 'abc123e4-5678-90ab-cdef-1234567890ab')",
+                    err=True,
+                )
+                raise typer.Exit(1)
+
+            try:
+                result = ocean.executions.get(execution_id=execution_id)
+                if not result:
+                    typer.echo(
+                        f"❌ Execution with ID '{execution_id}' not found", err=True
+                    )
+                    raise typer.Exit(1)
+                results = [result]
+            except Exception as e:
+                typer.echo(f"❌ Error retrieving execution: {e}", err=True)
+                raise typer.Exit(1)
+        else:
+            # Otherwise use query with filters
+            results = ocean.executions.query(
+                benchmark_run_id=benchmark_run_id,
+                task_id=task_id,
+                agent_name=agent_name,
+                code_execution_environment=code_execution_environment,
+                min_score=min_score,
+                filter=filter,
+                limit=limit,
+            )
 
         output = format_output(results, format)
         typer.echo(output)

@@ -10,9 +10,10 @@ import modal
 from fastapi import APIRouter, File, Form, UploadFile
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
-from service.constants import SHORTCUT_RUNNER_APP_NAME
-from service.database import BenchmarkDatabase
-from type.event import ScoreDataPoint, TaskDefinition
+
+from benchmarking.service.constants import SHORTCUT_RUNNER_APP_NAME
+from benchmarking.service.database import BenchmarkDatabase
+from benchmarking.type.event import ScoreDataPoint, TaskDefinition
 
 # Setup logging
 logging.basicConfig(
@@ -184,10 +185,10 @@ def run_verification(
     Returns:
         Tuple of (score 0-10, verification_type, annotated_output_path)
     """
-    from programmatic_verification.verifier_definitions.verifier_accuracy import (
+    from benchmarking.programmatic_verification.verifier_definitions.verifier_accuracy import (
         verify as verify_accuracy,
     )
-    from programmatic_verification.verifier_definitions.verifier_spreadsheetbench import (
+    from benchmarking.programmatic_verification.verifier_definitions.verifier_spreadsheetbench import (
         verify as verify_spreadsheetbench,
     )
 

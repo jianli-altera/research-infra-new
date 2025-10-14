@@ -10,7 +10,7 @@ import logging
 from collections import defaultdict
 from typing import Dict, List, Tuple
 
-from programmatic_verification.workbook_proxy import Cell, WorkbookProxy
+from benchmarking.programmatic_verification.workbook_proxy import Cell, WorkbookProxy
 
 from .bulk_read_utils import bulk_read_sheet_cells, create_empty_cell
 from .excel_address_utils import parse_excel_address

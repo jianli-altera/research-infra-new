@@ -2,8 +2,8 @@ import logging
 import os
 import uuid
 
-from service.agents.diff_agent import DiffConfig, run_diff_comparison
-from type.event import TaskDefinition
+from benchmarking.service.agents.diff_agent import DiffConfig, run_diff_comparison
+from benchmarking.type.event import TaskDefinition
 
 
 async def run_programmatic_diff_summary(

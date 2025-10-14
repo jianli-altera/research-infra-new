@@ -8,6 +8,7 @@ from typing import Any, Dict, List, Optional, Union
 from fundamental_ocean.db.analyses import ExecutionAnalysisQueries
 from fundamental_ocean.db.database import Database
 from fundamental_ocean.db.helpers import (
+    agent_trace_operations,
     filter_builder,
     model_converter,
     query_builder,
@@ -132,13 +133,14 @@ class ExecutionQueries:
         # Execute main query
         results = self.db.execute(query)
 
-        # Fetch full verification details for each execution
+        # Fetch full verification details for each execution using verification_ids
         for result in results:
             if result.get("verification_ids"):
+                # Fetch only the verifications listed in verification_ids
                 verifications = verification_operations.fetch_verifications(
-                    self.db, result["trace_id"]
+                    self.db, result["id"]
                 )
-                result["verifications"] = verifications
+                result["verifications"] = verifications if verifications else []
             else:
                 result["verifications"] = []
 
@@ -256,7 +258,7 @@ class ExecutionQueries:
         if not execution.agent_trace:
             raise ValueError("agent_trace is required for all executions")
 
-        # Extract agent_trace as a model before converting to dict
+        # Extract agent_trace as a model (will be inserted by helper function)
         agent_trace = execution.agent_trace
 
         # Prepare data for insertion by converting the execution model to a dictionary
@@ -265,9 +267,6 @@ class ExecutionQueries:
 
         # Remove agent_trace from data since it will be inserted separately
         data.pop("agent_trace", None)
-
-        # Convert agent_trace model to dict for database insertion
-        agent_trace_data = agent_trace.model_dump(exclude_unset=True)
 
         data["trace_type"] = trace_type  # Add required database fields
         data["source"] = source
@@ -293,41 +292,10 @@ class ExecutionQueries:
 
         # Always use a transaction since we need to insert agent_trace first
         with self.db.transaction():
-            # Insert agent_trace first and get its ID
-            agent_trace_query = """
-                INSERT INTO agent_traces (
-                    agent_name, trace_id, message_history, tools, model, langgraph_trace
-                )
-                VALUES (
-                    %(agent_name)s, %(trace_id)s, %(message_history)s, %(tools)s, %(model)s, %(langgraph_trace)s
-                )
-                RETURNING id
-            """
-
-            # Convert message_history and other JSONB fields to JSON strings
-            if isinstance(agent_trace_data.get("message_history"), list):
-                agent_trace_data["message_history"] = json.dumps(
-                    agent_trace_data["message_history"]
-                )
-            if isinstance(agent_trace_data.get("tools"), dict):
-                agent_trace_data["tools"] = json.dumps(agent_trace_data["tools"])
-            if agent_trace_data.get("langgraph_trace") and not isinstance(
-                agent_trace_data["langgraph_trace"], str
-            ):
-                agent_trace_data["langgraph_trace"] = json.dumps(
-                    agent_trace_data["langgraph_trace"]
-                )
-
-            # Handle optional fields for agent_trace
-            for field in ["tools", "langgraph_trace"]:
-                if field not in agent_trace_data:
-                    agent_trace_data[field] = None
-
-            agent_trace_result = self.db.execute(agent_trace_query, agent_trace_data)
-            if not agent_trace_result or len(agent_trace_result) == 0:
-                raise Exception("Failed to create agent trace")
-
-            agent_trace_id = agent_trace_result[0]["id"]
+            # Insert agent_trace first and get its ID and trace_id using the helper function
+            agent_trace_id, trace_id = agent_trace_operations.insert_agent_trace(
+                self.db, agent_trace
+            )
 
             # Add agent_trace_id to the traces data
             data["agent_trace_id"] = agent_trace_id
@@ -354,15 +322,29 @@ class ExecutionQueries:
 
             created_execution = CreatedExecution(
                 id=result[0]["id"],
-                trace_id=agent_trace.trace_id,  # Ocean trace ID from agent_trace
+                trace_id=trace_id,  # Use the actual trace_id (may be auto-generated)
                 benchmark_run_id=getattr(execution, "benchmark_run_id", None),
                 task_id=getattr(execution, "task_id", None),
             )
 
             # Create all verifications linked to this execution if provided
             if verifications:
-                verification_operations.create_verifications(
+                verification_ids = verification_operations.create_verifications(
                     self.db, created_execution.id, verifications, execution
+                )
+
+                # Update the traces.verification_ids field
+                update_query = """
+                    UPDATE traces
+                    SET verification_ids = %(verification_ids)s
+                    WHERE id = %(execution_id)s
+                """
+                self.db.execute(
+                    update_query,
+                    {
+                        "verification_ids": verification_ids,
+                        "execution_id": created_execution.id,
+                    },
                 )
 
             return created_execution
@@ -568,8 +550,22 @@ class ExecutionQueries:
                     execution_data = result[0]
 
                 # Replace verifications using verification operations
-                verification_operations.replace_verifications(
+                verification_ids = verification_operations.replace_verifications(
                     self.db, execution_id, verifications, execution_data
+                )
+
+                # Update the traces.verification_ids field
+                update_ids_query = """
+                    UPDATE traces
+                    SET verification_ids = %(verification_ids)s
+                    WHERE id = %(execution_id)s
+                """
+                self.db.execute(
+                    update_ids_query,
+                    {
+                        "verification_ids": verification_ids,
+                        "execution_id": execution_id,
+                    },
                 )
 
                 # Fetch and return the updated execution
@@ -658,8 +654,19 @@ class ExecutionQueries:
         execution_data = result[0]
 
         # Append verifications using helper function
-        verification_operations.append_verifications(
+        new_verification_ids = verification_operations.append_verifications(
             self.db, execution_id, verifications, execution_data
+        )
+
+        # Update traces.verification_ids to append new IDs to existing ones
+        update_query = """
+            UPDATE traces
+            SET verification_ids = COALESCE(verification_ids, ARRAY[]::text[]) || %(new_ids)s::text[]
+            WHERE id = %(execution_id)s
+        """
+        self.db.execute(
+            update_query,
+            {"new_ids": new_verification_ids, "execution_id": execution_id},
         )
 
         # Fetch and return the updated execution

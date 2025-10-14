@@ -15,7 +15,7 @@ import logging
 
 from openpyxl import Workbook
 from openpyxl.cell.cell import Cell
-from programmatic_verification.verifier_utils import (
+from benchmarking.programmatic_verification.verifier_utils import (
     compare_workbook_ranges,
     formula_presence_score,
     numeric_score,

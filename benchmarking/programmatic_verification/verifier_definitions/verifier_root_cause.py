@@ -20,16 +20,18 @@ from typing import Tuple
 
 import numpy as np
 import pandas as pd
-from programmatic_verification.verifier_utils.compare_formula_equivalence import (
+from benchmarking.programmatic_verification.verifier_utils.compare_formula_equivalence import (
     compare_formula_equivalence,
 )
-from programmatic_verification.verifier_utils.dataframe_utils import (
+from benchmarking.programmatic_verification.verifier_utils.dataframe_utils import (
     align_multiple_dataframes,
     exceeds_tolerance,
     to_numeric_array,
 )
-from programmatic_verification.verifier_utils.openpyxl_utils import apply_coloring
-from programmatic_verification.workbook_proxy import WorkbookProxy
+from benchmarking.programmatic_verification.verifier_utils.openpyxl_utils import (
+    apply_coloring,
+)
+from benchmarking.programmatic_verification.workbook_proxy import WorkbookProxy
 
 logger = logging.getLogger(__name__)
 

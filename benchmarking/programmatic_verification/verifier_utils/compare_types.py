@@ -2,7 +2,7 @@
 
 from typing import Callable, Optional
 
-from programmatic_verification.workbook_proxy import Cell
+from benchmarking.programmatic_verification.workbook_proxy import Cell
 from pydantic import BaseModel, Field
 
 # Type alias for comparator functions

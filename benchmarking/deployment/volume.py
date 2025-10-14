@@ -1,4 +1,4 @@
-from deployment.secret import gcs_secret
+from benchmarking.deployment.secret import gcs_secret
 
 import modal
 

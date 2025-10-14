@@ -8,8 +8,10 @@ Converts files to OOXML standard and runs the appropriate test.
 import logging
 from typing import Tuple
 
-from programmatic_verification.load_verifier_by_id import load_verifier_definition
-from programmatic_verification.workbook_proxy import WorkbookProxy
+from benchmarking.programmatic_verification.load_verifier_by_id import (
+    load_verifier_definition,
+)
+from benchmarking.programmatic_verification.workbook_proxy import WorkbookProxy
 
 # Setup logging
 logging.basicConfig(

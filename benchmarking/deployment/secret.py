@@ -67,7 +67,7 @@ gcs_secret = modal.Secret.from_name(
         "GOOGLE_ACCESS_KEY_ID",
         "GOOGLE_ACCESS_KEY_SECRET",
         "POSTGRES_PASSWORD",  # PostgreSQL password for GCP Cloud SQL
-        "GCP_CREDENTIALS_JSON", # for google cloud storage
+        "GCP_CREDENTIALS_JSON",  # for google cloud storage
     ],
 )
 

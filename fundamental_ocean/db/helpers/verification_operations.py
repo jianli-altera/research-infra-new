@@ -13,29 +13,49 @@ a foreign key to traces.id (the execution). This is legacy database naming that
 we maintain for backward compatibility, but we use execution_id in function params.
 """
 
+import json
 from typing import Any, Dict, List
+
+from fundamental_ocean.db.helpers import agent_trace_operations
 
 
 def create_verifications(
-    db, trace_id: str, verifications: List[Any], execution: Any
-) -> None:
+    db, execution_id: str, verifications: List[Any], execution: Any
+) -> List[str]:
     """Create verifications linked to an execution.
 
     Args:
         db: Database instance
-        trace_id: The execution trace ID
+        execution_id: The execution ID (database UUID from traces.id)
         verifications: List of VerificationResult model instances
         execution: The parent execution model
+
+    Returns:
+        List of verification IDs that were created
 
     Raises:
         Exception: If verification creation fails
     """
+    verification_ids = []
+    
     for verification in verifications:
+        # Handle verifier_trace if present (must get it before model_dump converts it to dict)
+        verifier_trace_id = None
+        if hasattr(verification, "verifier_trace") and verification.verifier_trace:
+            # Insert verifier trace into agent_traces table and get its UUID
+            verifier_trace_id, _ = agent_trace_operations.insert_agent_trace(
+                db, verification.verifier_trace
+            )
+        
         # Convert VerificationResult model to dict
         v_data = verification.model_dump(exclude_unset=True)
+        
+        # Remove verifier_trace from data since it was already handled
+        v_data.pop("verifier_trace", None)
 
         # Set trace_id to reference this execution (required foreign key)
-        v_data["trace_id"] = trace_id
+        # Note: verification_results.trace_id is a FK to traces.id
+        v_data["trace_id"] = execution_id
 
         # Ensure required fields are present
         if "task_id" not in v_data and hasattr(execution, "task_id"):
@@ -46,20 +66,32 @@ def create_verifications(
         v_query = """
             INSERT INTO verification_results (
                 verification_id, trace_id, task_id, benchmark_run_id,
-                type, score, reason, output_files, metadata
+                type, score, reason, output_files, verifier_trace_id,
+                started_at, ended_at, duration_ms, metadata
             )
             VALUES (
                 %(verification_id)s, %(trace_id)s, %(task_id)s, %(benchmark_run_id)s,
-                %(type)s, %(score)s, %(reason)s, %(output_files)s, %(metadata)s
+                %(type)s, %(score)s, %(reason)s, %(output_files)s, %(verifier_trace_id)s,
+                %(started_at)s, %(ended_at)s, %(duration_ms)s, %(metadata)s
             )
         """
 
         # Handle optional fields with defaults
-        for field in ["output_files", "metadata", "reason"]:
+        for field in ["output_files", "metadata", "reason", "started_at", "ended_at", "duration_ms"]:
             if field not in v_data:
                 v_data[field] = None
+        
+        # Set verifier_trace_id
+        v_data["verifier_trace_id"] = verifier_trace_id
+        
+        # Convert metadata dict to JSON string for JSONB column
+        if v_data.get("metadata") and isinstance(v_data["metadata"], dict):
+            v_data["metadata"] = json.dumps(v_data["metadata"])
 
         db.execute(v_query, v_data)
+        verification_ids.append(v_data["verification_id"])
+    
+    return verification_ids
 
 
 def delete_verifications(db, execution_id: str) -> None:
@@ -123,7 +155,7 @@ def fetch_verifications(db, execution_id: str) -> List[Dict[str, Any]]:
 
 def replace_verifications(
     db, execution_id: str, verifications: List[Any], execution_data: Dict[str, Any]
-) -> None:
+) -> List[str]:
     """Replace all verifications for an execution.
 
     This performs a delete-then-insert operation within the
@@ -134,17 +166,20 @@ def replace_verifications(
         execution_id: The execution ID (database UUID from traces.id)
         verifications: List of new VerificationResult model instances
         execution_data: Dict with task_id and benchmark_run_id for inheritance
+
+    Returns:
+        List of verification IDs that were created (replaces old ones)
     """
     # Delete existing verifications
     delete_verifications(db, execution_id)
 
-    # Insert new verifications
-    append_verifications(db, execution_id, verifications, execution_data)
+    # Insert new verifications and return their IDs
+    return append_verifications(db, execution_id, verifications, execution_data)
 
 
 def append_verifications(
     db, execution_id: str, verifications: List[Any], execution_data: Dict[str, Any]
-) -> None:
+) -> List[str]:
     """Append verifications to an execution without removing existing ones.
 
     Args:
@@ -152,10 +187,27 @@ def append_verifications(
         execution_id: The execution ID (database UUID from traces.id)
         verifications: List of VerificationResult model instances to append
         execution_data: Dict with task_id and benchmark_run_id for inheritance
+
+    Returns:
+        List of verification IDs that were appended
     """
+    verification_ids = []
+    
     for verification in verifications:
+        # Handle verifier_trace if present (must get it before model_dump converts it to dict)
+        verifier_trace_id = None
+        if hasattr(verification, "verifier_trace") and verification.verifier_trace:
+            # Insert verifier trace into agent_traces table and get its UUID
+            verifier_trace_id, _ = agent_trace_operations.insert_agent_trace(
+                db, verification.verifier_trace
+            )
+        
         # Convert VerificationResult model to dict
         v_data = verification.model_dump(exclude_unset=True)
+        
+        # Remove verifier_trace from data since it was already handled
+        v_data.pop("verifier_trace", None)
+        
         # Note: trace_id in verification_results table is a foreign key to traces.id (the execution)
         v_data["trace_id"] = execution_id
 
@@ -168,17 +220,29 @@ def append_verifications(
         v_query = """
             INSERT INTO verification_results (
                 verification_id, trace_id, task_id, benchmark_run_id,
-                type, score, reason, output_files, metadata
+                type, score, reason, output_files, verifier_trace_id,
+                started_at, ended_at, duration_ms, metadata
             )
             VALUES (
                 %(verification_id)s, %(trace_id)s, %(task_id)s, %(benchmark_run_id)s,
-                %(type)s, %(score)s, %(reason)s, %(output_files)s, %(metadata)s
+                %(type)s, %(score)s, %(reason)s, %(output_files)s, %(verifier_trace_id)s,
+                %(started_at)s, %(ended_at)s, %(duration_ms)s, %(metadata)s
             )
         """
 
         # Handle optional fields with defaults
-        for field in ["output_files", "metadata", "reason"]:
+        for field in ["output_files", "metadata", "reason", "started_at", "ended_at", "duration_ms"]:
             if field not in v_data:
                 v_data[field] = None
+        
+        # Set verifier_trace_id
+        v_data["verifier_trace_id"] = verifier_trace_id
+        
+        # Convert metadata dict to JSON string for JSONB column
+        if v_data.get("metadata") and isinstance(v_data["metadata"], dict):
+            v_data["metadata"] = json.dumps(v_data["metadata"])
 
         db.execute(v_query, v_data)
+        verification_ids.append(v_data["verification_id"])
+    
+    return verification_ids

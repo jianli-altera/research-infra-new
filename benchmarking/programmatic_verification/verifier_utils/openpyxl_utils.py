@@ -12,7 +12,9 @@ from typing import Dict
 import numpy as np
 from openpyxl import load_workbook
 from openpyxl.styles import Border, PatternFill, Side
-from programmatic_verification.spreadjs_to_ooxml import ensure_ooxml_compliance
+from benchmarking.programmatic_verification.spreadjs_to_ooxml import (
+    ensure_ooxml_compliance,
+)
 
 logger = logging.getLogger(__name__)
 

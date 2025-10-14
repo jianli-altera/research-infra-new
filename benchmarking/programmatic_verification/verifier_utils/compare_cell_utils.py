@@ -3,7 +3,7 @@
 from typing import Any
 
 from fuzzywuzzy import fuzz
-from programmatic_verification.workbook_proxy import Cell
+from benchmarking.programmatic_verification.workbook_proxy import Cell
 
 
 def has_formula(cell: Cell) -> bool:

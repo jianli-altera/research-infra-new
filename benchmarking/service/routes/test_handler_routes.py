@@ -8,8 +8,9 @@ import modal
 from fastapi import APIRouter, Body, File, Form, Query, UploadFile
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
-from service.constants import SHORTCUT_RUNNER_APP_NAME
-from service.database import BenchmarkDatabase
+
+from benchmarking.service.constants import SHORTCUT_RUNNER_APP_NAME
+from benchmarking.service.database import BenchmarkDatabase
 
 # Create router instance
 test_handler_router = APIRouter()

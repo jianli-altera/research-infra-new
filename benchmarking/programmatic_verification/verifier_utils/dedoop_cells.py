@@ -2,7 +2,7 @@
 
 from typing import List
 
-from programmatic_verification.workbook_proxy import Cell
+from benchmarking.programmatic_verification.workbook_proxy import Cell
 
 
 def dedupe_cells_by_coordinate(cells: List[Cell]) -> List[Cell]:

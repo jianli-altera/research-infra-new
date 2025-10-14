@@ -46,7 +46,7 @@ def bulk_read_sheet_cells(
         cells = bulk_read_sheet_cells(workbook, "Sheet1", filter_coords={(1, 1), (2, 3)})
     """
     # Import Cell here to avoid circular import
-    from programmatic_verification.workbook_proxy import Cell
+    from benchmarking.programmatic_verification.workbook_proxy import Cell
 
     if sheet_name not in workbook_proxy.value_wb.sheetnames:
         logger.warning(f"Sheet '{sheet_name}' not found in workbook")
@@ -140,7 +140,7 @@ def create_empty_cell(sheet_name: str, row: int, column: int):  # Returns Cell
         Cell object with None values
     """
     # Import Cell here to avoid circular import
-    from programmatic_verification.workbook_proxy import Cell
+    from benchmarking.programmatic_verification.workbook_proxy import Cell
 
     coordinate = f"{get_column_letter(column)}{row}"
     return Cell(

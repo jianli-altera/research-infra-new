@@ -4,12 +4,12 @@ This module provides functions for converting raw database query results
 into properly typed Pydantic model instances.
 """
 
-from typing import List, Dict, Any, Optional, Union
+from typing import Any, Dict, List, Optional, Union
 
 from fundamental_ocean.models import (
+    AgentTrace,
     BenchmarkExecutionResponse,
     UserExecutionResponse,
-    AgentTrace,
     VerificationResultResponse,
 )
 
@@ -95,9 +95,27 @@ def convert_verifications(
             v["verifier_trace"] = AgentTrace.model_validate(
                 v.pop("verifier_agent_trace")
             )
-        # Map verification_metadata to metadata
+        # Map database column names to model field names
+        if "verification_type" in v:
+            v["type"] = v.pop("verification_type")
         if "verification_metadata" in v:
             v["metadata"] = v.pop("verification_metadata")
+        if "verification_started_at" in v:
+            v["started_at"] = v.pop("verification_started_at")
+        if "verification_ended_at" in v:
+            v["ended_at"] = v.pop("verification_ended_at")
+        if "verification_duration_ms" in v:
+            v["duration_ms"] = v.pop("verification_duration_ms")
+
+        # Convert datetime objects to ISO format strings for Pydantic models
+        for datetime_field in ["started_at", "ended_at"]:
+            if (
+                datetime_field in v
+                and v[datetime_field]
+                and hasattr(v[datetime_field], "isoformat")
+            ):
+                v[datetime_field] = v[datetime_field].isoformat()
+
         verifications.append(VerificationResultResponse.model_validate(v))
 
     return verifications
@@ -122,6 +140,7 @@ def prepare_execution_data(result: Dict[str, Any]) -> Dict[str, Any]:
         ended_at = ended_at.isoformat()
 
     return {
+        "id": result.get("id"),
         "output_files": result.get("output_files"),
         "code_execution_environment": result.get("code_execution_environment"),
         "started_at": started_at,
@@ -176,6 +195,7 @@ def create_benchmark_execution_response(
     """
     benchmark_data = {
         **execution_data,
+        "id": result.get("id"),
         "benchmark_run_id": result.get("benchmark_run_id", ""),
         "task_id": result.get("task_id", ""),
         "verification_ids": result.get("verification_ids"),

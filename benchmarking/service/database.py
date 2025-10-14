@@ -5,11 +5,13 @@ Database utilities for storing benchmark scores in PostgreSQL
 import json
 import logging
 import os
+import uuid
 from datetime import datetime
 from typing import Dict, List, Optional
 
 import asyncpg
-from type.event import ScoreDataPoint
+
+from benchmarking.type.event import ScoreDataPoint
 
 logger = logging.getLogger(__name__)
 
@@ -1023,7 +1025,6 @@ class BenchmarkDatabase:
         Returns:
             Generated benchmark ID or None on failure
         """
-        import uuid
         from datetime import datetime
 
         # Generate unique ID

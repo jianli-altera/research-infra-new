@@ -5,7 +5,9 @@ from typing import Any, NamedTuple, Optional
 import openpyxl
 import pandas as pd
 from openpyxl import Workbook
-from programmatic_verification.spreadjs_to_ooxml import ensure_ooxml_compliance
+from benchmarking.programmatic_verification.spreadjs_to_ooxml import (
+    ensure_ooxml_compliance,
+)
 
 logger = logging.getLogger(__name__)
 

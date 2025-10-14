@@ -4,11 +4,11 @@ from datetime import datetime, timedelta, timezone
 from typing import List, Optional
 from urllib.parse import quote
 
-from service.database import BenchmarkDatabase
+from benchmarking.service.database import BenchmarkDatabase
 from fastapi import APIRouter, Query
 from fastapi.responses import JSONResponse, StreamingResponse
 from pydantic import BaseModel
-from type.event import ScoreDataPoint
+from benchmarking.type.event import ScoreDataPoint
 
 # Create router instance
 visualization_router = APIRouter()

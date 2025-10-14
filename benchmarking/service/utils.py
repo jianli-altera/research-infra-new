@@ -9,7 +9,7 @@ from typing import Dict, List, Literal, Optional
 
 import modal
 from pydantic import BaseModel, Field, model_validator
-from type.event import ShortcutRunnerResult
+from benchmarking.type.event import ShortcutRunnerResult
 
 from .database import BenchmarkDatabase
 

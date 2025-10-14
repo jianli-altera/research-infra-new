@@ -3,11 +3,11 @@ import os
 import uuid
 from pathlib import Path
 
-from service.agents.diff_agent import (
+from benchmarking.service.agents.diff_agent import (
     DiffConfig,
     run_diff_comparison,
 )
-from service.database import BenchmarkDatabase
+from benchmarking.service.database import BenchmarkDatabase
 
 
 async def run_golden_diff_for_task(

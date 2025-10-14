@@ -127,13 +127,6 @@ def print_execution_summary(results: List[Union[BenchmarkExecutionResponse, User
             file=sys.stderr,
         )
 
-    # Output files statistics
-    executions_with_outputs = [r for r in results if r.output_files]
-    if executions_with_outputs:
-        total_output_files = sum(len(r.output_files) for r in executions_with_outputs if r.output_files)
-        avg_output_files = total_output_files / len(executions_with_outputs)
-        print(f"   Avg output files per execution: {avg_output_files:.1f}", file=sys.stderr)
-
     print(f"   Time: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}", file=sys.stderr)
     print("", file=sys.stderr)
 

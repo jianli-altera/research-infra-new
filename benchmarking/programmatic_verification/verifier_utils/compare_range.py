@@ -2,15 +2,17 @@
 
 from typing import Optional, Tuple
 
-from programmatic_verification.verifier_utils.compare_cell_utils import (
+from benchmarking.programmatic_verification.verifier_utils.compare_cell_utils import (
     exact_value_score,
 )
-from programmatic_verification.verifier_utils.compare_types import (
+from benchmarking.programmatic_verification.verifier_utils.compare_types import (
     ComparatorFunction,
     CompareResult,
 )
-from programmatic_verification.verifier_utils.get_range_tuple import get_range_tuple
-from programmatic_verification.workbook_proxy import Cell, WorkbookProxy
+from benchmarking.programmatic_verification.verifier_utils.get_range_tuple import (
+    get_range_tuple,
+)
+from benchmarking.programmatic_verification.workbook_proxy import Cell, WorkbookProxy
 
 
 def compare_ranges(

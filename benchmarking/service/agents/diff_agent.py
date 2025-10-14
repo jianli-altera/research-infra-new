@@ -3,7 +3,7 @@ import logging
 import os
 from dataclasses import dataclass
 
-from runners.playwright_runner import ShortcutRunner
+from benchmarking.runners.playwright_runner import ShortcutRunner
 
 
 @dataclass

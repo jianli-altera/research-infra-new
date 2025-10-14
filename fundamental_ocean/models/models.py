@@ -1,4 +1,5 @@
 from typing import Any
+
 from pydantic import BaseModel, Field
 
 # ============================================================================
@@ -8,7 +9,7 @@ from pydantic import BaseModel, Field
 
 class AgentTrace(BaseModel):
     agent_name: str  # verifier, shortcut, longcut
-    trace_id: str
+    trace_id: str | None = None  # Reference to the parent trace
     message_history: list[dict[str, Any]]
     langgraph_trace: Any | None = None
     tools: dict[str, Any] | None = None
@@ -17,7 +18,7 @@ class AgentTrace(BaseModel):
 
 class VerificationResult(BaseModel):
     verification_id: str  # e.g., "verification_0"
-    trace_id: str  # Reference to the parent trace
+    trace_id: str | None = None  # Reference to the parent trace
     task_id: str  # e.g., "Task_35"
     benchmark_run_id: str  # e.g., "benchmark_20250905_173344_986a1a5c"
     type: str | None = None  # human, agent, programmatic
@@ -111,6 +112,7 @@ class VerificationResultResponse(VerificationResult):
 
 
 class BenchmarkExecutionResponse(BenchmarkExecution):
+    id: str
     verifications: list[VerificationResultResponse] | None = (
         None  # Full verification results
     )
@@ -124,6 +126,7 @@ class BenchmarkExecutionResponse(BenchmarkExecution):
 
 
 class UserExecutionResponse(UserExecution):
+    id: str
     execution_analyses: ExecutionAnalysis | None = None
 
 

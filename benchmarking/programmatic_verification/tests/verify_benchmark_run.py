@@ -27,31 +27,31 @@ import time
 import traceback
 from pathlib import Path
 
-from programmatic_verification.tests.download_benchmark_run_tasks import (
+from benchmarking.programmatic_verification.tests.download_benchmark_run_tasks import (
     download_benchmark_run_tasks,
 )
-from programmatic_verification.tests.logging_config import (
+from benchmarking.programmatic_verification.tests.logging_config import (
     suppress_verification_logging,
 )
-from programmatic_verification.verifier_definitions.verifier_accuracy import (
+from benchmarking.programmatic_verification.verifier_definitions.verifier_accuracy import (
     verify as verify_accuracy,
 )
-from programmatic_verification.verifier_definitions.verifier_hardcodes import (
+from benchmarking.programmatic_verification.verifier_definitions.verifier_hardcodes import (
     verify as verify_hardcodes,
 )
-from programmatic_verification.verifier_definitions.verifier_overwriting import (
+from benchmarking.programmatic_verification.verifier_definitions.verifier_overwriting import (
     verify as verify_overwriting,
 )
-from programmatic_verification.verifier_definitions.verifier_placement import (
+from benchmarking.programmatic_verification.verifier_definitions.verifier_placement import (
     verify as verify_placement,
 )
-from programmatic_verification.verifier_definitions.verifier_pure_signage import (
+from benchmarking.programmatic_verification.verifier_definitions.verifier_pure_signage import (
     verify as verify_pure_signage,
 )
-from programmatic_verification.verifier_definitions.verifier_root_cause import (
+from benchmarking.programmatic_verification.verifier_definitions.verifier_root_cause import (
     verify as verify_root_cause,
 )
-from programmatic_verification.verifier_definitions.verifier_spreadsheetbench import (
+from benchmarking.programmatic_verification.verifier_definitions.verifier_spreadsheetbench import (
     verify as verify_spreadsheetbench,
 )
 

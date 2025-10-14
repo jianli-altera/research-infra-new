@@ -1,9 +1,11 @@
 """Low-level database access interface (Layer 1)."""
 
+import traceback
+from contextlib import contextmanager
+from typing import Any, Dict, List, Optional, Tuple
+
 import psycopg2
 import psycopg2.extras
-from typing import List, Dict, Any, Optional, Tuple
-from contextlib import contextmanager
 
 
 class Database:
@@ -77,8 +79,8 @@ class Database:
                 # Convert RealDictRow to regular dicts
                 return [dict(row) for row in results]
 
-        except psycopg2.Error as e:
-            raise QueryError(f"Query execution failed: {e}")
+        except psycopg2.Error:
+            raise QueryError(f"Query execution failed: {traceback.format_exc()}")
 
     @contextmanager
     def transaction(self):

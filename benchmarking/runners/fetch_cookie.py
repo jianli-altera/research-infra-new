@@ -2,7 +2,11 @@ import asyncio
 import os
 
 from playwright.async_api import Page, async_playwright
-from runners.browser_utils import build_browser_context, page_retry, wait_for_loading
+from benchmarking.runners.browser_utils import (
+    build_browser_context,
+    page_retry,
+    wait_for_loading,
+)
 
 
 @page_retry

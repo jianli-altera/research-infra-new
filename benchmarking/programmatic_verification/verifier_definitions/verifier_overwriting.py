@@ -17,13 +17,15 @@ from typing import Tuple
 
 import numpy as np
 import pandas as pd
-from programmatic_verification.verifier_utils.dataframe_utils import (
+from benchmarking.programmatic_verification.verifier_utils.dataframe_utils import (
     align_multiple_dataframes,
     exceeds_tolerance,
     load_workbook_as_dataframes,
     to_numeric_array,
 )
-from programmatic_verification.verifier_utils.openpyxl_utils import apply_coloring
+from benchmarking.programmatic_verification.verifier_utils.openpyxl_utils import (
+    apply_coloring,
+)
 
 logger = logging.getLogger(__name__)
 

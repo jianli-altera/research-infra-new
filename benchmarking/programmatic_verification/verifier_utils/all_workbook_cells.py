@@ -5,7 +5,7 @@ Helper function to extract all used cells from a WorkbookProxy.
 import logging
 from typing import List
 
-from programmatic_verification.workbook_proxy import Cell, WorkbookProxy
+from benchmarking.programmatic_verification.workbook_proxy import Cell, WorkbookProxy
 
 from .bulk_read_utils import bulk_read_sheet_cells
 

@@ -4,7 +4,8 @@ from pathlib import Path
 
 from fastapi import APIRouter
 from fastapi.responses import FileResponse, JSONResponse
-from service.database import BenchmarkDatabase
+
+from benchmarking.service.database import BenchmarkDatabase
 
 helper_router = APIRouter()
 

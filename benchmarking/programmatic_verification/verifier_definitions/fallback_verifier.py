@@ -8,16 +8,16 @@ using numeric comparison with tolerance and formula presence checks.
 
 import logging
 
-from programmatic_verification.verifier_utils import (
+from benchmarking.programmatic_verification.verifier_utils import (
     compare_workbook_cell_addresses,
     equivalence_score,
     formula_presence_score,
     has_formula,
 )
-from programmatic_verification.verifier_utils.calc_input_golden_diff import (
+from benchmarking.programmatic_verification.verifier_utils.calc_input_golden_diff import (
     calc_input_golden_diff,
 )
-from programmatic_verification.workbook_proxy import WorkbookProxy
+from benchmarking.programmatic_verification.workbook_proxy import WorkbookProxy
 
 # Setup logging
 logger = logging.getLogger(__name__)

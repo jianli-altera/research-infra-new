@@ -22,12 +22,15 @@ def build_select_query(
     """
     query = """
     SELECT
-        t.id as trace_id,
+        t.id,
         t.trace_type,
         t.task_id,
         t.benchmark_run_id,
         t.agent_trace_id,
         t.code_execution_environment,
+        t.output_files,
+        t.metadata,
+        t.execution_context,
         t.started_at,
         t.ended_at,
         t.duration_ms,
@@ -59,9 +62,10 @@ def build_select_query(
 
     query += """
     GROUP BY t.id, t.trace_type, t.task_id, t.benchmark_run_id, t.agent_trace_id,
-             t.code_execution_environment, t.started_at, t.ended_at, t.duration_ms,
-             t.source, t.verification_ids, at.id, at.agent_name, at.trace_id,
-             at.message_history, at.tools, at.model, at.langgraph_trace, at.created_at
+             t.code_execution_environment, t.output_files, t.metadata, t.execution_context,
+             t.started_at, t.ended_at, t.duration_ms, t.source, t.verification_ids,
+             at.id, at.agent_name, at.trace_id, at.message_history, at.tools, at.model,
+             at.langgraph_trace, at.created_at
     """
 
     if having_clauses:

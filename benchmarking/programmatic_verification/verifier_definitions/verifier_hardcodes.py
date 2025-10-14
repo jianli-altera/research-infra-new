@@ -16,11 +16,13 @@ from typing import Tuple
 
 import numpy as np
 import pandas as pd
-from programmatic_verification.verifier_utils.dataframe_utils import (
+from benchmarking.programmatic_verification.verifier_utils.dataframe_utils import (
     align_multiple_dataframes,
 )
-from programmatic_verification.verifier_utils.openpyxl_utils import apply_coloring
-from programmatic_verification.workbook_proxy import WorkbookProxy
+from benchmarking.programmatic_verification.verifier_utils.openpyxl_utils import (
+    apply_coloring,
+)
+from benchmarking.programmatic_verification.workbook_proxy import WorkbookProxy
 
 logger = logging.getLogger(__name__)
 

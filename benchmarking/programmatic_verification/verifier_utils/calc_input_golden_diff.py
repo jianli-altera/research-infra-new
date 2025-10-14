@@ -5,17 +5,17 @@ Calculate the difference between the input and golden workbooks.
 import logging
 from typing import List
 
-from programmatic_verification.verifier_utils import (
+from benchmarking.programmatic_verification.verifier_utils import (
     compare_workbook_cell_addresses,
     dedupe_cells_by_coordinate,
 )
-from programmatic_verification.verifier_utils.all_workbook_cells import (
+from benchmarking.programmatic_verification.verifier_utils.all_workbook_cells import (
     get_all_used_cells,
 )
-from programmatic_verification.verifier_utils.compare_cell_utils import (
+from benchmarking.programmatic_verification.verifier_utils.compare_cell_utils import (
     exact_value_score,
 )
-from programmatic_verification.workbook_proxy import WorkbookProxy
+from benchmarking.programmatic_verification.workbook_proxy import WorkbookProxy
 
 logger = logging.getLogger(__name__)
 

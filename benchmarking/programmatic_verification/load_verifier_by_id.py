@@ -9,7 +9,9 @@ from typing import Callable, Tuple
 from openpyxl import Workbook
 
 # Import all verify functions from verifier_definitions
-from programmatic_verification.verifier_definitions.fallback_verifier import verify
+from benchmarking.programmatic_verification.verifier_definitions.fallback_verifier import (
+    verify,
+)
 
 # Setup logging
 logger = logging.getLogger(__name__)

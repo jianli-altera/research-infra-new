@@ -12,10 +12,13 @@ from typing import Dict, List, Optional, Tuple
 
 import boto3
 import modal
-from fundamental_ocean import Ocean
-from service.constants import SHORTCUT_RUNNER_APP_NAME
-from service.database import BenchmarkDatabase
-from service.utils import (
+from fastapi import APIRouter
+from fastapi.responses import JSONResponse
+from google.cloud import storage
+
+from benchmarking.service.constants import SHORTCUT_RUNNER_APP_NAME
+from benchmarking.service.database import BenchmarkDatabase
+from benchmarking.service.utils import (
     StartBenchmarkRequest,
     StartLongcutBenchmarkRequest,
     load_run_metadata,
@@ -23,10 +26,8 @@ from service.utils import (
     parse_run_timestamp,
     runs_cache,
 )
-from fastapi import APIRouter
-from fastapi.responses import JSONResponse
-from google.cloud import storage
-from type.event import LongcutPrompt, LongcutRunDefinition, TaskDefinition
+from benchmarking.type.event import LongcutPrompt, LongcutRunDefinition, TaskDefinition
+from fundamental_ocean import Ocean
 
 # Create router instance
 benchmark_router = APIRouter()

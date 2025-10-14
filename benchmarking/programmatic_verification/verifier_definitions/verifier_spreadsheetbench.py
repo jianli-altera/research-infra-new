@@ -17,8 +17,12 @@ from typing import Tuple
 
 import numpy as np
 import openpyxl
-from programmatic_verification.spreadjs_to_ooxml import ensure_ooxml_compliance
-from programmatic_verification.verifier_utils.openpyxl_utils import apply_coloring
+from benchmarking.programmatic_verification.spreadjs_to_ooxml import (
+    ensure_ooxml_compliance,
+)
+from benchmarking.programmatic_verification.verifier_utils.openpyxl_utils import (
+    apply_coloring,
+)
 
 logger = logging.getLogger(__name__)
 

@@ -39,7 +39,7 @@ import psycopg2
 from google.cloud import storage
 from psycopg2.extras import Json
 
-# Add parent directory to path to import from service module
+# Add parent directory to path to import from benchmarking.service module
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
 logging.basicConfig(

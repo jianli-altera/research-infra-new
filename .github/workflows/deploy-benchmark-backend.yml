@@ -12,15 +12,35 @@ on:
 jobs:
   deploy-benchmark-backend:
     runs-on: ubuntu-latest
-    env:
-      MODAL_TOKEN_ID: ${{ secrets.MODAL_TOKEN_ID }}
-      MODAL_TOKEN_SECRET: ${{ secrets.MODAL_TOKEN_SECRET }}
+    
     steps:
-      - uses: actions/checkout@v4
+      - name: Checkout code
+        uses: actions/checkout@v4
 
-      - name: Install the latest version of uv
-        uses: astral-sh/setup-uv@v6
+      - name: Set up Python
+        uses: actions/setup-python@v5
         with:
-          version: "latest"
-
-      - run: uv run --directory benchmarking bash ./service/deploy_dev.sh
+          python-version: '3.11'
+      
+      - name: Install Modal CLI
+        run: |
+          pip install --upgrade pip
+          pip install modal
+      
+      - name: Install project dependencies
+        run: |
+          pip install -e .
+          cd benchmarking
+          pip install -e . 
+      
+      - name: Authenticate with Modal
+        run: |
+          modal token set --token-id ${{ secrets.MODAL_TOKEN_ID }} --token-secret ${{ secrets.MODAL_TOKEN_SECRET }}
+        env:
+          MODAL_TOKEN_ID: ${{ secrets.MODAL_TOKEN_ID }}
+          MODAL_TOKEN_SECRET: ${{ secrets.MODAL_TOKEN_SECRET }}
+      
+      - name: Deploy benchmark backend
+        run: |
+          modal deploy benchmarking/service/main.py --env longdev
+          modal run --env longdev benchmarking/service/main.py::initialize_playwright_queue

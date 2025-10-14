@@ -3,8 +3,8 @@
 This module provides functions for building filter conditions from query parameters.
 """
 
-from typing import List, Optional, Tuple
 from datetime import datetime
+from typing import List, Optional, Tuple
 
 
 def build_filters(

@@ -2,17 +2,17 @@
 
 from typing import List, Optional
 
-from programmatic_verification.verifier_utils.compare_cell_utils import (
+from benchmarking.programmatic_verification.verifier_utils.compare_cell_utils import (
     exact_value_score,
 )
-from programmatic_verification.verifier_utils.compare_types import (
+from benchmarking.programmatic_verification.verifier_utils.compare_types import (
     ComparatorFunction,
     CompareResult,
 )
-from programmatic_verification.verifier_utils.get_cells_by_address_fast import (
+from benchmarking.programmatic_verification.verifier_utils.get_cells_by_address_fast import (
     get_cells_by_address_fast,
 )
-from programmatic_verification.workbook_proxy import Cell, WorkbookProxy
+from benchmarking.programmatic_verification.workbook_proxy import Cell, WorkbookProxy
 
 
 def compare_cell_list(

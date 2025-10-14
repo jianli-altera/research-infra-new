@@ -11,7 +11,7 @@ from urllib.parse import urlencode
 
 from dotenv import load_dotenv
 from playwright.async_api import BrowserContext, Page, async_playwright
-from runners.browser_utils import (
+from benchmarking.runners.browser_utils import (
     build_browser_context,
     enter_user_query,
     file_upload,
@@ -20,8 +20,8 @@ from runners.browser_utils import (
     upload_supplementary_files,
     wait_for_loading,
 )
-from runners.playwright_handlers import PlaywrightHandlers
-from type.event import ShortcutRunnerResult
+from benchmarking.runners.playwright_handlers import PlaywrightHandlers
+from benchmarking.type.event import ShortcutRunnerResult
 
 load_dotenv()
 
