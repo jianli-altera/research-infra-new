@@ -99,6 +99,15 @@ tool_session_map = Dict.from_name(
     "longcut-tool-session-map", create_if_missing=True
 )
 
+# Per-tool_call_id coordination for handling concurrent requests
+# Architecture: Each session gets a background response_router_task that continuously
+# drains the response_queue and routes messages to waiting callers based on tool_call_id.
+# This eliminates race conditions when multiple concurrent calls wait for responses.
+pending_tool_calls: dict[str, asyncio.Future] = {}
+pending_tool_calls_lock = asyncio.Lock()
+active_routers: set[str] = set()  # Track which sessions have active routers
+active_routers_lock = asyncio.Lock()
+
 logger.info("Modal Dicts and Queue initialized successfully")
 
 
@@ -130,6 +139,25 @@ async def cleanup_session(session_id: str, reason: str = "unknown") -> None:
         reason: Reason for cleanup (for logging)
     """
     logger.info(f"Cleaning up session {session_id} with reason: {reason}")
+
+    # Cancel any pending futures for this session to fail fast instead of timing out
+    async with pending_tool_calls_lock:
+        cancelled_count = 0
+        for tool_call_id in list(pending_tool_calls.keys()):
+            # Check if this tool_call_id belongs to this session
+            mapped_session_id = await tool_session_map.get.aio(tool_call_id)
+            if mapped_session_id == session_id:
+                future = pending_tool_calls.pop(tool_call_id, None)
+                if future and not future.done():
+                    future.set_exception(
+                        HTTPException(
+                            status_code=410,
+                            detail=f"Session {session_id} was deleted: {reason}"
+                        )
+                    )
+                    cancelled_count += 1
+        if cancelled_count > 0:
+            logger.info(f"Cancelled {cancelled_count} pending futures for session {session_id}")
 
     await pop_or_none(session_initial_checkpoint_dict, session_id)
     await pop_or_none(session_heartbeat_dict, session_id)
@@ -259,6 +287,103 @@ async def send_sqs_job(
 
     logger.info(f"AWS resources set up for session {session_id} (SQS and DDB updated)")
 
+async def ensure_router_running(session_id: str) -> None:
+    """
+    Ensure a response router is running for the given session.
+    Idempotent - safe to call multiple times.
+    """
+    async with active_routers_lock:
+        if session_id not in active_routers:
+            asyncio.create_task(response_router_task(session_id))
+            logger.info(f"Started response router task for session {session_id}")
+
+async def response_router_task(session_id: str):
+    """
+    Background task that continuously drains the response queue and routes
+    messages to the correct waiting tool call based on tool_call_id.
+    One router per session to handle session-partitioned queues.
+    """
+    # Register this router
+    async with active_routers_lock:
+        if session_id in active_routers:
+            logger.warning(f"Router already exists for session {session_id}, exiting duplicate")
+            return
+        active_routers.add(session_id)
+    
+    logger.info(f"Starting response router for session {session_id}")
+    
+    # Track messages we've seen to avoid infinite retry loops
+    message_retry_counts: dict[str, int] = {}
+    MAX_RETRIES = 5
+    
+    try:
+        while True:
+            # Check if session still exists
+            if not await session_dict.get.aio(session_id):
+                logger.info(f"Session {session_id} no longer exists, stopping response router")
+                break
+            
+            try:
+                # Non-blocking check with short timeout
+                message = await response_queue.get.aio(
+                    partition=session_id,
+                    timeout=3,
+                    block=True
+                )
+                
+                if not message:
+                    continue
+                
+                tool_call_id = message.get("tool_call_id")
+                if not tool_call_id:
+                    logger.warning(f"Response message missing tool_call_id: {message}")
+                    continue
+                
+                # Route to the correct waiter
+                async with pending_tool_calls_lock:
+                    future = pending_tool_calls.get(tool_call_id)
+                
+                if future and not future.done():
+                    future.set_result(message)
+                    logger.debug(f"Routed response for tool_call_id {tool_call_id}")
+                    # Clear retry count on success
+                    message_retry_counts.pop(tool_call_id, None)
+                else:
+                    # No waiter found - may have timed out or not registered yet
+                    retry_count = message_retry_counts.get(tool_call_id, 0)
+                    
+                    if retry_count >= MAX_RETRIES:
+                        # Drop message after max retries to prevent infinite loops
+                        logger.warning(
+                            f"Dropping response for tool_call_id {tool_call_id} after {retry_count} retries. "
+                            f"Waiter likely timed out or never registered."
+                        )
+                        message_retry_counts.pop(tool_call_id, None)
+                    else:
+                        # Put back and retry with exponential backoff
+                        message_retry_counts[tool_call_id] = retry_count + 1
+                        backoff = 0.1 * (2 ** retry_count)  # 0.1s, 0.2s, 0.4s, 0.8s, 1.6s
+                        logger.debug(
+                            f"No waiter for tool_call_id {tool_call_id} (retry {retry_count + 1}/{MAX_RETRIES}), "
+                            f"putting message back with {backoff:.1f}s backoff"
+                        )
+                        await response_queue.put.aio(message, partition=session_id)
+                        await asyncio.sleep(backoff)
+                    
+            except queue.Empty:
+                continue
+            except Exception as e:
+                logger.error(f"Error in response router for session {session_id}: {e}")
+                await asyncio.sleep(1)  # Back off on errors
+                
+    except Exception as e:
+        logger.error(f"Response router crashed for session {session_id}: {e}")
+    finally:
+        # Unregister this router
+        async with active_routers_lock:
+            active_routers.discard(session_id)
+        logger.info(f"Response router stopped for session {session_id}")
+
 async def wait_for_queue(q: Queue, session_id: str,  timeout_seconds = 300) -> dict:
     """
     Generically waits for a message in a queue.
@@ -286,17 +411,44 @@ async def wait_for_tool_call(
 ) -> dict:
     """
     Wait for a response queue message from VM for tool call.
+    Uses per-tool_call_id futures to handle concurrent calls correctly.
     """
-    message = await wait_for_queue(response_queue, session_id, timeout_seconds)
-    if (
-        message.get("message_type") == "response"
-        and message.get("tool_call_id") == tool_call_id
-    ):
-        logger.info(f"Received response for tool_call_id {tool_call_id}")
-        return message.get("payload", {})
-    else:
-        logger.error(f"Received response for tool_call_id {tool_call_id} but it was not the expected response: {message}")
-        raise HTTPException(status_code=400, detail=f"Received response for tool_call_id {tool_call_id} but it was not the expected response")
+    # Ensure response router is running for this session
+    # This handles cases where sessions were connected before deployment
+    await ensure_router_running(session_id)
+    
+    # Create a future for this specific tool call
+    future = asyncio.get_event_loop().create_future()
+    
+    async with pending_tool_calls_lock:
+        pending_tool_calls[tool_call_id] = future
+    
+    try:
+        # Wait for the response router to deliver the message
+        message = await asyncio.wait_for(future, timeout=timeout_seconds)
+        
+        if (
+            message.get("message_type") == "response"
+            and message.get("tool_call_id") == tool_call_id
+        ):
+            logger.info(f"Received response for tool_call_id {tool_call_id}")
+            return message.get("payload", {})
+        else:
+            logger.error(f"Received unexpected message for tool_call_id {tool_call_id}: {message}")
+            raise HTTPException(
+                status_code=400, 
+                detail=f"Received unexpected response for tool_call_id {tool_call_id}"
+            )
+            
+    except asyncio.TimeoutError:
+        logger.warning(f"Timeout waiting for tool_call_id {tool_call_id} after {timeout_seconds}s")
+        raise asyncio.TimeoutError(
+            f"Timeout waiting for tool_call_id {tool_call_id} after {timeout_seconds}s"
+        )
+    finally:
+        # Clean up the future from the pending dict
+        async with pending_tool_calls_lock:
+            pending_tool_calls.pop(tool_call_id, None)
 
 async def wait_for_result(session_id: str, timeout_seconds = 300) -> dict:
     """
@@ -864,6 +1016,9 @@ async def events(session_id: str):
         # Update session status and prepare initial checkpoint
         session["status"] = "connected"
         await session_dict.put.aio(session_id, session)
+
+        # Start response router task for this session
+        await ensure_router_running(session_id)
 
         # Generate initial checkpoint ID and map it
         initial_checkpoint_id = await create_tool_call_mapping(session_id)
