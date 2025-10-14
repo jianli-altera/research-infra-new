@@ -221,14 +221,21 @@ class ExecutionQueries:
         """Create a new execution with optional verifications.
 
         Args:
-            execution: BenchmarkExecution or UserExecution model instance (must include agent_trace)
+            execution: BenchmarkExecution or UserExecution model instance (agent_trace is optional)
             verifications: Optional list of VerificationResult model instances to create atomically
 
         Returns:
             CreatedExecution with database-generated ID and key fields
 
         Example:
-            # Create execution without verifications
+            # Create execution without agent_trace or verifications
+            execution = BenchmarkExecution(
+                benchmark_run_id="benchmark_20250101_120000_abc12345",
+                task_id="Task_1"
+            )
+            result = ocean.executions.create(execution)
+
+            # Create execution with agent_trace
             execution = BenchmarkExecution(
                 benchmark_run_id="benchmark_20250101_120000_abc12345",
                 task_id="Task_1",
@@ -265,11 +272,7 @@ class ExecutionQueries:
             trace_type = "user"  # Manual user interaction
             source = "user"
 
-        # Agent trace is required
-        if not execution.agent_trace:
-            raise ValueError("agent_trace is required for all executions")
-
-        # Extract agent_trace as a model (will be inserted by helper function)
+        # Extract agent_trace as a model (will be inserted by helper function if provided)
         agent_trace = execution.agent_trace
 
         # Prepare data for insertion by converting the execution model to a dictionary
@@ -301,19 +304,19 @@ class ExecutionQueries:
                 # Convert Python dict to JSON string for database compatibility
                 data[field] = json.dumps(data[field])
 
-        # Always use a transaction since we need to insert agent_trace first
+        # Always use a transaction for consistency
         with self.db.transaction():
-            # Insert agent_trace first and get its ID and trace_id using the helper function
-            agent_trace_id, trace_id = agent_trace_operations.insert_agent_trace(
-                self.db, agent_trace
-            )
+            # Insert agent_trace if provided and get its ID and trace_id
+            if agent_trace is not None:
+                agent_trace_id, trace_id = agent_trace_operations.insert_agent_trace(
+                    self.db, agent_trace
+                )
+                data["agent_trace_id"] = agent_trace_id
+            else:
+                data["agent_trace_id"] = None
+                trace_id = None
 
-            # Add agent_trace_id to the traces data
-            data["agent_trace_id"] = agent_trace_id
-
-            # Build INSERT query with all required and optional fields including agent_trace_id
-            # The query uses parameterized placeholders (%(field_name)s) to prevent SQL injection
-            # RETURNING * gives us back the inserted row with generated ID and timestamps
+            # Insert execution into traces table
             query = """
                 INSERT INTO traces (
                     trace_type, source, benchmark_run_id, task_id,
@@ -326,19 +329,18 @@ class ExecutionQueries:
                 RETURNING *
             """
 
-            # Execute the INSERT query with the prepared data
             result = self.db.execute(query, data)
             if not result or len(result) == 0:
                 raise Exception("Failed to create execution")
 
             created_execution = CreatedExecution(
                 id=result[0]["id"],
-                trace_id=trace_id,  # Use the actual trace_id (may be auto-generated)
+                trace_id=trace_id,
                 benchmark_run_id=getattr(execution, "benchmark_run_id", None),
                 task_id=getattr(execution, "task_id", None),
             )
 
-            # Create all verifications linked to this execution if provided
+            # Insert verifications if provided
             if verifications:
                 verification_ids = verification_operations.create_verifications(
                     self.db, created_execution.id, verifications, execution

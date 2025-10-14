@@ -1,13 +1,22 @@
 """Summary statistics for CLI output."""
 
 import sys
-from typing import List, Dict, Any, Union
 from datetime import datetime
+from typing import Any, Dict, List, Union
 
-from fundamental_ocean.models import TaskResponse, VerificationResultResponse, BenchmarkExecutionResponse, UserExecutionResponse, ExecutionAnalysisResponse
+from fundamental_ocean.models import (
+    BenchmarkExecutionResponse,
+    ExecutionAnalysisResponse,
+    TaskResponse,
+    UserExecutionResponse,
+    VerificationResultResponse,
+)
 
 
-def print_execution_summary(results: List[Union[BenchmarkExecutionResponse, UserExecutionResponse]], filters: Dict[str, Any]) -> None:
+def print_execution_summary(
+    results: List[Union[BenchmarkExecutionResponse, UserExecutionResponse]],
+    filters: Dict[str, Any],
+) -> None:
     """Print summary statistics for execution query results.
 
     Args:
@@ -17,7 +26,9 @@ def print_execution_summary(results: List[Union[BenchmarkExecutionResponse, User
     if not results:
         print("\n📊 Query Summary:", file=sys.stderr)
         print("   Results: 0", file=sys.stderr)
-        print(f"   Time: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}", file=sys.stderr)
+        print(
+            f"   Time: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}", file=sys.stderr
+        )
         print("", file=sys.stderr)
         return
 
@@ -43,19 +54,28 @@ def print_execution_summary(results: List[Union[BenchmarkExecutionResponse, User
         print(f"   Filters: {', '.join(filter_strs)}", file=sys.stderr)
 
     # Separate benchmark and user executions
-    benchmark_executions = [r for r in results if isinstance(r, BenchmarkExecutionResponse)]
+    benchmark_executions = [
+        r for r in results if isinstance(r, BenchmarkExecutionResponse)
+    ]
     user_executions = [r for r in results if isinstance(r, UserExecutionResponse)]
 
     # Source breakdown
     if benchmark_executions and user_executions:
-        print(f"   Sources: benchmark={len(benchmark_executions)}, user={len(user_executions)}", file=sys.stderr)
+        print(
+            f"   Sources: benchmark={len(benchmark_executions)}, user={len(user_executions)}",
+            file=sys.stderr,
+        )
     elif benchmark_executions:
         print("   Source: benchmark", file=sys.stderr)
     elif user_executions:
         print("   Source: user", file=sys.stderr)
 
     # Verification score statistics (only for benchmark executions)
-    benchmark_scores = [r.avg_verification_score for r in benchmark_executions if r.avg_verification_score is not None]
+    benchmark_scores = [
+        r.avg_verification_score
+        for r in benchmark_executions
+        if r.avg_verification_score is not None
+    ]
     if benchmark_scores:
         avg_score = sum(benchmark_scores) / len(benchmark_scores)
         min_score = min(benchmark_scores)
@@ -117,7 +137,11 @@ def print_execution_summary(results: List[Union[BenchmarkExecutionResponse, User
             )
 
     # Verification count statistics (for benchmark executions)
-    verification_counts = [r.verification_count for r in benchmark_executions if r.verification_count is not None]
+    verification_counts = [
+        r.verification_count
+        for r in benchmark_executions
+        if r.verification_count is not None
+    ]
     if verification_counts:
         avg_verifications = sum(verification_counts) / len(verification_counts)
         min_verifications = min(verification_counts)
@@ -141,7 +165,9 @@ def print_task_summary(results: List[TaskResponse], filters: Dict[str, Any]) -> 
     if not results:
         print("\n📊 Query Summary:", file=sys.stderr)
         print("   Results: 0", file=sys.stderr)
-        print(f"   Time: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}", file=sys.stderr)
+        print(
+            f"   Time: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}", file=sys.stderr
+        )
         print("", file=sys.stderr)
         return
 
@@ -224,7 +250,10 @@ def print_task_summary(results: List[TaskResponse], filters: Dict[str, Any]) -> 
                 if min_id == max_id:
                     print(f"   Task ID: Task_{min_id}", file=sys.stderr)
                 else:
-                    print(f"   Task ID range: Task_{min_id} - Task_{max_id}", file=sys.stderr)
+                    print(
+                        f"   Task ID range: Task_{min_id} - Task_{max_id}",
+                        file=sys.stderr,
+                    )
         except Exception:
             # If parsing fails, just show count
             pass
@@ -233,13 +262,19 @@ def print_task_summary(results: List[TaskResponse], filters: Dict[str, Any]) -> 
     creation_dates = [task.created_at for task in results if task.created_at]
     if creation_dates:
         try:
-            parsed_dates = [datetime.fromisoformat(date.replace('Z', '+00:00')) for date in creation_dates]
+            parsed_dates = [
+                datetime.fromisoformat(date.replace("Z", "+00:00"))
+                for date in creation_dates
+            ]
             min_date = min(parsed_dates)
             max_date = max(parsed_dates)
             if min_date.date() == max_date.date():
                 print(f"   Created: {min_date.strftime('%Y-%m-%d')}", file=sys.stderr)
             else:
-                print(f"   Created: {min_date.strftime('%Y-%m-%d')} - {max_date.strftime('%Y-%m-%d')}", file=sys.stderr)
+                print(
+                    f"   Created: {min_date.strftime('%Y-%m-%d')} - {max_date.strftime('%Y-%m-%d')}",
+                    file=sys.stderr,
+                )
         except Exception:
             # If date parsing fails, skip this section
             pass
@@ -248,7 +283,9 @@ def print_task_summary(results: List[TaskResponse], filters: Dict[str, Any]) -> 
     print("", file=sys.stderr)
 
 
-def print_analysis_summary(results: List[ExecutionAnalysisResponse], filters: Dict[str, Any]) -> None:
+def print_analysis_summary(
+    results: List[ExecutionAnalysisResponse], filters: Dict[str, Any]
+) -> None:
     """Print summary statistics for execution analysis query results.
 
     Args:
@@ -258,11 +295,16 @@ def print_analysis_summary(results: List[ExecutionAnalysisResponse], filters: Di
     if not results:
         print("\n📊 Query Summary:", file=sys.stderr)
         print("   Results: 0", file=sys.stderr)
-        print(f"   Time: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}", file=sys.stderr)
+        print(
+            f"   Time: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}", file=sys.stderr
+        )
         print("", file=sys.stderr)
         return
 
-def print_verification_summary(results: List[VerificationResultResponse], filters: Dict[str, Any]) -> None:
+
+def print_verification_summary(
+    results: List[VerificationResultResponse], filters: Dict[str, Any]
+) -> None:
     """Print summary statistics for verification query results.
 
     Args:
@@ -272,7 +314,9 @@ def print_verification_summary(results: List[VerificationResultResponse], filter
     if not results:
         print("\n📊 Query Summary:", file=sys.stderr)
         print("   Results: 0", file=sys.stderr)
-        print(f"   Time: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}", file=sys.stderr)
+        print(
+            f"   Time: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}", file=sys.stderr
+        )
         print("", file=sys.stderr)
         return
 

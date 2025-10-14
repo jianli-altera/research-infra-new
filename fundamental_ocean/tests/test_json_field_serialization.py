@@ -17,8 +17,7 @@ test_unicode_and_special_chars: Validates special characters in JSON fields
 uv run pytest fundamental_ocean/tests/test_json_field_serialization.py -v -s
 """
 
-import pytest
-from fundamental_ocean.models import BenchmarkExecution, AgentTrace
+from fundamental_ocean.models import AgentTrace, BenchmarkExecution
 
 
 class TestAgentTraceJSONFields:
@@ -75,17 +74,22 @@ class TestAgentTraceJSONFields:
 
         # Verify structure is preserved
         assert fetched.agent_trace.message_history[0]["role"] == "system"
-        assert fetched.agent_trace.message_history[1]["metadata"]["timestamp"] == "2025-01-01T00:00:00Z"
-        assert fetched.agent_trace.message_history[2]["tool_calls"][0]["id"] == "call_123"
+        assert (
+            fetched.agent_trace.message_history[1]["metadata"]["timestamp"]
+            == "2025-01-01T00:00:00Z"
+        )
+        assert (
+            fetched.agent_trace.message_history[2]["tool_calls"][0]["id"] == "call_123"
+        )
         assert fetched.agent_trace.message_history[3]["tool_call_id"] == "call_123"
 
     def test_tools_dict_serialization(
         self, ocean, test_execution_data, unique_id, cleanup_execution
     ):
-        """Test that tools (dict) is properly stored and retrieved."""
-        # Create execution with tools dict
-        tools_dict = {
-            "read_file": {
+        """Test that tools (list) is properly stored and retrieved."""
+        # Create execution with tools list
+        tools_list = [
+            {
                 "name": "read_file",
                 "description": "Read contents of a file",
                 "parameters": {
@@ -96,7 +100,7 @@ class TestAgentTraceJSONFields:
                     "required": ["file_path"],
                 },
             },
-            "write_file": {
+            {
                 "name": "write_file",
                 "description": "Write contents to a file",
                 "parameters": {
@@ -108,14 +112,14 @@ class TestAgentTraceJSONFields:
                     "required": ["file_path", "contents"],
                 },
             },
-        }
+        ]
 
         test_execution_data["agent_trace"] = AgentTrace(
             agent_name="test_agent",
             trace_id=f"trace_{unique_id}",
             message_history=[],
             model="gpt-4",
-            tools=tools_dict,
+            tools=tools_list,
         )
 
         execution = BenchmarkExecution(**test_execution_data)
@@ -127,15 +131,20 @@ class TestAgentTraceJSONFields:
         assert fetched is not None
         assert fetched.agent_trace is not None
         assert fetched.agent_trace.tools is not None
-        assert isinstance(fetched.agent_trace.tools, dict)
-        assert "read_file" in fetched.agent_trace.tools
-        assert "write_file" in fetched.agent_trace.tools
-        assert fetched.agent_trace.tools["read_file"]["name"] == "read_file"
+        assert isinstance(fetched.agent_trace.tools, list)
+        assert len(fetched.agent_trace.tools) == 2
+
+        # Find tools by name
+        tool_names = [tool["name"] for tool in fetched.agent_trace.tools]
+        assert "read_file" in tool_names
+        assert "write_file" in tool_names
+
+        read_file_tool = next(
+            t for t in fetched.agent_trace.tools if t["name"] == "read_file"
+        )
+        assert read_file_tool["name"] == "read_file"
         assert (
-            fetched.agent_trace.tools["read_file"]["parameters"]["properties"][
-                "file_path"
-            ]["type"]
-            == "string"
+            read_file_tool["parameters"]["properties"]["file_path"]["type"] == "string"
         )
 
     def test_langgraph_trace_serialization(
@@ -224,7 +233,9 @@ class TestTraceJSONFields:
         assert fetched.metadata["config"]["use_cache"] is True
         assert fetched.metadata["config"]["retries"] == [1, 2, 5, 10]
         assert fetched.metadata["tags"] == ["test", "integration", "json"]
-        assert fetched.metadata["nested"]["level1"]["level2"]["level3"]["value"] == "deep"
+        assert (
+            fetched.metadata["nested"]["level1"]["level2"]["level3"]["value"] == "deep"
+        )
 
     def test_execution_context_dict_serialization(
         self, ocean, test_execution_data, unique_id, cleanup_execution
@@ -275,7 +286,7 @@ class TestEdgeCases:
             trace_id=f"trace_{unique_id}",
             message_history=[],  # Empty list
             model="gpt-4",
-            tools={},  # Empty dict
+            tools=[],  # Empty list
         )
         test_execution_data["metadata"] = {}  # Empty dict
 
@@ -287,7 +298,7 @@ class TestEdgeCases:
         fetched = ocean.executions.get(created_id)
         assert fetched is not None
         assert fetched.agent_trace.message_history == []
-        assert fetched.agent_trace.tools == {}
+        assert fetched.agent_trace.tools == []
         assert fetched.metadata == {}
 
     def test_unicode_and_special_chars(
@@ -299,8 +310,8 @@ class TestEdgeCases:
             {"role": "assistant", "content": "Привет мир! 你好世界! مرحبا بالعالم"},
             {
                 "role": "user",
-                "content": 'Special chars: \n\t\r\\"\'\\\\',
-                "code": "def foo():\n    return \"bar\\n\"",
+                "content": "Special chars: \n\t\r\\\"'\\\\",
+                "code": 'def foo():\n    return "bar\\n"',
             },
         ]
 
@@ -430,7 +441,9 @@ class TestVerificationFields:
 
         # Assert all types are correct
         assert types_found.get("agent") == "agent", "Agent type not preserved"
-        assert types_found.get("programmatic") == "programmatic", "Programmatic type not preserved"
+        assert (
+            types_found.get("programmatic") == "programmatic"
+        ), "Programmatic type not preserved"
         assert types_found.get("human") == "human", "Human type not preserved"
         assert types_found.get("null") is None, "NULL type should remain None"
 
@@ -445,7 +458,10 @@ class TestComplexRealWorldScenarios:
         # Simulate a realistic agent trace from a coding session
         message_history = [
             {"role": "system", "content": "You are a coding assistant."},
-            {"role": "user", "content": "Create a function to calculate fibonacci numbers"},
+            {
+                "role": "user",
+                "content": "Create a function to calculate fibonacci numbers",
+            },
             {
                 "role": "assistant",
                 "content": "I'll create a fibonacci function for you.",
@@ -466,14 +482,17 @@ class TestComplexRealWorldScenarios:
                 "name": "write_file",
                 "content": '{"success": true, "file_path": "fib.py"}',
             },
-            {"role": "assistant", "content": "I've created the fibonacci function in fib.py"},
+            {
+                "role": "assistant",
+                "content": "I've created the fibonacci function in fib.py",
+            },
         ]
 
-        tools = {
-            "read_file": {"type": "function", "name": "read_file"},
-            "write_file": {"type": "function", "name": "write_file"},
-            "run_code": {"type": "function", "name": "run_code"},
-        }
+        tools = [
+            {"type": "function", "name": "read_file"},
+            {"type": "function", "name": "write_file"},
+            {"type": "function", "name": "run_code"},
+        ]
 
         langgraph_trace = {
             "runs": [
@@ -517,8 +536,12 @@ class TestComplexRealWorldScenarios:
         # Verify agent_trace
         assert fetched.agent_trace.agent_name == "coding_agent"
         assert len(fetched.agent_trace.message_history) == 5
-        assert fetched.agent_trace.message_history[2]["tool_calls"][0]["function"]["name"] == "write_file"
-        assert "read_file" in fetched.agent_trace.tools
+        assert (
+            fetched.agent_trace.message_history[2]["tool_calls"][0]["function"]["name"]
+            == "write_file"
+        )
+        tool_names = [tool["name"] for tool in fetched.agent_trace.tools]
+        assert "read_file" in tool_names
         assert fetched.agent_trace.langgraph_trace["runs"][0]["status"] == "completed"
 
         # Verify metadata
@@ -526,4 +549,3 @@ class TestComplexRealWorldScenarios:
 
         # Verify execution_context
         assert fetched.execution_context["runtime"] == "python3.11"
-

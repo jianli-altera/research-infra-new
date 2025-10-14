@@ -5,18 +5,20 @@ GCS utility functions for reading benchmark data.
 
 import json
 import os
+from datetime import datetime
 from functools import lru_cache
+from typing import Dict, List, Optional
+
+from dotenv import load_dotenv  # type: ignore
 from google.cloud import storage  # type: ignore
 from google.oauth2 import service_account  # type: ignore
-from typing import Dict, List, Optional
-from datetime import datetime
+
 from fundamental_ocean.models.models import (
-    VerificationResult,
     AgentTrace,
     BenchmarkExecution,
     Task,
+    VerificationResult,
 )
-from dotenv import load_dotenv  # type: ignore
 
 load_dotenv()
 
@@ -40,7 +42,11 @@ def create_gcs_client() -> storage.Client:
         storage.Client: Configured GCS storage client
     """
     # Check for GCS_CREDENTIALS_JSON environment variable
-    creds_json = os.getenv("GCS_CREDENTIALS_JSON")
+    creds_json = os.getenv("GCS_CREDENTIALS_JSON", "")
+    if not creds_json:
+        creds_json = os.getenv("GCP_CREDENTIALS_JSON", "")
+    if not creds_json:
+        raise Exception("no google credentials json found")
 
     if creds_json:
         try:

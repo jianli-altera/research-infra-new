@@ -1,14 +1,15 @@
+from typing import Any, Dict, List, Tuple, Union
+
+from rich import box  # type: ignore
 from rich.console import Console  # type: ignore
 from rich.table import Table  # type: ignore
-from rich import box  # type: ignore
-from typing import List, Dict, Any, Union, Tuple
 
 from fundamental_ocean.models import (
     BenchmarkExecutionResponse,
-    UserExecutionResponse,
-    TaskResponse,
-    VerificationResultResponse,
     ExecutionAnalysisResponse,
+    TaskResponse,
+    UserExecutionResponse,
+    VerificationResultResponse,
 )
 
 # Column configuration for each model type
@@ -25,18 +26,8 @@ MODEL_COLUMNS = {
         "started_at",
         "duration_ms",
     ],
-    TaskResponse: [
-        "task_id",
-        "source",
-        "split",
-        "description"
-    ],
-    VerificationResultResponse: [
-        "verification_id",
-        "trace_id",
-        "score",
-        "type"
-    ],
+    TaskResponse: ["task_id", "source", "split", "description"],
+    VerificationResultResponse: ["verification_id", "trace_id", "score", "type"],
     ExecutionAnalysisResponse: [
         "benchmark_run_id",
         "task_id",
@@ -50,7 +41,19 @@ MODEL_COLUMNS = {
 # Formatting Functions
 # ============================================================================
 
-def _format_table(data: List[Union[Dict[str, Any], BenchmarkExecutionResponse, UserExecutionResponse, TaskResponse, VerificationResultResponse, ExecutionAnalysisResponse]]) -> str:
+
+def _format_table(
+    data: List[
+        Union[
+            Dict[str, Any],
+            BenchmarkExecutionResponse,
+            UserExecutionResponse,
+            TaskResponse,
+            VerificationResultResponse,
+            ExecutionAnalysisResponse,
+        ]
+    ],
+) -> str:
     """Format as table using Rich."""
     if not data:
         return "No results found."
@@ -59,7 +62,18 @@ def _format_table(data: List[Union[Dict[str, Any], BenchmarkExecutionResponse, U
     return _create_rich_table(headers, processed_rows)
 
 
-def _format_csv(data: List[Union[Dict[str, Any], BenchmarkExecutionResponse, UserExecutionResponse, TaskResponse, VerificationResultResponse, ExecutionAnalysisResponse]]) -> str:
+def _format_csv(
+    data: List[
+        Union[
+            Dict[str, Any],
+            BenchmarkExecutionResponse,
+            UserExecutionResponse,
+            TaskResponse,
+            VerificationResultResponse,
+            ExecutionAnalysisResponse,
+        ]
+    ],
+) -> str:
     """Format as CSV by extracting data from table object."""
     if not data:
         return ""
@@ -90,6 +104,7 @@ def _format_csv(data: List[Union[Dict[str, Any], BenchmarkExecutionResponse, Use
 # Core Utility Functions
 # ============================================================================
 
+
 def _format_value(value: Any, column_name: str) -> str:
     """Format a value for display in tables/CSV.
 
@@ -114,7 +129,15 @@ def _format_value(value: Any, column_name: str) -> str:
         return str(value)
 
 
-def _get_columns_for_model(model_instance: Union[BenchmarkExecutionResponse, UserExecutionResponse, TaskResponse, VerificationResultResponse, ExecutionAnalysisResponse]) -> List[str]:
+def _get_columns_for_model(
+    model_instance: Union[
+        BenchmarkExecutionResponse,
+        UserExecutionResponse,
+        TaskResponse,
+        VerificationResultResponse,
+        ExecutionAnalysisResponse,
+    ],
+) -> List[str]:
     """Get appropriate columns for a Pydantic model type.
 
     Args:
@@ -136,7 +159,19 @@ def _get_columns_for_model(model_instance: Union[BenchmarkExecutionResponse, Use
 # Data Processing Functions
 # ============================================================================
 
-def _extract_data(data: List[Union[Dict[str, Any], BenchmarkExecutionResponse, UserExecutionResponse, TaskResponse, VerificationResultResponse, ExecutionAnalysisResponse]]) -> Tuple[List[str], List[List[str]]]:
+
+def _extract_data(
+    data: List[
+        Union[
+            Dict[str, Any],
+            BenchmarkExecutionResponse,
+            UserExecutionResponse,
+            TaskResponse,
+            VerificationResultResponse,
+            ExecutionAnalysisResponse,
+        ]
+    ],
+) -> Tuple[List[str], List[List[str]]]:
     """Extract headers and processed rows from data.
 
     Returns:
@@ -172,6 +207,7 @@ def _extract_data(data: List[Union[Dict[str, Any], BenchmarkExecutionResponse, U
 # ============================================================================
 # Table Creation Functions
 # ============================================================================
+
 
 def _create_rich_table(headers: List[str], processed_rows: List[List[str]]) -> str:
     """Create and render a Rich table from headers and processed rows.
@@ -216,4 +252,3 @@ def _create_rich_table(headers: List[str], processed_rows: List[List[str]]) -> s
         console.print(table)
 
     return capture.get().strip()
-

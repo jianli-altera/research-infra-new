@@ -246,13 +246,13 @@ class TestVerifierTracePersistence:
                     ],
                 },
             ],
-            tools={
-                "verify": {
+            tools=[
+                {
                     "name": "verify",
                     "description": "Verify the result",
                     "parameters": {"type": "object"},
                 }
-            },
+            ],
             model="claude-sonnet-4-20250514",
             langgraph_trace={
                 "runs": [{"id": "run_1", "status": "completed"}],
@@ -286,6 +286,7 @@ class TestVerifierTracePersistence:
         assert len(v.verifier_trace.message_history) == 3
         assert v.verifier_trace.message_history[2]["tool_calls"][0]["id"] == "call_1"
         assert v.verifier_trace.tools is not None
-        assert "verify" in v.verifier_trace.tools
+        tool_names = [tool["name"] for tool in v.verifier_trace.tools]
+        assert "verify" in tool_names
         assert v.verifier_trace.langgraph_trace is not None
         assert v.verifier_trace.langgraph_trace["runs"][0]["status"] == "completed"

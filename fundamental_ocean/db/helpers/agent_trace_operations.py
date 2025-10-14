@@ -4,7 +4,7 @@ This module provides functions for agent trace-related database operations.
 """
 
 import json
-from typing import Any, Dict, Optional, Tuple
+from typing import Tuple
 
 from fundamental_ocean.models import AgentTrace
 
@@ -56,7 +56,7 @@ def insert_agent_trace(db, agent_trace: AgentTrace) -> Tuple[str, str]:
         agent_trace_data["message_history"] = json.dumps(
             agent_trace_data["message_history"]
         )
-    if isinstance(agent_trace_data.get("tools"), dict):
+    if isinstance(agent_trace_data.get("tools"), (dict, list)):
         agent_trace_data["tools"] = json.dumps(agent_trace_data["tools"])
     if agent_trace_data.get("langgraph_trace") and not isinstance(
         agent_trace_data["langgraph_trace"], str
@@ -76,4 +76,3 @@ def insert_agent_trace(db, agent_trace: AgentTrace) -> Tuple[str, str]:
         raise Exception("Failed to create agent trace")
 
     return agent_trace_result[0]["id"], agent_trace_data["trace_id"]
-

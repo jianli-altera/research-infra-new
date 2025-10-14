@@ -12,7 +12,7 @@ class AgentTrace(BaseModel):
     trace_id: str | None = None  # Reference to the parent trace
     message_history: list[dict[str, Any]]
     langgraph_trace: Any | None = None
-    tools: dict[str, Any] | None = None
+    tools: list[dict[str, Any]] | None = None
     model: str
 
 

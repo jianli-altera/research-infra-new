@@ -32,7 +32,11 @@ from benchmarking.type.event import LongcutRunDefinition, ScoreDataPoint, TaskDe
 
 # Ocean SDK imports for writing executions and verifications
 from fundamental_ocean import Ocean
+from fundamental_ocean.migration.retrieve_benchmark_run import (
+    retrieve_longcut_benchmark,
+)
 from fundamental_ocean.models import AgentTrace, BenchmarkExecution, VerificationResult
+from fundamental_ocean.utils.modal_utils import LANGSMITH_SECRET
 
 logging.basicConfig(
     level=logging.INFO,
@@ -929,6 +933,7 @@ async def run_longcut(
         better_auth_secret,
         shortcut_secret,
         gcs_secret,
+        LANGSMITH_SECRET,
     ],
     volumes={"/data": gcp_test_bucket},
     timeout=3900,  # 65 minutes for long-running tasks
@@ -1426,6 +1431,18 @@ async def run_unified_verification(
 
         with open(f"{VERIFICATION_DIR}/metadata.json", "w") as f:
             json.dump(run_data, f, indent=2, default=str)
+
+        # Import completed benchmark run to Ocean
+        retrieve_longcut_benchmark(
+            bucket_name="shortcut_bg_task",
+            benchmark_id=run_definition.benchmark_id,
+            project="longcut-benchmark",
+            dry_run=False,
+            local=False,
+        )
+        print(
+            f"🔵 Imported completed benchmark run to Ocean: {run_definition.benchmark_id}"
+        )
 
     # Report task completion for shortcut
     if is_shortcut and report_task_function:

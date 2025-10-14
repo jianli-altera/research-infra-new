@@ -95,39 +95,30 @@ def calculate_duration_and_times(
 
 def create_agent_trace(trace_id: str, thread_runs: List[Dict]) -> AgentTrace:
     """Create AgentTrace from thread runs with full langgraph_trace data."""
-    agent_trace = AgentTrace()
-    agent_trace.agent_name = "longcut"
-    agent_trace.trace_id = trace_id
-    # Sanitize message_history to handle any UUID objects
-    agent_trace.message_history = sanitize_for_json(
-        extract_message_history(thread_runs)
-    )
-    agent_trace.model = extract_model_info(thread_runs)
-
     # Extract tools if available
     tools = {}
     commit_id = None
     for run in thread_runs:
-        if run.get("tools"):
-            tools.update(run["tools"])
-            if run["metadata"].get("commit_id"):
-                commit_id = run["metadata"]["commit_id"]
-    # Sanitize tools to handle any UUID objects
-    agent_trace.tools = sanitize_for_json(tools) if tools else None
+        if run["metadata"].get("commit_id"):
+            commit_id = run["metadata"]["commit_id"]
 
-    # ✅ Store the full LangSmith trace including metadata with client_id
-    # Sanitize the entire langgraph_trace to handle any UUID objects
-    agent_trace.langgraph_trace = sanitize_for_json(
-        {
-            "trace_id": trace_id,
-            "runs": thread_runs,
-            "source": "langsmith",
-            "extracted_at": datetime.now(timezone.utc).isoformat(),
-        }
+    agent_trace = AgentTrace(
+        agent_name="longcut",
+        trace_id=trace_id,
+        message_history=sanitize_for_json(extract_message_history(thread_runs)),
+        model=extract_model_info(thread_runs),
+        tools=sanitize_for_json(get_tools_from_repodata("lyfegame/longcut", commit_id)),
+        langgraph_trace=sanitize_for_json(
+            {
+                "trace_id": trace_id,
+                "runs": thread_runs,
+                "source": "langsmith",
+                "extracted_at": datetime.now(timezone.utc).isoformat(),
+            }
+        ),
     )
-    agent_trace.tools = get_tools_from_repodata("lyfegame/longcut", commit_id)
-    print(f"  📝 Extracted {len(agent_trace.tools)} tools from repodata")
 
+    print(f"  📝 Extracted {len(agent_trace.tools)} tools from repodata")
     return agent_trace
 
 
@@ -192,7 +183,6 @@ def save_langsmith_thread_to_db(
             print(f"  ⏭️  Trace {trace_id} already exists, skipping")
             return True
 
-        # Insert agent trace
         agent_trace_uuid = insert_agent_trace(
             conn, agent_trace, agent_trace.langgraph_trace
         )

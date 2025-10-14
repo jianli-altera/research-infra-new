@@ -28,11 +28,12 @@ Usage:
   uv run python fundamental_ocean/migration/langsmith_to_cloudsql.py --project longcut-benchmark --save-to-db --skip-local-save
 """
 
-import json
 import argparse
+import json
 from datetime import datetime, timedelta
-from langsmith import Client  # type: ignore
+
 from dotenv import load_dotenv  # type: ignore
+from langsmith import Client  # type: ignore
 
 from fundamental_ocean.migration.langsmith_export.langsmith_utils.batch_processor import (
     fetch_and_process_with_limit,
