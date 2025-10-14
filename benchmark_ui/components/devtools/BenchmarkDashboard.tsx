@@ -737,23 +737,23 @@ export const BenchmarkDashboard = memo(function BenchmarkDashboard({
     try {
       setLoading(true);
 
-      // Convert parameters to FormData
-      const formData = new FormData();
-      formData.append('tests', JSON.stringify(tests));
-      formData.append('target_url', targetUrl);
-      formData.append('pr_link', prLink);
-      formData.append('model', model);
-      formData.append('num_verification_runs', numVerificationRuns.toString());
-      if (programmaticOnly !== undefined) {
-        formData.append('programmatic_only', programmaticOnly.toString());
-      }
-      if (agentMode) {
-        formData.append('agent_mode', agentMode);
-      }
+      // Convert parameters to JSON
+      const requestBody = {
+        tests: tests,
+        target_url: targetUrl,
+        pr_link: prLink,
+        model: model,
+        num_verification_runs: numVerificationRuns,
+        programmatic_only: programmaticOnly,
+        agent_mode: agentMode
+      };
 
-      const response = await fetch(`${MODAL_API_BASE_URL}/start-benchmark-run`, {
+      const response = await fetch(`${MODAL_API_BASE_URL}/start-benchmark`, {
         method: 'POST',
-        body: formData
+        headers: {
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify(requestBody)
       });
 
       if (response.ok) {
@@ -784,19 +784,24 @@ export const BenchmarkDashboard = memo(function BenchmarkDashboard({
     try {
       setLoading(true);
 
-      // Convert parameters to FormData
-      const formData = new FormData();
-      formData.append('tasks', JSON.stringify(tasks));
-      formData.append('vals', JSON.stringify(vals));
-      formData.append('task_type', taskType);
-      formData.append('pr_link', prLink);
-      if (programmaticOnly !== undefined) {
-        formData.append('programmatic_only', programmaticOnly.toString());
-      }
+      // Convert parameters to JSON
+      const requestBody = {
+        timestamp: new Date().toISOString(),
+        task_type: taskType,
+        tasks: tasks,
+        vals: vals,
+        api_url: 'https://automation.shortcut.ai',
+        programmatic_only: programmaticOnly || false,
+        large: false,
+        verify_only: false
+      };
 
-      const response = await fetch(`${MODAL_API_BASE_URL}/longcut-test`, {
+      const response = await fetch(`${MODAL_API_BASE_URL}/start-longcut`, {
         method: 'POST',
-        body: formData
+        headers: {
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify(requestBody)
       });
 
       if (response.ok) {
