@@ -905,30 +905,37 @@ export const BenchmarkDashboard = memo(function BenchmarkDashboard({
     }
   };
 
-  const handleReverifyRun = async (runId: string, targetUrl?: string) => {
-    try {
-      setLoading(true);
-      const formData = new FormData();
-      formData.append('run_id', runId);
-      if (targetUrl) {
-        formData.append('target_url', targetUrl);
-      }
+  const handleReverifyRun = async (
+    runId: string,
+    targetUrl: string = 'https://staging.tryshortcut.ai'
+  ) => {
+    setLoading(true);
 
-      const response = await fetch(`${MODAL_API_BASE_URL}/reverify-run`, {
+    try {
+      const response = await fetch(`${MODAL_API_BASE_URL}/start-benchmark`, {
         method: 'POST',
-        body: formData
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          existing_run_id: runId,
+          target_url: targetUrl, // Use provided URL
+          pr_link: '', // Empty for reverification
+          model: 'claude-sonnet-4-20250514' // Default model
+        })
       });
 
-      if (response.ok) {
-        const result = await response.json();
-        // Refresh runs after reverification
-        loadBenchmarkRuns();
+      const data = await response.json();
+
+      if (data.request_id) {
+        alert(`Reverification started: ${data.request_id}`);
+        // Refresh runs after a short delay - use parent's fetch
+        setTimeout(() => loadBenchmarkRuns(), 2000);
       } else {
-        throw new Error('Failed to reverify run');
+        throw new Error(data.error || 'Failed to start reverification');
       }
     } catch (error) {
-      console.error('Error reverifying run:', error);
-      throw error;
+      console.error('Error starting reverification:', error);
+      alert('Failed to start reverification');
+      throw error; // Re-throw so the UI can handle the error state
     } finally {
       setLoading(false);
     }
@@ -1089,6 +1096,7 @@ export const BenchmarkDashboard = memo(function BenchmarkDashboard({
         onLoadFullData={loadFullDataIfNeeded}
         onLoadProgrammaticScores={loadProgrammaticScoresForRun}
         loadingProgrammaticScores={loadingProgrammaticScores}
+        onReverifyRun={handleReverifyRun}
       />
     </div>
   );

@@ -186,7 +186,8 @@ const ConsistentUnifiedCard = memo(function ConsistentUnifiedCard({
   onLoadFullData,
   onLoadProgrammaticScores,
   loadingProgrammaticScores,
-  userEmail
+  userEmail,
+  onReverifyRun
 }: {
   run: UnifiedRun;
   availableTests: TestCase[];
@@ -196,6 +197,7 @@ const ConsistentUnifiedCard = memo(function ConsistentUnifiedCard({
   onLoadProgrammaticScores?: (runId: string) => Promise<void>;
   loadingProgrammaticScores?: Set<string>;
   userEmail?: string;
+  onReverifyRun?: (runId: string) => void;
 }) {
   const [isDetailsOpen, setIsDetailsOpen] = useState(false);
   const [selectedGradeRun, setSelectedGradeRun] = useState<string | null>(null);
@@ -214,7 +216,6 @@ const ConsistentUnifiedCard = memo(function ConsistentUnifiedCard({
   const [gradingCounts, setGradingCounts] = useState<
     Record<string, { count: number; testers: string[] }>
   >({});
-
   // Function to fetch agentic analyses for this run
   const fetchAgenticAnalysesForRun = async () => {
     if (isLoadingAgenticAnalyses || agenticAnalyses.length > 0) return;
@@ -459,6 +460,7 @@ const ConsistentUnifiedCard = memo(function ConsistentUnifiedCard({
         0
       )
     : run.running_items || 0;
+
   const verifyingRuns = hasFullData
     ? run.groups.reduce(
         (sum, group) => sum + group.items.filter((item) => item.state === 'verifying').length,
@@ -735,10 +737,10 @@ const ConsistentUnifiedCard = memo(function ConsistentUnifiedCard({
                 Download CSV
               </button>
               {/* Consistent reverify button - only for shortcut when no tasks are running */}
-              {run.kind === 'shortcut' && runningRuns === 0 && (
+              {run.kind === 'shortcut' && runningRuns === 0 && onReverifyRun && (
                 <button
                   className="rounded border px-3 py-1 text-sm hover:bg-gray-50"
-                  onClick={() => alert('Reverify would trigger re-running verifications')}
+                  onClick={() => onReverifyRun(run.id)}
                 >
                   Reverify
                 </button>
