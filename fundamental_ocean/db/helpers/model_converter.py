@@ -9,6 +9,7 @@ from typing import Any, Dict, List, Optional, Union
 from fundamental_ocean.models import (
     AgentTrace,
     BenchmarkExecutionResponse,
+    ExecutionAnalysisResponse,
     UserExecutionResponse,
     VerificationResultResponse,
 )
@@ -37,8 +38,7 @@ def to_response_models(
         verifications = convert_verifications(result.get("verifications", []))
 
         # Prepare base execution data
-        execution_data = prepare_execution_data(result)
-        execution_data["agent_trace"] = agent_trace
+        result["agent_trace"] = agent_trace
 
         # Fetch execution analyses for this execution
         execution_analyses = fetch_execution_analyses(result, analyses_queries)
@@ -46,11 +46,11 @@ def to_response_models(
         # Create appropriate model based on source
         if result.get("source") == "benchmark":
             model = create_benchmark_execution_response(
-                execution_data, result, verifications, execution_analyses
+                result, result, verifications, execution_analyses
             )
         else:  # source == "user"
             model = create_user_execution_response(
-                execution_data, result, execution_analyses
+                result, result, execution_analyses
             )
 
         model_instances.append(model)
@@ -107,48 +107,23 @@ def convert_verifications(
         if "verification_duration_ms" in v:
             v["duration_ms"] = v.pop("verification_duration_ms")
 
-        # Convert datetime objects to ISO format strings for Pydantic models
-        for datetime_field in ["started_at", "ended_at"]:
-            if (
-                datetime_field in v
-                and v[datetime_field]
-                and hasattr(v[datetime_field], "isoformat")
-            ):
-                v[datetime_field] = v[datetime_field].isoformat()
-
         verifications.append(VerificationResultResponse.model_validate(v))
 
     return verifications
 
 
-def prepare_execution_data(result: Dict[str, Any]) -> Dict[str, Any]:
-    """Prepare base execution data with datetime conversions.
+def convert_execution_analyses(
+    results: List[Dict[str, Any]],
+) -> List[ExecutionAnalysisResponse]:
+    """Convert execution analysis data to ExecutionAnalysisResponse models.
 
     Args:
-        result: Raw database result
+        results: List of raw execution analysis data from database
 
     Returns:
-        Dict with execution data ready for model creation
+        List of ExecutionAnalysisResponse models
     """
-    # Convert datetime objects to ISO format strings for Pydantic models
-    started_at = result.get("started_at")
-    if started_at and hasattr(started_at, "isoformat"):
-        started_at = started_at.isoformat()
-
-    ended_at = result.get("ended_at")
-    if ended_at and hasattr(ended_at, "isoformat"):
-        ended_at = ended_at.isoformat()
-
-    return {
-        "id": result.get("id"),
-        "output_files": result.get("output_files"),
-        "code_execution_environment": result.get("code_execution_environment"),
-        "started_at": started_at,
-        "ended_at": ended_at,
-        "duration_ms": result.get("duration_ms"),
-        "metadata": result.get("metadata"),
-        "execution_context": result.get("execution_context"),
-    }
+    return [ExecutionAnalysisResponse.model_validate(result) for result in results]
 
 
 def fetch_execution_analyses(result: Dict[str, Any], analyses_queries) -> List[Any]:

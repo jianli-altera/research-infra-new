@@ -1,13 +1,22 @@
 from typing import Any
+from datetime import datetime
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 # ============================================================================
 # DAO Models
 # ============================================================================
 
+class OceanModel(BaseModel):
+    @field_validator('*', mode='before')
+    def convert_all_datetimes(cls, value):
+        if isinstance(value, datetime):
+            return value.isoformat()
+        return value
 
-class AgentTrace(BaseModel):
+
+
+class AgentTrace(OceanModel):
     agent_name: str  # verifier, shortcut, longcut
     trace_id: str | None = None  # Reference to the parent trace
     message_history: list[dict[str, Any]]
@@ -16,7 +25,7 @@ class AgentTrace(BaseModel):
     model: str
 
 
-class VerificationResult(BaseModel):
+class VerificationResult(OceanModel):
     verification_id: str  # e.g., "verification_0"
     trace_id: str | None = None  # Reference to the parent trace
     task_id: str  # e.g., "Task_35"
@@ -32,7 +41,7 @@ class VerificationResult(BaseModel):
     metadata: dict[str, Any] | None = None
 
 
-class Task(BaseModel):
+class Task(OceanModel):
     task_id: str | None = None
     description: str | None = None
     tags: list[str] | None = None
@@ -50,7 +59,7 @@ class Task(BaseModel):
     split: str | None = None  # train, test
 
 
-class BaseExecution(BaseModel):
+class BaseExecution(OceanModel):
     """Base class for all execution types"""
 
     agent_trace: AgentTrace | None = None
@@ -85,7 +94,7 @@ class BenchmarkExecution(BaseExecution):
     source: str = Field(default="benchmark")
 
 
-class ExecutionAnalysis(BaseModel):
+class ExecutionAnalysis(OceanModel):
     """Analysis of an execution"""
 
     benchmark_run_id: str | None = None  # From BenchmarkExecution: benchmark_run_id
@@ -96,6 +105,20 @@ class ExecutionAnalysis(BaseModel):
     created_at: str
     updated_at: str
     analysis: str = Field(default="")
+
+
+class RepoData(OceanModel):
+    repo_name: str
+    repo_url: str
+    repo_commit: str
+    repo_commit_timestamp: str
+    commit_author_name: str | None = None
+    commit_author_email: str | None = None
+    commit_message: str | None = None
+    base_branch: str | None = None  # Branch that this commit was merged into
+    tags: list[str] | None = None
+    # Additional metadata for repo-specific fields
+    metadata: dict[str, Any] | None = None
 
 
 # ============================================================================
@@ -132,17 +155,3 @@ class UserExecutionResponse(UserExecution):
 
 class ExecutionAnalysisResponse(ExecutionAnalysis):
     pass
-
-
-class RepoData(BaseModel):
-    repo_name: str
-    repo_url: str
-    repo_commit: str
-    repo_commit_timestamp: str
-    commit_author_name: str | None = None
-    commit_author_email: str | None = None
-    commit_message: str | None = None
-    base_branch: str | None = None  # Branch that this commit was merged into
-    tags: list[str] | None = None
-    # Additional metadata for repo-specific fields
-    metadata: dict[str, Any] | None = None

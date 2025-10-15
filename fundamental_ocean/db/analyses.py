@@ -4,6 +4,7 @@ from typing import List, Optional, Dict, Any
 from datetime import datetime
 
 from fundamental_ocean.db.database import Database
+from fundamental_ocean.db.helpers.model_converter import convert_execution_analyses
 from fundamental_ocean.models import ExecutionAnalysis, ExecutionAnalysisResponse
 
 
@@ -22,40 +23,6 @@ class ExecutionAnalysisQueries:
         """
         self.db = db
 
-    def _convert_datetime_fields(self, result: dict) -> dict:
-        """Convert datetime fields to ISO format strings for Pydantic validation.
-
-        Args:
-            result: Dictionary containing database result with potential datetime fields
-
-        Returns:
-            Dictionary with datetime fields converted to ISO format strings
-        """
-        processed_result = dict(result)
-
-        # Convert datetime fields to ISO format strings
-        if processed_result.get('created_at') and hasattr(processed_result['created_at'], 'isoformat'):
-            processed_result['created_at'] = processed_result['created_at'].isoformat()
-        if processed_result.get('updated_at') and hasattr(processed_result['updated_at'], 'isoformat'):
-            processed_result['updated_at'] = processed_result['updated_at'].isoformat()
-
-        return processed_result
-
-    def _process_query_results(self, results: list) -> List[ExecutionAnalysisResponse]:
-        """Process database query results by converting datetime fields and creating ExecutionAnalysisResponse objects.
-
-        Args:
-            results: List of database result dictionaries
-
-        Returns:
-            List of ExecutionAnalysisResponse objects
-        """
-        processed_results = []
-        for result in results:
-            processed_result = self._convert_datetime_fields(result)
-            processed_results.append(processed_result)
-
-        return [ExecutionAnalysisResponse.model_validate(result) for result in processed_results]
 
     def upsert(self, analysis: str, benchmark_run_id: str = None, task_id: str = None, trace_ids: list[str] = None) -> ExecutionAnalysisResponse:
         """Create a new execution analysis or update if it already exists.
@@ -114,15 +81,12 @@ class ExecutionAnalysisQueries:
 
                 # Create ExecutionAnalysis object with the generated timestamps
                 row = result[0]
-                processed_row = self._convert_datetime_fields(row)
-                execution_analysis = ExecutionAnalysisResponse(
-                    benchmark_run_id=benchmark_run_id,
-                    task_id=task_id,
-                    trace_ids=trace_ids,
-                    analysis=analysis,
-                    created_at=processed_row["created_at"],
-                    updated_at=processed_row["updated_at"]
-                )
+                # Add the analysis content to the row data
+                row["analysis"] = analysis
+
+                # Use convert_execution_analyses to create the model
+                execution_analysis = convert_execution_analyses([row])[0]
+
                 print(f"Execution analysis: {execution_analysis}")
 
                 return execution_analysis
@@ -175,12 +139,14 @@ class ExecutionAnalysisQueries:
         if not result:
             raise ValueError(f"Execution analysis not found for update")
 
-        # Update the analysis with the new timestamps
-        processed_result = self._convert_datetime_fields(result[0])
-        analysis.created_at = processed_result["created_at"]
-        analysis.updated_at = processed_result["updated_at"]
+        # Update the analysis with the new timestamps using convert_execution_analyses
+        row = result[0]
+        # Add the analysis content to the row data
+        row["analysis"] = analysis.analysis
 
-        return ExecutionAnalysisResponse.model_validate(analysis)
+        # Use convert_execution_analyses to create the updated model
+        execution_analysis = convert_execution_analyses([row])[0]
+        return execution_analysis
 
     def query(
         self,
@@ -261,7 +227,7 @@ class ExecutionAnalysisQueries:
 
         results = self.db.execute(query)
 
-        return self._process_query_results(results)
+        return convert_execution_analyses(results)
 
     def get(self, benchmark_run_id: str = None, task_id: str = None, trace_ids: list[str] = None) -> Optional[ExecutionAnalysisResponse]:
         """Get a single execution analysis by natural keys.
@@ -306,7 +272,7 @@ class ExecutionAnalysisQueries:
         """
         results = self.db.execute(query, (benchmark_run_id,))
 
-        return self._process_query_results(results)
+        return convert_execution_analyses(results)
 
     def get_all_by_task(self, task_id: str) -> List[ExecutionAnalysisResponse]:
         """Get all analyses for a specific task.
@@ -328,7 +294,7 @@ class ExecutionAnalysisQueries:
         """
         results = self.db.execute(query, (task_id,))
 
-        return self._process_query_results(results)
+        return convert_execution_analyses(results)
 
     def get_all_by_traces(self, trace_ids: list[str]) -> List[ExecutionAnalysisResponse]:
         """Get all analyses for a specific traces.
@@ -350,7 +316,7 @@ class ExecutionAnalysisQueries:
         """
         results = self.db.execute(query, (trace_ids,))
 
-        return self._process_query_results(results)
+        return convert_execution_analyses(results)
 
     def count(self, **kwargs) -> int:
         """Count execution analyses matching filters.
