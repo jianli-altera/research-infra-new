@@ -778,7 +778,7 @@ export const BenchmarkDashboard = memo(function BenchmarkDashboard({
     tasks: Record<string, number>,
     vals: Record<string, number>,
     taskType: 'name' | 'tag',
-    prLink: string,
+    agentUrl: string,
     programmaticOnly?: boolean
   ) => {
     try {
@@ -790,7 +790,7 @@ export const BenchmarkDashboard = memo(function BenchmarkDashboard({
         task_type: taskType,
         tasks: tasks,
         vals: vals,
-        api_url: 'https://automation.shortcut.ai',
+        api_url: agentUrl,
         programmatic_only: programmaticOnly || false,
         large: false,
         verify_only: false

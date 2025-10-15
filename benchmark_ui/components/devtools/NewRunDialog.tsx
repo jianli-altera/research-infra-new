@@ -32,7 +32,7 @@ interface NewRunDialogProps {
     tasks: Record<string, number>,
     vals: Record<string, number>,
     taskType: 'name' | 'tag',
-    prLink: string,
+    agentUrl: string,
     programmaticOnly?: boolean
   ) => Promise<void>;
   onStartRun: (
@@ -61,6 +61,7 @@ interface NewRunDialogProps {
 interface NewRunForm {
   targetUrl: string;
   prLink: string;
+  agentUrl: string;
   selectedTests: Set<string>;
   selectedModel: string;
   selectedAgentMode: string;
@@ -114,6 +115,7 @@ export function NewRunDialog({
 }: NewRunDialogProps) {
   const [newRun, setNewRun] = useState<NewRunForm>({
     targetUrl: 'https://staging.tryshortcut.ai',
+    agentUrl: 'https://automation.shortcut.ai',
     prLink: '',
     selectedTests: new Set<string>(),
     selectedModel: MODEL_NAMES.SONNET45,
@@ -261,7 +263,7 @@ export function NewRunDialog({
         {} as Record<string, number>
       );
 
-      await onLongcutTest(tasks, vals, 'name', newRun.prLink, newRun.programmaticOnly);
+      await onLongcutTest(tasks, vals, 'name', newRun.agentUrl, newRun.programmaticOnly);
     }
 
     resetForm();
@@ -270,6 +272,7 @@ export function NewRunDialog({
   const resetForm = () => {
     setNewRun({
       targetUrl: 'https://staging.tryshortcut.ai',
+      agentUrl: 'https://automation.shortcut.ai',
       prLink: '',
       selectedTests: new Set<string>(),
       selectedModel: MODEL_NAMES.SONNET45,
@@ -659,9 +662,9 @@ export function NewRunDialog({
                 ) : (
                   <Input
                     id="agentUrl"
-                    value={newRun.prLink}
-                    onChange={(e) => setNewRun({ ...newRun, prLink: e.target.value })}
-                    placeholder="https://pr-xyz.shortcut.ai..."
+                    value={newRun.agentUrl}
+                    onChange={(e) => setNewRun({ ...newRun, agentUrl: e.target.value })}
+                    placeholder="https://automation.shortcut.ai"
                   />
                 )}
               </div>
