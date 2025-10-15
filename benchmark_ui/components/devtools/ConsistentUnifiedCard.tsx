@@ -239,7 +239,7 @@ function GradingFormWrapper({
           run.kind === 'shortcut' && item.output_file
             ? `${MODAL_API_BASE_URL}/files${item.output_file.replace('/data/', '/')}`
             : run.kind === 'longcut' && item.output_file
-              ? `${MODAL_API_BASE_URL}/files${item.output_file}`
+              ? `${MODAL_API_BASE_URL}/files/benchmark_runs/${run.id}/${taskGroup.id}/${item.id}/output.xlsx`
               : undefined
         }
         testCase={testCase || undefined}
@@ -1136,7 +1136,7 @@ const ConsistentUnifiedCard = memo(function ConsistentUnifiedCard({
                                   </a>
                                   {item.output_file && (
                                     <a
-                                      href={`${MODAL_API_BASE_URL}/files${item.output_file}`}
+                                      href={`${MODAL_API_BASE_URL}/files/benchmark_runs/${run.id}/${taskGroup.id}/${item.id}/output.xlsx`}
                                       target="_blank"
                                       rel="noopener noreferrer"
                                       className="flex items-center hover:text-blue-600"
@@ -1197,7 +1197,11 @@ const ConsistentUnifiedCard = memo(function ConsistentUnifiedCard({
                                         <>
                                           <DropdownMenuItem asChild>
                                             <a
-                                              href={`${MODAL_API_BASE_URL}/files${item.output_file.replace('/data/', '/')}`}
+                                              href={
+                                                item.result_json_path
+                                                  ? `${MODAL_API_BASE_URL}/files${item.result_json_path.replace('/data/', '/')}`
+                                                  : `${MODAL_API_BASE_URL}/files${item.output_file.replace('/data/', '/')}`
+                                              }
                                               target="_blank"
                                               rel="noopener noreferrer"
                                             >

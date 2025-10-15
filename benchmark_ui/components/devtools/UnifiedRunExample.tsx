@@ -3,6 +3,7 @@
  * Shows the new agnostic schema in a familiar, compact format
  */
 
+import type { UnifiedGroup, UnifiedRun } from '@/lib/types/unified-types';
 import { ChevronDown, ChevronUp, ExternalLink } from 'lucide-react';
 import React from 'react';
 import {
@@ -12,7 +13,6 @@ import {
   getRunStatusDisplay,
   getRunUrlDisplay
 } from './unified-adapter';
-import type { UnifiedGroup, UnifiedRun } from './unified-types';
 
 interface UnifiedRunExampleProps {
   run: UnifiedRun;

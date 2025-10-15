@@ -13,7 +13,12 @@ import type {
   VerificationResult
 } from './benchmark-types';
 
-import type { UnifiedGroup, UnifiedItem, UnifiedRun, UnifiedVerification } from './unified-types';
+import type {
+  UnifiedGroup,
+  UnifiedItem,
+  UnifiedRun,
+  UnifiedVerification
+} from '@/lib/types/unified-types';
 
 // ============================================================================
 // HELPER FUNCTIONS
@@ -40,7 +45,6 @@ function adaptShortcutVerifications(
     modal_url: vr.modal_url,
     share_link: vr.share_link,
     output_file: null,
-    metadata_file: null,
     state: vr.success ? 'SUCCESS' : 'FAILED',
     success: vr.success,
     score: null,
@@ -61,7 +65,6 @@ function adaptLongcutVerifications(vfs: LongcutVerifyHttp[]): UnifiedVerificatio
     modal_url: vf.modal_url,
     share_link: vf.share_link,
     output_file: vf.output_file,
-    metadata_file: vf.metadata_file,
     state: vf.state,
     success: vf.state === 'SUCCESS',
     score: vf.score,
@@ -78,87 +81,152 @@ function adaptLongcutVerifications(vfs: LongcutVerifyHttp[]): UnifiedVerificatio
 // ============================================================================
 
 // Convert Shortcut run to unified format with hierarchical structure
-function adaptShortcutRun(run: BenchmarkRun): UnifiedRun {
-  // Group tasks by their base task name (without run number)
-  const taskGroups = new Map<string, TaskResult[]>();
+function adaptShortcutRun(run: BenchmarkRun, programmaticScores?: any[]): UnifiedRun {
+  // Check if we have tasks data (full data) or just summary data (light data)
+  const hasTasks = run.tasks && run.tasks.length > 0;
 
-  (run.tasks || []).forEach((task: TaskResult) => {
-    // Extract base task name by removing _run_X suffix
-    const baseTaskName = task.task_id.replace(/_run_\d+$/, '');
-    if (!taskGroups.has(baseTaskName)) {
-      taskGroups.set(baseTaskName, []);
-    }
-    taskGroups.get(baseTaskName)!.push(task);
-  });
+  let groups: UnifiedGroup[] = [];
+  let totalValidations = 0;
 
-  // Convert each task group to a unified group
-  const groups: UnifiedGroup[] = Array.from(taskGroups.entries()).map(([baseTaskName, tasks]) => {
-    // Convert tasks to unified items
-    const items: UnifiedItem[] = tasks.map((task: TaskResult) => {
-      // Extract run number from task_id
-      const runMatch = task.task_id.match(/_run_(\d+)$/);
-      const runIndex = runMatch ? parseInt(runMatch[1]) : undefined;
+  if (hasTasks) {
+    // Full data - process tasks normally
+    // Group tasks by their base task name (without run number)
+    const taskGroups = new Map<string, TaskResult[]>();
+
+    (run.tasks || []).forEach((task: TaskResult) => {
+      // Extract base task name by removing _run_X suffix
+      const baseTaskName = task.task_id.replace(/_run_\d+$/, '');
+      if (!taskGroups.has(baseTaskName)) {
+        taskGroups.set(baseTaskName, []);
+      }
+      taskGroups.get(baseTaskName)!.push(task);
+    });
+
+    // Convert each task group to a unified group
+    groups = Array.from(taskGroups.entries()).map(([baseTaskName, tasks]) => {
+      // Convert tasks to unified items
+      const items: UnifiedItem[] = tasks.map((task: TaskResult) => {
+        // Extract run number from task_id
+        const runMatch = task.task_id.match(/_run_(\d+)$/);
+        const runIndex = runMatch ? parseInt(runMatch[1]) : undefined;
+
+        // Find programmatic scores for this specific task
+        const taskProgrammaticScores = (programmaticScores || []).filter(
+          (ps) =>
+            ps.task_id === task.task_id || ps.original_task_id === task.task_id.split('_run_')[0]
+        );
+
+        // Use the fetched programmatic scores if available, otherwise fall back to task-level scores
+        const programmaticScore =
+          taskProgrammaticScores.length > 0
+            ? {
+                run_id: taskProgrammaticScores[0].run_id,
+                original_item_id: taskProgrammaticScores[0].original_task_id,
+                item_id: taskProgrammaticScores[0].task_id,
+                trial_number: taskProgrammaticScores[0].trial_number,
+                score: taskProgrammaticScores[0].score,
+                timestamp: taskProgrammaticScores[0].timestamp,
+                execution_time_ms: taskProgrammaticScores[0].execution_time_ms,
+                verification_type: taskProgrammaticScores[0].verification_type,
+                ranges_compared: taskProgrammaticScores[0].ranges_compared,
+                metadata: taskProgrammaticScores[0].metadata
+              }
+            : task.programmatic_score
+              ? {
+                  run_id: task.programmatic_score.run_id,
+                  original_item_id: task.programmatic_score.original_task_id,
+                  item_id: task.programmatic_score.task_id,
+                  trial_number: task.programmatic_score.trial_number,
+                  score: task.programmatic_score.score,
+                  timestamp: task.programmatic_score.timestamp,
+                  execution_time_ms: task.programmatic_score.execution_time_ms,
+                  verification_type: task.programmatic_score.verification_type,
+                  ranges_compared: task.programmatic_score.ranges_compared,
+                  metadata: task.programmatic_score.metadata
+                }
+              : null;
+
+        return {
+          id: task.task_id,
+          index: runIndex,
+          timestamp: run.timestamp || run.run_id,
+          state:
+            task.status === 'verifying'
+              ? 'verifying'
+              : task.status === 'running'
+                ? 'running'
+                : task.success === true
+                  ? 'SUCCESS'
+                  : 'FAILED',
+          success: task.success,
+          output_file: task.output_file,
+          result_json_path: task.result_json_path,
+          video_file: task.video_file,
+          share_link: task.share_link,
+          modal_url: task.modal_url,
+          error: task.error,
+          console_errors: task.console_errors,
+          total_time_ms: task.total_time_ms,
+          verifications: task.verification_results
+            ? adaptShortcutVerifications(task.verification_results)
+            : undefined,
+          num_verification_runs: task.num_verification_runs,
+          programmatic_score: programmaticScore,
+          conversation_parts: (task.conversation_parts as any) || null,
+          network_trace: (task.network_trace as any) || null
+        };
+      });
 
       return {
-        id: task.task_id,
-        index: runIndex,
+        id: baseTaskName,
         timestamp: run.timestamp || run.run_id,
-        state:
-          task.status === 'verifying'
-            ? 'verifying'
-            : task.status === 'running'
-              ? 'running'
-              : task.success === true
-                ? 'SUCCESS'
-                : 'FAILED',
-        success: task.success,
-        output_file: task.output_file,
-        metadata_file: null,
-        video_file: task.video_file,
-        share_link: task.share_link,
-        modal_url: task.modal_url,
-        error: task.error,
-        console_errors: task.console_errors,
-        total_time_ms: task.total_time_ms,
-        verifications: task.verification_results
-          ? adaptShortcutVerifications(task.verification_results)
-          : undefined,
-        num_verification_runs: task.num_verification_runs,
-        programmatic_score: task.programmatic_score
-          ? {
-              run_id: task.programmatic_score.run_id,
-              original_item_id: task.programmatic_score.original_task_id,
-              item_id: task.programmatic_score.task_id,
-              trial_number: task.programmatic_score.trial_number,
-              score: task.programmatic_score.score,
-              timestamp: task.programmatic_score.timestamp,
-              execution_time_ms: task.programmatic_score.execution_time_ms,
-              verification_type: task.programmatic_score.verification_type,
-              ranges_compared: task.programmatic_score.ranges_compared,
-              metadata: task.programmatic_score.metadata
-            }
-          : null,
-        conversation_parts: task.conversation_parts,
-        network_trace: task.network_trace
+        modal_url: null,
+        total_items: tasks.length,
+        total_validations: items.reduce((sum, item) => sum + (item.verifications?.length || 0), 0),
+        items
       };
     });
 
-    return {
-      id: baseTaskName,
-      timestamp: run.timestamp || run.run_id,
-      modal_url: null,
-      total_items: tasks.length,
-      total_validations: items.reduce((sum, item) => sum + (item.verifications?.length || 0), 0),
-      items
-    };
-  });
+    totalValidations = groups.reduce((sum, group) => sum + group.total_validations!, 0);
+  } else {
+    // Light data - we don't have task details yet, but we have summary counts
+    // For light data, create a summary group that shows aggregate information
+    groups = [
+      {
+        id: 'summary',
+        timestamp: run.timestamp || run.run_id,
+        modal_url: null,
+        total_items: run.total_tasks || 0,
+        total_validations: run.completed_tasks || 0,
+        items: [] // Empty items - will be populated when full data is loaded
+      }
+    ];
 
-  const totalValidations = groups.reduce((sum, group) => sum + group.total_validations!, 0);
+    // For Shortcut runs, estimate validations based on completed tasks
+    totalValidations = run.completed_tasks || 0;
+  }
+
+  // Generate fallback timestamp from run_id if no timestamp is available
+  let timestamp = run.timestamp;
+  if (!timestamp && run.run_id) {
+    // Try to extract timestamp from run_id (format: run_YYYYMMDD_HHMMSS_*)
+    const timestampMatch = run.run_id.match(/_(\d{8}_\d{6})_/);
+    if (timestampMatch) {
+      const dateStr = timestampMatch[1];
+      const year = dateStr.substring(0, 4);
+      const month = dateStr.substring(4, 6);
+      const day = dateStr.substring(6, 8);
+      const hour = dateStr.substring(9, 11);
+      const minute = dateStr.substring(11, 13);
+      const second = dateStr.substring(13, 15);
+      timestamp = `${year}-${month}-${day}T${hour}:${minute}:${second}.000Z`;
+    }
+  }
 
   return {
     id: run.run_id,
     kind: 'shortcut',
-    timestamp: run.timestamp || run.run_id,
+    timestamp: timestamp || run.run_id,
     target_url: run.target_url,
     api_url: null,
     pr_link: run.pr_link,
@@ -176,33 +244,50 @@ function adaptShortcutRun(run: BenchmarkRun): UnifiedRun {
 }
 
 // Convert Longcut run to unified format
-function adaptLongcutRun(run: LongcutBenchmarkRunHttp): UnifiedRun {
-  const groups: UnifiedGroup[] = [];
+function adaptLongcutRun(run: LongcutBenchmarkRunHttp, programmaticScores?: any[]): UnifiedRun {
+  // Check if we have task_groups data (full data) or just summary data (light data)
+  const hasTaskGroups = run.task_groups && run.task_groups.length > 0;
 
-  // Convert task groups to unified groups
-  if (run.task_groups) {
-    run.task_groups.forEach((taskGroup: LongcutTaskGroupHttp) => {
+  let groups: UnifiedGroup[] = [];
+
+  if (hasTaskGroups) {
+    // Full data - process task groups normally
+    run.task_groups!.forEach((taskGroup: LongcutTaskGroupHttp) => {
       // Convert runs to unified items
-      const items: UnifiedItem[] = taskGroup.runs.map((taskRun: LongcutRunHttp) => ({
-        id: taskRun.run_id,
-        index: taskRun.run_index,
-        timestamp: taskRun.timestamp,
-        state: taskRun.state,
-        success: taskRun.state === 'SUCCESS',
-        output_file: taskRun.output_file,
-        metadata_file: taskRun.metadata_file,
-        video_file: null,
-        share_link: null,
-        modal_url: taskRun.modal_url,
-        error: null,
-        console_errors: null,
-        total_time_ms: null,
-        verifications: adaptLongcutVerifications(taskRun.vfs),
-        num_verification_runs: taskRun.vfs.length,
-        programmatic_score: null,
-        conversation_parts: null,
-        network_trace: null
-      }));
+      const items: UnifiedItem[] = taskGroup.runs.map((taskRun: LongcutRunHttp) => {
+        // Find programmatic scores for this task group
+        const runProgrammaticScores = (programmaticScores || []).filter(
+          (ps) => ps.task_id === taskGroup.task_id
+        );
+
+        return {
+          id: taskRun.run_id,
+          index: taskRun.run_index,
+          timestamp: taskRun.timestamp,
+          state: taskRun.state,
+          success: taskRun.state === 'SUCCESS',
+          output_file: taskRun.output_file,
+          video_file: null,
+          share_link: null,
+          modal_url: taskRun.modal_url,
+          error: null,
+          console_errors: null,
+          total_time_ms: null,
+          verifications: taskRun.vfs.map((vf) => {
+            const adapted = adaptLongcutVerifications([vf])[0];
+            return {
+              ...adapted,
+              metadata: {
+                programmaticScores: runProgrammaticScores
+              }
+            };
+          }),
+          num_verification_runs: taskRun.vfs.length,
+          programmatic_score: null,
+          conversation_parts: null,
+          network_trace: null
+        };
+      });
 
       // Create unified group
       const group: UnifiedGroup = {
@@ -216,6 +301,8 @@ function adaptLongcutRun(run: LongcutBenchmarkRunHttp): UnifiedRun {
 
       groups.push(group);
     });
+  } else {
+    groups = [];
   }
 
   return {
@@ -243,21 +330,18 @@ function adaptLongcutRun(run: LongcutBenchmarkRunHttp): UnifiedRun {
 // ============================================================================
 
 // Main adapter function
-export function adaptRun(run: BenchmarkRun | LongcutBenchmarkRunHttp): UnifiedRun {
+export function adaptRun(
+  run: BenchmarkRun | LongcutBenchmarkRunHttp,
+  programmaticScores?: any[]
+): UnifiedRun {
   if (isShortcutRun(run)) {
-    return adaptShortcutRun(run);
+    return adaptShortcutRun(run, programmaticScores);
   } else if (isLongcutRun(run)) {
-    return adaptLongcutRun(run);
+    return adaptLongcutRun(run, programmaticScores);
   } else {
     throw new Error('Unknown run type');
   }
 }
-
-// Batch adapter for multiple runs
-export function adaptRuns(runs: (BenchmarkRun | LongcutBenchmarkRunHttp)[]): UnifiedRun[] {
-  return runs.map(adaptRun);
-}
-
 // ============================================================================
 // UTILITY FUNCTIONS FOR DISPLAY
 // ============================================================================

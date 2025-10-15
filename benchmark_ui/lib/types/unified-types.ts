@@ -99,7 +99,7 @@ export interface UnifiedItem {
 
   // ---- Files & Links ----
   output_file?: string | null;
-  metadata_file?: string | null;
+  result_json_path?: string | null;
   video_file?: string | null;
   share_link?: string | null;
   modal_url?: string | null;
