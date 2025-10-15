@@ -239,7 +239,7 @@ def run_programmatic_verification(
         )
 
 
-def add_ai_summary_to_result(
+async def add_ai_summary_to_result(
     result: ProgrammaticVerificationResult,
     summarize_handle,
     task_definition: TaskDefinition,
@@ -251,7 +251,7 @@ def add_ai_summary_to_result(
 
     Args:
         result: The verification result to enhance
-        summarize_handle: Modal function handle for summarization
+        summarize_handle: Async callable for summarization
         task_definition: Task definition for context
         timeout: Timeout in seconds for summary generation
 
@@ -266,11 +266,11 @@ def add_ai_summary_to_result(
 
     try:
         logger.info("Generating AI summary for verification...")
-        details, details_share_link = summarize_handle(
+        details, details_share_link = await summarize_handle(
             output_file=result.annotated_output_path,
             golden_file=task_definition.golden_file,
             task_definition=task_definition,
-        ).get(timeout=timeout)
+        )
 
         if details:
             result.details = details

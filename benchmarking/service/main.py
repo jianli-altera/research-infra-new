@@ -36,7 +36,7 @@ from fundamental_ocean import Ocean
 from fundamental_ocean.migration.retrieve_benchmark_run import (
     retrieve_longcut_benchmark,
 )
-from fundamental_ocean.models import AgentTrace, BenchmarkExecution, VerificationResult
+from fundamental_ocean.models import AgentTrace, BenchmarkExecution
 from fundamental_ocean.utils.modal_utils import LANGSMITH_SECRET
 
 logging.basicConfig(
@@ -1441,10 +1441,15 @@ async def run_programmatic_verification(
         # Generate AI summary if annotated output exists
         if result.annotated_output_path and Path(result.annotated_output_path).exists():
             try:
-                summarize_handle = modal.Function.from_name(
+                modal_func = modal.Function.from_name(
                     SHORTCUT_RUNNER_APP_NAME, "summarize_programmatic_score"
                 )
-                result = add_ai_summary_to_result(
+
+                # Wrap Modal function to make it async callable
+                async def summarize_handle(**kwargs):
+                    return await modal_func.remote.aio(**kwargs)
+
+                result = await add_ai_summary_to_result(
                     result, summarize_handle, task_definition, timeout=900
                 )
             except Exception as e:
