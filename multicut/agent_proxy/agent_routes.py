@@ -21,7 +21,7 @@ from fastapi import (
 from fastapi.responses import StreamingResponse
 from modal import Dict, Queue  # type: ignore
 
-from agent_proxy.data_models import (
+from multicut.agent_proxy.data_models import (
     ClientToolResult,
     CustomEvent,
     StreamRunRequest,
