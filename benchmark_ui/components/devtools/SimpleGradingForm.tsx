@@ -207,7 +207,7 @@ export function SimpleGradingForm({
         {testCase?.reference_file && (
           <Button variant="outline" size="sm" asChild>
             <a
-              href={`${MODAL_API_BASE_URL}/files/${testCase.initial_file.replace(/^\//, '')}`}
+              href={`${MODAL_API_BASE_URL}/files/${testCase.reference_file.replace(/^\//, '')}`}
               target="_blank"
               download
             >
