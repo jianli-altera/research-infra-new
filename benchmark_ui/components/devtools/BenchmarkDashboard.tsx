@@ -6,9 +6,9 @@
  */
 
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+
 import { UnifiedRun } from '@/lib/types/unified-types';
-import { ChevronDown, FolderOpen, Play, Plus } from 'lucide-react';
+import { FolderOpen, Play, Plus } from 'lucide-react';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { memo, useEffect, useMemo, useState } from 'react';
 import { BatchImportDialog } from './BatchImportDialog';
@@ -450,44 +450,6 @@ export const BenchmarkDashboard = memo(function BenchmarkDashboard({
     convertRuns();
   }, [initialRunsKey]);
 
-  // Calculate real-time metrics from runs data
-  // Filter to only shortcut runs for test case counting (like original dashboard)
-  const shortcutRuns = runs.filter((run) => run.kind === 'shortcut');
-
-  const metrics = {
-    totalRuns: runs.length,
-    totalTestCases: shortcutRuns.reduce((sum, run) => sum + (run.total_items || 0), 0),
-    successRate:
-      shortcutRuns.length > 0
-        ? Math.round(
-            (shortcutRuns.reduce((sum, run) => sum + (run.completed_items || 0), 0) /
-              shortcutRuns.reduce((sum, run) => sum + (run.total_items || 0), 0)) *
-              100
-          ) || 0
-        : 0,
-    avgRuntime: (() => {
-      if (shortcutRuns.length === 0) return 0;
-
-      // Calculate total execution time across all individual tests/tasks
-      let totalExecutionTime = 0;
-      let totalTestCount = 0;
-
-      shortcutRuns.forEach((run) => {
-        run.groups.forEach((group) => {
-          group.items.forEach((item) => {
-            if (item.total_time_ms && item.total_time_ms > 0) {
-              totalExecutionTime += item.total_time_ms;
-              totalTestCount++;
-            }
-          });
-        });
-      });
-
-      // Return average execution time per test in seconds
-      return totalTestCount > 0 ? Math.round(totalExecutionTime / totalTestCount / 1000) : 0;
-    })()
-  };
-
   // Update availableTests when initialTests changes
   useEffect(() => {
     setAvailableTests(initialTests);
@@ -746,54 +708,6 @@ export const BenchmarkDashboard = memo(function BenchmarkDashboard({
 
   return (
     <div className="space-y-6">
-      {/* Overview Cards */}
-      <div className="grid grid-cols-1 gap-4 md:grid-cols-4">
-        <Card>
-          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">Total Runs</CardTitle>
-            <ChevronDown className="text-muted-foreground h-4 w-4" />
-          </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold">{metrics.totalRuns}</div>
-            <p className="text-muted-foreground text-xs">Benchmark runs loaded</p>
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">Total Test Cases</CardTitle>
-            <ChevronDown className="text-muted-foreground h-4 w-4" />
-          </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold">{metrics.totalTestCases}</div>
-            <p className="text-muted-foreground text-xs">Across all benchmark runs</p>
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">Success Rate</CardTitle>
-            <ChevronDown className="text-muted-foreground h-4 w-4" />
-          </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold">{metrics.successRate}%</div>
-            <p className="text-muted-foreground text-xs">Overall test success rate</p>
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">Avg Runtime</CardTitle>
-            <ChevronDown className="text-muted-foreground h-4 w-4" />
-          </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold">{metrics.avgRuntime}s</div>
-            <p className="text-muted-foreground text-xs">Average test execution time</p>
-          </CardContent>
-        </Card>
-      </div>
-
-      {/* New Run Section */}
       <div className="flex items-center justify-between">
         <h2 className="text-2xl font-bold">Benchmark Runs</h2>
 

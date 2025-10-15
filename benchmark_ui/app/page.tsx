@@ -1,13 +1,11 @@
 /**
  * DevTools Main Dashboard
- * Consolidated dashboard with tabs for benchmark management and visualization
+ * Benchmark management dashboard
  */
 
 'use client';
 
 import { BenchmarkDashboard } from '@/components/devtools/BenchmarkDashboard';
-import { RunVisualization } from '@/components/devtools/RunVisualization';
-import { ScoreVisualization } from '@/components/devtools/ScoreVisualization';
 import type {
   BenchmarkRun,
   LongcutBenchmarkRunHttp,
@@ -22,7 +20,6 @@ function DevToolsPageContent() {
   const { user, isAuthenticated, isLoading, login, logout } = useAuth();
   const searchParams = useSearchParams();
   const router = useRouter();
-  const [activeTab, setActiveTab] = useState<'runs' | 'visualization' | 'scores'>('runs');
   const [sharedTests, setSharedTests] = useState<TestCase[]>([]);
   const [sharedRuns, setSharedRuns] = useState<(BenchmarkRun | LongcutBenchmarkRunHttp)[]>([]);
   const [testsLoading, setTestsLoading] = useState(true);
@@ -234,44 +231,10 @@ function DevToolsPageContent() {
 
   return (
     <div className="flex h-screen flex-col">
-      {/* Combined Header with Tabs */}
+      {/* Header */}
       <div className="border-b bg-white px-6">
         <div className="flex items-center justify-between">
-          <div className="flex items-center gap-8">
-            <h1 className="py-3 text-xl font-semibold text-gray-900">Benchmark Dashboard</h1>
-            <nav className="flex space-x-8">
-              <button
-                onClick={() => setActiveTab('runs')}
-                className={`border-b-2 px-1 py-3 text-sm font-medium transition-colors ${
-                  activeTab === 'runs'
-                    ? 'border-blue-600 text-blue-600'
-                    : 'border-transparent text-gray-500 hover:border-gray-300 hover:text-gray-700'
-                }`}
-              >
-                Runs
-              </button>
-              <button
-                onClick={() => setActiveTab('visualization')}
-                className={`border-b-2 px-1 py-3 text-sm font-medium transition-colors ${
-                  activeTab === 'visualization'
-                    ? 'border-blue-600 text-blue-600'
-                    : 'border-transparent text-gray-500 hover:border-gray-300 hover:text-gray-700'
-                }`}
-              >
-                Visualization
-              </button>
-              <button
-                onClick={() => setActiveTab('scores')}
-                className={`border-b-2 px-1 py-3 text-sm font-medium transition-colors ${
-                  activeTab === 'scores'
-                    ? 'border-blue-600 text-blue-600'
-                    : 'border-transparent text-gray-500 hover:border-gray-300 hover:text-gray-700'
-                }`}
-              >
-                Scores
-              </button>
-            </nav>
-          </div>
+          <h1 className="py-3 text-xl font-semibold text-gray-900">Benchmark Dashboard</h1>
           <div className="flex items-center gap-4">
             {user?.email && <span className="text-sm text-gray-600">{user.email}</span>}
             {canEdit && (
@@ -291,75 +254,48 @@ function DevToolsPageContent() {
 
       {/* Main Content */}
       <div className="flex-1 overflow-hidden">
-        {activeTab === 'runs' ? (
-          <div className="container mx-auto h-full overflow-y-auto px-4 py-8">
-            <Suspense
-              fallback={
-                <div className="flex h-64 items-center justify-center">
-                  <div className="h-8 w-8 animate-spin rounded-full border-b-2 border-blue-600"></div>
-                </div>
-              }
-            >
-              <BenchmarkDashboard
-                initialTests={sharedTests}
-                initialRuns={sharedRuns}
-                testsLoading={testsLoading}
-                runsLoading={runsLoading}
-                onTestsUpdate={() => fetchSharedTests(testsPagination.currentPage)}
-                onRunsUpdate={fetchSharedRuns}
-                onFetchSpecificRun={fetchSpecificRun}
-                canEdit={canEdit}
-                hoursToFetch={hoursToFetch}
-                onHoursChange={(hours) => {
-                  // Fetch first with new hours, then update state
-                  fetchSharedRuns(hours)
-                    .then(() => {
-                      setHoursToFetch(hours);
-                    })
-                    .catch((error) => {
-                      console.error('Failed to fetch with new hours:', error);
-                    });
-                }}
-                showLongcutRuns={showLongcutRuns}
-                onShowLongcutRunsChange={setShowLongcutRuns}
-                useLegacyLoading={useLegacyLoading}
-                onUseLegacyLoadingChange={setUseLegacyLoading}
-                userEmail={user?.email || ''}
-                // Pagination props
-                testsPagination={testsPagination}
-                onTestsPageChange={fetchSharedTests}
-                // Tags
-                allTags={allTags}
-                onTagsUpdate={fetchAllTags}
-              />
-            </Suspense>
-          </div>
-        ) : activeTab === 'visualization' ? (
-          <div className="h-full overflow-y-auto">
-            <RunVisualization
-              initialRuns={sharedRuns.filter(
-                (run): run is BenchmarkRun =>
-                  'run_id' in run && (!('type' in run) || run.type === 'shortcut')
-              )}
-            />
-          </div>
-        ) : (
+        <div className="container mx-auto h-full overflow-y-auto px-4 py-8">
           <Suspense
             fallback={
-              <div className="flex h-full items-center justify-center">
+              <div className="flex h-64 items-center justify-center">
                 <div className="h-8 w-8 animate-spin rounded-full border-b-2 border-blue-600"></div>
               </div>
             }
           >
-            <ScoreVisualization
+            <BenchmarkDashboard
               initialTests={sharedTests}
-              initialRuns={sharedRuns.filter(
-                (run): run is BenchmarkRun =>
-                  'run_id' in run && (!('type' in run) || run.type === 'shortcut')
-              )}
+              initialRuns={sharedRuns}
+              testsLoading={testsLoading}
+              runsLoading={runsLoading}
+              onTestsUpdate={() => fetchSharedTests(testsPagination.currentPage)}
+              onRunsUpdate={fetchSharedRuns}
+              onFetchSpecificRun={fetchSpecificRun}
+              canEdit={canEdit}
+              hoursToFetch={hoursToFetch}
+              onHoursChange={(hours) => {
+                // Fetch first with new hours, then update state
+                fetchSharedRuns(hours)
+                  .then(() => {
+                    setHoursToFetch(hours);
+                  })
+                  .catch((error) => {
+                    console.error('Failed to fetch with new hours:', error);
+                  });
+              }}
+              showLongcutRuns={showLongcutRuns}
+              onShowLongcutRunsChange={setShowLongcutRuns}
+              useLegacyLoading={useLegacyLoading}
+              onUseLegacyLoadingChange={setUseLegacyLoading}
+              userEmail={user?.email || ''}
+              // Pagination props
+              testsPagination={testsPagination}
+              onTestsPageChange={fetchSharedTests}
+              // Tags
+              allTags={allTags}
+              onTagsUpdate={fetchAllTags}
             />
           </Suspense>
-        )}
+        </div>
       </div>
     </div>
   );
