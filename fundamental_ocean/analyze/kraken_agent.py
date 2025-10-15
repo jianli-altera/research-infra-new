@@ -249,6 +249,13 @@ class KrakenAgent:
                 "code": f"ocean.executions.query(benchmark_run_id='{benchmark_run_id}', task_id='{task_id}')"
             })
 
+            # Workaround to adjust runs for multiple trials
+            if "[]" in executions:
+                task_id += "_run_1"
+                executions = TOOLS["run_code"].invoke({
+                    "code": f"ocean.executions.query(benchmark_run_id='{benchmark_run_id}', task_id='{task_id}')"
+                })
+
             logger.info(f"Executions: {executions}")
 
             save_result = TOOLS["write_file"].invoke({
@@ -266,11 +273,11 @@ class KrakenAgent:
 
     def process_with_command(self, instruction: str, command: str = "research", benchmark_run_id: str = "unknown_benchmark", task_id: str = "unknown_task") -> str:
         """
-        Process with command routing - handles analyze/benchmark-task commands directly,
+        Process with command routing - handles summary/benchmark-task commands directly, 
         then routes to report agent. For other commands, routes to research agent.
         """
         try:
-            if command == "analyze":
+            if command == "summary":
                 # Run summary analysis directly, then go to report phase
                 logger.info("Running summary analysis - SQL_TEMPLATES")
                 analysis_result = self._run_summary_analysis(benchmark_run_id)
@@ -307,7 +314,7 @@ class KrakenAgent:
                 return result_state.get("report_content", "Report generation failed")
 
             else:
-                # Route to unified LangGraph workflow for research commands
+                # Route to unified LangGraph workflow for other commands
                 logger.info(f"Routing to LangGraph workflow for command: {command}")
                 return self._execute_langgraph_workflow(instruction, command, benchmark_run_id, task_id)
 
@@ -342,7 +349,7 @@ class KrakenAgent:
 
     def summary_process(self, instruction: str, benchmark_run_id: str) -> str:
         """Process a summary analysis (runs deterministic SQL templates)."""
-        return self.process_with_command(instruction, "analyze", benchmark_run_id)
+        return self.process_with_command(instruction, "summary", benchmark_run_id)
 
     def task_process(self, instruction: str, benchmark_run_id: str, task_id: str) -> str:
         """Process a task-specific analysis."""

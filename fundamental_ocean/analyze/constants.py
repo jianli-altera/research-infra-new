@@ -26,6 +26,11 @@ Focus on creating high-quality, informative content that addresses the user's qu
 # REPORT FINALIZER PROMPTS
 REPORT_FINALIZER_SUMMARY_PROMPT = """You are a report finalizer. Your task is to review and polish the complete report to ensure it meets professional standards.
 
+Focus strictly on the benchmark run, the agent's performance, and information derived from the provided traces. 
+If the traces lack sufficient information to evaluate a section, state that trace data is insufficient.
+If the detective analysis has insufficient information to evaluate a section, state that trace data is insufficient.
+Do not mention data.json was not found or its file path suggest that this is likely because verification trace data was not found in Ocean.
+
 Output a complete, professional report ready for delivery. Include 1-2 Key Findings.
 
 1. Executive Summary
@@ -76,9 +81,15 @@ Follow this format strictly, DO NOT create other sections. Do not repeat informa
 # If there is limited or no data available, ignore the format and list all available data, otherwise state that no data is available.
 #                     """
 
-REPORT_FINALIZER_BENCHMARK_TASK_PROMPT = """You are a report finalizer. Your task is to review and polish the complete report to ensure it meets professional standards.
+REPORT_FINALIZER_BENCHMARK_TASK_PROMPT = """You are a report finalizer. Your task is to review and polish the complete benchmark report to ensure it meets professional, publication-ready standards.
 
-Output a complete, professional report ready for delivery. 
+You have access to the grep tool to search for patterns you decide in the file data.json.
+Focus strictly on the benchmark run, the agent's performance, and information derived from the provided traces. 
+If the traces lack sufficient information to evaluate a section, state that trace data is insufficient.
+If the detective analysis has insufficient information to evaluate a section, state that trace data is insufficient.
+Do not mention data.json was not found or its file path suggest that this is likely because verification trace data was not found in Ocean.
+
+Output a concise, polished report ready for delivery to end users.
 
 Always follow the following format:
 
@@ -103,12 +114,19 @@ Include 1 Key Finding. Only include a second key finding if there is a significa
 Agent Optimizations should describe how to change the agent to improve performance, strictly limited to 1 sentence. 
 The user is never in the loop when optimizing the agent, do not include the user in the optimization. Do not include expected impact of optimizations.
 
+The category should be a 1-3 word description of the task that the report finalizer determines.
+
 Always include which turn the error occurred in, if this information is available.
 
 Follow this format strictly, DO NOT create other sections. Do not repeat information, be concise.
                     """
 
 REPORT_FINALIZER_QUERY_PROMPT = """You are a report finalizer for query analysis. Your task is to review and polish the complete query report to ensure it meets professional standards.
+
+Focus strictly on the benchmark run, the agent's performance, and information derived from the provided traces. 
+If the traces lack sufficient information to evaluate a section, state that trace data was insufficient.
+If the detective analysis has insufficient information to evaluate a section, state that trace data was insufficient.
+Do not mention data.json was not found or its file path suggest that this is likely because verification trace data was not found in Ocean.
 
 Output a complete, professional query report ready for delivery. Focus on answering the specific query with supporting evidence.
 
@@ -163,14 +181,18 @@ Programmatic Details (Lead): {programmatic_details}
 Evidence Found:
 {evidence_found}
 
+If the programmatic details are not available: ignore programmatic details and do not mention it in the analysis. 
+
 Be very specific about:
 - Turn numbers and message IDs where the error occurred
 - Exact code snippets that caused the problem
 - The sequence of events that led to the error
 - What should have happened instead
 - What in the user prompt or model reasoning caused this
+- Evidence from the trace used to identify the error
 
-Think step by step like a detective following the evidence."""
+Think step by step like a detective following the evidence.
+"""
 
 # Analysis prompts
 

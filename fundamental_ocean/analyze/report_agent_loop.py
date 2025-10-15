@@ -133,11 +133,6 @@ class ReportGenerationAgentLoop:
             The planner agent has already performed comprehensive grep searches on the task analysis file. Use this compiled data to create a focused report plan.""")
                     ]
         
-        # removed to lower latency
-        # response = self.llm.invoke(messages)
-        # state["report_plan"] = response.content
-        # state["messages"].append(response)
-        
         return state
     
     def _error_analysis_agent(self, state: ReportAgentState) -> ReportAgentState:
@@ -145,30 +140,36 @@ class ReportGenerationAgentLoop:
         
         benchmark_run_id = state["context"].get("benchmark_run_id", "unknown_benchmark")
         
-        try:
-            # Get task_id from context to search for exact task analysis file
-            task_id = state["context"].get("task_id", "unknown_task")
-            
-            analysis_results = []
-            analysis_results.append(f"=== ERROR ANALYSIS FOR TASK {task_id} ===\n")
-            
-            # Get programmatic details and task data sequentially for proper LangSmith tracing
-            programmatic_details = TOOLS["grep"].invoke({
-                "pattern": "programmatic_details",
-                "benchmark_run_id": benchmark_run_id,
-                "file_type": FileType.DATA,
-                "task_id": task_id
-            })
-            
-            task_data = TOOLS["read_file"].invoke({
-                "directory": benchmark_run_id,
-                "file_type": FileType.DATA,
-                "task_id": task_id
-            })
-            
-            analysis_results.append(f"PROGRAMMATIC DETAILS (LEAD):\n{programmatic_details}\n")
-            analysis_results.append(f"TASK DATA:\n{task_data}\n")
-            
+        # Get task_id from context to search for exact task analysis file
+        task_id = state["context"].get("task_id", "unknown_task")
+        
+        analysis_results = []
+        analysis_results.append(f"=== ERROR ANALYSIS FOR TASK {task_id} ===\n")
+        
+        # Get programmatic details and task data sequentially for proper LangSmith tracing
+        programmatic_details = TOOLS["grep"].invoke({
+            "pattern": "programmatic_details",
+            "benchmark_run_id": benchmark_run_id,
+            "file_type": FileType.DATA,
+            "task_id": task_id
+        })
+
+        if "No matches found" in programmatic_details or "ERROR" in programmatic_details:
+            print(f"No programmatic details found for task {task_id}")
+            programmatic_details = None
+        
+        task_data = TOOLS["read_file"].invoke({
+            "directory": benchmark_run_id,
+            "file_type": FileType.DATA,
+            "task_id": task_id
+        })
+        
+        analysis_results.append(f"PROGRAMMATIC DETAILS (LEAD):\n{programmatic_details}\n")
+        analysis_results.append(f"TASK DATA:\n{task_data}\n")
+        
+        evidence_found = []
+        if programmatic_details:
+            print(f"Programmatic details: {programmatic_details}")
             # Use programmatic_details to understand what went wrong and generate targeted search terms
             search_strategy = self.llm.invoke(SEARCH_STRATEGY_PROMPT.format(programmatic_details=programmatic_details))
             
@@ -181,7 +182,6 @@ class ReportGenerationAgentLoop:
             
             # Now conduct targeted searches in parallel based on the programmatic details
             analysis_results.append("=== EVIDENCE GATHERING ===")
-            evidence_found = []
             
             # Run grep searches sequentially for proper LangSmith tracing
             grep_results = {}
@@ -206,21 +206,23 @@ class ReportGenerationAgentLoop:
                     analysis_results.append(f"✗ No evidence found for '{search_term}'")
             
             analysis_results.append("=== END EVIDENCE GATHERING ===\n")
-            
-            # Now conduct the detective analysis using both programmatic details and evidence
-            # Run analysis tasks sequentially for proper LangSmith tracing
-            detective_analysis = self.llm.invoke(DETECTIVE_ANALYSIS_PROMPT.format(
-                programmatic_details=programmatic_details,
-                evidence_found=chr(10).join(evidence_found) if evidence_found else "No specific evidence found"
-            ))
-            
-            analysis_results.append(f"DETECTIVE ANALYSIS:\n{detective_analysis.content}\n")
-            
-            error_analysis = "\n".join(analysis_results)
-            
-        except Exception as e:
-            error_analysis = f"Error in error analysis: {str(e)}"
         
+        if evidence_found:
+            evidence_found = "\n".join(evidence_found)
+        else:
+            evidence_found = "No specific evidence found"
+
+        # Now conduct the detective analysis using both programmatic details and evidence
+        # Run analysis tasks sequentially for proper LangSmith tracing
+        detective_analysis = self.llm.invoke(DETECTIVE_ANALYSIS_PROMPT.format(
+            programmatic_details=programmatic_details,
+            evidence_found=evidence_found
+        ))
+        
+        analysis_results.append(f"DETECTIVE ANALYSIS:\n{detective_analysis.content}\n")
+        
+        error_analysis = "\n".join(analysis_results)
+            
         # Store error analysis results in context for finalizer agent to use
         state["context"]["error_analysis"] = error_analysis
         state["current_agent"] = "finalizer_agent"

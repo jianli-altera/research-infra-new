@@ -6,14 +6,38 @@ This module provides essential tools for research and analysis tasks,
 implemented using LangChain StructuredTool for proper integration with LangGraph.
 """
 
+import json
 import logging
 import os
 import subprocess
+import re
+from dataclasses import asdict
 from enum import Enum
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
 from langchain_core.tools import StructuredTool
+import json, re
+from pathlib import Path
+import importlib, inspect
+
+_models = importlib.import_module("fundamental_ocean.models")
+
+if hasattr(_models, "__all__"):
+    ALLOWED_NAMES = tuple(_models.__all__)
+else:
+    ALLOWED_NAMES = tuple(
+        n for n, v in vars(_models).items()
+        if inspect.isclass(v) and v.__module__ == _models.__name__
+    )
+
+# Build a minimal, safe eval namespace
+EVAL_NS = {name: getattr(_models, name) for name in ALLOWED_NAMES}
+EVAL_NS["__builtins__"] = {}
+
+# Precompiled regex for e.g. Task(...), RepoData(...), etc., across multiple lines
+OBJ_RE = re.compile(r'(' + '|'.join(re.escape(n) for n in ALLOWED_NAMES) + r')\s*\(.*\)', re.DOTALL)
+
 
 logger = logging.getLogger(__name__)
 
@@ -88,69 +112,36 @@ def ensure_modal_volume_directory(benchmark_run_id: str) -> str:
 def write_file(content: str, directory: str, file_type: FileType = FileType.REPORT, task_id: str = None) -> str:
     """Write content to a file with simplified directory organization."""
     base_path = ensure_modal_volume_directory(directory)
-    
     file_path = get_file_path(base_path, file_type, task_id)
-    
     file_path.parent.mkdir(parents=True, exist_ok=True)
-    
-    # Handle data files (always JSON)
+
     if file_type == FileType.DATA:
-        # Check if content contains BenchmarkExecutionResponse and convert to JSON
-        if "BenchmarkExecutionResponse" in content:
+        m = OBJ_RE.search(content)
+        if not m:
             try:
-                # Import Ocean models for proper object handling
-                from fundamental_ocean.models import BenchmarkExecutionResponse, AgentTrace, VerificationResultResponse
-                import json
-                
-                # Find the BenchmarkExecutionResponse object in the content
-                response_start = content.find("BenchmarkExecutionResponse(")
-                if response_start != -1:
-                    # Simple extraction: remove first 10 chars "Stdout:\n[" and last char "]"
-                    response_str = content[response_start:-1]
-                    
-                    # Create a safe namespace with the required classes
-                    namespace = {
-                        'BenchmarkExecutionResponse': BenchmarkExecutionResponse,
-                        'AgentTrace': AgentTrace,
-                        'VerificationResultResponse': VerificationResultResponse,
-                        '__builtins__': {}
-                    }
-                    
-                    # Evaluate the object to get the actual Pydantic instance
-                    benchmark_response = eval(response_str, namespace)
-                    
-                    # Convert to JSON and save
-                    json_content = json.dumps(benchmark_response.model_dump(), indent=2)
-                    
-                    with open(file_path, 'w', encoding='utf-8') as f:
-                        f.write(json_content)
-                        
-                    return f"Successfully wrote {len(json_content)} characters (JSON) to {file_path}"
-            except (NameError, SyntaxError, ValueError, IndexError, Exception) as e:
-                # If conversion fails, write original content as JSON
-                pass
-        
-        # For data files, ensure content is valid JSON
-        try:
-            import json
-            # Try to parse as JSON to validate
-            json.loads(content)
-            # If valid JSON, write as-is
-            with open(file_path, 'w', encoding='utf-8') as f:
-                f.write(content)
-            return f"Successfully wrote {len(content)} characters (JSON) to {file_path}"
-        except json.JSONDecodeError:
-            # If not valid JSON, wrap in a JSON object
-            json_content = json.dumps({"content": content}, indent=2)
-            with open(file_path, 'w', encoding='utf-8') as f:
+                parsed = json.loads(content)
+            except json.JSONDecodeError:
+                raise ValueError("No allowed Pydantic model constructor found in content and content is not valid JSON.")
+            json_content = json.dumps(parsed, indent=2)
+            with open(file_path, "w", encoding="utf-8") as f:
                 f.write(json_content)
-            return f"Successfully wrote {len(json_content)} characters (JSON) to {file_path}"
-    
-    # Handle report files (always markdown)
-    else:
-        with open(file_path, 'w', encoding='utf-8') as f:
-            f.write(content)
-        return f"Successfully wrote {len(content)} characters (Markdown) to {file_path}"
+            return f"Wrote {len(json_content)} chars (JSON) to {file_path}"
+
+        obj_repr = m.group(0)
+        model_obj = eval(obj_repr, EVAL_NS)  # evaluated instance of the allowed model
+
+        payload = model_obj.model_dump()
+        json_content = json.dumps(payload, indent=2)
+
+        with open(file_path, "w", encoding="utf-8") as f:
+            f.write(json_content)
+
+        return f"Wrote {len(json_content)} chars (JSON from {model_obj.__class__.__name__}) to {file_path}"
+
+    # Non-DATA files: write as-is
+    with open(file_path, "w", encoding="utf-8") as f:
+        f.write(content)
+    return f"Wrote {len(content)} chars (Markdown) to {file_path}"
 
 def list_files(directory: str, file_type: FileType = None, task_id: str = None) -> str:
     """List files in simplified directory organization."""
@@ -182,8 +173,12 @@ def read_file(directory: str, file_type: FileType = FileType.REPORT, task_id: st
     
     file_path = get_file_path(base_path, file_type, task_id)
     
+    # Workaround to adjust runs for multiple trials
     if not file_path.exists():
-        return f"ERROR: File not found: {file_path}"
+        task_id = task_id + "_run_1"
+        file_path = get_file_path(base_path, file_type, task_id)
+        if not file_path.exists():
+            return f"ERROR: File not found: {file_path}"
     
     with open(file_path, 'r', encoding='utf-8') as f:
         content = f.read()
@@ -276,8 +271,13 @@ def grep(pattern: str, benchmark_run_id: str, file_type: FileType = FileType.DAT
     
     file_path = get_file_path(base_path, file_type, task_id)
     
+    # Workaround to adjust runs for multiple trials
     if not file_path.exists():
-        return f"ERROR: File not found: {file_path}"
+        task_id = task_id + "_run_1"
+        file_path = get_file_path(base_path, file_type, task_id)
+        if not file_path.exists():
+            return f"ERROR: File not found: {file_path}"
+
     
     try:
         with open(file_path, 'r', encoding='utf-8') as f:

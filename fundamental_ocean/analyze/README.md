@@ -39,7 +39,7 @@ The Kraken Agent provides three main analysis commands:
 
 #### Summary Analysis
 ```bash
-# Generate comprehensive benchmark summary (runs SQL templates deterministically)
+# Generate comprehensive benchmark summary
 ocean analyze summary <benchmark_id>
 
 # With specific model
@@ -72,7 +72,7 @@ ocean analyze benchmark-task 8c59d4a7_longcut_20251001_203653 task_123
 ### Analysis Output
 
 The Kraken Agent generates:
-- **Benchmark Summary Analysis Results**: SQL template execution and data insights
+- **Benchmark Summary Analysis Results**: Get Ocean execution data and data insights
 - **Task Analysis Results**: Detailed failure pattern analysis with programmatic details
 - **Final Report**: Professional analysis report with executive summary
 - **File Organization**: All artifacts saved to Modal volume `/data/benchmarks/<benchmark_id>/`
@@ -80,15 +80,15 @@ The Kraken Agent generates:
 ## Analysis Features
 
 ### Research Phase
-- **Benchmark Summary Analysis**: Automated SQL template execution for comprehensive data collection
+- **Benchmark Summary Analysis**: Automated execution for comprehensive data collection
 - **Task-Specific Analysis**: Deep-dive analysis of individual tasks with programmatic details extraction
-- **Instruction Detection**: Automatically detects analysis type and runs appropriate SQL templates
+- **Instruction Detection**: Automatically detects analysis type and runs workflows
 - **Ocean SDK Integration**: Direct database queries using Ocean's structured API
 - **Data Collection**: Systematic gathering of benchmark metrics and statistics
 - **File Management**: Automatic saving of analysis artifacts to Modal volume
 
 ### Analysis Types
-- **Summary Analysis**: Runs deterministic SQL templates for comprehensive benchmark overview
+- **Summary Analysis**: Runs deterministic workflows for comprehensive benchmark overview
 - **Task Analysis**: Runs task-specific analysis for detailed failure pattern investigation with programmatic details
 - **Custom Analysis**: Flexible analysis with any custom instruction
 
@@ -197,6 +197,6 @@ The Kraken Agent is built with:
 - `research_agent_loop.py`: Research phase multi-agent system
 - `report_agent_loop.py`: Report phase multi-agent system
 - `agent_tools.py`: 5 core tools (write_file, list_files, read_file, run_code, grep)
-- `constants.py`: SQL templates and system prompts (optimized)
+- `constants.py`: System prompts 
 - `commands_analyze.py`: CLI command interface
 - `modal_app.py`: Modal deployment configuration

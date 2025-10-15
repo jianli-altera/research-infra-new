@@ -121,7 +121,7 @@ class KrakenAgentClient:
             if ocean.analyses.query(benchmark_run_id=benchmark_run_id, task_id=benchmark_run.task_id) is None:
                 self.task_process(benchmark_run_id, benchmark_run.task_id)
         instruction = f"Analyze the benchmark run {benchmark_run_id}. I want to identify how to optimize prompts to improve performance."
-        return self._process(instruction, "analyze", benchmark_run_id=benchmark_run_id)
+        return self._process(instruction, "summary", benchmark_run_id=benchmark_run_id)
 
     @traceable(name="Kraken Client Task Process", run_type="chain")
     def task_process(self, benchmark_run_id: str, task_id: str) -> str:
