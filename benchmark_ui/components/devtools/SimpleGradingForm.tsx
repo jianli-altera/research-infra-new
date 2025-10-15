@@ -187,7 +187,7 @@ export function SimpleGradingForm({
         {testCase?.initial_file && (
           <Button variant="outline" size="sm" asChild>
             <a
-              href={`${MODAL_API_BASE_URL}/files/benchmarks${testCase.initial_file}`}
+              href={`${MODAL_API_BASE_URL}/files/${testCase.initial_file}`}
               target="_blank"
               download
             >
@@ -207,7 +207,7 @@ export function SimpleGradingForm({
         {testCase?.reference_file && (
           <Button variant="outline" size="sm" asChild>
             <a
-              href={`${MODAL_API_BASE_URL}/files/benchmarks${testCase.reference_file}`}
+              href={`${MODAL_API_BASE_URL}/files/${testCase.reference_file}`}
               target="_blank"
               download
             >

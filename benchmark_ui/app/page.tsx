@@ -14,9 +14,11 @@ import type {
   TestCase
 } from '@/components/devtools/benchmark-types';
 import { MODAL_API_BASE_URL } from '@/components/devtools/benchmark-types';
+import { useAuth } from '@/lib/auth/AuthProvider';
 import { Suspense, useEffect, useState } from 'react';
 
 function DevToolsPage() {
+  const { user, isAuthenticated, isLoading, login, logout } = useAuth();
   const [activeTab, setActiveTab] = useState<'runs' | 'visualization' | 'scores'>('runs');
   const [sharedTests, setSharedTests] = useState<TestCase[]>([]);
   const [sharedRuns, setSharedRuns] = useState<(BenchmarkRun | LongcutBenchmarkRunHttp)[]>([]);
@@ -35,8 +37,8 @@ function DevToolsPage() {
   // All available tags
   const [allTags, setAllTags] = useState<string[]>([]);
 
-  // In dev, allow editing. In production, rely on Vercel deployment protection
-  const canEdit = process.env.NODE_ENV === 'development' || true;
+  // Only allow editing for users with @altera.al email addresses
+  const canEdit = user?.email?.endsWith('@altera.al') ?? false;
 
   // Fetch shared data on mount
   useEffect(() => {
@@ -174,6 +176,38 @@ function DevToolsPage() {
     }
   };
 
+  // Show loading state while checking authentication
+  if (isLoading) {
+    return (
+      <div className="flex h-screen items-center justify-center">
+        <div className="text-center">
+          <div className="mx-auto mb-4 h-12 w-12 animate-spin rounded-full border-b-2 border-blue-600"></div>
+          <p className="text-gray-600">Loading...</p>
+        </div>
+      </div>
+    );
+  }
+
+  // Show login screen if not authenticated
+  if (!isAuthenticated) {
+    return (
+      <div className="flex h-screen items-center justify-center bg-gray-50">
+        <div className="max-w-md px-6 text-center">
+          <h1 className="mb-4 text-3xl font-bold text-gray-900">Benchmark Dashboard</h1>
+          <p className="mb-8 text-gray-600">
+            Sign in with your Shortcut account to access benchmark management and grading tools.
+          </p>
+          <button
+            onClick={login}
+            className="rounded-lg bg-blue-600 px-8 py-3 font-medium text-white shadow-md transition-colors hover:bg-blue-700"
+          >
+            Sign In
+          </button>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="flex h-screen flex-col">
       {/* Combined Header with Tabs */}
@@ -215,11 +249,18 @@ function DevToolsPage() {
             </nav>
           </div>
           <div className="flex items-center gap-4">
+            {user?.email && <span className="text-sm text-gray-600">{user.email}</span>}
             {canEdit && (
-              <span className="ml-2 rounded bg-green-100 px-2 py-0.5 text-xs text-green-700">
+              <span className="rounded bg-green-100 px-2 py-0.5 text-xs text-green-700">
                 Can Edit
               </span>
             )}
+            <button
+              onClick={logout}
+              className="rounded-lg bg-gray-200 px-4 py-1.5 text-sm font-medium text-gray-700 transition-colors hover:bg-gray-300"
+            >
+              Sign Out
+            </button>
           </div>
         </div>
       </div>
@@ -259,7 +300,7 @@ function DevToolsPage() {
                 onShowLongcutRunsChange={setShowLongcutRuns}
                 useLegacyLoading={useLegacyLoading}
                 onUseLegacyLoadingChange={setUseLegacyLoading}
-                userEmail={''}
+                userEmail={user?.email || ''}
                 // Pagination props
                 testsPagination={testsPagination}
                 onTestsPageChange={fetchSharedTests}

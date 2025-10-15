@@ -177,6 +177,77 @@ function StatusBadge({
   );
 }
 
+// Grading form wrapper to handle async test case fetching
+function GradingFormWrapper({
+  item,
+  run,
+  taskGroup,
+  availableTests,
+  fetchTestCase,
+  handleGradeSubmit,
+  setSelectedGradeRun,
+  gradingData
+}: {
+  item: UnifiedItem;
+  run: UnifiedRun;
+  taskGroup: any;
+  availableTests: TestCase[];
+  fetchTestCase: (taskId: string) => Promise<TestCase | null>;
+  handleGradeSubmit: (item: UnifiedItem, run: UnifiedRun, formData: any) => Promise<void>;
+  setSelectedGradeRun: (id: string | null) => void;
+  gradingData: Map<string, any>;
+}) {
+  const [testCase, setTestCase] = useState<TestCase | null>(null);
+  const [isLoading, setIsLoading] = useState(true);
+
+  React.useEffect(() => {
+    (async () => {
+      setIsLoading(true);
+      // First try to find in availableTests
+      let tc = availableTests.find((t) => t.task_id === taskGroup.id);
+
+      // If not found, try to fetch it
+      if (!tc && taskGroup.id) {
+        const fetched = await fetchTestCase(taskGroup.id);
+        tc = fetched || undefined;
+      }
+
+      setTestCase(tc || null);
+      setIsLoading(false);
+    })();
+  }, [taskGroup.id, availableTests, fetchTestCase]);
+
+  if (isLoading) {
+    return (
+      <div className="mt-3 ml-6 rounded border border-gray-200 bg-white p-3">
+        <div className="flex items-center justify-center py-4">
+          <RefreshCw className="h-5 w-5 animate-spin text-blue-600" />
+          <span className="ml-2 text-sm text-gray-600">Loading test case...</span>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="mt-3 ml-6 rounded border border-gray-200 bg-white p-3">
+      <SimpleGradingForm
+        taskId={item.id}
+        onSubmit={(formData) => handleGradeSubmit(item, run, formData)}
+        onCancel={() => setSelectedGradeRun(null)}
+        existingGrading={gradingData.get(item.id) || null}
+        outputFileUrl={
+          run.kind === 'shortcut' && item.output_file
+            ? `${MODAL_API_BASE_URL}/files${item.output_file.replace('/data/', '/')}`
+            : run.kind === 'longcut' && item.output_file
+              ? `${MODAL_API_BASE_URL}/files${item.output_file}`
+              : undefined
+        }
+        testCase={testCase || undefined}
+      />
+    </div>
+  );
+}
+
 // Main consistent unified card component
 const ConsistentUnifiedCard = memo(function ConsistentUnifiedCard({
   run,
@@ -216,6 +287,7 @@ const ConsistentUnifiedCard = memo(function ConsistentUnifiedCard({
   const [gradingCounts, setGradingCounts] = useState<
     Record<string, { count: number; testers: string[] }>
   >({});
+  const [fetchedTestCases, setFetchedTestCases] = useState<Map<string, TestCase>>(new Map());
   // Function to fetch agentic analyses for this run
   const fetchAgenticAnalysesForRun = async () => {
     if (isLoadingAgenticAnalyses || agenticAnalyses.length > 0) return;
@@ -292,13 +364,35 @@ const ConsistentUnifiedCard = memo(function ConsistentUnifiedCard({
     }
   };
 
+  // Fetch a single test case by task_id
+  const fetchTestCase = async (taskId: string): Promise<TestCase | null> => {
+    try {
+      // Check if we already fetched this test case
+      if (fetchedTestCases.has(taskId)) {
+        return fetchedTestCases.get(taskId) || null;
+      }
+
+      // Use /tests/{task_id} endpoint (see test_handler_routes.py line 590)
+      const response = await fetch(`${MODAL_API_BASE_URL}/tests/${taskId}`);
+      if (response.ok) {
+        const testCase = await response.json();
+        setFetchedTestCases((prev) => new Map(prev).set(taskId, testCase));
+        return testCase;
+      }
+      return null;
+    } catch (error) {
+      console.error('Error fetching test case:', error);
+      return null;
+    }
+  };
+
   const checkExistingGrading = async (item: UnifiedItem, run: UnifiedRun) => {
     try {
       // For unified items, we need to extract task_id and run_number
-      // The item.id should contain the task information
-      const parts = item.id.split('_');
-      const baseTaskId = parts.slice(0, -2).join('_'); // Everything except last 2 parts
-      const runNumber = parseInt(parts[parts.length - 1]) || 1;
+      // The item.id should be in format: "taskId_run_N" (e.g., "LBO_120min_run_1")
+      const parts = item.id.split('_run_');
+      const baseTaskId = parts[0]; // Everything before "_run_"
+      const runNumber = parts[1] ? parseInt(parts[1]) : 1;
 
       const params = new URLSearchParams({
         benchmark_id: run.id,
@@ -353,9 +447,10 @@ const ConsistentUnifiedCard = memo(function ConsistentUnifiedCard({
   const handleGradeSubmit = async (item: UnifiedItem, run: UnifiedRun, formData: any) => {
     try {
       // Extract task information from item.id
-      const parts = item.id.split('_');
-      const baseTaskId = parts.slice(0, -2).join('_');
-      const runNumber = parseInt(parts[parts.length - 1]) || 1;
+      // Format: "taskId_run_N" (e.g., "LBO_120min_run_1")
+      const parts = item.id.split('_run_');
+      const baseTaskId = parts[0];
+      const runNumber = parts[1] ? parseInt(parts[1]) : 1;
 
       // Find the test case using the BASE task_id to get tags
       const testCase = availableTests.find((t) => t.task_id === baseTaskId);
@@ -363,7 +458,12 @@ const ConsistentUnifiedCard = memo(function ConsistentUnifiedCard({
       // Combine all data
       const gradingData = {
         // From context
-        environment: run.kind === 'shortcut' ? (run as any).target_url || '' : '',
+        environment:
+          run.kind === 'shortcut'
+            ? (run as any).target_url || 'unknown'
+            : run.kind === 'longcut'
+              ? 'longcut'
+              : 'unknown',
         tester_name: userEmail || '',
         benchmark_id: run.id,
         task_id: testCase?.task_id || baseTaskId,
@@ -1527,33 +1627,16 @@ const ConsistentUnifiedCard = memo(function ConsistentUnifiedCard({
 
                           {/* Consistent Grading Form */}
                           {selectedGradeRun === item.id && (
-                            <div className="mt-3 ml-6 rounded border border-gray-200 bg-white p-3">
-                              {(() => {
-                                // Extract task information to get test case
-                                const parts = item.id.split('_');
-                                const baseTaskId = parts.slice(0, -2).join('_');
-                                const testCase = availableTests.find(
-                                  (t) => t.task_id === baseTaskId
-                                );
-
-                                return (
-                                  <SimpleGradingForm
-                                    taskId={item.id}
-                                    onSubmit={(formData) => handleGradeSubmit(item, run, formData)}
-                                    onCancel={() => setSelectedGradeRun(null)}
-                                    existingGrading={gradingData.get(item.id) || null}
-                                    outputFileUrl={
-                                      run.kind === 'shortcut' && item.output_file
-                                        ? `${MODAL_API_BASE_URL}/files${item.output_file.replace('/data/', '/')}`
-                                        : run.kind === 'longcut' && item.output_file
-                                          ? `${MODAL_API_BASE_URL}/files${item.output_file}`
-                                          : undefined
-                                    }
-                                    testCase={testCase}
-                                  />
-                                );
-                              })()}
-                            </div>
+                            <GradingFormWrapper
+                              item={item}
+                              run={run}
+                              taskGroup={taskGroup}
+                              availableTests={availableTests}
+                              fetchTestCase={fetchTestCase}
+                              handleGradeSubmit={handleGradeSubmit}
+                              setSelectedGradeRun={setSelectedGradeRun}
+                              gradingData={gradingData}
+                            />
                           )}
                         </div>
                       );

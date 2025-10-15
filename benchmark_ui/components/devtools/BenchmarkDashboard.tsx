@@ -1096,6 +1096,7 @@ export const BenchmarkDashboard = memo(function BenchmarkDashboard({
         onLoadFullData={loadFullDataIfNeeded}
         onLoadProgrammaticScores={loadProgrammaticScoresForRun}
         loadingProgrammaticScores={loadingProgrammaticScores}
+        userEmail={userEmail}
         onReverifyRun={handleReverifyRun}
       />
     </div>
