@@ -85,7 +85,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
     console.log('[AuthProvider] Opening auth popup...');
 
-    const popupUrl = `${SHORTCUT_AUTH_URL}/auth-popup`;
+    const currentOrigin = window.location.origin;
+    const popupUrl = `${SHORTCUT_AUTH_URL}/auth-popup?returnOrigin=${encodeURIComponent(currentOrigin)}`;
     const width = 500;
     const height = 700;
     const left = window.screenX + (window.outerWidth - width) / 2;
