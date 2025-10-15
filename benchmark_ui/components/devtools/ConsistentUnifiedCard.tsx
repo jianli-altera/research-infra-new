@@ -666,6 +666,13 @@ const ConsistentUnifiedCard = memo(function ConsistentUnifiedCard({
             <div className="flex items-center space-x-3">
               <span className="rounded bg-gray-100 px-2 py-1 font-mono text-sm">{run.id}</span>
 
+              {/* Username display */}
+              {run.meta?.username && (
+                <span className="rounded bg-green-100 px-2 py-1 text-xs font-medium text-green-800">
+                  {run.meta.username}
+                </span>
+              )}
+
               {/* Running indicator */}
               {runningRuns > 0 && (
                 <span className="flex items-center rounded bg-orange-100 px-2 py-0.5 text-xs font-medium text-orange-800">

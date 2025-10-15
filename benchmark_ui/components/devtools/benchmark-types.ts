@@ -105,6 +105,7 @@ export interface BenchmarkRun {
   running_tasks: number;
   verifying_tasks?: number; // NEW field
   tasks: TaskResult[];
+  metadata?: Record<string, any>;
 }
 
 export interface LongcutBenchmarkRunHttp {
@@ -121,6 +122,7 @@ export interface LongcutBenchmarkRunHttp {
   running_runs: number;
   verifying_runs: number;
   task_groups?: LongcutTaskGroupHttp[]; // Optional - loaded on demand for performance
+  metadata?: Record<string, any>;
 }
 
 export interface LongcutTaskGroupHttp {

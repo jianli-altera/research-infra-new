@@ -528,11 +528,19 @@ export const BenchmarkDashboard = memo(function BenchmarkDashboard({
         agent_mode: agentMode
       };
 
+      // Prepare headers with authorization if available
+      const headers: Record<string, string> = {
+        'Content-Type': 'application/json'
+      };
+
+      // Add authorization header if user is authenticated
+      if (userEmail) {
+        headers['Authorization'] = `Bearer ${userEmail.split('@')[0]}`;
+      }
+
       const response = await fetch(`${MODAL_API_BASE_URL}/start-benchmark`, {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json'
-        },
+        headers,
         body: JSON.stringify(requestBody)
       });
 
@@ -576,11 +584,19 @@ export const BenchmarkDashboard = memo(function BenchmarkDashboard({
         verify_only: false
       };
 
+      // Prepare headers with authorization if available
+      const headers: Record<string, string> = {
+        'Content-Type': 'application/json'
+      };
+
+      // Add authorization header if user is authenticated
+      if (userEmail) {
+        headers['Authorization'] = `Bearer ${userEmail.split('@')[0]}`;
+      }
+
       const response = await fetch(`${MODAL_API_BASE_URL}/start-longcut`, {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json'
-        },
+        headers,
         body: JSON.stringify(requestBody)
       });
 

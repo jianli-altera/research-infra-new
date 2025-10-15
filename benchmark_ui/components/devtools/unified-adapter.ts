@@ -239,7 +239,7 @@ function adaptShortcutRun(run: BenchmarkRun, programmaticScores?: any[]): Unifie
     total_validations: totalValidations,
     groups,
     programmatic_score: null,
-    meta: {}
+    meta: run.metadata || {}
   };
 }
 
@@ -321,7 +321,7 @@ function adaptLongcutRun(run: LongcutBenchmarkRunHttp, programmaticScores?: any[
     total_validations: run.total_vals,
     groups,
     programmatic_score: null,
-    meta: {}
+    meta: run.metadata || {}
   };
 }
 

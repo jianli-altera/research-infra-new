@@ -12,7 +12,7 @@ from typing import Dict, List, Optional, Tuple
 
 import boto3
 import modal
-from fastapi import APIRouter
+from fastapi import APIRouter, Header, HTTPException
 from fastapi.responses import JSONResponse
 from google.cloud import storage
 
@@ -33,6 +33,33 @@ from fundamental_ocean import Ocean
 benchmark_router = APIRouter()
 db = BenchmarkDatabase()  # Add database instance
 ocean = Ocean()  # Initialize Ocean SDK
+
+
+def extract_user_from_auth_header(authorization: Optional[str] = Header(None)) -> Optional[str]:
+    """
+    Extract username from authorization header.
+
+    Expected header: Authorization: Bearer <jwt_token>
+    The JWT token contains user information including email.
+    For now, we'll extract a simple identifier from the token.
+    """
+    print(f"Extracting user from authorization header: {authorization}")
+    if not authorization:
+        return None
+
+    if not authorization.startswith("Bearer "):
+        return None
+
+    token = authorization[7:]  # Remove "Bearer " prefix
+
+    if not token:
+        return None
+
+    try:
+        # Simple extraction - take first 8 characters as identifier
+        return token[:8] if len(token) >= 8 else token
+    except Exception:
+        return None
 
 
 def parse_longcut_folder_name(
@@ -659,6 +686,7 @@ async def list_benchmark_runs_light(hours: int = 48):
                     ),
                     "verifying_tasks": 0,  # Not tracked in database
                     "tasks": [],  # Tasks not included in lightweight endpoint
+                    "metadata": db_run.get("metadata", {}),
                 }
             elif benchmark_type == "external":
                 # Transform external benchmarks to BenchmarkRun format (same as shortcut)
@@ -679,6 +707,7 @@ async def list_benchmark_runs_light(hours: int = 48):
                     "running_tasks": max(0, total_tasks - completed_programmatic),
                     "verifying_tasks": 0,
                     "tasks": [],
+                    "metadata": db_run.get("metadata", {}),
                 }
                 logging.info(
                     f"External run {db_run.get('run_id')}: {completed_programmatic}/{total_tasks} tasks complete"
@@ -714,6 +743,7 @@ async def list_benchmark_runs_light(hours: int = 48):
                             - db_run.get("failed_stage1", 0),
                         ),
                     },
+                    "metadata": db_run.get("metadata", {}),
                 }
 
             transformed_runs.append(transformed_run)
@@ -1264,7 +1294,10 @@ async def get_benchmark_run(
 
 
 @benchmark_router.post("/start-longcut")
-async def start_longcut(request: StartLongcutBenchmarkRequest):
+async def start_longcut(
+    request: StartLongcutBenchmarkRequest,
+    authorization: Optional[str] = Header(None)
+):
     """Start a longcut benchmark"""
     import traceback
 
@@ -1533,6 +1566,14 @@ async def start_longcut(request: StartLongcutBenchmarkRequest):
     max_vals = max(vals_to_run.values()) if vals_to_run else 0
     expected_prog_per_task = 1 if tasks_with_golden > 0 else 0
 
+    # Extract username from authorization header
+    username = extract_user_from_auth_header(authorization)
+
+    # Prepare metadata with username
+    run_metadata = {"tasks": list(tasks_to_run.keys())}
+    if username:
+        run_metadata["username"] = username
+
     await db.create_benchmark_run(
         run_id=benchmark_id,
         benchmark_type="longcut",
@@ -1540,7 +1581,7 @@ async def start_longcut(request: StartLongcutBenchmarkRequest):
         expected_verifications_per_task=max_vals,
         expected_programmatic_per_task=expected_prog_per_task,
         api_url=request.api_url,
-        metadata={"tasks": list(tasks_to_run.keys())},
+        metadata=run_metadata,
     )
 
     # Build response
@@ -1560,7 +1601,10 @@ async def start_longcut(request: StartLongcutBenchmarkRequest):
 
 
 @benchmark_router.post("/start-benchmark")
-async def start_benchmark(request: StartBenchmarkRequest):
+async def start_benchmark(
+    request: StartBenchmarkRequest,
+    authorization: Optional[str] = Header(None)
+):
     """Start a benchmark run with selected test IDs, by tags, or reverify existing run"""
 
     # Generate unique request ID with UTC time
@@ -1790,6 +1834,15 @@ async def start_benchmark(request: StartBenchmarkRequest):
     )
     expected_prog_per_task = 1 if tasks_with_golden > 0 else 0
 
+    # Extract username from authorization header
+    username = extract_user_from_auth_header(authorization)
+    print(f"Extracted username: {username}")
+
+    # Prepare metadata with username
+    run_metadata = {"tests": list(tests_to_run.keys())}
+    if username:
+        run_metadata["username"] = username
+
     await db.create_benchmark_run(
         run_id=request_id,
         benchmark_type="shortcut",
@@ -1798,7 +1851,7 @@ async def start_benchmark(request: StartBenchmarkRequest):
         expected_programmatic_per_task=expected_prog_per_task,
         target_url=request.target_url,
         agent_commit_id=metadata["agent_commit_id"],
-        metadata={"tests": list(tests_to_run.keys())},
+        metadata=run_metadata,
     )
 
     # Build appropriate response message

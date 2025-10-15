@@ -242,6 +242,18 @@ function OldUnifiedCard({
             <div className="flex items-center space-x-3">
               <span className="rounded bg-gray-100 px-2 py-1 font-mono text-sm">{run.id}</span>
 
+              {/* Username display */}
+              {(() => {
+                console.log('Debug - run.meta:', run.meta, 'username:', run.meta?.username);
+                return (
+                  run.meta?.username && (
+                    <span className="rounded bg-blue-100 px-2 py-1 text-xs font-medium text-blue-800">
+                      {run.meta.username}
+                    </span>
+                  )
+                );
+              })()}
+
               {/* Type indicator badge */}
               <span
                 className={`rounded-full px-2 py-1 text-xs font-medium ${
@@ -968,16 +980,16 @@ function OldUnifiedCard({
                                 reference_file: `/data/benchmarks/ten_tests/${taskGroup.id}/reference_file.xlsx`,
                                 supplementary_files: [],
                                 golden_query: `Task: ${taskGroup.id}`,
-                                golden_diff: `**Expected Changes for ${taskGroup.id}:**  
-**1. Sheet Changes:**  
-Added sheets: TBD  
-Deleted sheets: TBD  
-**2. Modified Sheets:**  
-**Sheet1:**  
-Modified ranges: TBD  
-Added ranges: TBD  
-Deleted ranges: TBD  
-Formula changes: TBD  
+                                golden_diff: `**Expected Changes for ${taskGroup.id}:**
+**1. Sheet Changes:**
+Added sheets: TBD
+Deleted sheets: TBD
+**2. Modified Sheets:**
+**Sheet1:**
+Modified ranges: TBD
+Added ranges: TBD
+Deleted ranges: TBD
+Formula changes: TBD
 Formatting changes: TBD`,
                                 tags: ['task', taskGroup.id.split('_')[0] || 'unknown']
                               };
