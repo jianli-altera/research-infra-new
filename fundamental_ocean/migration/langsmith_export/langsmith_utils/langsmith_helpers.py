@@ -3,6 +3,7 @@
 LangSmith-specific helper functions for processing traces.
 """
 
+import logging
 from datetime import datetime, timezone
 from typing import Dict, List, Optional
 
@@ -18,18 +19,50 @@ from fundamental_ocean.migration.utils.db_utils import (
 )
 from fundamental_ocean.models.models import AgentTrace, BaseExecution
 
+logger = logging.getLogger(__name__)
+
 
 def extract_message_history(thread_runs: List[Dict]) -> List[Dict]:
     """Extract message_history from the 'agent' node's outputs.messages."""
+    system_message = None
+    agent_messages = []
     for run in thread_runs:
         if run.get("node_name") == "agent" and run.get("outputs"):
             messages = run["outputs"].get("messages", [])
             if messages:
                 print(f"  📝 Extracted {len(messages)} messages from agent node")
-                return messages
+                if not agent_messages:
+                    agent_messages = messages
+                else:
+                    print("  ⚠️ Multiple agent messages found, using first list")
+        if run.get("node_name") == "ChatAnthropic" and run.get("inputs"):
+            input_messages = run["inputs"].get("messages", [])
+            if (
+                isinstance(input_messages, list)
+                and input_messages
+                and isinstance(input_messages[0], list)
+            ):
+                input_messages = input_messages[0]
+            for message in input_messages:
+                if message.get("kwargs", {}).get("type") == "system":
+                    if not system_message:
+                        system_message = message.get("kwargs", {})
+                        print(
+                            "  📝 Extracted system messages with the following keys: ",
+                            system_message.keys(),
+                        )
 
-    print("  ⚠️ No messages found in agent node, using empty list")
-    return []
+    messages = []
+    if system_message:
+        messages.append(system_message)
+    else:
+        print("  ⚠️ No system message found, using empty list")
+    if agent_messages:
+        messages.extend(agent_messages)
+    else:
+        print("  ⚠️ No agent messages found, using empty list")
+
+    return messages
 
 
 def extract_model_info(thread_runs: List[Dict]) -> str:
@@ -102,10 +135,12 @@ def create_agent_trace(trace_id: str, thread_runs: List[Dict]) -> AgentTrace:
         if run["metadata"].get("commit_id"):
             commit_id = run["metadata"]["commit_id"]
 
+    message_history = extract_message_history(thread_runs)
+    logger.info(f"  📝 Extracted {len(message_history)} messages from agent node")
     agent_trace = AgentTrace(
         agent_name="longcut",
         trace_id=trace_id,
-        message_history=sanitize_for_json(extract_message_history(thread_runs)),
+        message_history=sanitize_for_json(message_history),
         model=extract_model_info(thread_runs),
         tools=sanitize_for_json(get_tools_from_repodata("lyfegame/longcut", commit_id)),
         langgraph_trace=sanitize_for_json(
@@ -119,6 +154,7 @@ def create_agent_trace(trace_id: str, thread_runs: List[Dict]) -> AgentTrace:
     )
 
     print(f"  📝 Extracted {len(agent_trace.tools)} tools from repodata")
+
     return agent_trace
 
 

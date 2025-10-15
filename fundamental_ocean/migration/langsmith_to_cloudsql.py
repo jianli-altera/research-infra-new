@@ -51,7 +51,7 @@ def main():
         description="Extract LangSmith conversation threads"
     )
     parser.add_argument("--project", default="longcut", help="Project name")
-    parser.add_argument("--days", type=int, default=10, help="Days to look back")
+    parser.add_argument("--days", type=float, default=0.1, help="Days to look back")
     parser.add_argument(
         "--hours", type=float, help="Hours to look back (overrides --days if specified)"
     )

@@ -4,10 +4,10 @@ LangSmith conversation thread processing and filtering.
 """
 
 from typing import Dict, List
+
 from fundamental_ocean.migration.langsmith_export.langsmith_utils.error_filtering import (
     calculate_error_percentage,
 )
-
 
 # Graph-level nodes and edges (from your graph.py)
 GRAPH_NODES = {
@@ -16,6 +16,7 @@ GRAPH_NODES = {
     "chat",  # Node
     "tools",  # Node
     "should_continue",  # Edge function (conditional edge)
+    "ChatAnthropic",
 }
 
 
