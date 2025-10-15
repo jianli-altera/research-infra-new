@@ -1,14 +1,16 @@
 """Process commands for managing Modal jobs."""
 
 import traceback
-from typing import Optional, List
+from typing import List, Optional
+
 import typer  # type: ignore
-from typing_extensions import Annotated
+from rich import box  # type: ignore
 from rich.console import Console  # type: ignore
 from rich.table import Table  # type: ignore
-from rich import box  # type: ignore
+from typing_extensions import Annotated
+
+from fundamental_ocean.cli.types import ConfigOption, ProfileOption
 from fundamental_ocean.core.ocean import Ocean
-from fundamental_ocean.cli.types import ProfileOption, ConfigOption
 
 app = typer.Typer(help="Process data on Modal", no_args_is_help=True)
 console = Console()
@@ -35,45 +37,50 @@ def submit(
         typer.echo(f"\n✓ Job submitted: {job['run_id']}")
         typer.echo(f"  Status: {job['status']}")
         typer.echo(f"  Modal function ID: {job.get('modal_function_id')}")
-        typer.echo(f"\nCheck status: ocean process status {job['run_id']}")
-        typer.echo("View logs: ocean process logs")
-
-
-@app.command("status")
-def status(
-    run_id: Annotated[str, typer.Argument(help="Job run ID")],
-    profile: ProfileOption = None,
-    config: ConfigOption = None,
-):
-    """Get status of a processing job."""
-    with Ocean(profile=profile, config_path=config) as ocean:
-        job_status = ocean.process.status(run_id)
-
-        if "error" in job_status:
-            typer.echo(f"❌ {job_status['error']}", err=True)
-            raise typer.Exit(1)
-
-        typer.echo(f"\n📊 Job: {run_id}")
-        typer.echo(f"  Status: {job_status['status']}")
-        typer.echo(f"  Submitted: {job_status.get('submitted_at')}")
-
-        if job_status.get("error"):
-            typer.echo(f"  Error: {job_status['error']}")
+        typer.echo(f"View logs: modal app logs {job['modal_app_id']}")
+        typer.echo(
+            f"Retrieve processed data: ocean process retrieve {job['run_id']} --list"
+        )
 
 
 @app.command("logs")
 def logs(
-    run_id: Annotated[
-        Optional[str], typer.Argument(help="Job run ID (optional)")
-    ] = None,
-    follow: Annotated[bool, typer.Option("--follow", "-f", help="Stream logs")] = False,
+    modal_app_id: Annotated[str, typer.Argument(help="Modal app ID")],
     profile: ProfileOption = None,
     config: ConfigOption = None,
 ):
-    """View logs for processing jobs."""
-    with Ocean(profile=profile, config_path=config) as ocean:
-        log_output = ocean.process.logs(run_id, follow=follow)
-        typer.echo(log_output)
+    """View logs for processing jobs by streaming from Modal.
+
+    Examples:
+        ocean process logs ap-123abc
+        ocean process logs ap-123abc --follow
+    """
+    import subprocess
+    import sys
+
+    try:
+        # Build the modal command
+        cmd = ["modal", "app", "logs", modal_app_id]
+
+        typer.echo(f"📋 Fetching logs for Modal app: {modal_app_id}")
+        typer.echo(f"Running: {' '.join(cmd)}\n")
+
+        # Run the modal CLI command and stream output
+        result = subprocess.run(cmd, check=True)
+
+        sys.exit(result.returncode)
+
+    except subprocess.CalledProcessError as e:
+        typer.echo(f"❌ Failed to fetch logs: {e}", err=True)
+        typer.echo("\n💡 Tips:", err=True)
+        typer.echo("  - Check if the Modal app ID is correct", err=True)
+        typer.echo("  - Run 'modal app list' to see all apps", err=True)
+        typer.echo("  - Ephemeral apps may have already terminated", err=True)
+        raise typer.Exit(code=1)
+    except FileNotFoundError:
+        typer.echo("❌ Modal CLI not found", err=True)
+        typer.echo("Install it with: pip install modal", err=True)
+        raise typer.Exit(code=1)
 
 
 @app.command("list")

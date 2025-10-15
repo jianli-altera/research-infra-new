@@ -1,14 +1,15 @@
 """Processing interface for Ocean SDK (Layer 2)."""
 
-from typing import Dict, Any, List, Optional
+from typing import Any, Dict, List, Optional
 
-from fundamental_ocean.processing.modal_processor import ModalProcessor
-from fundamental_ocean.core.config import OceanConfig
-from fundamental_ocean.processing.manifest import Manifest
-from fundamental_ocean.core.uri_resolver import resolve_ocean_uri
-from fundamental_ocean.migration.utils.gcs_utils import create_gcs_client
-from fundamental_ocean.migration.local.gcs import download_folder_from_gcs
 import typer
+
+from fundamental_ocean.core.config import OceanConfig
+from fundamental_ocean.core.uri_resolver import resolve_ocean_uri
+from fundamental_ocean.migration.local.gcs import download_folder_from_gcs
+from fundamental_ocean.migration.utils.gcs_utils import create_gcs_client
+from fundamental_ocean.processing.manifest import Manifest
+from fundamental_ocean.processing.modal_processor import ModalProcessor
 
 
 class ProcessInterface:
@@ -74,41 +75,6 @@ class ProcessInterface:
             include_files=include_files,
         )
 
-    def status(self, run_id: str) -> Dict[str, Any]:
-        """Get status of a processing job.
-
-        Args:
-            run_id: Job run ID
-
-        Returns:
-            Job status dict with:
-                - run_id: Job ID
-                - status: "submitted", "running", "completed", "failed"
-                - output_path: Output location
-                - Other job metadata
-
-        Example:
-            status = ocean.process.status("proc_20251003_123456_abc123")
-            print(f"Status: {status['status']}")
-        """
-        return self.processor.get_job_status(run_id)
-
-    def logs(self, run_id: Optional[str] = None, follow: bool = False) -> str:
-        """Get logs for a processing job.
-
-        Args:
-            run_id: Job run ID (if None, shows all app logs)
-            follow: If True, stream logs in real-time
-
-        Returns:
-            Log output as string
-
-        Example:
-            logs = ocean.process.logs("proc_20251003_123456_abc123")
-            print(logs)
-        """
-        return self.processor.logs(run_id, follow=follow)
-
     def list(self, limit: int = 20) -> List[Dict[str, Any]]:
         """List recent processing jobs.
 
@@ -124,22 +90,6 @@ class ProcessInterface:
                 print(f"{job['run_id']}: {job['status']}")
         """
         return self.processor.list_runs(limit=limit)
-
-    def output(self, run_id: str) -> Dict[str, Any]:
-        """Get output location and download info for a job.
-
-        Args:
-            run_id: Job run ID
-
-        Returns:
-            Output info dict with URIs and download commands
-
-        Example:
-            output = ocean.process.output("proc_20251003_123456_abc123")
-            print(f"Output: {output['output_path']}")
-            print(f"Download: {output['download_command']}")
-        """
-        return self.processor.get_output(run_id)
 
     def retrieve(
         self,

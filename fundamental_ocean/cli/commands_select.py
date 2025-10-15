@@ -1,12 +1,17 @@
 """Select commands for creating manifests."""
 
+import random
 from typing import Optional
 
 import typer  # type: ignore
 from typing_extensions import Annotated
 
+from fundamental_ocean.cli.manifest_utils import (
+    create_entries_from_verifications,
+)
 from fundamental_ocean.cli.types import ConfigOption, ProfileOption
 from fundamental_ocean.core.ocean import Ocean
+from fundamental_ocean.processing.manifest import Manifest
 
 app = typer.Typer(
     help="Select data and create manifests for processing", no_args_is_help=True
@@ -102,34 +107,16 @@ def raw(
                 random.seed(seed)
             results = random.sample(results, sample)
 
-        # Convert results to manifest entries
-        entries = create_entries_from_raw(results)
-
-        manifest = Manifest.create(
-            entries=entries,
-            run_id=out_run_id,
+        manifest = ocean.manifests.from_raw(
             query=query,
-            sample_size=sample,
-            seed=seed,
             dataset=dataset,
             split=split,
-            metadata={
-                "selector": "raw",
-                "total_results": len(results),
-                "query_params": {
-                    "raw_query": query,
-                },
-            },
+            sample=sample,
+            seed=seed,
         )
-
-        # Save manifest to default location
-        manifest_path = (
-            f"ocean://staging/{dataset}/{split}/manifests/{manifest.run_id}.jsonl"
-        )
-        manifest.save(manifest_path)
 
         typer.echo("\n📦 Manifest Created Successfully!")
-        typer.echo(f"   URI: {manifest_path}")
+        typer.echo(f"   URI: {manifest}")
         typer.echo(f"   Dataset: {dataset}")
         typer.echo(f"   Split: {split}")
         typer.echo(f"   Entries: {len(results):,}")
@@ -141,7 +128,7 @@ def raw(
             f"   View details: ocean list manifest-details {manifest.run_id} --dataset {dataset}"
         )
         typer.echo(
-            f"   Process data: ocean process submit --manifest {manifest_path} --script <your_script.py>"
+            f"   Process data: ocean process submit --manifest {manifest} --script <your_script.py>"
         )
 
 
@@ -222,13 +209,10 @@ def verifications(
         )
 
         # Save manifest to default location
-        manifest_path = (
-            f"ocean://staging/{dataset}/{split}/manifests/{manifest.run_id}.jsonl"
-        )
-        manifest.save(manifest_path)
+        manifest.save(manifest)
 
         typer.echo("\n📦 Manifest Created Successfully!")
-        typer.echo(f"   URI: {manifest_path}")
+        typer.echo(f"   URI: {manifest}")
         typer.echo(f"   Dataset: {dataset}")
         typer.echo(f"   Split: {split}")
         typer.echo(f"   Entries: {len(results):,}")
@@ -240,5 +224,5 @@ def verifications(
             f"   View details: ocean list manifest-details {manifest.run_id} --dataset {dataset}"
         )
         typer.echo(
-            f"   Process data: ocean process submit --manifest {manifest_path} --script <your_script.py>"
+            f"   Process data: ocean process submit --manifest {manifest} --script <your_script.py>"
         )

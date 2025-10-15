@@ -7,6 +7,7 @@ uv run python fundamental_ocean/tests/test_processing.py
 
 import tempfile
 from pathlib import Path
+
 from fundamental_ocean import Ocean
 
 
@@ -124,7 +125,7 @@ def process(dataset, output_path):
     print(f"\nJob ID: {job['run_id']}")
     print(f"Manifest: {manifest_uri}")
     print("\nMonitor with:")
-    print(f"  ocean process logs {job['run_id']}")
+    print(f"  modal app logs {job['run_id']}")
     print(f"  ocean process retrieve {job['run_id']} --list")
 
     # Cleanup

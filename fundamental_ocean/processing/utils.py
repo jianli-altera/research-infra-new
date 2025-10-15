@@ -1,148 +1,20 @@
 """
-Modal App for Ocean Data Processing
+Helper Functions for Ocean Data Processing on Modal
 
-This provides a clean process(dataset, output_path) interface for data processing.
+This module provides utility functions used by ephemeral Modal apps.
+The actual apps are created dynamically in modal_processor.py.
+
+Note: This file previously contained a deployed app, but we've moved to
+ephemeral apps (one per job) for better isolation and tracking.
 """
 
-import importlib.util
 import json
 import os
-import time
-import traceback
 from pathlib import Path
-from typing import Any, Dict, List, Optional
-
-import modal
+from typing import Any, Dict, List
 
 from fundamental_ocean.core.ocean import Ocean
 from fundamental_ocean.migration.utils.gcs_utils import create_gcs_client
-from fundamental_ocean.utils.modal_utils import GCS_SECRET, base_image
-
-# Base image with dependencies
-updated_image = base_image.add_local_file(
-    local_path="fundamental_ocean/processing/scripts/orchestrator_processor/graph.py",
-    remote_path="/app/graph.py",
-).add_local_file(
-    local_path="fundamental_ocean/processing/scripts/orchestrator_processor/auto_generated_script.py",
-    remote_path="/app/auto_generated_script.py",
-)
-
-# Create the Modal app
-app = modal.App("ocean-data-processor")
-
-# Volume for output data
-output_volume = modal.Volume.from_name("ocean-output", create_if_missing=True)
-
-
-@app.function(
-    image=updated_image,
-    volumes={"/output": output_volume},
-    timeout=3600 * 4,  # 4 hour timeout
-    secrets=[GCS_SECRET],
-)
-def process(
-    manifest_uri: str,
-    script_content: str,
-    output_path: str,
-    env_vars: Optional[Dict[str, str]] = None,
-) -> Dict[str, Any]:
-    """
-    Execute processing with clean interface: process(dataset, output_path).
-
-    Args:
-        manifest_uri: URI to manifest file (gs:// or local)
-        script_content: Python script defining process(dataset, output_path)
-        output_path: Where outputs should be written (gs:// or local)
-        env_vars: Environment variables to set
-
-    Returns:
-        Processing results
-    """
-    print(
-        f"🔑 Environment variables set: GCS_CREDENTIALS_JSON={'set' if 'GCS_CREDENTIALS_JSON' in os.environ else 'not set'}"
-    )
-
-    start_time = time.time()
-
-    try:
-        # Set environment variables
-        if env_vars:
-            for key, value in env_vars.items():
-                os.environ[key] = value
-
-        # Load manifest with entries
-        print(f"📋 Loading manifest from {manifest_uri}")
-        manifest_data = load_manifest(manifest_uri)
-
-        # Fetch the full dataset by retrieving each entry
-        print(
-            f"🔍 Fetching dataset ({manifest_data['metadata']['entry_count']} entries)"
-        )
-        dataset = fetch_dataset_from_manifest(manifest_data)
-        print(f"✅ Loaded {len(dataset)} records")
-
-        # Prepare output directory
-        if output_path.startswith("gs://"):
-            # For GCS, use a local temp directory first
-            local_output = Path("/output/temp_" + str(int(time.time())))
-            local_output.mkdir(parents=True, exist_ok=True)
-        else:
-            local_output = Path(output_path)
-            local_output.mkdir(parents=True, exist_ok=True)
-
-        # Execute user script
-        print("🚀 Executing processing script")
-        spec = importlib.util.spec_from_loader("user_script", loader=None)
-        if not spec:
-            raise ValueError("Failed to load user script")
-        user_module = importlib.util.module_from_spec(spec)
-
-        # Execute the script
-        exec(script_content, user_module.__dict__)
-
-        # Check for process function
-        if not hasattr(user_module, "process"):
-            raise ValueError(
-                "Script must define a process(dataset, output_path) function"
-            )
-
-        # Call the process function with clean interface
-        result = user_module.process(dataset, str(local_output))
-
-        # If output was GCS, upload the results
-        if output_path.startswith("gs://"):
-            print(f"📤 Uploading results to {output_path}")
-            upload_directory_to_gcs(local_output, output_path)
-            # Clean up local temp directory
-            import shutil
-
-            shutil.rmtree(local_output)
-
-        # Commit volume changes
-        output_volume.commit()
-
-        duration = time.time() - start_time
-
-        return {
-            "status": "success",
-            "duration_seconds": duration,
-            "dataset_size": len(dataset),
-            "output_path": output_path,
-            "result": result,
-        }
-
-    except Exception as e:
-        duration = time.time() - start_time
-        error_trace = traceback.format_exc()
-        print(f"❌ Processing failed: {e}")
-        print(error_trace)
-
-        return {
-            "status": "failed",
-            "duration_seconds": duration,
-            "error": str(e),
-            "traceback": error_trace,
-        }
 
 
 def load_manifest(uri: str) -> Dict[str, Any]:
@@ -291,6 +163,10 @@ def fetch_dataset_from_manifest(
 def upload_directory_to_gcs(local_dir: Path, gcs_uri: str):
     """Upload a directory to GCS."""
 
+    # Ensure local_dir is a Path object
+    if not isinstance(local_dir, Path):
+        local_dir = Path(local_dir)
+
     client = create_gcs_client()
 
     # Parse GCS URI
@@ -301,11 +177,25 @@ def upload_directory_to_gcs(local_dir: Path, gcs_uri: str):
     bucket = client.bucket(bucket_name)
 
     # Upload all files
+    file_count = 0
     for file_path in local_dir.rglob("*"):
-        if file_path.is_file():
+        # Skip directories - only upload files
+        if not file_path.is_file():
+            continue
+
+        try:
             relative_path = file_path.relative_to(local_dir)
             blob_name = f"{prefix}/{relative_path}".replace("//", "/")
 
             blob = bucket.blob(blob_name)
             blob.upload_from_filename(str(file_path))
+            file_count += 1
             print(f"  ✅ Uploaded {relative_path} -> gs://{bucket_name}/{blob_name}")
+        except Exception as e:
+            print(f"  ⚠️ Failed to upload {file_path}: {e}")
+            raise
+
+    if file_count == 0:
+        print(f"  ⚠️  Warning: No files found in {local_dir} to upload")
+    else:
+        print(f"  ✅ Successfully uploaded {file_count} files")

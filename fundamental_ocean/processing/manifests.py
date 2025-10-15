@@ -3,16 +3,16 @@
 import random
 from typing import Optional
 
-from fundamental_ocean.processing.manifest import Manifest
+from fundamental_ocean.cli.manifest_utils import (
+    create_entries_from_executions,
+    create_entries_from_raw,
+    create_entries_from_tasks,
+    create_entries_from_verifications,
+)
 from fundamental_ocean.db.executions import ExecutionQueries
 from fundamental_ocean.db.tasks import TaskQueries
 from fundamental_ocean.db.verifications import VerificationQueries
-from fundamental_ocean.cli.manifest_utils import (
-    create_entries_from_executions,
-    create_entries_from_tasks,
-    create_entries_from_verifications,
-    create_entries_from_raw,
-)
+from fundamental_ocean.processing.manifest import Manifest
 
 
 class ManifestInterface:
@@ -347,4 +347,3 @@ class ManifestInterface:
         manifest.save(manifest_path)
 
         return manifest_path
-

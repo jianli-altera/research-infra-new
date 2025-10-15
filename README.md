@@ -136,11 +136,11 @@ ocean process submit \
   --manifest ocean://staging/my-dataset/train/manifests/2024-01-01T00-00-00Z.jsonl \
   --script processors/my_processor.py
 
-# Check status
-ocean process status proc_20240101_120000_abc123
-
 # List jobs
 ocean process list --limit 10
+
+# List or retrieve processed data
+ocean process retrieve ocean_data_proc_20251012_110944_ba925e36 --dataset jordi_bench_0425 -l
 ```
 
 ## Core Capabilities

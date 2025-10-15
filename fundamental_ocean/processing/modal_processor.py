@@ -15,6 +15,169 @@ import modal
 from fundamental_ocean.core.config import OceanConfig
 from fundamental_ocean.core.uri_resolver import resolve_ocean_uri
 from fundamental_ocean.processing.manifest import Manifest
+from fundamental_ocean.utils.modal_utils import GCS_SECRET, base_image
+
+# Create updated image with necessary files
+updated_image = base_image.add_local_file(
+    local_path="fundamental_ocean/processing/scripts/orchestrator_processor/graph.py",
+    remote_path="/app/graph.py",
+).add_local_file(
+    local_path="fundamental_ocean/processing/scripts/orchestrator_processor/auto_generated_script.py",
+    remote_path="/app/auto_generated_script.py",
+)
+
+# Create ephemeral app with job ID as name
+job_app = modal.App("ocean-processing")
+
+# Create volume for output
+output_volume = modal.Volume.from_name("ocean-output", create_if_missing=True)
+
+
+# Register the function with the ephemeral app
+@job_app.function(
+    image=updated_image,
+    volumes={"/output": output_volume},
+    timeout=3600 * 4,  # 4 hour timeout
+    secrets=[GCS_SECRET],
+)
+def process(
+    run_id: str,
+    manifest_uri: str,
+    script_content: str,
+    output_path: str,
+    env_vars: Optional[Dict[str, str]] = None,
+) -> Dict[str, Any]:
+    """Execute processing with clean interface."""
+    import builtins
+    import importlib.util
+    import os
+    import time
+    import traceback
+    from pathlib import Path
+
+    # Import helper functions inside the Modal function
+    # so they're available in the remote execution context
+    from fundamental_ocean.processing.utils import (
+        fetch_dataset_from_manifest,
+        load_manifest,
+        upload_directory_to_gcs,
+    )
+
+    # Check GCS credentials (evaluate before f-string to avoid serialization issues)
+    gcs_status = "set" if "GCS_CREDENTIALS_JSON" in os.environ else "not set"
+    print(f"[{run_id}] 🔑 Environment variables set: GCS_CREDENTIALS_JSON={gcs_status}")
+
+    start_time = time.time()
+
+    try:
+        # Set environment variables
+        if env_vars:
+            for key, value in env_vars.items():
+                os.environ[key] = value
+
+        # Load manifest with entries
+        print(f"[{run_id}] 📋 Loading manifest from {manifest_uri}")
+        manifest_data = load_manifest(manifest_uri)
+
+        # Fetch the full dataset
+        print(
+            f"[{run_id}] 🔍 Fetching dataset ({manifest_data['metadata']['entry_count']} entries)"
+        )
+        dataset = fetch_dataset_from_manifest(manifest_data)
+        print(f"[{run_id}] ✅ Loaded {len(dataset)} records")
+
+        # Prepare output directory
+        if output_path.startswith("gs://"):
+            local_output = Path("/output/temp_" + str(int(time.time())))
+            local_output.mkdir(parents=True, exist_ok=True)
+        else:
+            local_output = Path(output_path)
+            local_output.mkdir(parents=True, exist_ok=True)
+
+        # Execute user script
+        print(f"[{run_id}] 🚀 Executing processing script")
+        spec = importlib.util.spec_from_loader("user_script", loader=None)
+        if not spec:
+            raise ValueError("Failed to load user script")
+        user_module = importlib.util.module_from_spec(spec)
+
+        # Create a custom print function that prefixes with run_id
+        original_print = builtins.print
+
+        def prefixed_print(*args, **kwargs):
+            """Print function that adds run_id prefix to all output."""
+            # Convert all args to strings and add prefix to first line
+            if args:
+                first_arg = f"[{run_id}] {args[0]}"
+                original_print(first_arg, *args[1:], **kwargs)
+            else:
+                original_print(f"[{run_id}]", **kwargs)
+
+        # Inject the prefixed print into the user script's namespace
+        user_module.__dict__["print"] = prefixed_print
+        user_module.__dict__["__builtins__"] = {
+            **builtins.__dict__,
+            "print": prefixed_print,
+        }
+
+        # Execute the script - use builtins.exec to avoid namespace issues
+        builtins.exec(script_content, user_module.__dict__)
+
+        # Check for process function
+        if not hasattr(user_module, "process"):
+            raise ValueError(
+                "Script must define a process(dataset, output_path) function"
+            )
+
+        # Call the process function
+        print(f"[{run_id}] 📝 Output directory: {local_output}")
+        result = user_module.process(dataset, str(local_output))
+
+        # Check if any files were created
+        files_created = list(local_output.rglob("*"))
+        file_count = sum(1 for f in files_created if f.is_file())
+        print(
+            f"[{run_id}] 📊 Processing complete. {file_count} files created in output directory"
+        )
+
+        # If output was GCS, upload the results
+        if output_path.startswith("gs://"):
+            if file_count == 0:
+                print(
+                    f"[{run_id}] ⚠️  Warning: No files were created by the processing script"
+                )
+            else:
+                print(f"[{run_id}] 📤 Uploading {file_count} files to {output_path}")
+                upload_directory_to_gcs(local_output, output_path)
+            import shutil
+
+            shutil.rmtree(local_output)
+
+        # Commit volume changes
+        output_volume.commit()
+
+        duration = time.time() - start_time
+
+        return {
+            "status": "success",
+            "duration_seconds": duration,
+            "dataset_size": len(dataset),
+            "output_path": output_path,
+            "result": result,
+        }
+
+    except Exception as e:
+        duration = time.time() - start_time
+        error_trace = traceback.format_exc()
+        print(f"[{run_id}] ❌ Processing failed: {e}")
+        print(f"[{run_id}] {error_trace}")
+
+        return {
+            "status": "failed",
+            "duration_seconds": duration,
+            "error": str(e),
+            "traceback": error_trace,
+        }
 
 
 class ModalProcessor:
@@ -32,9 +195,8 @@ class ModalProcessor:
         self.profile_config = config.get_profile(profile) if profile else None
         self.modal_app_path = Path(__file__).parent / "modal_app.py"
 
-        # Job tracking file - store in user's home directory
-        self.jobs_file = Path.home() / ".ocean" / "processing_jobs.json"
-        self.jobs_file.parent.mkdir(exist_ok=True)
+        # App prefix for identifying our processing jobs
+        self.app_prefix = "ocean_data_proc_"
 
     def submit(
         self,
@@ -50,9 +212,7 @@ class ModalProcessor:
         This version uses the simplified process(dataset, output_path) interface.
         """
         # Generate run ID
-        run_id = (
-            f"proc_{datetime.now().strftime('%Y%m%d_%H%M%S')}_{uuid.uuid4().hex[:8]}"
-        )
+        run_id = f"{self.app_prefix}{datetime.now().strftime('%Y%m%d_%H%M%S')}_{uuid.uuid4().hex[:8]}"
 
         dataset = manifest.dataset or "default"
         split = manifest.split or "train"
@@ -104,6 +264,7 @@ class ModalProcessor:
                 "run_id": run_id,
                 "status": "submitted",
                 "modal_function_id": result.get("function_id"),
+                "modal_app_id": result.get("app_id", run_id),
                 "submitted_at": datetime.now().isoformat(),
                 "output_uri": output_uri,  # Physical path (gs://)
                 "output_path": output_path,  # Ocean path (ocean://)
@@ -111,9 +272,6 @@ class ModalProcessor:
                 "script": str(script),
                 "dataset_size": len(manifest),
             }
-
-            # Save job info for tracking
-            self._save_job(job_info)
 
             return job_info
 
@@ -136,23 +294,24 @@ class ModalProcessor:
     def _submit_to_modal(
         self, run_id: str, job_params: Dict[str, Any]
     ) -> Dict[str, Any]:
-        """Submit job to Modal app with clean interface."""
+        """Submit job to Modal app with clean interface - creates ephemeral app per job."""
         try:
-            print("🔍 Looking up Modal function 'ocean-data-processor::process'...")
-
-            # Get reference to the function
-            process_fn = modal.Function.from_name("ocean-data-processor", "process")
-
-            print("✅ Found Modal function")
-
-            # Submit the job
-            call = process_fn.spawn(**job_params)
+            print(f"🚀 Creating ephemeral Modal app for job: {run_id}")
+            # Use detach=True so the app continues running after context exits
+            with modal.enable_output():
+                with job_app.run(detach=True):
+                    job_app_id = job_app.app_id
+                    # Pass run_id as first parameter for log prefixing
+                    call = process.spawn(run_id, **job_params)
 
             print("✅ Modal job launched successfully!")
+            print(f"   Modal app ID: {job_app_id}")
             print(f"   Function call ID: {call.object_id}")
+            print("   The job will continue running in the background.")
 
             return {
                 "function_id": call.object_id,
+                "app_id": job_app_id,
                 "status": "submitted",
             }
 
@@ -165,38 +324,10 @@ class ModalProcessor:
 
         except Exception as e:
             print(f"❌ Modal submission failed: {e}")
-            if "not found" in str(e).lower():
-                print("\n⚠️  Modal app 'ocean-data-processor' not found.")
-                print("   Deploy it first: modal deploy modal_app.py")
             raise
 
-    def logs(self, run_id: str) -> str:
-        """Get logs for a processing run.
-
-        Args:
-            run_id: Processing run ID
-            follow: If True, stream logs in real-time
-
-        Returns:
-            Log output
-        """
-        try:
-            app = modal.App.lookup("ocean-data-processor", create_if_missing=True)
-            for line in app._logs():
-                print(line)
-
-        except FileNotFoundError:
-            return (
-                "⚠️  Modal CLI not found. Install it with: pip install modal\n"
-                "   Or check if the app is deployed: modal app list"
-            )
-        except subprocess.TimeoutExpired:
-            return "⚠️  Timeout while fetching logs"
-        except Exception as e:
-            return f"⚠️  Unable to fetch logs: {e}"
-
     def list_runs(self, limit: int = 20) -> List[Dict[str, Any]]:
-        """List recent processing runs.
+        """List recent processing runs by querying Modal for apps with our prefix.
 
         Args:
             limit: Maximum number of runs to return
@@ -204,100 +335,52 @@ class ModalProcessor:
         Returns:
             List of run details
         """
-        print("📋 Checking Modal apps...")
-        print("\nTo see all Modal apps, run:")
-        print("  modal app list")
-        print("\nTo see logs for ocean-data-processor:")
-        print("  modal app logs ocean-data-processor")
-
-        # Load jobs from tracking file
-        jobs = self._load_jobs()
-
-        # Sort by submitted_at descending
-        sorted_jobs = sorted(
-            jobs.values(), key=lambda x: x.get("submitted_at", ""), reverse=True
-        )[:limit]
-
-        return sorted_jobs
-
-    def _save_job(self, job_info: Dict[str, Any]) -> None:
-        """Save job information to tracking file."""
-        jobs = self._load_jobs()
-        jobs[job_info["run_id"]] = job_info
-
-        with open(self.jobs_file, "w") as f:
-            json.dump(jobs, f, indent=2)
-
-    def _load_jobs(self) -> Dict[str, Dict[str, Any]]:
-        """Load jobs from tracking file."""
-        if not self.jobs_file.exists():
-            return {}
+        print(f"📋 Listing Modal apps with prefix '{self.app_prefix}'...")
 
         try:
-            with open(self.jobs_file) as f:
-                return json.load(f)
-        except:
-            return {}
+            # Use Modal CLI to list apps in JSON format
+            result = subprocess.run(
+                ["modal", "app", "list", "--json"],
+                capture_output=True,
+                text=True,
+                timeout=10,
+            )
 
-    def get_job_status(self, run_id: str) -> Dict[str, Any]:
-        """Get status of a specific job using Modal's API."""
-        jobs = self._load_jobs()
+            if result.returncode != 0:
+                print(f"⚠️  Error retrieving app list: {result.stderr}")
+                return []
 
-        if run_id not in jobs:
-            return {"error": f"Job {run_id} not found"}
+            # Parse JSON output
+            apps = json.loads(result.stdout)
 
-        job = jobs[run_id]
-        function_id = job.get("modal_function_id")
+            # Filter apps with our prefix
+            filtered_apps = [
+                app for app in apps if app.get("name", "").startswith(self.app_prefix)
+            ]
 
-        if not function_id:
-            return job
+            # Sort by created_at if available, otherwise by name
+            filtered_apps.sort(
+                key=lambda x: x.get("created_at", x.get("name", "")), reverse=True
+            )
 
-        try:
-            # Get the function call object from Modal
-            call = modal.FunctionCall.from_id(function_id)
+            # Limit results
+            limited_apps = filtered_apps[:limit]
 
-            # Get the current status
-            # Note: Modal doesn't provide a direct status method, but we can try to get the result
-            # which will tell us if it's done or still running
-            try:
-                # Try to get result with a very short timeout
-                # If it's ready, this returns immediately
-                # If not ready, it raises TimeoutError
-                result = call.get(timeout=0.1)
-                job["status"] = "completed"
-                job["result"] = result
-            except TimeoutError:
-                job["status"] = "running"
-            except Exception as e:
-                job["status"] = "failed"
-                job["error"] = str(e)
+            print(f"✅ Found {len(filtered_apps)} apps (showing {len(limited_apps)})")
+            print("\nTo see logs for a specific job:")
+            print("  modal app logs <modal_app_id>")
 
-            # Update saved job info
-            self._save_job(job)
+            return limited_apps
 
-            return job
-
+        except json.JSONDecodeError as e:
+            print(f"⚠️  Error parsing JSON output: {e}")
+            return []
+        except FileNotFoundError:
+            print("⚠️  Modal CLI not found. Install it with: pip install modal")
+            return []
+        except subprocess.TimeoutExpired:
+            print("⚠️  Timeout while fetching apps")
+            return []
         except Exception as e:
-            return {
-                **job,
-                "status": "unknown",
-                "error": f"Failed to get status from Modal: {e}",
-            }
-
-    def get_output(self, run_id: str) -> Dict[str, Any]:
-        """Get information about job output location."""
-        jobs = self._load_jobs()
-
-        if run_id not in jobs:
-            return {"error": f"Job {run_id} not found"}
-
-        job = jobs[run_id]
-
-        return {
-            "run_id": run_id,
-            "status": job.get("status", "unknown"),
-            "output_uri": job.get("output_uri"),  # gs:// path
-            "output_path": job.get("output_path"),  # ocean:// path
-            "download_command": f"gsutil -m cp -r {job.get('output_uri')} ./",
-            "list_command": f"gsutil ls -la {job.get('output_uri')}",
-        }
+            print(f"⚠️  Error listing apps: {e}")
+            return []

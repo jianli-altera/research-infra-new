@@ -48,14 +48,12 @@ Step 3: Submit processing job
 #   Output: ocean://staging/high-score-excel/train/processed/proc_20251005_123045_abc123/
 #   Modal function ID: fc-xyz123
 #
-# Check status: ocean process status proc_20251005_123045_abc123
-# View logs: ocean process logs
-
+# View logs: modal app logs ap_1234567890
+# Retrieve processed data: ocean process retrieve proc_20251005_123045_abc123 --list
 """
 Step 4: Monitor job
 """
-# ocean process status proc_20251005_123045_abc123
-# ocean process logs proc_20251005_123045_abc123
+# modal app logs ap_1234567890
 
 """
 Step 5: Retrieve results

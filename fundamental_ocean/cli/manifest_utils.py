@@ -1,50 +1,68 @@
 """Utilities for creating manifest entries from query results."""
 
 import hashlib
-from typing import List, Dict, Any
+from typing import Any, Dict, List, Union
 
+from fundamental_ocean.models import (
+    BenchmarkExecutionResponse,
+    TaskResponse,
+    UserExecutionResponse,
+    VerificationResultResponse,
+)
 from fundamental_ocean.processing.manifest import ManifestEntry
 
 
 def create_entries_from_executions(
-    results: List[Dict[str, Any]],
+    results: List[Union[BenchmarkExecutionResponse, UserExecutionResponse]],
 ) -> List[ManifestEntry]:
     """Convert execution query results to manifest entries.
+
+    Args:
+        results: List of typed execution results (BenchmarkExecutionResponse or UserExecutionResponse)
+
+    Returns:
+        List of ManifestEntry objects with proper metadata
 
     Uses agent_traces.trace_id (TEXT) as the key for retrieval.
     """
     entries = []
 
-    for row in results:
-        # Use agent_trace.trace_id (TEXT), not traces.id (UUID)
-        agent_trace = row.get("agent_trace", {})
-        agent_trace_id = agent_trace.get("trace_id")
-
-        if not agent_trace_id:
+    for execution in results:
+        # Get agent trace ID from the typed model
+        if not execution.agent_trace or not execution.agent_trace.trace_id:
             continue
 
+        agent_trace_id = execution.agent_trace.trace_id
         uri = f"db://traces/{agent_trace_id}"
 
-        # Extract key metadata
+        # Extract key metadata from typed model
         meta = {
             "agent_trace_id": agent_trace_id,  # The TEXT trace_id from agent_traces
-            "task_id": row.get("task_id"),
-            "benchmark_run_id": row.get("benchmark_run_id"),
-            "agent_name": agent_trace.get("agent_name"),
-            "model": agent_trace.get("model"),
-            "code_execution_environment": row.get("code_execution_environment"),
-            "avg_verification_score": row.get("avg_verification_score"),
-            "verification_count": row.get("verification_count"),
-            "duration_ms": row.get("duration_ms"),
-            "source": row.get("source"),
+            "agent_name": execution.agent_trace.agent_name,
+            "model": execution.agent_trace.model,
+            "code_execution_environment": execution.code_execution_environment,
+            "duration_ms": execution.duration_ms,
+            "source": execution.source,
         }
+
+        # Add type-specific fields
+        if isinstance(execution, BenchmarkExecutionResponse):
+            meta.update(
+                {
+                    "task_id": execution.task_id,
+                    "benchmark_run_id": execution.benchmark_run_id,
+                    "avg_verification_score": execution.avg_verification_score,
+                    "verification_count": execution.verification_count,
+                }
+            )
+        # UserExecutionResponse doesn't have task_id or benchmark_run_id fields
 
         # Remove None values
         meta = {k: v for k, v in meta.items() if v is not None}
 
         entry = ManifestEntry(
             uri=uri,
-            sha256=hashlib.sha256(str(row).encode()).hexdigest(),
+            sha256=hashlib.sha256(execution.model_dump_json().encode()).hexdigest(),
             bytes=0,  # Placeholder
             meta=meta,
         )
@@ -53,31 +71,37 @@ def create_entries_from_executions(
     return entries
 
 
-def create_entries_from_tasks(results: List[Dict[str, Any]]) -> List[ManifestEntry]:
-    """Convert task query results to manifest entries."""
+def create_entries_from_tasks(results: List[TaskResponse]) -> List[ManifestEntry]:
+    """Convert task query results to manifest entries.
+
+    Args:
+        results: List of TaskResponse objects
+
+    Returns:
+        List of ManifestEntry objects with proper metadata
+    """
     entries = []
 
-    for row in results:
-        task_id = row.get("task_id")
-        if not task_id:
+    for task in results:
+        if not task.task_id:
             continue
 
-        uri = f"db://tasks/{task_id}"
+        uri = f"db://tasks/{task.task_id}"
 
         meta = {
-            "task_id": task_id,
-            "user_query": row.get("user_query"),
-            "initial_file": row.get("initial_file"),
-            "reference_file": row.get("reference_file"),
-            "source": row.get("source"),
-            "tags": row.get("tags"),
+            "task_id": task.task_id,
+            "user_query": task.user_query,
+            "initial_file": task.initial_file,
+            "reference_file": task.reference_file,
+            "source": task.source,
+            "tags": task.tags,
         }
 
         meta = {k: v for k, v in meta.items() if v is not None}
 
         entry = ManifestEntry(
             uri=uri,
-            sha256=hashlib.sha256(str(row).encode()).hexdigest(),
+            sha256=hashlib.sha256(task.model_dump_json().encode()).hexdigest(),
             bytes=0,
             meta=meta,
         )
@@ -87,32 +111,38 @@ def create_entries_from_tasks(results: List[Dict[str, Any]]) -> List[ManifestEnt
 
 
 def create_entries_from_verifications(
-    results: List[Dict[str, Any]],
+    results: List[VerificationResultResponse],
 ) -> List[ManifestEntry]:
-    """Convert verification query results to manifest entries."""
+    """Convert verification query results to manifest entries.
+
+    Args:
+        results: List of VerificationResultResponse objects
+
+    Returns:
+        List of ManifestEntry objects with proper metadata
+    """
     entries = []
 
-    for row in results:
-        verification_id = row.get("verification_id")
-        if not verification_id:
+    for verification in results:
+        if not verification.verification_id:
             continue
 
-        uri = f"db://verifications/{verification_id}"
+        uri = f"db://verifications/{verification.verification_id}"
 
         meta = {
-            "verification_id": verification_id,
-            "trace_id": row.get("trace_id"),
-            "task_id": row.get("task_id"),
-            "benchmark_run_id": row.get("benchmark_run_id"),
-            "score": row.get("score"),
-            "verification_type": row.get("verification_type"),
+            "verification_id": verification.verification_id,
+            "trace_id": verification.trace_id,
+            "task_id": verification.task_id,
+            "benchmark_run_id": verification.benchmark_run_id,
+            "score": verification.score,
+            "verification_type": verification.type,  # Note: field name is 'type' in model
         }
 
         meta = {k: v for k, v in meta.items() if v is not None}
 
         entry = ManifestEntry(
             uri=uri,
-            sha256=hashlib.sha256(str(row).encode()).hexdigest(),
+            sha256=hashlib.sha256(verification.model_dump_json().encode()).hexdigest(),
             bytes=0,
             meta=meta,
         )
