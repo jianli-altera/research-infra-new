@@ -123,7 +123,7 @@ class BenchmarkClient(BaseHTTPClient):
             TaskDefinition with user_query, file_uploads, and initial_file
         """
         logger.info(f"Getting task definition for {task_id}")
-        response = await self._get(f"learning/tasks/{task_id}")
+        response = await self._get(f"tests/{task_id}")
         if not response.is_success:
             raise Exception(f"Failed to get task definition: {response.status_code}")
         try:
@@ -133,7 +133,7 @@ class BenchmarkClient(BaseHTTPClient):
         return TaskDefinition(
             user_query=data["user_query"],
             file_uploads=data.get("file_uploads", []),
-            initial_file=data["initial_file"],
+            initial_file=data["initial_file"].lstrip("/"),
         )
 
 
