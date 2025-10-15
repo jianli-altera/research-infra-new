@@ -27,9 +27,11 @@ import argparse
 import json
 import re
 from datetime import datetime
-from typing import Dict, Optional, Any, Tuple
+from typing import Any, Dict, Optional, Tuple
+
 import psycopg2
 from psycopg2.extras import RealDictCursor
+
 from fundamental_ocean.config import get_database_url
 
 
@@ -192,8 +194,12 @@ def migrate_programmatic_scores(
             print(f"🎯 Filtering to scores for benchmark_run_id: {benchmark_run_id}")
 
         # Use the appropriate filter clause
-        final_filter_clause = benchmark_filter_clause if benchmark_run_id else time_filter_clause
-        final_filter_params = benchmark_filter_params if benchmark_run_id else time_filter_params
+        final_filter_clause = (
+            benchmark_filter_clause if benchmark_run_id else time_filter_clause
+        )
+        final_filter_params = (
+            benchmark_filter_params if benchmark_run_id else time_filter_params
+        )
 
         # Get total count
         count_query = f"SELECT COUNT(*) as count FROM benchmark_programmatic_scores {final_filter_clause}"

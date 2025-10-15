@@ -3,8 +3,10 @@ Database utilities for linking benchmarks to traces.
 """
 
 import json
-from psycopg2.extras import RealDictCursor
 from typing import Dict, List, Optional
+
+from psycopg2.extras import RealDictCursor
+
 from fundamental_ocean.models.models import AgentTrace
 
 

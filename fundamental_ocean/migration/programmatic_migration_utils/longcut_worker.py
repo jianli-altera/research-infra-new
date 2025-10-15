@@ -2,15 +2,16 @@
 Worker functions for parallel longcut benchmark processing.
 """
 
-import time
 import threading
+import time
 from threading import Lock
 from typing import Any, Dict, List, Optional, Tuple
-from fundamental_ocean.models.models import AgentTrace
+
 from fundamental_ocean.migration.programmatic_migration_utils import (
-    gcs_benchmark_utils,
     db_utils,
+    gcs_benchmark_utils,
 )
+from fundamental_ocean.models.models import AgentTrace
 
 
 class Statistics:
@@ -140,11 +141,11 @@ def process_single_task_run(
         # Update the trace to be a benchmark trace
         db_utils.update_trace_as_benchmark(
             conn,
-            trace["trace_id"],
-            task_id,
-            benchmark_id,
-            verification_ids,
-            output_files,
+            trace_id=trace["trace_id"],
+            task_id=task_id,
+            benchmark_run_id=benchmark_id,
+            verification_ids=verification_ids,
+            output_files=output_files,
         )
 
         conn.commit()

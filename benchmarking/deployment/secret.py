@@ -91,3 +91,8 @@ polar_secret = modal.Secret.from_name(
         "POLAR_METER_ID",  # Meter ID for message tracking
     ],
 )
+
+langsmith_secret = modal.Secret.from_name(
+    "langsmith-secret",
+    required_keys=["LANGCHAIN_API_KEY", "LANGSMITH_API_KEY"],
+)

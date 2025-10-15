@@ -17,6 +17,9 @@ from benchmarking.programmatic_verification.verification_core import (
 )
 from benchmarking.type.event import ScoreDataPoint, ShortcutRunnerResult, TaskDefinition
 from fundamental_ocean import Ocean
+from fundamental_ocean.migration.retrieve_benchmark_run import (
+    retrieve_longcut_benchmark,
+)
 from fundamental_ocean.models import VerificationResult
 
 from .database import BenchmarkDatabase
@@ -442,7 +445,7 @@ async def save_programmatic_verification(
     task_definition: TaskDefinition,
     target_url: Optional[str] = None,
     db: Optional[BenchmarkDatabase] = None,
-    ocean_execution_id: Optional[str] = None,
+    is_longcut: bool = False,
 ) -> bool:
     """
     Save programmatic verification result to database and Ocean.
@@ -453,13 +456,15 @@ async def save_programmatic_verification(
         target_url: URL where verification was run
         db: Database instance (creates new one if not provided)
         ocean_execution_id: Optional execution ID to attach verification to
-
+        is_longcut: Whether the verification is for a longcut run
     Returns:
         True if save was successful, False otherwise
     """
+
     if not result.success:
-        logging.warning(f"Skipping save for failed verification: {result.error}")
-        return False
+        logging.warning(
+            f"Verification failed, but will still persist to database: {result.error}"
+        )
 
     # Create database instance if not provided
     if db is None:
@@ -501,14 +506,45 @@ async def save_programmatic_verification(
             f"Saved programmatic score {result.score:.2f} for task {task_definition.task_id}"
         )
 
+        # Query Ocean to find execution ID for this task
+        ocean_execution_id = None
+        try:
+            ocean = Ocean()
+            executions = ocean.executions.query(
+                benchmark_run_id=task_definition.request_id,
+                task_id=task_definition.task_id,
+                limit=1,
+            )
+            if executions and len(executions) > 0:
+                ocean_execution_id = executions[0].id
+        except Exception as e:
+            logging.warning(
+                f"Could not query Ocean for execution ID: {e}. This is required to save shortcut runs, but not longcut runs"
+            )
+
         # Write to Ocean if execution_id provided
-        if ocean_execution_id:
+        if ocean_execution_id and not is_longcut:
             await write_programmatic_verification_to_ocean(
                 result=result,
                 score_data=score_data,
                 ocean_execution_id=ocean_execution_id,
             )
-
+        elif is_longcut:
+            # Write full longcut benchmark run to Ocean
+            retrieve_longcut_benchmark(
+                bucket_name="shortcut_bg_task",
+                benchmark_id=task_definition.request_id,
+                project="longcut-benchmark",
+                dry_run=False,
+                local=False,
+            )
+            print(
+                f"🔵 Imported completed longcut benchmark run to Ocean: {task_definition.request_id}"
+            )
+        else:
+            print(
+                f"No ocean execution id provided and not longcut run, failed to save programmatic verification for {task_definition.request_id}"
+            )
         return True
 
     except Exception as e:

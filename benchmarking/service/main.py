@@ -19,6 +19,7 @@ from benchmarking.deployment.secret import (
     anthropic_secret,
     better_auth_secret,
     gcs_secret,
+    langsmith_secret,
     shortcut_secret,
     vercel_secret,
 )
@@ -33,11 +34,7 @@ from benchmarking.type.event import LongcutRunDefinition, TaskDefinition
 
 # Ocean SDK imports for writing executions and verifications
 from fundamental_ocean import Ocean
-from fundamental_ocean.migration.retrieve_benchmark_run import (
-    retrieve_longcut_benchmark,
-)
 from fundamental_ocean.models import AgentTrace, BenchmarkExecution
-from fundamental_ocean.utils.modal_utils import LANGSMITH_SECRET
 
 logging.basicConfig(
     level=logging.INFO,
@@ -618,7 +615,7 @@ async def run_shortcut(
         execution = BenchmarkExecution(
             agent_trace=agent_trace,
             benchmark_run_id=task_definition.request_id,
-            task_id=task_definition.task_id,
+            task_id=task_definition.original_task_id,
             output_files=output_files,
             code_execution_environment="spreadjs",
             started_at=str(execution_start_time),
@@ -934,7 +931,7 @@ async def run_longcut(
         better_auth_secret,
         shortcut_secret,
         gcs_secret,
-        LANGSMITH_SECRET,
+        langsmith_secret,
     ],
     volumes={"/data": gcp_test_bucket},
     timeout=3900,  # 65 minutes for long-running tasks
@@ -1146,6 +1143,7 @@ async def run_unified_verification(
                 output_file=stage1_output,
                 input_file=spreadsheet_template_file,
                 url=url,
+                is_longcut=is_longcut,
             )
         else:  # is_longcut
             # For longcut runs, create a TaskDefinition for programmatic verification
@@ -1182,6 +1180,7 @@ async def run_unified_verification(
                 output_file=f"{stage1_dir}/output.xlsx",  # Longcut output location
                 input_file=spreadsheet_template_file,
                 url=url,
+                is_longcut=is_longcut,
             )
 
     # Run agentic golden validation (unless programmatic_only mode)
@@ -1288,18 +1287,6 @@ async def run_unified_verification(
         with open(f"{VERIFICATION_DIR}/metadata.json", "w") as f:
             json.dump(run_data, f, indent=2, default=str)
 
-        # Import completed benchmark run to Ocean
-        retrieve_longcut_benchmark(
-            bucket_name="shortcut_bg_task",
-            benchmark_id=run_definition.benchmark_id,
-            project="longcut-benchmark",
-            dry_run=False,
-            local=False,
-        )
-        print(
-            f"🔵 Imported completed benchmark run to Ocean: {run_definition.benchmark_id}"
-        )
-
     # Report task completion for shortcut
     if is_shortcut and report_task_function:
         modal.Function.from_name("shortcut-event-server", report_task_function).spawn(
@@ -1363,6 +1350,7 @@ async def renew_cookie(
     secrets=[
         anthropic_secret,
         gcs_secret,
+        langsmith_secret,
     ],
     volumes={"/data": gcp_test_bucket},
     timeout=1800,  # 30 minutes max for comparison
@@ -1373,6 +1361,7 @@ async def run_programmatic_verification(
     output_file: str,
     input_file: str | None = None,
     url: str | None = None,
+    is_longcut: bool = False,
 ):
     """
     Modal function for programmatic verification - THE SINGLE PLACE for persistence.
@@ -1429,6 +1418,18 @@ async def run_programmatic_verification(
         # Run core verification (pure scoring logic)
         result = core_verification(verification_input)
 
+        # Initialize database
+        db = BenchmarkDatabase()
+
+        # Save verification result (handles both DB and Ocean)
+        await save_programmatic_verification(
+            result=result,
+            task_definition=task_definition,
+            target_url=url,
+            db=db,
+            is_longcut=is_longcut,
+        )
+
         if not result.success:
             logging.error(f"Verification failed: {result.error}")
             return {
@@ -1454,32 +1455,6 @@ async def run_programmatic_verification(
                 )
             except Exception as e:
                 logging.error(f"Failed to generate AI summary: {e}")
-
-        # Query Ocean to find execution ID for this task
-        ocean_execution_id = None
-        try:
-            ocean = Ocean()
-            executions = ocean.executions.query(
-                benchmark_run_id=task_definition.request_id,
-                task_id=task_definition.task_id,
-                limit=1,
-            )
-            if executions and len(executions) > 0:
-                ocean_execution_id = executions[0].id
-        except Exception as e:
-            logging.warning(f"Could not query Ocean for execution ID: {e}")
-
-        # Initialize database
-        db = BenchmarkDatabase()
-
-        # Save verification result (handles both DB and Ocean)
-        await save_programmatic_verification(
-            result=result,
-            task_definition=task_definition,
-            target_url=url,
-            db=db,
-            ocean_execution_id=ocean_execution_id,
-        )
 
         # Track programmatic completion
         await safe_track_benchmark(db, "programmatic", task_definition.request_id)
