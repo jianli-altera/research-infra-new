@@ -26,9 +26,10 @@ from benchmarking.deployment.volume import gcp_test_bucket
 from benchmarking.service.constants import (
     MAX_CONCURRENT_QUERIES,
     SHORTCUT_RUNNER_APP_NAME,
+    VERIFICATION_APP_NAME,
 )
 from benchmarking.service.database import BenchmarkDatabase, safe_track_benchmark
-from benchmarking.type.event import LongcutRunDefinition, ScoreDataPoint, TaskDefinition
+from benchmarking.type.event import LongcutRunDefinition, TaskDefinition
 
 # Ocean SDK imports for writing executions and verifications
 from fundamental_ocean import Ocean
@@ -46,7 +47,7 @@ logging.basicConfig(
 
 app = modal.App(name=SHORTCUT_RUNNER_APP_NAME)
 # Create a separate app for verification endpoints
-verification_app = modal.App(name="verification-api")
+verification_app = modal.App(name=VERIFICATION_APP_NAME)
 proxy = modal.Proxy.from_name("shortcut-benchmark", environment_name="staging")
 
 COOKIE_FILE = "/data/metadata/cookie/cookie.json"
@@ -961,7 +962,6 @@ async def run_unified_verification(
     Unified verification function for both shortcut and longcut runs.
     Combines logic from run_golden_validation and longcut_verification.
     """
-    import re
     from datetime import datetime, timezone
 
     from benchmarking.runners.playwright_runner import ShortcutRunner
@@ -1129,8 +1129,9 @@ async def run_unified_verification(
         )
 
     # Spawn programmatic validation (fire-and-forget)
+    # The Modal function handles scoring + AI summary + DB/Ocean persistence
     print(
-        "spawing programmatic validation on",
+        "Spawning programmatic validation on",
         stage1_output,
         golden_file,
         spreadsheet_template_file,
@@ -1148,7 +1149,6 @@ async def run_unified_verification(
             )
         else:  # is_longcut
             # For longcut runs, create a TaskDefinition for programmatic verification
-            # Note: Longcut always runs programmatic verification if golden_file exists
             print(
                 f"🔵 Spawning programmatic validation for longcut task '{task_id}'..."
             )
@@ -1242,157 +1242,13 @@ async def run_unified_verification(
             share_link="",
         )
 
-    # Parse score from conversation (skip if programmatic_only for shortcut)
-    if not programmatic_only and result.conversation_parts:
-        conversation_text = " ".join(
-            str(msg.get("content", "")) for msg in result.conversation_parts
-        )
-
-        score_matches = list(
-            re.finditer(r"\[SCORE:\s*(\d+(?:\.\d+)?)/10\]", conversation_text)
-        )
-        reason_matches = list(re.finditer(r"\[REASON:\s*([^\]]+)\]", conversation_text))
-
-        if score_matches:
-            last_score_match = score_matches[-1]
-            result.golden_score = float(last_score_match.group(1))
-            print(f"🔵 GOLDEN SCORE..., {result.golden_score}")
-
-        if reason_matches:
-            last_reason_match = reason_matches[-1]
-            reason_text = last_reason_match.group(1).strip()
-            if reason_text != "one sentence explanation":
-                result.golden_reason = reason_text
-                print(f"🔵 GOLDEN REASON..., {result.golden_reason}")
-    elif programmatic_only:
-        logging.info("Programmatic-only mode: skipping agentic score parsing")
-    else:
-        logging.warning("No conversation parts found in verification result")
-
-    # Save score to database
+    # Agentic verification is deprecated - no longer saving scores
     if not programmatic_only:
-        try:
-            score_data = ScoreDataPoint(
-                request_id=request_id,
-                original_task_id=original_task_id,
-                task_description=task_description
-                if task_description
-                else f"Task {original_task_id}",
-                task_id=task_id,
-                trial_number=trial_number,
-                num_verification_runs=num_verification_runs,
-                spreadsheet_template_file=spreadsheet_template_file,
-                reference_data_files=reference_data_files,
-                model=model,
-                tags=tags,
-                golden_file=golden_file,
-                golden_query=golden_query_param,
-                golden_diff=golden_diff,
-                score=result.golden_score
-                if hasattr(result, "golden_score") and result.golden_score
-                else -1,
-                timestamp=run_definition.timestamp
-                if is_longcut
-                else datetime.now(timezone.utc),
-                execution_time_ms=int(result.total_time_ms)
-                if result.total_time_ms
-                else None,
-                target_url=url,
-                golden_reason=result.golden_reason
-                if hasattr(result, "golden_reason")
-                else None,
-                verifier_run_number=verifier_run_number,
-                metadata={"longcut_run": True, "original_run_id": task_id}
-                if is_longcut
-                else {},
-            )
-
-            await db.save_score(score_data=score_data)
-            print(
-                f"🔵 SAVED SCORE TO DATABASE, task: {original_task_id}, score: {score_data.score}"
-            )
-
-            # Write verification to Ocean
-            try:
-                ocean = Ocean()
-
-                # Query Ocean to find the trace_id for this execution
-                executions = ocean.executions.get(
-                    execution_id=ocean_execution_id,
-                )
-
-                if executions:
-                    # Build comprehensive metadata from ScoreDataPoint fields
-                    # that aren't already first-level attributes in VerificationResult
-                    verification_metadata = {
-                        # From TaskDefinition (required fields)
-                        "task_description": score_data.task_description,
-                        "trial_number": score_data.trial_number,
-                        "num_verification_runs": score_data.num_verification_runs,
-                        "spreadsheet_template_file": score_data.spreadsheet_template_file,
-                        "reference_data_files": score_data.reference_data_files,
-                        "tags": score_data.tags,
-                        "programmatic_only": score_data.programmatic_only,
-                        # From TaskDefinition (optional fields - may be None)
-                        "agent_commit_id": score_data.agent_commit_id,
-                        "agent_mode": score_data.agent_mode,
-                        "golden_file": score_data.golden_file,
-                        "golden_query": score_data.golden_query,
-                        "golden_diff": score_data.golden_diff,
-                        "verification_script_path": score_data.verification_script_path,
-                        # From ScoreDataPoint
-                        "verifier_run_number": score_data.verifier_run_number,
-                        "target_url": score_data.target_url,
-                        "annotated_output_file": score_data.annotated_output_file,
-                    }
-
-                    # Merge with existing metadata from score_data if present
-                    if score_data.metadata:
-                        verification_metadata.update(score_data.metadata)
-
-                    # Create verification object using simple format like conftest.py
-                    verification = VerificationResult(
-                        verification_id=f"verification_{task_id}_{request_id}_{verifier_run_number}_{uuid.uuid4().hex[:8]}",
-                        task_id=task_id,
-                        benchmark_run_id=request_id,
-                        type="agent",
-                        verifier_trace=AgentTrace(
-                            id=f"verifier_trace_{task_id}_{request_id}_{verifier_run_number}_{uuid.uuid4().hex[:8]}",
-                            agent_name="verifier",
-                            trace_id=f"trace_{uuid.uuid4().hex[:16]}",
-                            message_history=result.conversation_parts,
-                            model=score_data.model,
-                        ),
-                        score=score_data.score,
-                        reason=score_data.golden_reason,
-                        ended_at=str(score_data.timestamp),
-                        duration_ms=score_data.execution_time_ms,
-                        metadata=verification_metadata,
-                    )
-
-                    # Add verification to the execution with optional timing/metadata updates
-                    ocean.executions.add_verifications(
-                        ocean_execution_id,
-                        verifications=[verification],
-                    )
-                    print(
-                        f"🔵 Successfully added agent verification {verification.verification_id} to Ocean for execution_id {ocean_execution_id}"
-                    )
-                else:
-                    print(
-                        f"⚠️ No execution found in Ocean for execution_id={ocean_execution_id}"
-                    )
-
-            except Exception:
-                logging.error(
-                    f"Failed to write verification to Ocean: {traceback.format_exc()}"
-                )
-                # Don't fail the entire verification if Ocean write fails
-
-        except Exception as e:
-            print(f"⚠️ Failed to save score to database: {e}")
+        logging.info(
+            "Agentic verification completed but not saved (deprecated feature)"
+        )
     else:
-        print("🔵 Programmatic-only mode: skipping agentic score save")
+        logging.info("Programmatic-only mode: agentic verification skipped")
 
     # Save result JSON
     with open(f"{VERIFICATION_DIR}/result.json", "w") as f:
@@ -1518,15 +1374,32 @@ async def run_programmatic_verification(
     input_file: str | None = None,
     url: str | None = None,
 ):
-    """Run unified programmatic verification"""
-    from benchmarking.programmatic_verification.tests.verify_benchmark_run import (
-        get_task_metadata,
+    """
+    Modal function for programmatic verification - THE SINGLE PLACE for persistence.
+
+    This orchestrates the complete verification workflow:
+    1. Run core verification (scoring only)
+    2. Generate AI summary
+    3. Save to DB and Ocean
+
+    Args:
+        task_definition: Task definition with all context
+        output_file: Path to agent output file
+        input_file: Optional path to input file (uses task_definition.spreadsheet_template_file if not provided)
+        url: Optional target URL
+
+    Returns:
+        Dict with verification results
+    """
+    from benchmarking.programmatic_verification.verification_core import (
+        ProgrammaticVerificationInput,
+        add_ai_summary_to_result,
     )
-    from benchmarking.programmatic_verification.verifier_definitions.verifier_accuracy import (
-        verify as verify_accuracy,
+    from benchmarking.programmatic_verification.verification_core import (
+        run_programmatic_verification as core_verification,
     )
-    from benchmarking.programmatic_verification.verifier_definitions.verifier_spreadsheetbench import (
-        verify as verify_spreadsheetbench,
+    from benchmarking.service.utils import (
+        save_programmatic_verification,
     )
 
     if not task_definition.golden_file or not output_file:
@@ -1536,194 +1409,95 @@ async def run_programmatic_verification(
 
     # Use the input file from task_definition if not provided
     if not input_file:
-        # Use the spreadsheet_template_file from task_definition
         input_file = task_definition.spreadsheet_template_file
 
-    # Initialize database once
-    db = BenchmarkDatabase()
-
     try:
-        metadata = {}
-        annotated_output_file_path = None
-        # Run the unified verification (handles both script and fallback internally)
-        if any("spreadsheet_benchmark" in tag for tag in task_definition.tags):
-            cleaned_task_id = task_definition.original_task_id.replace(
-                "spreadsheet_bench_", ""
-            )
+        # Create work directory for verification
+        output_dir = os.path.dirname(output_file)
+        work_dir = output_dir
+
+        # Prepare verification input
+        verification_input = ProgrammaticVerificationInput(
+            task_definition=task_definition,
+            agent_output_path=output_file,
+            input_file_path=input_file,
+            golden_file_path=task_definition.golden_file,
+            work_dir=work_dir,
+            generate_colored_output=True,
+        )
+
+        # Run core verification (pure scoring logic)
+        result = core_verification(verification_input)
+
+        if not result.success:
+            logging.error(f"Verification failed: {result.error}")
+            return {
+                "success": False,
+                "score": -1.0,
+                "verification_type": "error",
+                "error": result.error,
+            }
+
+        # Generate AI summary if annotated output exists
+        if result.annotated_output_path and Path(result.annotated_output_path).exists():
             try:
-                task_metadata = get_task_metadata(cleaned_task_id)
-            except Exception:
-                print(f"failed to retrieve task metadata for {cleaned_task_id}")
-            print(f"🔵 got task metadata for {cleaned_task_id}: {task_metadata}")
-            score = verify_spreadsheetbench(
-                input_path=input_file,
-                golden_path=task_definition.golden_file,
-                agent_path=output_file,
-                task_metadata=task_metadata,
-                color_output=True,
-            )
-            verification_type = "spreadsheet_benchmark_verification"
-            # Check if score is None before multiplying (can be None if verification fails)
-            if score is not None:
-                score = score * 10
-            else:
-                score = -1  # Task cannot be verified, assign 0 score
-
-            # the colored output is saved in the same directory as output_file
-            output_dir = os.path.dirname(output_file)
-            annotated_output_file_path = os.path.join(
-                output_dir, "output_colored_spreadsheetbench.xlsx"
-            )
-        else:
-            # Use accuracy verifier with colored output
-            score = verify_accuracy(
-                input_path=input_file,
-                golden_path=task_definition.golden_file,
-                agent_path=output_file,
-                color_output=True,
-            )
-            # verify_accuracy returns 0-1 scale, convert to 0-10
-            # But it can return None if verification fails (e.g., no detected diffs)
-            if score is not None:
-                score = score * 10
-            else:
-                score = -1  # Task cannot be verified, assign 0 score
-            verification_type = "accuracy_verification"
-
-            # The colored output is saved in the same directory as output_file
-            output_dir = os.path.dirname(output_file)
-            annotated_output_file_path = os.path.join(
-                output_dir, "output_colored_accuracy.xlsx"
-            )
-
-        if annotated_output_file_path and Path(annotated_output_file_path).exists():
-            try:
-                summarize_score_handle = modal.Function.from_name(
+                summarize_handle = modal.Function.from_name(
                     SHORTCUT_RUNNER_APP_NAME, "summarize_programmatic_score"
                 )
-                call = summarize_score_handle.spawn(
-                    output_file=annotated_output_file_path,
-                    golden_file=task_definition.golden_file,
-                    task_definition=task_definition,
+                result = add_ai_summary_to_result(
+                    result, summarize_handle, task_definition, timeout=900
                 )
-                details, details_share_link = call.get(
-                    timeout=900
-                )  # 15 minutes timeout
-                if details:
-                    metadata["programmatic_details"] = details
-                    metadata["details_share_link"] = details_share_link
             except Exception as e:
-                logging.error(f"Failed to summarize programmatic score: {e}")
+                logging.error(f"Failed to generate AI summary: {e}")
 
-        # Save score to database using the new programmatic scores table
-        score_data = ScoreDataPoint(
-            **task_definition.model_dump(),
-            score=score,  # run_task_verifier already returns 0-10 scale
-            timestamp=datetime.now(timezone.utc),
-            execution_time_ms=None,
-            target_url=url,
-            golden_reason=f"Programmatic verification: {task_definition.original_task_id}",
-            verifier_run_number=0,
-            annotated_output_file=annotated_output_file_path,
-            metadata={
-                "output_file": output_file,
-                "input_file": input_file,
-                "verification_method": verification_type,
-                "test_id": task_definition.original_task_id,
-                **metadata,
-            },
-        )
-        await db.save_programmatic_score(
-            score_data=score_data,
-            verification_type=verification_type,  # Use the actual verification type from run_task_verifier
-        )
-
-        # Write programmatic verification to Ocean
+        # Query Ocean to find execution ID for this task
+        ocean_execution_id = None
         try:
             ocean = Ocean()
-
-            # Query Ocean to find the execution for this task
             executions = ocean.executions.query(
                 benchmark_run_id=task_definition.request_id,
                 task_id=task_definition.task_id,
                 limit=1,
             )
-
             if executions and len(executions) > 0:
                 ocean_execution_id = executions[0].id
+        except Exception as e:
+            logging.warning(f"Could not query Ocean for execution ID: {e}")
 
-                # Build comprehensive metadata for programmatic verification
-                verification_metadata = {
-                    # From TaskDefinition (required fields)
-                    "task_description": score_data.task_description,
-                    "trial_number": score_data.trial_number,
-                    "num_verification_runs": score_data.num_verification_runs,
-                    "spreadsheet_template_file": score_data.spreadsheet_template_file,
-                    "reference_data_files": score_data.reference_data_files,
-                    "model": score_data.model,
-                    "tags": score_data.tags,
-                    "programmatic_only": score_data.programmatic_only,
-                    # From TaskDefinition (optional fields - may be None)
-                    "agent_commit_id": score_data.agent_commit_id,
-                    "agent_mode": score_data.agent_mode,
-                    "golden_file": score_data.golden_file,
-                    "golden_query": score_data.golden_query,
-                    "golden_diff": score_data.golden_diff,
-                    "verification_script_path": score_data.verification_script_path,
-                    # From ScoreDataPoint - programmatic specific
-                    "verifier_run_number": score_data.verifier_run_number,
-                    "target_url": score_data.target_url,
-                    "annotated_output_file": score_data.annotated_output_file,
-                    "verification_method": verification_type,
-                    "output_file": output_file,
-                    "input_file": input_file,
-                }
+        # Initialize database
+        db = BenchmarkDatabase()
 
-                # Merge with existing metadata from score_data if present
-                if score_data.metadata:
-                    verification_metadata.update(score_data.metadata)
-
-                # Create new programmatic verification
-                verification = VerificationResult(
-                    verification_id=f"verification_prog_{task_definition.task_id}_{task_definition.request_id}_{uuid.uuid4().hex[:8]}",
-                    task_id=task_definition.task_id,
-                    benchmark_run_id=task_definition.request_id,
-                    type="programmatic",
-                    score=score_data.score,
-                    reason=score_data.golden_reason,
-                    ended_at=str(score_data.timestamp),
-                    duration_ms=score_data.execution_time_ms,
-                    metadata=verification_metadata,
-                )
-
-                # Add verification to existing ones (placeholder method)
-                ocean.executions.add_verifications(ocean_execution_id, [verification])
-                print(
-                    f"🔵 Successfully wrote programmatic verification {verification.verification_id} to Ocean for execution_id {ocean_execution_id}"
-                )
-            else:
-                print(
-                    f"⚠️ No execution found in Ocean for benchmark_run_id={task_definition.request_id}, task_id={task_definition.task_id}"
-                )
-
-        except Exception:
-            print(
-                f"Failed to write programmatic verification to Ocean: {traceback.format_exc()}"
-            )
-            # Don't fail the entire verification if Ocean write fails
-
-        print(
-            f"Saved programmatic verification score {score:.2f} for task {task_definition.original_task_id} (type: {verification_type})"
+        # Save verification result (handles both DB and Ocean)
+        await save_programmatic_verification(
+            result=result,
+            task_definition=task_definition,
+            target_url=url,
+            db=db,
+            ocean_execution_id=ocean_execution_id,
         )
 
         # Track programmatic completion
         await safe_track_benchmark(db, "programmatic", task_definition.request_id)
 
-        return score / 10.0  # Return as 0-1 scale for consistency with old function
+        print(
+            f"✅ Saved programmatic verification score {result.score:.2f} for task {task_definition.original_task_id}"
+        )
+
+        return {
+            "success": True,
+            "score": result.score,
+            "verification_type": result.verification_type,
+            "annotated_output_path": result.annotated_output_path,
+        }
 
     except Exception as e:
         logging.error(f"Failed to run programmatic verification: {e}")
-        raise
+        return {
+            "success": False,
+            "score": -1.0,
+            "verification_type": "error",
+            "error": str(e),
+        }
 
 
 @app.function(

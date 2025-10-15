@@ -2,7 +2,6 @@ import logging
 import os
 import shutil
 import uuid
-from datetime import datetime, timezone
 from pathlib import Path
 from typing import Optional
 
@@ -13,7 +12,7 @@ from pydantic import BaseModel
 
 from benchmarking.service.constants import SHORTCUT_RUNNER_APP_NAME
 from benchmarking.service.database import BenchmarkDatabase
-from benchmarking.type.event import ScoreDataPoint, TaskDefinition
+from benchmarking.type.event import TaskDefinition
 
 # Setup logging
 logging.basicConfig(
@@ -48,7 +47,6 @@ def resolve_path(path: str) -> str:
     return path
 
 
-# Helper function to save score and track benchmark progress
 async def save_score_and_track_progress(
     benchmark_id: str,
     task_id: str,
@@ -66,7 +64,7 @@ async def save_score_and_track_progress(
     share_link: str = None,
 ) -> None:
     """
-    Save programmatic score to database and increment benchmark progress.
+    Save programmatic verification score to database and track benchmark progress.
 
     Args:
         benchmark_id: The benchmark run ID
@@ -84,16 +82,16 @@ async def save_score_and_track_progress(
         summary: Optional verification summary
         share_link: Optional share link for annotated file
     """
-    try:
-        # Build metadata dict
-        metadata = {"output_file": agent_output}
-        if summary:
-            metadata["summary"] = summary
-        if share_link:
-            metadata["share_link"] = share_link
+    from benchmarking.programmatic_verification.verification_core import (
+        ProgrammaticVerificationResult,
+    )
+    from benchmarking.service.utils import (
+        save_programmatic_verification,
+    )
 
-        # Create ScoreDataPoint for database storage
-        score_data = ScoreDataPoint(
+    try:
+        # Create TaskDefinition
+        task_def = TaskDefinition(
             request_id=benchmark_id,
             task_id=task_id,
             original_task_id=task_id,
@@ -105,16 +103,26 @@ async def save_score_and_track_progress(
             model=model,
             tags=tags or [],
             golden_file=golden_file,
-            score=score,
-            timestamp=datetime.now(timezone.utc),
-            metadata=metadata,
-            verifier_run_number=0,
-            annotated_output_file=annotated_output_file,
-            target_url=target_url,
         )
 
-        # Save to programmatic scores table
-        await db.save_programmatic_score(score_data, verification_type)
+        # Create verification result
+        result = ProgrammaticVerificationResult(
+            score=score,
+            verification_type=verification_type,
+            annotated_output_path=annotated_output_file,
+            details=summary,
+            details_share_link=share_link,
+            success=True,
+        )
+
+        # Save to database and Ocean
+        await save_programmatic_verification(
+            result=result,
+            task_definition=task_def,
+            target_url=target_url,
+            db=db,
+            ocean_execution_id=None,  # External benchmarks don't have Ocean execution IDs
+        )
 
         # Update benchmark run progress
         await db.increment_programmatic_complete(benchmark_id)
@@ -164,66 +172,79 @@ async def get_and_validate_test_case(task_id: str) -> tuple[dict, str, str]:
     return test_case, initial_file_path, golden_file_path
 
 
-def run_verification(
+def run_verification_for_task(
+    test_case: dict,
     initial_file_path: str,
     golden_file_path: str,
     agent_output_path: str,
-    tags: list,
     work_dir: str,
+    benchmark_run_id: Optional[str] = None,
+    verification_type_override: Optional[str] = None,
 ) -> tuple[float, str, str]:
     """
-    Run verification using accuracy or spreadsheetbench verifier based on tags.
-    Creates colored output file in work_dir.
+    Run programmatic verification for a test case.
 
     Args:
+        test_case: Test case dict from database with task metadata
         initial_file_path: Path to input file
         golden_file_path: Path to golden/reference file
         agent_output_path: Path to agent output file
-        tags: List of tags to determine which verifier to use
         work_dir: Working directory to save colored output
+        benchmark_run_id: Optional benchmark run ID for tracking
+        verification_type_override: Optional explicit verification type to use
 
     Returns:
         Tuple of (score 0-10, verification_type, annotated_output_path)
     """
-    from benchmarking.programmatic_verification.verifier_definitions.verifier_accuracy import (
-        verify as verify_accuracy,
-    )
-    from benchmarking.programmatic_verification.verifier_definitions.verifier_spreadsheetbench import (
-        verify as verify_spreadsheetbench,
+    from benchmarking.programmatic_verification.verification_core import (
+        ProgrammaticVerificationInput,
+        run_programmatic_verification,
     )
 
-    # Determine which verifier to use based on tags
-    if any("spreadsheet_benchmark" in tag for tag in tags):
-        score = verify_spreadsheetbench(
-            input_path=initial_file_path,
-            golden_path=golden_file_path,
-            agent_path=agent_output_path,
-            color_output=True,
-        )
-        verification_type = "spreadsheet_benchmark_verification"
-    else:
-        score = verify_accuracy(
-            input_path=initial_file_path,
-            golden_path=golden_file_path,
-            agent_path=agent_output_path,
-            color_output=True,
-        )
-        verification_type = "accuracy_verification"
+    # Extract task info from test case
+    tags = test_case.get("tags", [])
+    task_id = test_case.get("task_id", "unknown")
+    user_query = test_case.get("user_query", f"Task {task_id}")
 
-    # Convert to 0-10 scale
-    score = score * 10
+    # Use benchmark_run_id if provided, otherwise generate unique ID for standalone verification
+    request_id = benchmark_run_id or f"verify_{uuid.uuid4().hex[:8]}"
 
-    # Get annotated file path based on verification type
-    if verification_type == "spreadsheet_benchmark_verification":
-        colored_filename = "output_colored_spreadsheetbench.xlsx"
-    else:
-        colored_filename = "output_colored_accuracy.xlsx"
+    # Create TaskDefinition from test case
+    task_def = TaskDefinition(
+        request_id=request_id,  # This is the benchmark_run_id
+        original_task_id=task_id,
+        task_description=user_query,
+        task_id=task_id,
+        trial_number=0,
+        num_verification_runs=1,
+        spreadsheet_template_file=initial_file_path,
+        reference_data_files=[],
+        model="claude-sonnet-4-20250514",
+        tags=tags,
+        golden_file=golden_file_path,
+    )
 
-    annotated_output_path = os.path.join(work_dir, colored_filename)
-    if not os.path.exists(annotated_output_path):
+    # Create verification input
+    verification_input = ProgrammaticVerificationInput(
+        task_definition=task_def,
+        agent_output_path=agent_output_path,
+        input_file_path=initial_file_path,
+        golden_file_path=golden_file_path,
+        work_dir=work_dir,
+        generate_colored_output=True,
+        verification_type_override=verification_type_override,
+    )
+
+    # Run verification
+    result = run_programmatic_verification(verification_input)
+
+    if not result.success:
+        raise Exception(f"Verification failed: {result.error}")
+
+    if not result.annotated_output_path:
         raise FileNotFoundError("Annotated output file was not created by verifier")
 
-    return score, verification_type, annotated_output_path
+    return result.score, result.verification_type, result.annotated_output_path
 
 
 class VerificationRequest(BaseModel):
@@ -233,6 +254,9 @@ class VerificationRequest(BaseModel):
     task_id: str  # Task identifier to get test info from database
     benchmark_id: Optional[str] = None  # Optional benchmark ID for tracking
     summarize: bool = False  # Whether to generate AI summary (expensive)
+    verification_type: Optional[str] = (
+        None  # Optional: specify verifier (spreadsheet_benchmark, accuracy, root_cause, placement, overwriting, hardcodes)
+    )
 
 
 class VerificationResponse(BaseModel):
@@ -346,13 +370,15 @@ async def verify(request: VerificationRequest) -> VerificationResponse:
         work_agent_path = os.path.join(work_dir, "output.xlsx")
         shutil.copyfile(agent_output_path, work_agent_path)
 
-        # Run verification using accuracy verifier
-        score, verification_type, annotated_output_path = run_verification(
+        # Run verification
+        score, verification_type, annotated_output_path = run_verification_for_task(
+            test_case=test_case,
             initial_file_path=initial_file_path,
             golden_file_path=golden_file_path,
             agent_output_path=work_agent_path,
-            tags=tags,
             work_dir=work_dir,
+            benchmark_run_id=request.benchmark_id,  # Pass benchmark_run_id for tracking
+            verification_type_override=request.verification_type,  # Allow user to specify verifier
         )
 
         logger.info(
@@ -488,12 +514,13 @@ async def verify_with_file(
         logger.info(f"Saved uploaded file to: {agent_output_path}")
 
         # Run verification using shared helper
-        score, verification_type, annotated_output_path = run_verification(
+        score, verification_type, annotated_output_path = run_verification_for_task(
+            test_case=test_case,
             initial_file_path=initial_file_path,
             golden_file_path=golden_file_path,
             agent_output_path=agent_output_path,
-            tags=tags,
             work_dir=work_dir,
+            benchmark_run_id=benchmark_id,  # Pass benchmark_run_id for tracking
         )
 
         logger.info(

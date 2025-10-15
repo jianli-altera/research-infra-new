@@ -3,13 +3,21 @@ import glob
 import json
 import logging
 import os
+import traceback
+import uuid
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 from typing import Dict, List, Literal, Optional
 
 import modal
 from pydantic import BaseModel, Field, model_validator
-from benchmarking.type.event import ShortcutRunnerResult
+
+from benchmarking.programmatic_verification.verification_core import (
+    ProgrammaticVerificationResult,
+)
+from benchmarking.type.event import ScoreDataPoint, ShortcutRunnerResult, TaskDefinition
+from fundamental_ocean import Ocean
+from fundamental_ocean.models import VerificationResult
 
 from .database import BenchmarkDatabase
 
@@ -427,3 +435,167 @@ async def load_run_tasks(run_dir: str, include_metadata: bool = False) -> List[d
     tasks = await asyncio.gather(*[process_task(task_id) for task_id in task_ids])
 
     return sorted(tasks, key=lambda x: x["task_id"])
+
+
+async def save_programmatic_verification(
+    result: ProgrammaticVerificationResult,
+    task_definition: TaskDefinition,
+    target_url: Optional[str] = None,
+    db: Optional[BenchmarkDatabase] = None,
+    ocean_execution_id: Optional[str] = None,
+) -> bool:
+    """
+    Save programmatic verification result to database and Ocean.
+
+    Args:
+        result: The verification result to save
+        task_definition: Task definition with all context
+        target_url: URL where verification was run
+        db: Database instance (creates new one if not provided)
+        ocean_execution_id: Optional execution ID to attach verification to
+
+    Returns:
+        True if save was successful, False otherwise
+    """
+    if not result.success:
+        logging.warning(f"Skipping save for failed verification: {result.error}")
+        return False
+
+    # Create database instance if not provided
+    if db is None:
+        db = BenchmarkDatabase()
+
+    try:
+        # Build metadata
+        metadata = {
+            "output_file": task_definition.spreadsheet_template_file,
+            "verification_method": result.verification_type,
+            "test_id": task_definition.original_task_id,
+        }
+
+        if result.details:
+            metadata["programmatic_details"] = result.details
+        if result.details_share_link:
+            metadata["details_share_link"] = result.details_share_link
+
+        # Create ScoreDataPoint for database
+        score_data = ScoreDataPoint(
+            **task_definition.model_dump(),
+            score=result.score,
+            timestamp=datetime.now(timezone.utc),
+            execution_time_ms=None,
+            target_url=target_url,
+            golden_reason=f"Programmatic verification: {task_definition.original_task_id}",
+            verifier_run_number=0,
+            annotated_output_file=result.annotated_output_path,
+            metadata=metadata,
+        )
+
+        # Save to database
+        await db.save_programmatic_score(
+            score_data=score_data,
+            verification_type=result.verification_type,
+        )
+
+        logging.info(
+            f"Saved programmatic score {result.score:.2f} for task {task_definition.task_id}"
+        )
+
+        # Write to Ocean if execution_id provided
+        if ocean_execution_id:
+            await write_programmatic_verification_to_ocean(
+                result=result,
+                score_data=score_data,
+                ocean_execution_id=ocean_execution_id,
+            )
+
+        return True
+
+    except Exception as e:
+        logging.error(f"Failed to save programmatic verification: {e}", exc_info=True)
+        return False
+
+
+async def write_programmatic_verification_to_ocean(
+    result: ProgrammaticVerificationResult,
+    score_data: ScoreDataPoint,
+    ocean_execution_id: str,
+) -> bool:
+    """
+    Write programmatic verification to Ocean database.
+
+    Args:
+        result: Verification result
+        score_data: Score data point
+        ocean_execution_id: Ocean execution ID to attach to
+
+    Returns:
+        True if write was successful, False otherwise
+    """
+    try:
+        ocean = Ocean()
+
+        # Query Ocean to verify execution exists
+        executions = ocean.executions.get(execution_id=ocean_execution_id)
+
+        if not executions:
+            logging.warning(
+                f"No execution found in Ocean for execution_id={ocean_execution_id}"
+            )
+            return False
+
+        # Build comprehensive metadata
+        verification_metadata = {
+            # From TaskDefinition
+            "task_description": score_data.task_description,
+            "trial_number": score_data.trial_number,
+            "num_verification_runs": score_data.num_verification_runs,
+            "spreadsheet_template_file": score_data.spreadsheet_template_file,
+            "reference_data_files": score_data.reference_data_files,
+            "model": score_data.model,
+            "tags": score_data.tags,
+            "programmatic_only": score_data.programmatic_only,
+            # Optional fields
+            "agent_commit_id": score_data.agent_commit_id,
+            "agent_mode": score_data.agent_mode,
+            "golden_file": score_data.golden_file,
+            "golden_query": score_data.golden_query,
+            "golden_diff": score_data.golden_diff,
+            "verification_script_path": score_data.verification_script_path,
+            # From verification result
+            "verifier_run_number": score_data.verifier_run_number,
+            "target_url": score_data.target_url,
+            "annotated_output_file": score_data.annotated_output_file,
+            "verification_method": result.verification_type,
+        }
+
+        # Merge with existing metadata
+        if score_data.metadata:
+            verification_metadata.update(score_data.metadata)
+
+        # Create verification object
+        verification = VerificationResult(
+            verification_id=f"verification_prog_{score_data.task_id}_{score_data.request_id}_{uuid.uuid4().hex[:8]}",
+            task_id=score_data.task_id,
+            benchmark_run_id=score_data.request_id,
+            type="programmatic",
+            score=score_data.score,
+            reason=score_data.golden_reason,
+            ended_at=str(score_data.timestamp),
+            duration_ms=score_data.execution_time_ms,
+            metadata=verification_metadata,
+        )
+
+        # Add verification to execution
+        ocean.executions.add_verifications(ocean_execution_id, [verification])
+
+        logging.info(
+            f"Successfully wrote programmatic verification {verification.verification_id} to Ocean"
+        )
+        return True
+
+    except Exception:
+        logging.error(
+            f"Failed to write programmatic verification to Ocean: {traceback.format_exc()}"
+        )
+        return False
