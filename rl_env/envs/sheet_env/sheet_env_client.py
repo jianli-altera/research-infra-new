@@ -5,6 +5,7 @@ A standalone client for the sheet environment. All dependencies are included in 
 
 import asyncio
 import base64
+import io
 import logging
 import time
 import uuid
@@ -28,7 +29,7 @@ DEFAULT_BENCHMARK_URL = (
     "https://shortcut-longdev--benchmark-service-benchmark-api.modal.run"
 )
 DEFAULT_VERIFICATION_URL = (
-    "https://shortcut-longdev--verification-service-verification-api.modal.run"
+    "https://shortcut-longdev--verification-api-verification-api.modal.run"
 )
 DEFAULT_API_URL = "https://pr-403.shortcut.ai"
 ALLOWED_BEARER_TOKEN = "iloveshortcutai"
@@ -165,26 +166,36 @@ class VerificationClient(BaseHTTPClient):
         """
         logger.info(f"Verifying task {task_id} with provided bytes")
 
-        # Encode bytes as base64 for JSON transport
-        file_bytes_b64 = base64.b64encode(file_bytes).decode("utf-8")
+        # Prepare multipart form data
+        # Note: Wrap bytes in BytesIO to make it file-like for httpx
+        files = {
+            "output_file": (
+                "output.xlsx",
+                io.BytesIO(file_bytes),
+                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            )
+        }
+        data = {
+            "task_id": task_id,
+            "summarize": str(summarize).lower(),
+        }
+        if benchmark_id:
+            data["benchmark_id"] = benchmark_id
 
         # Call verification API
         response = await self._post(
-            "learning/verify-with-bytes",
-            json={
-                "task_id": task_id,
-                "file_bytes": file_bytes_b64,
-                "benchmark_id": benchmark_id,
-                "summarize": summarize,
-            },
+            "learning/verify-with-file",
+            files=files,
+            data=data,
         )
         result = response.json()
 
-        # Save annotated file if path provided
-        if annotate_file_path and "annotated_file" in result:
-            await self._save_annotated_file(
-                result["annotated_file"], annotate_file_path
-            )
+        # # Save annotated file if path provided
+        # TODO: verify this is working
+        # if annotate_file_path and "annotated_file" in result:
+        #     await self._save_annotated_file(
+        #         result["annotated_file"], annotate_file_path
+        #     )
 
         return result
 
@@ -374,7 +385,8 @@ class AgentClient(BaseHTTPClient):
             )
             return None
         try:
-            return base64.b64decode(response.content)
+            # NOTE: do not need to decode with base64
+            return response.content
         except Exception as e:
             raise Exception(f"Failed to parse checkpoint: {e}")
 

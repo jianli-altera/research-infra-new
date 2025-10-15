@@ -9,16 +9,18 @@ import logging
 import time
 from dataclasses import dataclass
 
+from rl_env.envs.sheet_env.sheet_env_client import SpreadsheetEnv
+
 # Configure logging
 logging.basicConfig(
     level=logging.INFO,
     format="%(asctime)s - %(name)s - %(levelname)s - %(message)s",
 )
 
-from rl_env.envs.sheet_env.sheet_env_client import SpreadsheetEnv
 
 # setting this to None will use a random VM
-PINNED_VM_ID = "aws-i-01b333323c334ed30"
+# PINNED_VM_ID = "aws-i-01b333323c334ed30"
+PINNED_VM_ID = None
 
 
 @dataclass

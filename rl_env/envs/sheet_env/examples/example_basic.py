@@ -6,19 +6,20 @@ Basic example: Create a session and execute simple code.
 import asyncio
 import logging
 
+# If you copy sheet_env_client somewhere, you may want to change the import path.
+from rl_env.envs.sheet_env.sheet_env_client import SpreadsheetEnv
+
 # Configure logging to see what's happening
 logging.basicConfig(
     level=logging.INFO,
     format="%(asctime)s - %(name)s - %(levelname)s - %(message)s",
 )
 
-# If you copy sheet_env_client somewhere, you may want to change the import path.
-from rl_env.envs.sheet_env.sheet_env_client import SpreadsheetEnv
-
 init_file = "https://shortcut-longdev--benchmark-service-benchmark-api.modal.run/files/task/benchmark_20251012_030817_50f17180/task_102-20_20251011_012353_run_1/outputs/output_20251012_032808.xlsx"
 
 # setting this to None will use a random VM
-PINNED_VM_ID = "aws-i-01b333323c334ed30"
+# PINNED_VM_ID = "aws-i-01b333323c334ed30"
+PINNED_VM_ID = None
 
 
 async def main():
