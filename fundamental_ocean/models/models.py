@@ -147,11 +147,10 @@ class BenchmarkExecutionResponse(BenchmarkExecution):
     # Execution analyses
     execution_analyses: list[ExecutionAnalysis] | None = None
 
-
 class UserExecutionResponse(UserExecution):
     id: str
     execution_analyses: ExecutionAnalysis | None = None
-
+    
 
 class ExecutionAnalysisResponse(ExecutionAnalysis):
     pass

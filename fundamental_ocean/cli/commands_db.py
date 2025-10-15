@@ -1,6 +1,7 @@
 """Database query commands."""
 
 import json
+import uuid
 from typing import Optional
 
 import typer  # type: ignore
@@ -18,7 +19,7 @@ from fundamental_ocean.cli.summary import (
 )
 from fundamental_ocean.cli.types import ConfigOption, ProfileOption
 from fundamental_ocean.core.ocean import Ocean
-import uuid
+
 app = typer.Typer(help="Query database (display results)", no_args_is_help=True)
 console = Console()
 
@@ -35,12 +36,24 @@ def executions(
     min_score: Annotated[Optional[float], typer.Option("--min-score")] = None,
     filter: Annotated[Optional[str], typer.Option("--filter", "-f")] = None,
     limit: Annotated[Optional[int], typer.Option("--limit", "-n")] = None,
+    include_fields: Annotated[
+        Optional[str],
+        typer.Option(
+            "--include-fields", "-i", help="Comma-separated list of fields to include"
+        ),
+    ] = None,
     format: Annotated[str, typer.Option("--format")] = "table",
     profile: ProfileOption = None,
     config: ConfigOption = None,
 ):
     """Query execution traces."""
     with Ocean(profile=profile, config_path=config) as ocean:
+        # Parse comma-separated string into list
+        include_fields_list = (
+            [field.strip() for field in include_fields.split(",")]
+            if include_fields
+            else None
+        )
         # If execution_id provided, use get() for direct lookup
         if execution_id:
             # Validate UUID format
@@ -65,8 +78,8 @@ def executions(
             except Exception as e:
                 typer.echo(f"❌ Error retrieving execution: {e}", err=True)
                 raise typer.Exit(1)
+
         else:
-            # Otherwise use query with filters
             results = ocean.executions.query(
                 benchmark_run_id=benchmark_run_id,
                 task_id=task_id,
@@ -75,6 +88,7 @@ def executions(
                 min_score=min_score,
                 filter=filter,
                 limit=limit,
+                include_fields=include_fields_list,
             )
 
         output = format_output(results, format)

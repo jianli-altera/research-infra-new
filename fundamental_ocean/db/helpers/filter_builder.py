@@ -45,10 +45,13 @@ def build_filters(
     Returns:
         Tuple of (where_clauses, having_clauses)
     """
+
     where_clauses = []
     having_clauses = []
+    where_clauses.append(
+        "(t.benchmark_run_id IS NOT NULL AND t.benchmark_run_id != '')"
+    )
 
-    # Build WHERE clauses for non-aggregate conditions
     if benchmark_run_id:
         where_clauses.append(f"t.benchmark_run_id = '{benchmark_run_id}'")
     if task_id:
@@ -75,6 +78,8 @@ def build_filters(
         where_clauses.append(f"t.trace_type = '{trace_type}'")
 
     # Build HAVING clauses for aggregate conditions
+    having_clauses = []
+
     if min_score is not None:
         having_clauses.append(f"AVG(vr.score) >= {min_score}")
     if max_score is not None:

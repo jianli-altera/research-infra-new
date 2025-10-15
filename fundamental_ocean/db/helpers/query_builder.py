@@ -7,8 +7,73 @@ separating SQL generation from business logic.
 from typing import List, Optional
 
 
+def build_full_executions_query(
+    where_clauses: List[str], having_clauses: List[str], limit: Optional[int]
+) -> str:
+    """Build the SQL query for executions.
+    This query returns full data including agent traces and aggregated verification stats.
+    Full verification details are fetched separately.
+    """
+    query = """
+        SELECT
+            t.id as trace_id,
+            t.id as execution_id,
+            t.trace_type,
+            t.task_id,
+            t.benchmark_run_id,
+            t.agent_trace_id,
+            t.code_execution_environment,
+            t.output_files,
+            t.metadata,
+            t.execution_context,
+            t.started_at,
+            t.ended_at,
+            t.duration_ms,
+            t.source,
+            t.verification_ids,
+            -- Full agent trace content
+            jsonb_build_object(
+                'id', at.id,
+                'agent_trace_id', at.id,
+                'agent_name', at.agent_name,
+                'trace_id', at.trace_id,
+                'message_history', at.message_history,
+                'tools', at.tools,
+                'model', at.model,
+                'langgraph_trace', at.langgraph_trace,
+                'created_at', at.created_at
+            ) as agent_trace,
+            -- Aggregate verification scores
+            ROUND(AVG(vr.score)::numeric, 2) as avg_verification_score,
+            COUNT(vr.verification_id) as verification_count,
+            ROUND(MIN(vr.score)::numeric, 2) as min_verification_score,
+            ROUND(MAX(vr.score)::numeric, 2) as max_verification_score
+        FROM traces t
+        LEFT JOIN agent_traces at ON t.agent_trace_id = at.id
+        LEFT JOIN verification_results vr ON t.id = vr.trace_id
+        """
+    if where_clauses:
+        query += " WHERE " + " AND ".join(where_clauses)
+    query += """
+        GROUP BY t.id, t.trace_type, t.task_id, t.benchmark_run_id, t.agent_trace_id,
+                 t.code_execution_environment, t.output_files, t.metadata, t.execution_context,
+                 t.started_at, t.ended_at, t.duration_ms, t.source, t.verification_ids,
+                 at.id, at.agent_name, at.trace_id, at.message_history, at.tools, at.model,
+                 at.langgraph_trace, at.created_at
+        """
+    if having_clauses:
+        query += " HAVING " + " AND ".join(having_clauses)
+    query += " ORDER BY avg_verification_score DESC NULLS LAST, t.started_at DESC"
+    if limit:
+        query += f" LIMIT {limit}"
+    return query
+
+
 def build_select_query(
-    where_clauses: List[str], having_clauses: List[str], limit: Optional[int] = None
+    where_clauses: List[str],
+    having_clauses: List[str],
+    limit: Optional[int] = None,
+    include_fields: Optional[List[str]] = None,
 ) -> str:
     """Build the main SELECT query for executions.
 
@@ -20,61 +85,153 @@ def build_select_query(
     Returns:
         Complete SQL query string
     """
-    query = """
-    SELECT
-        t.id,
-        t.trace_type,
-        t.task_id,
-        t.benchmark_run_id,
-        t.agent_trace_id,
-        t.code_execution_environment,
-        t.output_files,
-        t.metadata,
-        t.execution_context,
-        t.started_at,
-        t.ended_at,
-        t.duration_ms,
-        t.source,
-        t.verification_ids,
-        -- Full agent trace content
-        jsonb_build_object(
-            'id', at.id,
-            'agent_name', at.agent_name,
-            'trace_id', at.trace_id,
-            'message_history', at.message_history,
-            'tools', at.tools,
-            'model', at.model,
-            'langgraph_trace', at.langgraph_trace,
-            'created_at', at.created_at
-        ) as agent_trace,
-        -- Aggregate verification scores
-        ROUND(AVG(vr.score)::numeric, 2) as avg_verification_score,
-        COUNT(vr.verification_id) as verification_count,
-        ROUND(MIN(vr.score)::numeric, 2) as min_verification_score,
-        ROUND(MAX(vr.score)::numeric, 2) as max_verification_score
-    FROM traces t
-    LEFT JOIN agent_traces at ON t.agent_trace_id = at.id
-    LEFT JOIN verification_results vr ON t.id = vr.trace_id
-    """
+    """Build the SQL query for executions with optional column selection and join optimization."""
+    # Backwards compatibility: use original query if no include_fields specified
+    if include_fields is None:
+        return build_full_executions_query(where_clauses, having_clauses, limit)
 
+    # Determine which joins are needed based on requested fields
+    needs_agent_traces = any(
+        field in include_fields for field in ["agent_trace", "agent_name", "model"]
+    )
+    needs_verification_results = any(
+        field in include_fields
+        for field in [
+            "avg_verification_score",
+            "verification_count",
+            "min_verification_score",
+            "max_verification_score",
+        ]
+    )
+
+    # Always include minimum required fields for model validation
+    required_fields = ["execution_id", "source", "trace_type"]
+
+    # Combine requested fields with required fields
+    all_fields = list(set(include_fields + required_fields))
+
+    # Build SELECT clause based on all fields
+    select_parts = []
+    for field in all_fields:
+        if field == "execution_id":
+            select_parts.append("t.id as execution_id")
+        elif field == "trace_type":
+            select_parts.append("t.trace_type")
+        elif field == "task_id":
+            select_parts.append("t.task_id")
+        elif field == "benchmark_run_id":
+            select_parts.append("t.benchmark_run_id")
+        elif field == "agent_trace_id":
+            select_parts.append("t.agent_trace_id")
+        elif field == "code_execution_environment":
+            select_parts.append("t.code_execution_environment")
+        elif field == "started_at":
+            select_parts.append("t.started_at")
+        elif field == "ended_at":
+            select_parts.append("t.ended_at")
+        elif field == "duration_ms":
+            select_parts.append("t.duration_ms")
+        elif field == "source":
+            select_parts.append("t.source")
+        elif field == "verification_ids":
+            select_parts.append("t.verification_ids")
+        elif field == "output_files":
+            select_parts.append("t.output_files")
+        elif field == "metadata":
+            select_parts.append("t.metadata")
+        elif field == "execution_context":
+            select_parts.append("t.execution_context")
+        elif field == "agent_trace":
+            select_parts.append("""jsonb_build_object(
+                'agent_trace_id', at.id,
+                'agent_name', at.agent_name,
+                'trace_id', at.trace_id,
+                'message_history', at.message_history,
+                'tools', at.tools,
+                'model', at.model,
+                'langgraph_trace', at.langgraph_trace,
+                'created_at', at.created_at
+            ) as agent_trace""")
+        elif field == "agent_name":
+            select_parts.append("at.agent_name")
+        elif field == "model":
+            select_parts.append("at.model")
+        elif field == "avg_verification_score":
+            select_parts.append(
+                "ROUND(AVG(vr.score)::numeric, 2) as avg_verification_score"
+            )
+        elif field == "verification_count":
+            select_parts.append("COUNT(vr.verification_id) as verification_count")
+        elif field == "min_verification_score":
+            select_parts.append(
+                "ROUND(MIN(vr.score)::numeric, 2) as min_verification_score"
+            )
+        elif field == "max_verification_score":
+            select_parts.append(
+                "ROUND(MAX(vr.score)::numeric, 2) as max_verification_score"
+            )
+
+    query = "SELECT\n    " + ",\n    ".join(select_parts) + "\nFROM traces t"
+
+    # Add joins only if needed
+    if needs_agent_traces:
+        query += "\nLEFT JOIN agent_traces at ON t.agent_trace_id = at.id"
+
+    if needs_verification_results:
+        query += "\nLEFT JOIN verification_results vr ON t.id = vr.trace_id"
+
+    # Add WHERE clause
     if where_clauses:
-        query += " WHERE " + " AND ".join(where_clauses)
+        query += "\nWHERE " + " AND ".join(where_clauses)
 
-    query += """
-    GROUP BY t.id, t.trace_type, t.task_id, t.benchmark_run_id, t.agent_trace_id,
-             t.code_execution_environment, t.output_files, t.metadata, t.execution_context,
-             t.started_at, t.ended_at, t.duration_ms, t.source, t.verification_ids,
-             at.id, at.agent_name, at.trace_id, at.message_history, at.tools, at.model,
-             at.langgraph_trace, at.created_at
-    """
+    # Add GROUP BY only if we have aggregate columns
+    if needs_verification_results:
+        group_by_parts = [
+            "t.id",
+            "t.trace_type",
+            "t.task_id",
+            "t.benchmark_run_id",
+            "t.agent_trace_id",
+            "t.code_execution_environment",
+            "t.started_at",
+            "t.ended_at",
+            "t.duration_ms",
+            "t.source",
+            "t.verification_ids",
+            "t.output_files",
+            "t.metadata",
+            "t.execution_context",
+        ]
 
+        if needs_agent_traces:
+            group_by_parts.extend(
+                [
+                    "at.id",
+                    "at.agent_name",
+                    "at.trace_id",
+                    "at.message_history",
+                    "at.tools",
+                    "at.model",
+                    "at.langgraph_trace",
+                    "at.created_at",
+                ]
+            )
+
+        query += f"\nGROUP BY {', '.join(group_by_parts)}"
+
+    # Add HAVING clause
     if having_clauses:
-        query += " HAVING " + " AND ".join(having_clauses)
+        query += "\nHAVING " + " AND ".join(having_clauses)
 
-    query += " ORDER BY avg_verification_score DESC NULLS LAST, t.started_at DESC"
+    # Add ORDER BY
+    if "avg_verification_score" in include_fields:
+        query += "\nORDER BY avg_verification_score DESC NULLS LAST, t.started_at DESC"
+    else:
+        query += "\nORDER BY t.started_at DESC"
 
+    # Add LIMIT
     if limit:
-        query += f" LIMIT {limit}"
+        query += f"\nLIMIT {limit}"
 
     return query
 

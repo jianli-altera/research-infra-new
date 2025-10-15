@@ -73,6 +73,7 @@ class ExecutionQueries:
         trace_type: Optional[str] = None,
         filter: Optional[str] = None,
         limit: Optional[int] = None,
+        include_fields: Optional[List[str]] = None,
     ) -> List[Union[BenchmarkExecutionResponse, UserExecutionResponse]]:
         """Query executions with common filters and execution analyses.
 
@@ -103,6 +104,7 @@ class ExecutionQueries:
             trace_type: Filter by trace type ("user" or "benchmark")
             filter: Raw SQL WHERE/HAVING clause (escape hatch)
             limit: Maximum number of results
+            include_fields: List of specific fields to include. If None, selects all fields.
 
         Returns:
             List of BenchmarkExecutionResponse and UserExecutionResponse models with execution analyses
@@ -119,6 +121,13 @@ class ExecutionQueries:
             for execution in executions:
                 if execution.execution_analyses:
                     print(f"Execution has {len(execution.execution_analyses)} analyses")
+
+            # Query only specific fields (optimized)
+            executions = ocean.executions.query(
+                benchmark_run_id="abc123",
+                include_fields=["execution_id", "task_id", "benchmark_run_id", "avg_verification_score"],
+                limit=10
+            )
         """
         # Build WHERE and HAVING clauses using filter builder
         where_clauses, having_clauses = filter_builder.build_filters(
@@ -137,9 +146,10 @@ class ExecutionQueries:
             trace_type=trace_type,
             filter=filter,
         )
-
         # Build the query using query builder
-        query = query_builder.build_select_query(where_clauses, having_clauses, limit)
+        query = query_builder.build_select_query(
+            where_clauses, having_clauses, limit, include_fields
+        )
 
         # Execute main query
         results = self.db.execute(query)
@@ -149,13 +159,13 @@ class ExecutionQueries:
             if result.get("verification_ids"):
                 # Fetch only the verifications listed in verification_ids
                 verifications = verification_operations.fetch_verifications(
-                    self.db, result["id"]
+                    self.db, result["execution_id"]
                 )
                 result["verifications"] = verifications if verifications else []
             else:
                 result["verifications"] = []
 
-        # Convert results to model instances using model converter
+        # Convert results to model instances
         return model_converter.to_response_models(results, self.db, self.analyses)
 
     def get(
@@ -625,17 +635,13 @@ class ExecutionQueries:
         verifications: List[VerificationResult],
     ) -> Optional[Union[BenchmarkExecutionResponse, UserExecutionResponse]]:
         """Add verifications to an existing execution without removing existing ones.
-
         Args:
             execution_id: The execution ID (database UUID from traces.id)
             verifications: List of VerificationResult model instances to append
-
         Returns:
             Updated execution model
-
         Raises:
             ValueError: If execution_id not found
-
         Example:
             # Add new verifications while keeping existing ones
             updated = ocean.executions.add_verifications(

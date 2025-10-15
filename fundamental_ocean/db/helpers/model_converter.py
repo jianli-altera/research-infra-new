@@ -30,28 +30,26 @@ def to_response_models(
     """
     model_instances = []
 
-    for result in results:
+    for execution_data in results:
         # Convert agent_trace if present
-        agent_trace = convert_agent_trace(result.get("agent_trace"))
+        agent_trace = convert_agent_trace(execution_data.get("agent_trace"))
 
         # Convert verifications if present
-        verifications = convert_verifications(result.get("verifications", []))
+        verifications = convert_verifications(execution_data.get("verifications", []))
 
         # Prepare base execution data
-        result["agent_trace"] = agent_trace
+        execution_data["agent_trace"] = agent_trace
 
         # Fetch execution analyses for this execution
-        execution_analyses = fetch_execution_analyses(result, analyses_queries)
+        execution_analyses = fetch_execution_analyses(execution_data, analyses_queries)
 
         # Create appropriate model based on source
-        if result.get("source") == "benchmark":
+        if execution_data.get("source") == "benchmark":
             model = create_benchmark_execution_response(
-                result, result, verifications, execution_analyses
+                execution_data, verifications, execution_analyses
             )
         else:  # source == "user"
-            model = create_user_execution_response(
-                result, result, execution_analyses
-            )
+            model = create_user_execution_response(execution_data, execution_analyses)
 
         model_instances.append(model)
 
@@ -153,7 +151,6 @@ def fetch_execution_analyses(result: Dict[str, Any], analyses_queries) -> List[A
 
 def create_benchmark_execution_response(
     execution_data: Dict[str, Any],
-    result: Dict[str, Any],
     verifications: List[VerificationResultResponse],
     execution_analyses: List[Any],
 ) -> BenchmarkExecutionResponse:
@@ -170,15 +167,15 @@ def create_benchmark_execution_response(
     """
     benchmark_data = {
         **execution_data,
-        "id": result.get("id"),
-        "benchmark_run_id": result.get("benchmark_run_id", ""),
-        "task_id": result.get("task_id", ""),
-        "verification_ids": result.get("verification_ids"),
+        "id": execution_data.get("execution_id") or execution_data.get("id"),
+        "benchmark_run_id": execution_data.get("benchmark_run_id", ""),
+        "task_id": execution_data.get("task_id", ""),
+        "verification_ids": execution_data.get("verification_ids"),
         "verifications": verifications,
-        "avg_verification_score": result.get("avg_verification_score"),
-        "verification_count": result.get("verification_count"),
-        "min_verification_score": result.get("min_verification_score"),
-        "max_verification_score": result.get("max_verification_score"),
+        "avg_verification_score": execution_data.get("avg_verification_score"),
+        "verification_count": execution_data.get("verification_count"),
+        "min_verification_score": execution_data.get("min_verification_score"),
+        "max_verification_score": execution_data.get("max_verification_score"),
         "execution_analyses": execution_analyses if execution_analyses else None,
     }
     return BenchmarkExecutionResponse(**benchmark_data)
@@ -186,23 +183,23 @@ def create_benchmark_execution_response(
 
 def create_user_execution_response(
     execution_data: Dict[str, Any],
-    result: Dict[str, Any],
     execution_analyses: List[Any],
 ) -> UserExecutionResponse:
     """Create UserExecutionResponse model.
 
     Args:
         execution_data: Base execution data
-        result: Raw database result
         execution_analyses: List of execution analysis models
 
     Returns:
         UserExecutionResponse model
     """
-    return UserExecutionResponse(
+    user_data = {
         **execution_data,
-        initial_files=result.get("initial_files", []),
-        execution_analyses=execution_analyses[0]
+        "id": execution_data.get("execution_id") or execution_data.get("id"),
+        "initial_files": execution_data.get("initial_files", []),
+        "execution_analyses": execution_analyses[0]
         if execution_analyses and len(execution_analyses) > 0
         else None,
-    )
+    }
+    return UserExecutionResponse(**user_data)
