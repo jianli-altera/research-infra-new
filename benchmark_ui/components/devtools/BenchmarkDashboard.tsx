@@ -7,15 +7,9 @@
 
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger
-} from '@/components/ui/dropdown-menu';
 import { UnifiedRun } from '@/lib/types/unified-types';
 import { ChevronDown, FolderOpen, Play, Plus } from 'lucide-react';
-import { useSearchParams } from 'next/navigation';
+import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { memo, useEffect, useMemo, useState } from 'react';
 import { BatchImportDialog } from './BatchImportDialog';
 import type { BenchmarkRun, LongcutBenchmarkRunHttp, TestCase } from './benchmark-types';
@@ -77,6 +71,8 @@ export const BenchmarkDashboard = memo(function BenchmarkDashboard({
   onTagsUpdate
 }: BenchmarkDashboardProps) {
   const searchParams = useSearchParams();
+  const router = useRouter();
+  const pathname = usePathname();
   const [runs, setRuns] = useState<UnifiedRun[]>([]);
   const [loading, setLoading] = useState(false);
   const [selectedRun, setSelectedRun] = useState<string | null>(null);
@@ -89,8 +85,19 @@ export const BenchmarkDashboard = memo(function BenchmarkDashboard({
   const [showCreateTestDialog, setShowCreateTestDialog] = useState(false);
   const [showBatchImportDialog, setShowBatchImportDialog] = useState(false);
 
-  // Add search state for filtering runs
-  const [searchFilter, setSearchFilter] = useState('');
+  // Get search filter from URL params
+  const searchFilter = searchParams.get('search') || '';
+
+  // Function to update search parameter
+  const updateSearchFilter = (value: string) => {
+    const params = new URLSearchParams(searchParams.toString());
+    if (value) {
+      params.set('search', value);
+    } else {
+      params.delete('search');
+    }
+    router.push(`${pathname}?${params.toString()}`);
+  };
 
   // Simplified edit state - just track which test is being edited
   const [editingTest, setEditingTest] = useState<TestCase | null>(null);
@@ -786,29 +793,9 @@ export const BenchmarkDashboard = memo(function BenchmarkDashboard({
         </Card>
       </div>
 
-      {/* New Run Section - Add hours selector here */}
+      {/* New Run Section */}
       <div className="flex items-center justify-between">
-        <div className="flex items-center gap-4">
-          <h2 className="text-2xl font-bold">Benchmark Runs</h2>
-          {/* Add hours selector */}
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <Button variant="outline" size="sm" className="w-[140px]">
-                Last {hoursToFetch} hours
-                <ChevronDown className="ml-2 h-4 w-4" />
-              </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent>
-              <DropdownMenuItem onClick={() => onHoursChange?.(6)}>Last 6 hours</DropdownMenuItem>
-              <DropdownMenuItem onClick={() => onHoursChange?.(12)}>Last 12 hours</DropdownMenuItem>
-              <DropdownMenuItem onClick={() => onHoursChange?.(24)}>Last 24 hours</DropdownMenuItem>
-              <DropdownMenuItem onClick={() => onHoursChange?.(48)}>Last 2 days</DropdownMenuItem>
-              <DropdownMenuItem onClick={() => onHoursChange?.(72)}>Last 3 days</DropdownMenuItem>
-              <DropdownMenuItem onClick={() => onHoursChange?.(168)}>Last week</DropdownMenuItem>
-              <DropdownMenuItem onClick={() => onHoursChange?.(336)}>Last 2 weeks</DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
-        </div>
+        <h2 className="text-2xl font-bold">Benchmark Runs</h2>
 
         {/* Move existing buttons to the right */}
         {canEdit ? (
@@ -887,13 +874,15 @@ export const BenchmarkDashboard = memo(function BenchmarkDashboard({
         loading={loading || initialRunsLoading}
         onRefresh={loadBenchmarkRuns}
         searchFilter={searchFilter}
-        onSearchChange={setSearchFilter}
+        onSearchChange={updateSearchFilter}
         availableTests={availableTests}
         onLoadFullData={loadFullDataIfNeeded}
         onLoadProgrammaticScores={loadProgrammaticScoresForRun}
         loadingProgrammaticScores={loadingProgrammaticScores}
         userEmail={userEmail}
         onReverifyRun={handleReverifyRun}
+        hoursToFetch={hoursToFetch}
+        onHoursChange={onHoursChange}
       />
     </div>
   );

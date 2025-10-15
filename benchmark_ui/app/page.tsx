@@ -15,16 +15,22 @@ import type {
 } from '@/components/devtools/benchmark-types';
 import { MODAL_API_BASE_URL } from '@/components/devtools/benchmark-types';
 import { useAuth } from '@/lib/auth/AuthProvider';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { Suspense, useEffect, useState } from 'react';
 
-function DevToolsPage() {
+function DevToolsPageContent() {
   const { user, isAuthenticated, isLoading, login, logout } = useAuth();
+  const searchParams = useSearchParams();
+  const router = useRouter();
   const [activeTab, setActiveTab] = useState<'runs' | 'visualization' | 'scores'>('runs');
   const [sharedTests, setSharedTests] = useState<TestCase[]>([]);
   const [sharedRuns, setSharedRuns] = useState<(BenchmarkRun | LongcutBenchmarkRunHttp)[]>([]);
   const [testsLoading, setTestsLoading] = useState(true);
   const [runsLoading, setRunsLoading] = useState(true);
-  const [hoursToFetch, setHoursToFetch] = useState(12);
+
+  // Get hours from URL params, default to 12
+  const hoursFromUrl = searchParams.get('hours');
+  const [hoursToFetch, setHoursToFetch] = useState(hoursFromUrl ? parseInt(hoursFromUrl) : 12);
   const [showLongcutRuns, setShowLongcutRuns] = useState(false);
   const [useLegacyLoading, setUseLegacyLoading] = useState(false);
   // Pagination state for tests
@@ -39,6 +45,24 @@ function DevToolsPage() {
 
   // Only allow editing for users with @altera.al email addresses
   const canEdit = user?.email?.endsWith('@altera.al') ?? false;
+
+  // Add default hours parameter if none exists
+  useEffect(() => {
+    const hasHoursParam = searchParams.has('hours');
+    if (!hasHoursParam) {
+      const params = new URLSearchParams(searchParams.toString());
+      params.set('hours', '12');
+      router.replace(`?${params.toString()}`);
+    }
+  }, [searchParams, router]);
+
+  // Sync hours from URL params
+  useEffect(() => {
+    const hoursFromUrl = searchParams.get('hours');
+    if (hoursFromUrl && parseInt(hoursFromUrl) !== hoursToFetch) {
+      setHoursToFetch(parseInt(hoursFromUrl));
+    }
+  }, [searchParams, hoursToFetch]);
 
   // Fetch shared data on mount
   useEffect(() => {
@@ -338,6 +362,21 @@ function DevToolsPage() {
         )}
       </div>
     </div>
+  );
+}
+
+// Wrapper component with Suspense boundary
+function DevToolsPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="flex h-full items-center justify-center">
+          <div className="h-8 w-8 animate-spin rounded-full border-b-2 border-blue-600"></div>
+        </div>
+      }
+    >
+      <DevToolsPageContent />
+    </Suspense>
   );
 }
 

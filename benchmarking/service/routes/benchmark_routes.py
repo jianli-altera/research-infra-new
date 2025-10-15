@@ -1238,6 +1238,7 @@ async def get_benchmark_run(
             "running_tasks": running_tasks,
             "verifying_tasks": 0,
             "tasks": tasks,
+            "metadata": status.get("metadata", {}),
         }
 
         return JSONResponse(content=run_info)
@@ -1269,6 +1270,10 @@ async def get_benchmark_run(
     metadata = await load_run_metadata(run_dir)
     tasks = await load_run_tasks(run_dir, include_metadata=include_metadata)
 
+    # Get database metadata to include username
+    db_status = await db.get_benchmark_run_status(run_id)
+    db_metadata = db_status.get("metadata", {}) if db_status else {}
+
     run_info = {
         "run_id": run_id,
         "target_url": metadata.target_url if metadata else "",
@@ -1288,6 +1293,7 @@ async def get_benchmark_run(
         "running_tasks": sum(1 for t in tasks if t["status"] == "running"),
         "verifying_tasks": sum(1 for t in tasks if t["status"] == "verifying"),
         "tasks": tasks,
+        "metadata": db_metadata,
     }
 
     return JSONResponse(content=run_info)

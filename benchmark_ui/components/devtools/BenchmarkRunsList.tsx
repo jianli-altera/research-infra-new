@@ -32,9 +32,11 @@ import {
   MoreHorizontal,
   RefreshCw,
   Share2,
-  Video
+  Video,
+  X
 } from 'lucide-react';
-import { memo, useState } from 'react';
+import { usePathname, useRouter, useSearchParams } from 'next/navigation';
+import { memo, useMemo, useState } from 'react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 
@@ -1129,6 +1131,8 @@ interface BenchmarkRunsListProps {
   loadingProgrammaticScores?: Set<string>;
   userEmail?: string;
   onReverifyRun?: (runId: string, targetUrl?: string) => Promise<void>;
+  hoursToFetch?: number;
+  onHoursChange?: (hours: number) => void;
 }
 
 export const BenchmarkRunsList = memo(function BenchmarkRunsList({
@@ -1142,13 +1146,66 @@ export const BenchmarkRunsList = memo(function BenchmarkRunsList({
   onLoadProgrammaticScores,
   loadingProgrammaticScores,
   userEmail,
-  onReverifyRun
+  onReverifyRun,
+  hoursToFetch,
+  onHoursChange
 }: BenchmarkRunsListProps) {
+  const searchParams = useSearchParams();
+  const router = useRouter();
+  const pathname = usePathname();
+
   const [gradingData, setGradingData] = useState<Map<string, any>>(new Map());
   const [showReverifyDialog, setShowReverifyDialog] = useState(false);
   const [selectedRunForReverify, setSelectedRunForReverify] = useState<string | null>(null);
   const [reverifyUrl, setReverifyUrl] = useState('https://staging.tryshortcut.ai');
   const [reverifyingRuns, setReverifyingRuns] = useState<Set<string>>(new Set());
+
+  // Get filter values from URL params
+  const usernameFilter = searchParams.get('username') || '';
+  const typeFilter = searchParams.get('type') || '';
+  const hoursFromUrl = searchParams.get('hours');
+
+  // Extract unique usernames and types from runs data
+  const uniqueUsernames = useMemo(() => {
+    const usernames = new Set<string>();
+    runs.forEach((run) => {
+      if (run.meta?.username) {
+        usernames.add(run.meta.username);
+      }
+    });
+    return Array.from(usernames).sort();
+  }, [runs]);
+
+  const uniqueTypes = useMemo(() => {
+    const types = new Set<string>();
+    runs.forEach((run) => {
+      if (run.kind) {
+        types.add(run.kind);
+      }
+    });
+    return Array.from(types).sort();
+  }, [runs]);
+
+  // Function to update URL params
+  const updateUrlParams = (key: string, value: string) => {
+    const params = new URLSearchParams(searchParams.toString());
+    if (value) {
+      params.set(key, value);
+    } else {
+      params.delete(key);
+    }
+    router.push(`${pathname}?${params.toString()}`);
+  };
+
+  // Function to clear all filters
+  const clearAllFilters = () => {
+    const params = new URLSearchParams(searchParams.toString());
+    params.delete('username');
+    params.delete('type');
+    params.delete('search');
+    params.delete('hours');
+    router.push(`${pathname}?${params.toString()}`);
+  };
 
   // Reverify handlers
   const handleReverifyRun = (runId: string) => {
@@ -1181,30 +1238,114 @@ export const BenchmarkRunsList = memo(function BenchmarkRunsList({
     }
   };
 
-  // Filter runs based on search
+  // Filter runs based on search, username, and type
   const filteredRuns = runs.filter((run) => {
-    if (!searchFilter) return true;
+    // Search filter
+    if (searchFilter) {
+      const searchLower = searchFilter.toLowerCase();
+      const runId = run.id || (run as any).run_id || (run as any).benchmark_id || '';
 
-    const searchLower = searchFilter.toLowerCase();
+      const matchesSearch =
+        runId.toLowerCase().includes(searchLower) ||
+        run.groups?.some(
+          (group) =>
+            group.id?.toLowerCase().includes(searchLower) ||
+            group.items?.some((item) => item.id?.toLowerCase().includes(searchLower))
+        );
 
-    // Get run identifier (handle different run types)
-    const runId = run.id || (run as any).run_id || (run as any).benchmark_id || '';
+      if (!matchesSearch) return false;
+    }
 
-    return (
-      runId.toLowerCase().includes(searchLower) ||
-      run.groups?.some(
-        (group) =>
-          group.id?.toLowerCase().includes(searchLower) ||
-          group.items?.some((item) => item.id?.toLowerCase().includes(searchLower))
-      )
-    );
+    // Username filter
+    if (usernameFilter) {
+      const runUsername = run.meta?.username || '';
+      if (runUsername !== usernameFilter) return false;
+    }
+
+    // Type filter
+    if (typeFilter) {
+      if (run.kind !== typeFilter) return false;
+    }
+
+    return true;
   });
 
   return (
     <Card className="mt-6">
       <div className="border-b p-4">
         <div className="flex items-center justify-between">
-          <h3 className="text-lg font-semibold">All Benchmark Runs</h3>
+          <div className="flex items-center gap-4">
+            <h3 className="text-lg font-semibold">All Benchmark Runs</h3>
+            {/* Hours selector */}
+            {hoursToFetch && onHoursChange && (
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button variant="outline" size="sm" className="w-[140px]">
+                    Last {hoursFromUrl ? parseInt(hoursFromUrl) : hoursToFetch} hours
+                    <ChevronDown className="ml-2 h-4 w-4" />
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent>
+                  <DropdownMenuItem
+                    onClick={() => {
+                      updateUrlParams('hours', '6');
+                      onHoursChange(6);
+                    }}
+                  >
+                    Last 6 hours
+                  </DropdownMenuItem>
+                  <DropdownMenuItem
+                    onClick={() => {
+                      updateUrlParams('hours', '12');
+                      onHoursChange(12);
+                    }}
+                  >
+                    Last 12 hours
+                  </DropdownMenuItem>
+                  <DropdownMenuItem
+                    onClick={() => {
+                      updateUrlParams('hours', '24');
+                      onHoursChange(24);
+                    }}
+                  >
+                    Last 24 hours
+                  </DropdownMenuItem>
+                  <DropdownMenuItem
+                    onClick={() => {
+                      updateUrlParams('hours', '48');
+                      onHoursChange(48);
+                    }}
+                  >
+                    Last 2 days
+                  </DropdownMenuItem>
+                  <DropdownMenuItem
+                    onClick={() => {
+                      updateUrlParams('hours', '72');
+                      onHoursChange(72);
+                    }}
+                  >
+                    Last 3 days
+                  </DropdownMenuItem>
+                  <DropdownMenuItem
+                    onClick={() => {
+                      updateUrlParams('hours', '168');
+                      onHoursChange(168);
+                    }}
+                  >
+                    Last week
+                  </DropdownMenuItem>
+                  <DropdownMenuItem
+                    onClick={() => {
+                      updateUrlParams('hours', '336');
+                      onHoursChange(336);
+                    }}
+                  >
+                    Last 2 weeks
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
+            )}
+          </div>
           <div className="flex items-center gap-2">
             <Input
               placeholder="Search runs..."
@@ -1212,6 +1353,65 @@ export const BenchmarkRunsList = memo(function BenchmarkRunsList({
               onChange={(e) => onSearchChange(e.target.value)}
               className="w-64"
             />
+
+            {/* Quick Filters - inline with search */}
+            <div className="flex items-center gap-2">
+              {/* Username Filter */}
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button variant="outline" size="sm" className="w-28">
+                    {usernameFilter || 'User'}
+                    <ChevronDown className="ml-1 h-3 w-3" />
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent>
+                  <DropdownMenuItem onClick={() => updateUrlParams('username', '')}>
+                    All Users
+                  </DropdownMenuItem>
+                  {uniqueUsernames.map((username) => (
+                    <DropdownMenuItem
+                      key={username}
+                      onClick={() => updateUrlParams('username', username)}
+                    >
+                      {username}
+                    </DropdownMenuItem>
+                  ))}
+                </DropdownMenuContent>
+              </DropdownMenu>
+
+              {/* Type Filter */}
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button variant="outline" size="sm" className="w-28">
+                    {typeFilter || 'Type'}
+                    <ChevronDown className="ml-1 h-3 w-3" />
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent>
+                  <DropdownMenuItem onClick={() => updateUrlParams('type', '')}>
+                    All Types
+                  </DropdownMenuItem>
+                  {uniqueTypes.map((type) => (
+                    <DropdownMenuItem key={type} onClick={() => updateUrlParams('type', type)}>
+                      {type === 'shortcut' ? 'Shortcut' : type === 'longcut' ? 'Longcut' : type}
+                    </DropdownMenuItem>
+                  ))}
+                </DropdownMenuContent>
+              </DropdownMenu>
+
+              {/* Clear Filters Button */}
+              {(usernameFilter || typeFilter) && (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={clearAllFilters}
+                  className="px-2 text-gray-500 hover:text-gray-700"
+                >
+                  <X className="h-3 w-3" />
+                </Button>
+              )}
+            </div>
+
             <Button onClick={onRefresh} variant="outline" size="sm">
               <RefreshCw className="h-4 w-4" />
             </Button>
