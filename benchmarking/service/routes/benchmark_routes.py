@@ -789,7 +789,7 @@ async def get_agentic_analyses(run_id: str):
     """Get agentic analyses for a specific benchmark run"""
     try:
         # Get agentic analyses using Ocean SDK
-        analyses = ocean.analyses.query(benchmark_run_id=run_id)
+        analyses = ocean.analyses.get_all_by_benchmark_run(benchmark_run_id=run_id)
 
         # Convert to dict format for JSON response
         analyses_data = [analysis.model_dump() for analysis in analyses]

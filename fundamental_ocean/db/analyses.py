@@ -22,6 +22,41 @@ class ExecutionAnalysisQueries:
         """
         self.db = db
 
+    def _convert_datetime_fields(self, result: dict) -> dict:
+        """Convert datetime fields to ISO format strings for Pydantic validation.
+
+        Args:
+            result: Dictionary containing database result with potential datetime fields
+
+        Returns:
+            Dictionary with datetime fields converted to ISO format strings
+        """
+        processed_result = dict(result)
+
+        # Convert datetime fields to ISO format strings
+        if processed_result.get('created_at') and hasattr(processed_result['created_at'], 'isoformat'):
+            processed_result['created_at'] = processed_result['created_at'].isoformat()
+        if processed_result.get('updated_at') and hasattr(processed_result['updated_at'], 'isoformat'):
+            processed_result['updated_at'] = processed_result['updated_at'].isoformat()
+
+        return processed_result
+
+    def _process_query_results(self, results: list) -> List[ExecutionAnalysisResponse]:
+        """Process database query results by converting datetime fields and creating ExecutionAnalysisResponse objects.
+
+        Args:
+            results: List of database result dictionaries
+
+        Returns:
+            List of ExecutionAnalysisResponse objects
+        """
+        processed_results = []
+        for result in results:
+            processed_result = self._convert_datetime_fields(result)
+            processed_results.append(processed_result)
+
+        return [ExecutionAnalysisResponse.model_validate(result) for result in processed_results]
+
     def upsert(self, analysis: str, benchmark_run_id: str = None, task_id: str = None, trace_ids: list[str] = None) -> ExecutionAnalysisResponse:
         """Create a new execution analysis or update if it already exists.
 
@@ -49,11 +84,7 @@ class ExecutionAnalysisQueries:
             raise ValueError("Cannot specify both benchmark_run_id and trace_ids")
 
         # Check if a row already exists
-        existing = None
-        if benchmark_run_id:
-            existing = self.get(benchmark_run_id=benchmark_run_id, task_id=task_id)
-        elif trace_ids:
-            existing = self.get(trace_ids=trace_ids)
+        existing = self.get(benchmark_run_id=benchmark_run_id, task_id=task_id, trace_ids=trace_ids)
 
         if existing:
             # Update existing row
@@ -83,13 +114,14 @@ class ExecutionAnalysisQueries:
 
                 # Create ExecutionAnalysis object with the generated timestamps
                 row = result[0]
+                processed_row = self._convert_datetime_fields(row)
                 execution_analysis = ExecutionAnalysisResponse(
                     benchmark_run_id=benchmark_run_id,
                     task_id=task_id,
                     trace_ids=trace_ids,
                     analysis=analysis,
-                    created_at=row["created_at"].isoformat(),
-                    updated_at=row["updated_at"].isoformat()
+                    created_at=processed_row["created_at"],
+                    updated_at=processed_row["updated_at"]
                 )
                 print(f"Execution analysis: {execution_analysis}")
 
@@ -99,11 +131,7 @@ class ExecutionAnalysisQueries:
                 error_msg = str(e).lower()
                 if "unique" in error_msg or "duplicate" in error_msg:
                     # Row was created between our check and insert - try to get it and update
-                    existing = None
-                    if benchmark_run_id and task_id:
-                        existing = self.get(benchmark_run_id=benchmark_run_id, task_id=task_id)
-                    elif trace_ids:
-                        existing = self.get(trace_ids=trace_ids)
+                    existing = self.get(benchmark_run_id=benchmark_run_id, task_id=task_id, trace_ids=trace_ids)
 
                     if existing:
                         existing.analysis = analysis
@@ -127,37 +155,20 @@ class ExecutionAnalysisQueries:
             updated = ocean.analyses.update(analysis)
         """
         # Determine which identifier to use for the WHERE clause
-        if analysis.benchmark_run_id and analysis.task_id:
-            query = """
-            UPDATE execution_analysis
-            SET
-                analysis = %s,
-                updated_at = NOW()
-            WHERE benchmark_run_id = %s AND task_id = %s
-            RETURNING created_at, updated_at
-            """
-            params = (
-                analysis.analysis,
-                analysis.benchmark_run_id,
-                analysis.task_id
-            )
-        elif analysis.trace_ids and len(analysis.trace_ids) > 0:
-            # Use the first trace_id from the list
-            trace_ids = analysis.trace_ids
-            query = """
-            UPDATE execution_analysis
-            SET
-                analysis = %s,
-                updated_at = NOW()
-                trace_ids = %s
-            RETURNING created_at, updated_at
-            """
-            params = (
-                analysis.analysis,
-                trace_ids
-            )
-        else:
-            raise ValueError("Cannot update analysis without proper identifiers")
+        query = """
+        UPDATE execution_analysis
+        SET
+            analysis = %s,
+            updated_at = NOW()
+        WHERE benchmark_run_id = %s AND task_id = %s AND trace_ids = %s
+        RETURNING created_at, updated_at
+        """
+        params = (
+            analysis.analysis,
+            analysis.benchmark_run_id,
+            analysis.task_id,
+            analysis.trace_ids,
+        )
 
         result = self.db.execute(query, params)
 
@@ -165,8 +176,9 @@ class ExecutionAnalysisQueries:
             raise ValueError(f"Execution analysis not found for update")
 
         # Update the analysis with the new timestamps
-        analysis.created_at = result[0]["created_at"].isoformat()
-        analysis.updated_at = result[0]["updated_at"].isoformat()
+        processed_result = self._convert_datetime_fields(result[0])
+        analysis.created_at = processed_result["created_at"]
+        analysis.updated_at = processed_result["updated_at"]
 
         return ExecutionAnalysisResponse.model_validate(analysis)
 
@@ -210,10 +222,17 @@ class ExecutionAnalysisQueries:
 
         if benchmark_run_id:
             where_clauses.append(f"benchmark_run_id = '{benchmark_run_id}'")
+        else:
+            where_clauses.append(f"benchmark_run_id IS NULL")
         if task_id:
             where_clauses.append(f"task_id = '{task_id}'")
+        else:
+            where_clauses.append(f"task_id IS NULL")
         if trace_ids:
             where_clauses.append(f"trace_ids @> '\"{trace_ids}\"'::jsonb")
+        else:
+            where_clauses.append(f"trace_ids IS NULL")
+
         if created_after:
             where_clauses.append(f"created_at >= '{created_after.isoformat()}'")
         if created_before:
@@ -242,23 +261,7 @@ class ExecutionAnalysisQueries:
 
         results = self.db.execute(query)
 
-        # Convert datetime objects to strings for Pydantic validation
-        processed_results = []
-        for result in results:
-            processed_result = dict(result)
-            # Convert datetime fields to ISO format strings
-            if processed_result.get('created_at') and hasattr(processed_result['created_at'], 'isoformat'):
-                processed_result['created_at'] = processed_result['created_at'].isoformat()
-            if processed_result.get('updated_at') and hasattr(processed_result['updated_at'], 'isoformat'):
-                processed_result['updated_at'] = processed_result['updated_at'].isoformat()
-            if processed_result.get('trace_ids'):
-                processed_result['trace_ids'] = [processed_result['trace_ids']]
-                del processed_result['trace_ids']
-            else:
-                processed_result['trace_ids'] = None
-            processed_results.append(processed_result)
-
-        return [ExecutionAnalysisResponse.model_validate(result) for result in processed_results]
+        return self._process_query_results(results)
 
     def get(self, benchmark_run_id: str = None, task_id: str = None, trace_ids: list[str] = None) -> Optional[ExecutionAnalysisResponse]:
         """Get a single execution analysis by natural keys.
@@ -277,16 +280,13 @@ class ExecutionAnalysisQueries:
             analysis = ocean.analyses.get("benchmark_123", trace_ids=["trace_456"])
         """
         if not benchmark_run_id and not task_id and (not trace_ids or len(trace_ids) == 0):
-            raise ValueError("Must specify either task_id or trace_ids")
+            raise ValueError("Must specify either benchmark_run_id, task_id, or trace_ids")
 
-        if task_id:
-            results = self.query(benchmark_run_id=benchmark_run_id, task_id=task_id, limit=1)
-        else:
-            results = self.query(trace_ids=trace_ids, limit=1)
+        results = self.query(benchmark_run_id=benchmark_run_id, task_id=task_id, trace_ids=trace_ids, limit=1)
 
         return results[0] if results else None
 
-    def get_by_benchmark_run(self, benchmark_run_id: str) -> List[ExecutionAnalysisResponse]:
+    def get_all_by_benchmark_run(self, benchmark_run_id: str) -> List[ExecutionAnalysisResponse]:
         """Get all analyses for a specific benchmark run.
 
         Args:
@@ -298,9 +298,17 @@ class ExecutionAnalysisQueries:
         Example:
             analyses = ocean.analyses.get_by_benchmark_run("benchmark_123")
         """
-        return self.query(benchmark_run_id=benchmark_run_id)
+        query = """
+        SELECT benchmark_run_id, task_id, trace_ids,
+               created_at, updated_at, analysis
+        FROM execution_analysis
+        WHERE benchmark_run_id = %s
+        """
+        results = self.db.execute(query, (benchmark_run_id,))
 
-    def get_by_task(self, task_id: str) -> List[ExecutionAnalysisResponse]:
+        return self._process_query_results(results)
+
+    def get_all_by_task(self, task_id: str) -> List[ExecutionAnalysisResponse]:
         """Get all analyses for a specific task.
 
         Args:
@@ -312,9 +320,17 @@ class ExecutionAnalysisQueries:
         Example:
             analyses = ocean.analyses.get_by_task("Task_35")
         """
-        return self.query(task_id=task_id)
+        query = """
+        SELECT benchmark_run_id, task_id, trace_ids,
+               created_at, updated_at, analysis
+        FROM execution_analysis
+        WHERE task_id = %s
+        """
+        results = self.db.execute(query, (task_id,))
 
-    def get_by_traces(self, trace_ids: list[str]) -> List[ExecutionAnalysisResponse]:
+        return self._process_query_results(results)
+
+    def get_all_by_traces(self, trace_ids: list[str]) -> List[ExecutionAnalysisResponse]:
         """Get all analyses for a specific traces.
 
         Args:
@@ -326,7 +342,15 @@ class ExecutionAnalysisQueries:
         Example:
             analyses = ocean.analyses.get_by_traces(["trace_123"])
         """
-        return self.query(trace_ids=trace_ids)
+        query = """
+        SELECT benchmark_run_id, task_id, trace_ids,
+               created_at, updated_at, analysis
+        FROM execution_analysis
+        WHERE trace_ids @> '\"{trace_ids}\"'::jsonb
+        """
+        results = self.db.execute(query, (trace_ids,))
+
+        return self._process_query_results(results)
 
     def count(self, **kwargs) -> int:
         """Count execution analyses matching filters.
