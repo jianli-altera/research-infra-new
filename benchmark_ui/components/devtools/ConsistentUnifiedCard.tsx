@@ -1126,7 +1126,7 @@ const ConsistentUnifiedCard = memo(function ConsistentUnifiedCard({
                                     Logs
                                   </a>
                                   <a
-                                    href={`https://smith.langchain.com/trace/${item.id}`}
+                                    href={`https://smith.langchain.com/o/41811a76-9a59-4ac5-8510-83250ff90014/projects/p/58287e7b-8026-4886-89df-97f92d61024c?searchModel=%7B%22filter%22%3A%22and%28eq%28is_root%2C+true%29%2C+and%28eq%28metadata_key%2C+%5C%22client_id%5C%22%29%2C+eq%28metadata_value%2C+%5C%22${item.id}%5C%22%29%29%29%22%7D&columnVisibilityModel=%7B%22feedback_stats%22%3Afalse%2C%22reference_example%22%3Afalse%2C%22inputs%22%3Atrue%2C%22outputs%22%3Atrue%2C%22error%22%3Atrue%2C%22start_time%22%3Atrue%2C%22latency%22%3Atrue%2C%22in_dataset%22%3Afalse%2C%22last_queued_at%22%3Afalse%2C%22total_tokens%22%3Atrue%2C%22total_cost%22%3Afalse%2C%22first_token_time%22%3Atrue%2C%22tags%22%3Afalse%2C%22metadata%22%3Atrue%2C%22reference_example_id%22%3Afalse%7D&timeModel=%7B%22duration%22%3A%227d%22%7D`}
                                     target="_blank"
                                     rel="noopener noreferrer"
                                     className="flex items-center hover:text-blue-600"
