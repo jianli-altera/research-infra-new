@@ -10,6 +10,7 @@ export const MODEL_NAMES = {
   OPUS4: 'claude-opus-4-20250514', // max-mode plan
   SONNET4: 'claude-sonnet-4-20250514',
   SONNET45: 'claude-sonnet-4-5-20250929', // pro plan
+  HAIKU45: 'claude-haiku-4-5-20251001',
   GPT4O_MINI: 'gpt-4o-mini',
   GPT41: 'gpt-4.1',
   GPT5: 'gpt-5',
@@ -59,6 +60,7 @@ export const MODEL_DISPLAY_NAMES: Record<ValidModelName, string> = {
   [MODEL_NAMES.OPUS4]: 'Claude Opus 4',
   [MODEL_NAMES.SONNET4]: 'Claude Sonnet 4',
   [MODEL_NAMES.SONNET45]: 'Claude Sonnet 4.5',
+  [MODEL_NAMES.HAIKU45]: 'Claude Haiku 4.5',
   [MODEL_NAMES.GPT4O_MINI]: 'GPT-4o Mini',
   [MODEL_NAMES.GPT41]: 'GPT-4.1',
   [MODEL_NAMES.GPT5]: 'GPT-5',
