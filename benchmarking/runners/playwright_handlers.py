@@ -34,7 +34,7 @@ class PlaywrightHandlers:
                 )
 
             # Log to Modal
-            # logging.info(f"[Browser] {msg.text}")
+            logging.info(f"[Browser] {msg.text}")
 
             if msg.type == "error":
                 truncated_msg = msg.text[:200]

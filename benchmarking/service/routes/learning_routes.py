@@ -116,13 +116,14 @@ async def save_score_and_track_progress(
         )
 
         # Save to database and Ocean
+        is_longcut = "longcut" in benchmark_id.lower()
         await save_programmatic_verification(
             result=result,
             task_definition=task_def,
             target_url=target_url,
             db=db,
             ocean_execution_id=None,  # External benchmarks don't have Ocean execution IDs
-            is_longcut=True,
+            is_longcut=is_longcut,
         )
 
         # Update benchmark run progress
