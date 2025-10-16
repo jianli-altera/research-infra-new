@@ -60,7 +60,7 @@ def insert_task(conn, task: Task) -> str:
                 golden_files, golden_query, golden_diff, source, metadata
             )
             VALUES (
-                %(task_id)s, %(description)s, %(tags)s, %(initial_files)s, 
+                %(task_id)s, %(description)s, %(tags)s, %(initial_files)s,
                 %(reference_data_files)s, %(golden_files)s, %(golden_query)s,
                 %(golden_diff)s, %(source)s, %(metadata)s
             )
@@ -142,7 +142,7 @@ def insert_execution(
                     source, benchmark_run_id, task_id, verification_ids
                 )
                 VALUES (
-                    'benchmark', %(agent_trace_id)s, %(output_files)s, 
+                    'benchmark', %(agent_trace_id)s, %(output_files)s,
                     %(code_execution_environment)s, %(started_at)s, %(ended_at)s,
                     %(duration_ms)s, %(metadata)s, %(execution_context)s,
                     %(source)s, %(benchmark_run_id)s, %(task_id)s, %(verification_ids)s
@@ -183,7 +183,7 @@ def insert_execution(
                     source, initial_files
                 )
                 VALUES (
-                    'user', %(agent_trace_id)s, %(output_files)s, 
+                    'user', %(agent_trace_id)s, %(output_files)s,
                     %(code_execution_environment)s, %(started_at)s, %(ended_at)s,
                     %(duration_ms)s, %(metadata)s, %(execution_context)s,
                     %(source)s, %(initial_files)s
@@ -242,12 +242,12 @@ def insert_verification_result(
         cur.execute(
             """
             INSERT INTO verification_results (
-                verification_id, trace_id, task_id, benchmark_run_id, type, score, reason, 
+                verification_id, trace_id, task_id, benchmark_run_id, type, score, reason,
                 output_files, verifier_trace_id, started_at, ended_at, duration_ms, metadata
             )
             VALUES (
-                %(verification_id)s, %(trace_id)s, %(task_id)s, %(benchmark_run_id)s, %(type)s, 
-                %(score)s, %(reason)s, %(output_files)s, %(verifier_trace_id)s, %(started_at)s, 
+                %(verification_id)s, %(trace_id)s, %(task_id)s, %(benchmark_run_id)s, %(type)s,
+                %(score)s, %(reason)s, %(output_files)s, %(verifier_trace_id)s, %(started_at)s,
                 %(ended_at)s, %(duration_ms)s, %(metadata)s
             )
             ON CONFLICT (trace_id, verification_id) DO NOTHING
@@ -285,7 +285,7 @@ def insert_user_execution_trace(conn, execution, agent_trace_uuid: str) -> str:
                 source, initial_files
             )
             VALUES (
-                'user', %(agent_trace_id)s, %(output_files)s, 
+                'user', %(agent_trace_id)s, %(output_files)s,
                 %(code_execution_environment)s, %(started_at)s, %(ended_at)s,
                 %(duration_ms)s, %(metadata)s, %(execution_context)s,
                 'user', %(initial_files)s

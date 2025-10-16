@@ -1463,6 +1463,23 @@ async def run_programmatic_verification(
             f"✅ Saved programmatic verification score {result.score:.2f} for task {task_definition.original_task_id}"
         )
 
+        print(f"🔵 Running Kraken Agent for task {task_definition.original_task_id}")
+        # Lazy import to work around Modal limitation that this file is imported
+        # during deployment, before fundamental_ocean is installed
+        # TODO: Figure out a better way to handle this
+        from fundamental_ocean.analyze.kraken_client import KrakenAgentClient
+
+        kraken_client = KrakenAgentClient()
+        kraken_client_result = kraken_client.task_process(
+            benchmark_run_id=task_definition.request_id,
+            task_id=task_definition.original_task_id,
+        )
+        # TODO: Figure out where to move summary process
+        kraken_client.summary_process(
+            benchmark_run_id=task_definition.request_id,
+        )
+        print(f"🔵 Kraken Agent result: {kraken_client_result}")
+
         return {
             "success": True,
             "score": result.score,
@@ -1524,21 +1541,6 @@ async def summarize_programmatic_score(
         url,
         cookie,
         os.getenv("VERCEL_BYPASS_HEADER"),
-    )
-
-    # Lazy import to work around Modal limitation that this file is imported
-    # during deployment, before fundamental_ocean is installed
-    # TODO: Figure out a better way to handle this
-    from fundamental_ocean.analyze.kraken_client import KrakenAgentClient
-
-    kraken_client = KrakenAgentClient()
-    kraken_client_result = kraken_client.task_process(
-        benchmark_run_id=task_definition.request_id,
-        task_id=task_definition.original_task_id,
-    )
-    # TODO: Figure out where to move summary process
-    kraken_client.summary_process(
-        benchmark_run_id=task_definition.request_id,
     )
 
     return result
