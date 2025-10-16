@@ -629,7 +629,7 @@ async def run_shortcut(
         created = ocean.executions.create(execution)
         ocean_execution_id = created.id
         print(
-            f"🔵 Successfully wrote to Ocean: execution ID {created.id}, no verifications yet"
+            f"🔵 Successfully wrote to Ocean: execution ID {ocean_execution_id}, no verifications yet"
         )
 
     except Exception as e:
@@ -1172,6 +1172,7 @@ async def run_unified_verification(
                 input_file=spreadsheet_template_file,
                 url=url,
                 is_longcut=is_longcut,
+                ocean_execution_id=ocean_execution_id,
             )
         else:  # is_longcut
             # For longcut runs, create a TaskDefinition for programmatic verification
@@ -1209,6 +1210,7 @@ async def run_unified_verification(
                 input_file=spreadsheet_template_file,
                 url=url,
                 is_longcut=is_longcut,
+                ocean_execution_id=ocean_execution_id,
             )
 
     # Run agentic golden validation (unless programmatic_only mode)
@@ -1390,6 +1392,7 @@ async def run_programmatic_verification(
     input_file: str | None = None,
     url: str | None = None,
     is_longcut: bool = False,
+    ocean_execution_id: str | None = None,
 ):
     """
     Modal function for programmatic verification - THE SINGLE PLACE for persistence.
@@ -1404,6 +1407,8 @@ async def run_programmatic_verification(
         output_file: Path to agent output file
         input_file: Optional path to input file (uses task_definition.spreadsheet_template_file if not provided)
         url: Optional target URL
+        is_longcut: Whether this is a longcut run
+        ocean_execution_id: Ocean execution ID to attach verification to
 
     Returns:
         Dict with verification results
@@ -1456,6 +1461,7 @@ async def run_programmatic_verification(
             target_url=url,
             db=db,
             is_longcut=is_longcut,
+            ocean_execution_id=ocean_execution_id,
         )
 
         if not result.success:

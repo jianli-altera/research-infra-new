@@ -446,6 +446,7 @@ async def save_programmatic_verification(
     target_url: Optional[str] = None,
     db: Optional[BenchmarkDatabase] = None,
     is_longcut: bool = False,
+    ocean_execution_id: Optional[str] = None,
 ) -> bool:
     """
     Save programmatic verification result to database and Ocean.
@@ -455,8 +456,8 @@ async def save_programmatic_verification(
         task_definition: Task definition with all context
         target_url: URL where verification was run
         db: Database instance (creates new one if not provided)
-        ocean_execution_id: Optional execution ID to attach verification to
         is_longcut: Whether the verification is for a longcut run
+        ocean_execution_id: Optional execution ID to attach verification to
     Returns:
         True if save was successful, False otherwise
     """
@@ -506,22 +507,6 @@ async def save_programmatic_verification(
             f"Saved programmatic score {result.score:.2f} for task {task_definition.task_id}"
         )
 
-        # Query Ocean to find execution ID for this task
-        ocean_execution_id = None
-        try:
-            ocean = Ocean()
-            executions = ocean.executions.query(
-                benchmark_run_id=task_definition.request_id,
-                task_id=task_definition.task_id,
-                limit=1,
-            )
-            if executions and len(executions) > 0:
-                ocean_execution_id = executions[0].id
-        except Exception as e:
-            logging.warning(
-                f"Could not query Ocean for execution ID: {e}. This is required to save shortcut runs, but not longcut runs"
-            )
-
         # Write to Ocean if execution_id provided
         if ocean_execution_id and not is_longcut:
             await write_programmatic_verification_to_ocean(
@@ -529,6 +514,7 @@ async def save_programmatic_verification(
                 score_data=score_data,
                 ocean_execution_id=ocean_execution_id,
             )
+
         elif is_longcut:
             # Write full longcut benchmark run to Ocean
             retrieve_longcut_benchmark(
