@@ -13,7 +13,7 @@ from dotenv import load_dotenv  # type: ignore
 from google.cloud import storage  # type: ignore
 from google.oauth2 import service_account  # type: ignore
 
-from fundamental_ocean.models.models import (
+from fundamental_ocean.models import (
     AgentTrace,
     BenchmarkExecution,
     Task,
@@ -280,7 +280,7 @@ def extract_task_from_gcs(bucket_name: str, task_folder: str) -> Optional[Task]:
 
 def extract_execution_from_gcs(bucket_name: str, task_folder: str) -> Optional[Dict]:
     """Extract execution data from GCS - auto-detects user vs benchmark execution."""
-    from fundamental_ocean.models.models import UserExecution
+    from fundamental_ocean.models import UserExecution
 
     # Find task definition and result files
     client = create_gcs_client()

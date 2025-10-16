@@ -7,7 +7,7 @@ from typing import Dict, List, Optional
 
 from psycopg2.extras import RealDictCursor
 
-from fundamental_ocean.models.models import AgentTrace
+from fundamental_ocean.models import AgentTrace
 
 
 def find_trace_by_client_id(conn, client_id: str) -> Optional[Dict]:

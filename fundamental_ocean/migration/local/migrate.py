@@ -4,20 +4,21 @@ Migration script to convert downloaded benchmark data into structured model form
 """
 
 import json
-from pathlib import Path
-from typing import Dict, List, Optional
 
 # Remove dataclasses import since models.py uses regular classes
 from datetime import datetime
+from pathlib import Path
+from typing import Dict, List, Optional
+
+from fundamental_ocean.migration.utils.db_utils import model_to_dict
 
 # Import the models we've already defined
-from fundamental_ocean.models.models import (
-    VerificationResult,
-    Task,
+from fundamental_ocean.models import (
     AgentTrace,
     BenchmarkExecution,
+    Task,
+    VerificationResult,
 )
-from fundamental_ocean.migration.utils.db_utils import model_to_dict
 
 
 def load_json_file(file_path: str) -> Optional[Dict]:

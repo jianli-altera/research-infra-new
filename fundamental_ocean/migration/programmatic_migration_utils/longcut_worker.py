@@ -11,7 +11,7 @@ from fundamental_ocean.migration.programmatic_migration_utils import (
     db_utils,
     gcs_benchmark_utils,
 )
-from fundamental_ocean.models.models import AgentTrace
+from fundamental_ocean.models import AgentTrace
 
 
 class Statistics:

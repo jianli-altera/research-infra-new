@@ -98,8 +98,8 @@ def download_file(
 
 def download_task_files(
     task_id: str,
-    initial_file: Optional[str],
-    reference_file: Optional[str],
+    initial_files: Optional[list[str]],
+    reference_files: Optional[list[str]],
     output_dir: Path,
     bucket_name: Optional[str] = None,
     verbose: bool = True,
@@ -109,8 +109,8 @@ def download_task_files(
 
     Args:
         task_id: Task ID for organizing files
-        initial_file: Path to initial file
-        reference_file: Path to reference/golden file
+        initial_files: List of paths to initial files
+        reference_files: List of paths to reference/golden files
         output_dir: Base output directory
         bucket_name: GCS bucket name (optional)
         verbose: Whether to print download progress
@@ -123,26 +123,34 @@ def download_task_files(
 
     downloaded_files = {"initial": [], "golden": []}
 
-    # Download initial file
-    if initial_file:
+    # Download initial files
+    if initial_files:
         if verbose:
-            print(f"\nDownloading initial file for {task_id}:")
+            plural = "s" if len(initial_files) > 1 else ""
+            print(
+                f"\nDownloading {len(initial_files)} initial file{plural} for {task_id}:"
+            )
         initial_dir = task_dir / "initial"
         initial_dir.mkdir(exist_ok=True)
-        if download_file(initial_file, initial_dir, bucket_name, verbose):
-            downloaded_files["initial"].append(
-                str(initial_dir / Path(initial_file).name)
-            )
+        for initial_file in initial_files:
+            if download_file(initial_file, initial_dir, bucket_name, verbose):
+                downloaded_files["initial"].append(
+                    str(initial_dir / Path(initial_file).name)
+                )
 
-    # Download reference file (golden)
-    if reference_file:
+    # Download reference files (golden)
+    if reference_files:
         if verbose:
-            print(f"\nDownloading reference file for {task_id}:")
+            plural = "s" if len(reference_files) > 1 else ""
+            print(
+                f"\nDownloading {len(reference_files)} reference file{plural} for {task_id}:"
+            )
         golden_dir = task_dir / "golden"
         golden_dir.mkdir(exist_ok=True)
-        if download_file(reference_file, golden_dir, bucket_name, verbose):
-            downloaded_files["golden"].append(
-                str(golden_dir / Path(reference_file).name)
-            )
+        for reference_file in reference_files:
+            if download_file(reference_file, golden_dir, bucket_name, verbose):
+                downloaded_files["golden"].append(
+                    str(golden_dir / Path(reference_file).name)
+                )
 
     return downloaded_files

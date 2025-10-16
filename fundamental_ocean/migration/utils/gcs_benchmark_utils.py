@@ -5,18 +5,19 @@ GCS-based benchmark retrieval utilities for shortcut benchmarks.
 
 import json
 from typing import Dict, List, Optional
-from fundamental_ocean.models.models import (
-    VerificationResult,
-    AgentTrace,
-    BenchmarkExecution,
+
+from fundamental_ocean.migration.programmatic_migration_utils.gcs_benchmark_utils import (
+    find_task_run_folders,
 )
 from fundamental_ocean.migration.utils.db_utils import model_to_dict
 from fundamental_ocean.migration.utils.gcs_utils import (
-    read_json_from_gcs,
     create_gcs_client,
+    read_json_from_gcs,
 )
-from fundamental_ocean.migration.programmatic_migration_utils.gcs_benchmark_utils import (
-    find_task_run_folders,
+from fundamental_ocean.models import (
+    AgentTrace,
+    BenchmarkExecution,
+    VerificationResult,
 )
 
 
@@ -38,7 +39,9 @@ def retrieve_shortcut_benchmark_from_gcs(
     benchmark_folder = f"task/{benchmark_id}"
     storage_client = create_gcs_client()
 
-    print(f"\n📂 Retrieving shortcut benchmark from GCS: {bucket_name}/{benchmark_folder}")
+    print(
+        f"\n📂 Retrieving shortcut benchmark from GCS: {bucket_name}/{benchmark_folder}"
+    )
 
     # Find all task run folders
     run_folders = find_task_run_folders(bucket_name, benchmark_folder)

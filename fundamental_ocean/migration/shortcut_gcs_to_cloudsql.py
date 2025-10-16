@@ -17,24 +17,25 @@ Usage:
     uv run python fundamental_ocean/migration/shortcut_gcs_to_cloudsql.py --test
 """
 
-import json
-import psycopg2
-from typing import Dict, List, Optional
-from datetime import datetime, timedelta, timezone
 import argparse
 import hashlib
-from fundamental_ocean.models.models import (
-    VerificationResult,
-    AgentTrace,
-    BenchmarkExecution,
-)
-from importlib.resources import files
+import json
+from datetime import datetime, timedelta, timezone
+from typing import Dict, List, Optional
+
+import psycopg2
+
 from fundamental_ocean.config import get_database_url, get_gcs_bucket
 from fundamental_ocean.migration.utils.db_utils import model_to_dict
 from fundamental_ocean.migration.utils.gcs_utils import (
-    read_json_from_gcs,
     create_gcs_client,
     list_request_folders,
+    read_json_from_gcs,
+)
+from fundamental_ocean.models import (
+    AgentTrace,
+    BenchmarkExecution,
+    VerificationResult,
 )
 
 CLOUDSQL_CONNECTION_STRING = get_database_url() or ""
@@ -639,17 +640,6 @@ class GCSToCloudSQLMigrator:
         print(f"✅ Successful: {successful}")
         print(f"❌ Failed: {failed}")
 
-    def setup_schema(self):
-        # Modern approach (Python 3.9+)
-        schema_sql = (
-            files("fundamental_ocean.models").joinpath("schema.sql").read_text()
-        )
-
-        with self.conn.cursor() as cur:
-            cur.execute(schema_sql)
-            self.conn.commit()
-            print("✅ Database schema setup complete")
-
 
 def main():
     """Main function for CloudSQL migration."""
@@ -689,10 +679,6 @@ def main():
     try:
         migrator.connect_db()
 
-        # Setup schema
-        print("Setting up database schema...")
-        migrator.setup_schema()
-
         # Migrate all tasks
         print("\nStarting migration from GCS...")
         migrator.migrate_all_tasks()
@@ -731,7 +717,6 @@ if __name__ == "__main__":
         )
         try:
             migrator.connect_db()
-            migrator.setup_schema()
 
             # Test with a specific task folder
             test_folder = "task/benchmark_20250905_173344_986a1a5c/task_Task_35_run_1"

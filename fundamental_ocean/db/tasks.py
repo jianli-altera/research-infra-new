@@ -98,21 +98,7 @@ class TaskQueries:
         # Convert datetime objects to strings for Pydantic validation
         processed_results = []
         for result in results:
-            processed_result = dict(result)
-            # Convert datetime fields to ISO format strings
-            if processed_result.get("created_at") and hasattr(
-                processed_result["created_at"], "isoformat"
-            ):
-                processed_result["created_at"] = processed_result[
-                    "created_at"
-                ].isoformat()
-            if processed_result.get("updated_at") and hasattr(
-                processed_result["updated_at"], "isoformat"
-            ):
-                processed_result["updated_at"] = processed_result[
-                    "updated_at"
-                ].isoformat()
-            processed_results.append(processed_result)
+            processed_results.append(dict(result))
 
         task_responses = [
             TaskResponse.model_validate(result) for result in processed_results
@@ -130,20 +116,20 @@ class TaskQueries:
             for i, task in enumerate(task_responses, 1):
                 print(f"\n[{i}/{len(task_responses)}] Task: {task.task_id}")
 
-                # Get initial_file and reference_file from raw results
+                # Get initial_files and reference_files from raw results
                 # (These are the actual column names in the database)
                 raw_result = processed_results[i - 1]
-                initial_file = raw_result.get("initial_file")
-                reference_file = raw_result.get("reference_file")
+                initial_files = raw_result.get("initial_files") or []
+                reference_files = raw_result.get("reference_files") or []
 
-                if not initial_file and not reference_file:
+                if not initial_files and not reference_files:
                     print("  ⚠️  No files to download for this task")
                     continue
 
                 download_task_files(
                     task_id=task.task_id,
-                    initial_file=initial_file,
-                    reference_file=reference_file,
+                    initial_files=initial_files,
+                    reference_files=reference_files,
                     output_dir=base_output_dir,
                     verbose=True,
                 )

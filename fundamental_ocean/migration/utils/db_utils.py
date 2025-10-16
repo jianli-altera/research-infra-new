@@ -4,15 +4,15 @@ Database utility functions for CloudSQL operations.
 """
 
 import json
-from typing import Dict, Any, Optional
-from uuid import UUID
 from datetime import datetime
-from fundamental_ocean.models.models import (
-    VerificationResult,
+from typing import Any, Dict, Optional
+from uuid import UUID
+
+from fundamental_ocean.models import (
     AgentTrace,
     Task,
+    VerificationResult,
 )
-from importlib.resources import files
 
 
 def sanitize_for_json(obj: Any) -> Any:
@@ -38,15 +38,6 @@ def model_to_dict(obj) -> Dict[str, Any]:
             # Use the sanitize function to handle all nested UUIDs
             result[key] = sanitize_for_json(value)
     return result
-
-
-def setup_schema(conn):
-    """Setup database schema."""
-    schema_sql = files("fundamental_ocean.models").joinpath("schema.sql").read_text()
-    with conn.cursor() as cur:
-        cur.execute(schema_sql)
-        conn.commit()
-        print("✅ Database schema setup complete")
 
 
 def insert_task(conn, task: Task) -> str:

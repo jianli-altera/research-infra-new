@@ -17,7 +17,7 @@ from fundamental_ocean.migration.utils.db_utils import (
     sanitize_for_json,
     trace_already_exists,
 )
-from fundamental_ocean.models.models import AgentTrace, BaseExecution
+from fundamental_ocean.models import AgentTrace, BaseExecution
 
 logger = logging.getLogger(__name__)
 

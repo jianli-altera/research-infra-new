@@ -85,13 +85,6 @@ def shortcut_gcs_to_cloudsql(
         # Connect to database
         migrator.connect_db()
 
-        # Setup schema (idempotent - safe to run multiple times)
-        print("📋 Ensuring database schema is up to date...")
-        if not dry_run:
-            migrator.setup_schema()
-        else:
-            print("🔍 Dry run: Skipping schema setup")
-
         # Migrate tasks from the past 5 hours
         print(f"\n🎯 Starting migration from GCS (past {hours} hours)...")
         if not dry_run:

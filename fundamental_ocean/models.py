@@ -1,5 +1,5 @@
-from typing import Any
 from datetime import datetime
+from typing import Any
 
 from pydantic import BaseModel, Field, field_validator
 
@@ -7,13 +7,13 @@ from pydantic import BaseModel, Field, field_validator
 # DAO Models
 # ============================================================================
 
+
 class OceanModel(BaseModel):
-    @field_validator('*', mode='before')
+    @field_validator("*", mode="before")
     def convert_all_datetimes(cls, value):
         if isinstance(value, datetime):
             return value.isoformat()
         return value
-
 
 
 class AgentTrace(OceanModel):
@@ -43,13 +43,17 @@ class VerificationResult(OceanModel):
 
 class Task(OceanModel):
     task_id: str | None = None
-    description: str | None = None
+    description: str | None = Field(default=None, alias="user_query")
     tags: list[str] | None = None
-    initial_files: list[str] | None = None
-    reference_data_files: list[str] | None = None
-    golden_files: list[str] | None = None
-    extracted_ranges: list[str] | None = None
-    golden_query_hash: str | None = None
+
+    # TODO: Update all code to expect plural initial_files and reference_data_files and remove the str option
+    initial_files: str | list[str] | None = Field(default=None, alias="initial_files")
+    reference_data_files: str | list[str] | None = Field(
+        default=None, alias="reference_files"
+    )
+    golden_files: list[str] | None = Field(default=None)
+    extracted_ranges: list[str] | None = Field(default=None)
+    golden_query_hash: str | None = Field(default=None)
     golden_query: str | None = None
     golden_diff: str | None = None
     source: str | None = None  # snorkel, richard
@@ -57,6 +61,12 @@ class Task(OceanModel):
     updated_at: str | None = None
     metadata: dict[str, Any] | None = None
     split: str | None = None  # train, test
+    # Additional fields from database not in original model
+    verifiers_dict: dict[str, Any] | None = None
+    supplementary_files: list[str] | None = None
+    verification_script_path: str | None = None
+
+    model_config = {"populate_by_name": True}
 
 
 class BaseExecution(OceanModel):

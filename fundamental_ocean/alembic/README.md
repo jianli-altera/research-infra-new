@@ -1,111 +1,134 @@
-# Alembic Database Migrations
+# Database Migrations
 
-This directory contains database migrations for the fundamental-ocean project using Alembic.
+Database schema for fundamental-ocean is managed with **Alembic**. All migrations are in `versions/` - this is the source of truth.
 
-## Setup
+## Quick Commands
 
-Alembic is already configured to use the `DATABASE_URL` environment variable from your `.env` file.
-
-## Common Commands
-
-### Check Current Migration Status
 ```bash
+cd fundamental_ocean
+
+# Check current version
 alembic current
-```
 
-### Create a New Migration
-```bash
-# Auto-generate migration from model changes (if using SQLAlchemy models)
-alembic revision --autogenerate -m "Description of changes"
+# View migration history
+alembic history --verbose
 
-# Create empty migration for manual SQL
-alembic revision -m "Description of changes"
-```
-
-### Run Migrations
-```bash
-# Upgrade to latest
+# Apply all pending migrations
 alembic upgrade head
 
-# Upgrade to specific revision
-alembic upgrade <revision>
-
-# Upgrade one revision
-alembic upgrade +1
-```
-
-### Downgrade Migrations
-```bash
-# Downgrade one revision
+# Rollback one migration
 alembic downgrade -1
-
-# Downgrade to specific revision
-alembic downgrade <revision>
-
-# Downgrade to base (remove all migrations)
-alembic downgrade base
 ```
 
-### View Migration History
+## Creating a Migration
+
 ```bash
-alembic history --verbose
+# 1. Generate migration file
+alembic revision -m "description of changes"
+
+# 2. Edit the generated file in alembic/versions/
+#    Implement upgrade() and downgrade()
+
+# 3. Test it
+alembic upgrade head        # Apply
+alembic downgrade -1        # Test rollback
+alembic upgrade head        # Re-apply
 ```
 
-## Migration Files
-
-Migration files are stored in `alembic/versions/`. Each migration has:
-- An upgrade() function for applying changes
-- A downgrade() function for reverting changes
-
-## Writing SQL Migrations
-
-For raw SQL migrations, use the `op.execute()` method:
+## Migration Template
 
 ```python
 from alembic import op
 
-def upgrade():
+def upgrade() -> None:
+    """Apply changes."""
     op.execute("""
-        ALTER TABLE users 
-        ADD COLUMN email VARCHAR(255);
+        ALTER TABLE my_table 
+        ADD COLUMN IF NOT EXISTS new_field TEXT
     """)
 
-def downgrade():
+def downgrade() -> None:
+    """Revert changes."""
     op.execute("""
-        ALTER TABLE users 
-        DROP COLUMN email;
+        ALTER TABLE my_table 
+        DROP COLUMN IF EXISTS new_field
     """)
+```
+
+## Programmatic Usage
+
+```python
+from fundamental_ocean.migration.utils.alembic_utils import ensure_schema_migrated
+
+# Ensure database is at latest version
+if ensure_schema_migrated():
+    print("Ready!")
+```
+
+## Production Deployment
+
+```bash
+# 1. Backup
+pg_dump $DATABASE_URL > backup_$(date +%Y%m%d).sql
+
+# 2. Apply
+cd fundamental_ocean
+alembic upgrade head
+
+# 3. Verify
+alembic current
+
+# 4. If issues, rollback
+alembic downgrade -1
 ```
 
 ## Best Practices
 
-1. **Always write both upgrade and downgrade functions**
-2. **Test migrations on a development database first**
-3. **Keep migrations atomic and focused**
-4. **Use descriptive names for migrations**
-5. **Never modify existing migrations that have been applied**
+1. **Always write both upgrade() and downgrade()**
+2. **Use idempotent operations**: `IF NOT EXISTS`, `IF EXISTS`
+3. **Test on dev/staging first**
+4. **One migration = one logical change**
+5. **Never modify applied migrations** - create a new one to fix issues
 
 ## Troubleshooting
 
-### Connection Issues
-- Ensure `DATABASE_URL` is set in your `.env` file
-- Check database connectivity with `psql $DATABASE_URL`
-
-### Migration Conflicts
-- Use `alembic merge` to resolve branching migrations
-- Check current state with `alembic current`
-
-### Manual Fixes
-If you need to manually mark a migration as applied:
+**Migration out of sync?**
 ```bash
-alembic stamp <revision>
+alembic current                              # Check Alembic version
+psql $DATABASE_URL -c "SELECT * FROM alembic_version;"  # Check DB
+alembic stamp <revision>                     # Fix (use carefully!)
 ```
 
-## Legacy Migrations
+**Connection issues?**
+```bash
+echo $DATABASE_URL                           # Verify it's set
+psql $DATABASE_URL -c "SELECT 1;"           # Test connection
+```
 
-The previous SQL migrations from `fundamental_ocean/sql_migrations/` have been:
-- Consolidated into the initial Alembic migration
-- Applied to the database
-- Archived for reference
+**Migration failed partway?**
+```bash
+alembic downgrade -1                         # Rollback
+# Fix the migration file
+alembic upgrade head                         # Try again
+```
 
-Going forward, all migrations should be created using Alembic.
+## Common Tasks
+
+**Add column:**
+```python
+op.execute("ALTER TABLE traces ADD COLUMN IF NOT EXISTS field TEXT")
+```
+
+**Create index:**
+```python
+op.execute("CREATE INDEX IF NOT EXISTS idx_name ON table(column)")
+```
+
+**Add foreign key:**
+```python
+op.execute("""
+    ALTER TABLE table1 
+    ADD CONSTRAINT fk_name 
+    FOREIGN KEY (col) REFERENCES table2(id)
+""")
+```

@@ -247,7 +247,6 @@ def retrieve_shortcut_benchmark(
         )
         try:
             migrator.connect_db()
-            migrator.setup_schema()
 
             test_folder = f"task/{benchmark_id}"
             migrator.migrate_task_to_cloudsql(test_folder)

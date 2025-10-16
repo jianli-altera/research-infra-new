@@ -91,8 +91,8 @@ def create_entries_from_tasks(results: List[TaskResponse]) -> List[ManifestEntry
         meta = {
             "task_id": task.task_id,
             "user_query": task.user_query,
-            "initial_file": task.initial_file,
-            "reference_file": task.reference_file,
+            "initial_files": task.initial_files,
+            "reference_files": task.reference_data_files,
             "source": task.source,
             "tags": task.tags,
         }
