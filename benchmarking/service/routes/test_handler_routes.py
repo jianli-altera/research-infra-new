@@ -9,7 +9,11 @@ from fastapi import APIRouter, Body, File, Form, Query, UploadFile
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
-from benchmarking.service.constants import SHORTCUT_RUNNER_APP_NAME
+from benchmarking.service.constants import (
+    DEFAULT_PAGE_SIZE,
+    MAX_PAGE_SIZE,
+    SHORTCUT_RUNNER_APP_NAME,
+)
 from benchmarking.service.database import BenchmarkDatabase
 
 # Create router instance
@@ -517,7 +521,7 @@ async def get_all_test_cases():
 @test_handler_router.get("/benchmark/tasks")
 async def get_benchmark_tasks(
     page: int = Query(1),
-    page_size: int = Query(100),
+    page_size: int = Query(DEFAULT_PAGE_SIZE),
     tags: List[str] = Query(default=[]),
     search: str = Query(default=None),
 ):
@@ -542,7 +546,7 @@ async def get_benchmark_tasks(
 
     # Validate pagination parameters
     page = max(1, page)
-    page_size = max(1, min(100, page_size))  # Cap at 100 to prevent abuse
+    page_size = max(1, min(MAX_PAGE_SIZE, page_size))  # Cap at 500 to prevent abuse
 
     logging.info(
         f"After validation: page={page}, page_size={page_size}, tags={tags}, search={search}"

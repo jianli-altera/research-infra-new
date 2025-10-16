@@ -479,8 +479,6 @@ export const BenchmarkDashboard = memo(function BenchmarkDashboard({
     targetUrl: string,
     prLink: string,
     model: string,
-    numVerificationRuns: number,
-    programmaticOnly?: boolean,
     agentMode?: string
   ) => {
     try {
@@ -492,8 +490,8 @@ export const BenchmarkDashboard = memo(function BenchmarkDashboard({
         target_url: targetUrl,
         pr_link: prLink,
         model: model,
-        num_verification_runs: numVerificationRuns,
-        programmatic_only: programmaticOnly,
+        num_verification_runs: 0, // Always 0 for programmatic only
+        programmatic_only: true, // Always true
         agent_mode: agentMode
       };
 
@@ -533,22 +531,25 @@ export const BenchmarkDashboard = memo(function BenchmarkDashboard({
 
   const handleLongcutTest = async (
     tasks: Record<string, number>,
-    vals: Record<string, number>,
     taskType: 'name' | 'tag',
-    agentUrl: string,
-    programmaticOnly?: boolean
+    agentUrl: string
   ) => {
     try {
       setLoading(true);
 
-      // Convert parameters to JSON
+      // Convert parameters to JSON - no vals needed for programmatic only
+      const vals: Record<string, number> = {};
+      Object.keys(tasks).forEach((key) => {
+        vals[key] = 0; // Always 0 for programmatic only
+      });
+
       const requestBody = {
         timestamp: new Date().toISOString(),
         task_type: taskType,
         tasks: tasks,
         vals: vals,
         api_url: agentUrl,
-        programmatic_only: programmaticOnly || false,
+        programmatic_only: true, // Always true
         large: false,
         verify_only: false
       };
@@ -770,12 +771,8 @@ export const BenchmarkDashboard = memo(function BenchmarkDashboard({
         testsLoading={testsLoading}
         onStartRun={handleStartBenchmarkRun}
         onLongcutTest={handleLongcutTest}
-        onEditTest={setEditingTest}
-        onDeleteTest={canEdit ? deleteTest : async () => {}}
-        onRefreshTests={loadAvailableTests} // Add this prop
         loading={loading}
         allTags={allTags}
-        onTagsUpdate={onTagsUpdate}
         // Pagination props
         currentPage={testsPagination?.currentPage}
         hasNext={testsPagination?.hasNext}
