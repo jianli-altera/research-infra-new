@@ -329,7 +329,7 @@ async def process_golden_diff_for_task(
 
 def get_modal_url():
     return (
-        f"https://modal.com/apps/shortcut/staging/deployed/shortcut-runner"
+        f"https://modal.com/apps/shortcut/longdev/deployed/benchmark-service"
         f"?fcId={current_function_call_id()}&activeTab=logs"
     )
 
