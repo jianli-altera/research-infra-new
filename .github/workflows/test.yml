@@ -23,18 +23,23 @@ jobs:
           - 5432:5432
 
     steps:
-    - uses: actions/checkout@v3
+    - uses: actions/checkout@v4
 
     - name: Set up Python
-      uses: actions/setup-python@v4
+      uses: actions/setup-python@v5
       with:
         python-version: '3.11'
 
+    - name: Install uv
+      uses: astral-sh/setup-uv@v5
+      with:
+        enable-cache: true
+
     - name: Install dependencies
       run: |
-        python -m pip install --upgrade pip
-        pip install -e .
-        pip install pytest pytest-cov
+        uv venv
+        source .venv/bin/activate
+        uv sync
 
     - name: Run tests
       env:
@@ -42,10 +47,10 @@ jobs:
         OCEAN__DEFAULT_PROFILE: test
         OCEAN__PROFILES__TEST__REGISTRY__DSN: postgresql://postgres:postgres@localhost:5432/ocean_test
       run: |
-        pytest fundamental_ocean/tests/ -v --cov=fundamental_ocean --cov-report=xml
+        uv run pytest fundamental-ocean/fundamental_ocean/tests/ -v --cov=fundamental_ocean --cov-report=xml
 
     - name: Upload coverage
-      uses: codecov/codecov-action@v3
+      uses: codecov/codecov-action@v4
       with:
         file: ./coverage.xml
       continue-on-error: true

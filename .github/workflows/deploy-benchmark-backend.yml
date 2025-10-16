@@ -4,9 +4,12 @@ on:
   push:
     branches:
       - main
+      - melissa/update-root-pyproject
+      - main
     paths:
       # Deploy when any cron job files change
       - "benchmarking/**"
+      - ".github/workflows/deploy-benchmark-backend.yml"
   workflow_dispatch:
 
 jobs:
@@ -22,19 +25,21 @@ jobs:
         with:
           python-version: '3.11'
       
-      - name: Install Modal CLI
-        run: |
-          pip install --upgrade pip
-          pip install modal
+      - name: Install uv
+        uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
       
       - name: Install project dependencies
         run: |
-          pip install -e .
-          cd benchmarking
-          pip install -e . 
+          uv venv
+          source .venv/bin/activate
+          uv sync
+          uv pip install modal
       
       - name: Authenticate with Modal
         run: |
+          source .venv/bin/activate
           modal token set --token-id ${{ secrets.MODAL_TOKEN_ID }} --token-secret ${{ secrets.MODAL_TOKEN_SECRET }}
         env:
           MODAL_TOKEN_ID: ${{ secrets.MODAL_TOKEN_ID }}
@@ -42,6 +47,7 @@ jobs:
       
       - name: Deploy benchmark backend
         run: |
+          source .venv/bin/activate
           echo "Deploying benchmark API..."
           modal deploy benchmarking/service/app.py::app --env longdev
           

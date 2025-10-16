@@ -25,7 +25,7 @@ def build_base_image(
         modal.Image.debian_slim(python_version=python_version)
         .workdir(workdir)
         .pip_install_from_pyproject("benchmarking/pyproject.toml")
-        .pip_install_from_pyproject("pyproject.toml")
+        .pip_install_from_pyproject("fundamental-ocean/pyproject.toml")
     )
     if install_playwright:
         base_image = base_image.run_commands(

@@ -1,0 +1,97 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "fundamental-ocean"
+version = "2.0.0"
+authors = [{ name = "Altera", email = "hello@altera.ai" }]
+description = "A powerful SDK and CLI for querying databases, creating data manifests, and processing AI agent execution traces"
+readme = "../README.md"
+license = { text = "MIT" }
+requires-python = ">=3.9"
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Developers",
+    "Intended Audience :: System Administrators",
+    "License :: OSI Approved :: MIT License",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.9",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Topic :: Database",
+    "Topic :: Database :: Database Engines/Servers",
+    "Topic :: Software Development :: Libraries :: Python Modules",
+    "Topic :: System :: Systems Administration",
+    "Topic :: Utilities",
+]
+keywords = [
+    "postgresql",
+    "postgres",
+    "database",
+    "cli",
+    "query",
+    "json",
+    "export",
+    "sql",
+    "ai",
+    "agent",
+    "langgraph",
+    "benchmark",
+    "analysis",
+]
+dependencies = [
+    "google-cloud-storage>=2.10.0",
+    "psycopg2-binary>=2.9.0",
+    "tabulate>=0.9.0",
+    "python-dotenv>=1.0.0",
+    "langsmith>=0.1.147",
+    "alembic>=1.13.0",
+    "sqlalchemy>=2.0.0",
+    "tqdm>=4.67.1",
+    "pyarrow>=17.0.0",
+    "fsspec>=2023.1.0",
+    "gcsfs>=2023.1.0",
+    "toml>=0.10.2",
+    "modal>=0.65.66",
+    "pandas>=2.0.3",
+    "jsonlines>=4.0.0",
+    "rich>=14.1.0",
+    "typer>=0.9.0",
+    "pydantic>=2.10.6",
+    "s3fs>=2023.1.0",
+    "langgraph>=0.2.0",
+    "langchain>=0.3.0",
+    "langchain-openai>=0.2.0",
+    "langchain-anthropic>=0.2.0",
+    "langchain-community>=0.3.0",
+    "fastapi>=0.118.2",
+    "python-multipart>=0.0.20",
+    "boto3>=1.40.18",
+    "asyncpg>=0.30.0",
+]
+
+[project.urls]
+"Homepage" = "https://github.com/altera-ai/fundamental-ocean"
+"Bug Reports" = "https://github.com/altera-ai/fundamental-ocean/issues"
+"Source" = "https://github.com/altera-ai/fundamental-ocean"
+"Documentation" = "https://github.com/altera-ai/fundamental-ocean#readme"
+
+[project.scripts]
+ocean = "fundamental_ocean.cli.main:main"
+fundamental-ocean = "fundamental_ocean.cli.main:main"
+
+[tool.hatch.build.targets.wheel]
+only-include = [
+    "fundamental_ocean",
+]
+
+[tool.hatch.build.targets.sdist]
+only-include = [
+    "fundamental_ocean",
+    "pyproject.toml",
+    "README.md",
+]
+

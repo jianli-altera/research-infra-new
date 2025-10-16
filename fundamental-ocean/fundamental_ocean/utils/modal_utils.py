@@ -19,10 +19,6 @@ base_image = (
     # Install additional dependencies for cron jobs
     # Add the fundamental_ocean package
     .add_local_python_source("fundamental_ocean")
-    .add_local_file(
-        local_path="fundamental_ocean/models/schema.sql",
-        remote_path="/root/fundamental_ocean/models/schema.sql",
-    )
 )
 
 
@@ -35,5 +31,5 @@ export_volume = Volume.from_name("export-data", create_if_missing=True)
 # These need to be created in Modal dashboard before deployment
 LANGSMITH_SECRET = Secret.from_name("langsmith-secret")
 POSTGRES_SECRET = Secret.from_name("postgres")
-GCS_SECRET = Secret.from_name("gcs")
+GCS_SECRET = Secret.from_name("gcp-credentials")
 ANTHROPIC_SECRET = Secret.from_name("anthropic-api-key")

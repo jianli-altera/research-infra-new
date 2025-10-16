@@ -19,10 +19,6 @@ base_image = (
     # Install additional dependencies for cron jobs
     # Add the fundamental_ocean package
     .add_local_python_source("fundamental_ocean")
-    .add_local_file(
-        local_path="fundamental_ocean/models/schema.sql",
-        remote_path="/root/fundamental_ocean/models/schema.sql",
-    )
 )
 
 
