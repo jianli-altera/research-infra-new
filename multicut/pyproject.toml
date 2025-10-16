@@ -16,6 +16,7 @@ dependencies = [
     "boto3>=1.28.0",
     "httpx>=0.25.0",
     "xlwings>=0.33.15",
+    "typer>=0.19.2",
 ]
 
 [tool.hatch.build.targets.wheel]

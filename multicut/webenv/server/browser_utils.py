@@ -1,0 +1,149 @@
+# NOTE: this was originally copied from benchmarking/runners/browser_utils.py
+# and then modified to fit the needs of the webenv.
+
+import logging
+import os
+import tempfile
+from pathlib import Path
+from typing import Callable, List
+from urllib.parse import urlparse
+
+import httpx
+from playwright.async_api import Page
+from tenacity import (
+    retry,
+    retry_if_exception_type,
+    stop_after_attempt,
+    wait_exponential,
+)
+
+
+def page_retry(func: Callable) -> Callable:
+    """Decorator for common authentication retry logic"""
+    return retry(
+        stop=stop_after_attempt(3),
+        wait=wait_exponential(multiplier=1, min=4, max=15),
+        after=lambda retry_state: print(
+            f"#{retry_state.attempt_number} retrying {retry_state.fn.__name__} "
+            f"after {retry_state.seconds_since_start:.2f} seconds"
+        ),
+        retry=retry_if_exception_type(Exception),
+    )(func)
+
+
+@page_retry
+async def wait_for_loading(page: Page):
+    await page.wait_for_selector("text=Loading...", state="hidden", timeout=5000)
+
+
+async def build_browser_context(video_dir: str | None = None):
+    window_size = {"width": 1920, "height": 1080}
+    context = {
+        "viewport": window_size,
+        "user_agent": "Shortcut Runner",
+        "accept_downloads": True,
+    }
+    if video_dir:
+        context["record_video_dir"] = video_dir
+        context["record_video_size"] = window_size
+    return context
+
+
+def get_domain(url: str) -> str:
+    return url.split("//")[1].split("/")[0]
+
+
+@page_retry
+async def upload_supplementary_files(page: Page, supplementary_file_paths: List[str]):
+    try:
+        async with page.expect_file_chooser() as fc_info:
+            await page.locator("text=Attach Files").click()
+            file_chooser = await fc_info.value
+            await file_chooser.set_files(supplementary_file_paths)
+    except Exception as e:
+        print(f"Error uploading supplementary files: {e}")
+        raise e
+
+
+async def _download_file_from_url(url: str) -> str:
+    """Download a file from URL to a temporary location and return the local path"""
+    # Create a temporary file with the same extension as the URL
+    parsed_url = urlparse(url)
+    filename = Path(parsed_url.path).name
+    ext = Path(filename).suffix or ".tmp"
+
+    # Create temp file
+    temp_fd, temp_path = tempfile.mkstemp(suffix=ext)
+    os.close(temp_fd)  # Close the file descriptor, we'll write to it with httpx
+
+    logging.info(f"Downloading {url} to {temp_path}")
+
+    async with httpx.AsyncClient(timeout=300.0) as client:
+        response = await client.get(url)
+        response.raise_for_status()
+
+        # Write the downloaded content to the temp file
+        with open(temp_path, "wb") as f:
+            f.write(response.content)
+
+    logging.info(f"Downloaded {len(response.content)} bytes to {temp_path}")
+    return temp_path
+
+
+def _is_url(input_file: str) -> bool:
+    """Check if the input is a URL (http/https) or a local file path"""
+    return input_file.startswith("http://") or input_file.startswith("https://")
+
+
+def _normalize_file_uri(input_file: str) -> str:
+    """Convert file:// URI to local path"""
+    if input_file.startswith("file://"):
+        # Remove file:// prefix and return the path
+        return input_file[7:]  # len("file://") = 7
+    return input_file
+
+
+@page_retry
+async def file_upload(page: Page, input_file: str):
+    """Upload a file from either a local path, file:// URI, or http(s) URL"""
+    local_file_path = input_file
+    temp_file_path = None
+
+    try:
+        # Check if it's a URL that needs to be downloaded
+        if _is_url(input_file):
+            logging.info(f"Detected URL, downloading: {input_file}")
+            temp_file_path = await _download_file_from_url(input_file)
+            local_file_path = temp_file_path
+        else:
+            # Normalize file:// URIs to local paths
+            local_file_path = _normalize_file_uri(input_file)
+            logging.info(f"Using local file: {local_file_path}")
+
+        # Now upload the local file
+        async with page.expect_file_chooser() as fc_info:
+            await page.locator("#inputFile").click()
+            file_chooser = await fc_info.value
+            await file_chooser.set_files(local_file_path)
+
+        logging.info(f"File uploaded successfully: {local_file_path}")
+
+    except Exception as e:
+        logging.error(f"Error uploading input file: {e}")
+        raise e
+    finally:
+        # Clean up temporary file if we created one
+        if temp_file_path and os.path.exists(temp_file_path):
+            try:
+                os.remove(temp_file_path)
+                logging.info(f"Cleaned up temporary file: {temp_file_path}")
+            except Exception as cleanup_error:
+                logging.warning(
+                    f"Failed to clean up temp file {temp_file_path}: {cleanup_error}"
+                )
+
+
+@page_retry
+async def enter_user_query(page: Page, user_query: str):
+    logging.info(f"Original query: {user_query}")
+    await page.fill("#userQuery", user_query)
