@@ -740,7 +740,7 @@ async def run_shortcut(
     volumes={"/data": gcp_test_bucket},
     timeout=6000,  # if it takes longer than this, it's cooked
     min_containers=1,
-    max_containers=100,
+    max_containers=200,
     proxy=proxy,
 )
 async def run_longcut(
