@@ -31,6 +31,8 @@ logging.basicConfig(
     datefmt="%Y-%m-%d %H:%M:%S",
 )
 
+logger = logging.getLogger(__name__)
+
 COOKIE_FILE = "/data/metadata/cookie/cookie.json"
 BASE_QUEUE_NAME = "playwright-runner-queue"
 
@@ -873,7 +875,6 @@ async def run_unified_verification_impl(
     """
     from datetime import datetime, timezone
 
-    from benchmarking.runners.playwright_runner import ShortcutRunner
     from benchmarking.type.event import ShortcutRunnerResult
 
     # Set defaults
@@ -1101,46 +1102,8 @@ async def run_unified_verification_impl(
                 ocean_execution_id=ocean_execution_id,
             )
 
-    # Run agentic golden validation (unless programmatic_only mode)
-    if stage1_output and not programmatic_only:
-        # Initialize runner with appropriate mode
-        runner = ShortcutRunner(
-            test_url=url,
-            session_cookie=cookie,
-            vercel_bypass_header=os.getenv("VERCEL_BYPASS_HEADER"),
-            video_dir=f"{VERIFICATION_DIR}/video",
-            record_video=True,
-            capture_network=True,
-            downloads_path="downloads",
-            query_params={
-                "mode": "benchmark-verification",
-                "model": "claude-sonnet-4-20250514",
-            },
-        )
-
-        # Determine supplementary files path
-        if is_longcut:
-            supplementary_files = [golden_file] if golden_file else []
-            input_file = f"{stage1_dir}/output.xlsx"
-            task_name = "longcut_verification"
-        else:
-            supplementary_files = [golden_file] if golden_file else []
-            input_file = stage1_output
-            task_name = "golden_validation"
-
-        result = await runner.run(
-            user_query=golden_query,
-            input_file=input_file,
-            supplementary_file_paths=supplementary_files,
-            output_dir=f"{VERIFICATION_DIR}/outputs"
-            if is_shortcut
-            else VERIFICATION_DIR,
-            task_name=task_name,
-            timeout_ms=1800000,  # 30 minutes
-        )
-    elif programmatic_only:
-        # Skip agentic validation for programmatic_only mode
-        print("🔵 SKIPPING AGENTIC VERIFICATION (programmatic_only=True)")
+    if stage1_output:
+        logger.info("Running programmatic verification")
         result = ShortcutRunnerResult(
             success=True,
             output_file=stage1_output,
@@ -1158,14 +1121,6 @@ async def run_unified_verification_impl(
             conversation_parts=[],
             share_link="",
         )
-
-    # Agentic verification is deprecated - no longer saving scores
-    if not programmatic_only:
-        logging.info(
-            "Agentic verification completed but not saved (deprecated feature)"
-        )
-    else:
-        logging.info("Programmatic-only mode: agentic verification skipped")
 
     # Save result JSON
     with open(f"{VERIFICATION_DIR}/result.json", "w") as f:

@@ -7,6 +7,7 @@ Modal function registration is in app.py.
 import json
 import logging
 import os
+from datetime import datetime
 from typing import Dict, List
 
 import asyncpg
@@ -409,6 +410,11 @@ class DatabaseServiceImpl:
         ranges = score_data_dict.get("metadata", {}).get("ranges_compared", [])
         golden_query_hash = score_data_dict.get("metadata", {}).get("golden_query_hash")
 
+        # Convert timestamp string to datetime object if it's a string
+        timestamp = score_data_dict["timestamp"]
+        if isinstance(timestamp, str):
+            timestamp = datetime.fromisoformat(timestamp)
+
         await conn.execute(
             insert_sql,
             score_data_dict["score"],
@@ -419,7 +425,7 @@ class DatabaseServiceImpl:
             golden_query_hash,
             len(ranges) if ranges else 0,
             score_data_dict["model"],
-            score_data_dict["timestamp"],
+            timestamp,
             score_data_dict.get("execution_time_ms"),
             score_data_dict.get("golden_file"),
             score_data_dict.get("metadata", {}).get("output_file"),
