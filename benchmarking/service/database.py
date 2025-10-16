@@ -1,254 +1,116 @@
 """
 Database utilities for storing benchmark scores in PostgreSQL
+Client interface to centralized Modal database service.
 """
 
-import json
+import inspect
 import logging
 import os
 import uuid
 from datetime import datetime
 from typing import Dict, List, Optional
 
-import asyncpg
+import modal
 
+from benchmarking.service.constants import SHORTCUT_RUNNER_APP_NAME
 from benchmarking.type.event import ScoreDataPoint
 
 logger = logging.getLogger(__name__)
 
 
 class BenchmarkDatabase:
-    """Handles database operations for benchmark scores with async connection pooling"""
-
-    _pool = None  # Class-level connection pool shared across instances
+    """Client for database operations via centralized Modal service"""
 
     def __init__(self):
-        """Initialize database connection parameters"""
-        # Hardcode the known values, only get password from environment
-        self.connection_params = {
-            "host": "34.169.139.232",  # GCP Cloud SQL IP
-            "port": 5432,
-            "database": "postgres",  # Default PostgreSQL database
-            "user": "postgres",
-            "password": os.getenv("POSTGRES_PASSWORD"),
-            "ssl": "prefer",  # Use prefer for direct IP connection
-        }
-
-        # Only validate password since other values are hardcoded
-        if not self.connection_params.get("password"):
-            logger.warning("Missing POSTGRES_PASSWORD environment variable")
-            self.enabled = False
-        else:
-            self.enabled = True
-
-    @classmethod
-    async def initialize_pool(cls):
-        """
-        Initialize the connection pool at container startup.
-        Should be called from Modal's @modal.enter() lifecycle hook.
-        """
-        if cls._pool is not None:
-            logger.info("Database pool already initialized")
-            return
-
-        try:
-            logger.info(
-                "Creating async database connection pool at container startup..."
-            )
-            cls._pool = await asyncpg.create_pool(
-                host="34.169.139.232",
-                port=5432,
-                database="postgres",
-                user="postgres",
-                password=os.getenv("POSTGRES_PASSWORD"),
-                ssl="prefer",
-                min_size=2,  # Minimum connections to keep open
-                max_size=20,  # Maximum connections in pool
-                command_timeout=60,  # Command timeout in seconds
-            )
-            logger.info("✅ Async database connection pool created successfully")
-        except Exception as e:
-            logger.error(f"Failed to create connection pool: {e}")
-            raise
-
-    @classmethod
-    async def close_pool(cls):
-        """
-        Close the connection pool at container shutdown.
-        Should be called from Modal's @modal.exit() lifecycle hook.
-        """
-        if cls._pool is not None:
-            logger.info("Closing database connection pool...")
-            await cls._pool.close()
-            cls._pool = None
-            logger.info("✅ Database connection pool closed")
-
-    async def _ensure_pool(self):
-        """Ensure the connection pool is initialized"""
+        """Initialize database client"""
+        # Check if password is available (for validation)
+        self.enabled = bool(os.getenv("POSTGRES_PASSWORD"))
         if not self.enabled:
-            return False
-
-        if BenchmarkDatabase._pool is None:
-            logger.error(
-                "⚠️ POOL NOT INITIALIZED! This should never happen with Modal @enter() hook. "
-                "Creating pool as fallback but this indicates a configuration issue."
-            )
-            await BenchmarkDatabase.initialize_pool()
-        return True
-
-    async def _get_connection(self):
-        """Get a database connection from the pool"""
-        if not await self._ensure_pool():
-            return None
-        try:
-            # Get connection from pool
-            conn = await BenchmarkDatabase._pool.acquire()
-            return conn
-        except Exception as e:
-            logger.error(f"Failed to get connection from pool: {e}")
-            return None
-
-    async def _return_connection(self, conn):
-        """Return a connection back to the pool"""
-        if conn and BenchmarkDatabase._pool:
-            try:
-                await BenchmarkDatabase._pool.release(conn)
-            except Exception as e:
-                logger.error(f"Failed to return connection to pool: {e}")
+            logger.warning("Missing POSTGRES_PASSWORD environment variable")
 
     @staticmethod
-    def _parse_jsonb_fields(row: dict, jsonb_fields: List[str]) -> dict:
+    def _build_params(**kwargs) -> Dict:
         """
-        Parse JSONB fields that asyncpg returns as JSON strings.
+        Build params dict from keyword arguments, handling special conversions.
 
-        Args:
-            row: Database row as dict
-            jsonb_fields: List of field names that should be parsed as JSON
+        Automatically converts datetime objects to ISO format strings.
+        Filters out None values and 'self' to keep params dict clean.
+        """
+        params = {}
+        for key, value in kwargs.items():
+            # Skip 'self' (when using locals()) and None values
+            if key == "self" or value is None:
+                continue
+            # Convert datetime objects to ISO format strings
+            if isinstance(value, datetime):
+                params[key] = value.isoformat()
+            else:
+                params[key] = value
+        return params
+
+    async def _execute_operation(
+        self, operation: str = None, params: Dict = None
+    ) -> Dict:
+        """
+        Execute a database operation via the Modal service.
+
+        If operation is None, automatically derives it from the calling function name.
+        If params is None, uses empty dict.
 
         Returns:
-            Row dict with JSONB fields parsed to Python objects
+            Result dictionary with 'success' and 'data' or 'error' keys
         """
-        result = dict(row)
-        for field in jsonb_fields:
-            if field in result and isinstance(result[field], str):
-                try:
-                    result[field] = json.loads(result[field])
-                except (json.JSONDecodeError, TypeError):
-                    # Default to empty list for array fields, empty dict for object fields
-                    if field in [
-                        "tags",
-                        "extracted_ranges",
-                        "supplementary_files",
-                        "ranges_compared",
-                    ]:
-                        result[field] = []
-                    else:
-                        result[field] = {}
-        return result
+        if not self.enabled:
+            return {"success": False, "error": "Database not enabled"}
 
-    @classmethod
-    def get_pool_stats(cls):
-        """Get statistics about the connection pool"""
-        if cls._pool:
-            return {
-                "pool_initialized": True,
-                "minconn": 2,
-                "maxconn": 20,
-            }
-        return {"pool_initialized": False}
+        # Auto-detect operation name from calling function if not provided
+        if operation is None:
+            frame = inspect.currentframe().f_back
+            operation = frame.f_code.co_name
+
+        # Default to empty dict if no params
+        if params is None:
+            params = {}
+
+        try:
+            # Reference the deployed Modal class using Cls.from_name
+            # This properly hydrates the class with Modal metadata
+            DatabaseService = modal.Cls.from_name(
+                SHORTCUT_RUNNER_APP_NAME, "DatabaseService"
+            )
+
+            # Create an instance and call the method remotely
+            service = DatabaseService()
+            result = await service.execute_operation.remote.aio(operation, params)
+            return result
+        except Exception as e:
+            logger.error(f"Failed to execute database operation '{operation}': {e}")
+            return {"success": False, "error": str(e)}
 
     async def create_test_case(self, test_case: Dict) -> bool:
         """Insert a single test case"""
-        if not self.enabled:
-            return False
-
-        conn = await self._get_connection()
-        if not conn:
-            return False
-
-        insert_sql = """
-        INSERT INTO benchmark_test_cases
-        (task_id, user_query, initial_file, reference_file, golden_query,
-         extracted_ranges, golden_query_hash,
-         verifiers_dict, supplementary_files, tags)
-        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
-        """
-
-        try:
-            await conn.execute(
-                insert_sql,
-                test_case["task_id"],
-                test_case["user_query"],
-                test_case["initial_file"],
-                test_case.get("reference_file", ""),
-                test_case.get("golden_query"),
-                json.dumps(test_case.get("extracted_ranges", [])),
-                test_case.get("golden_query_hash"),
-                json.dumps(
-                    test_case.get(
-                        "verifiers_dict",
-                        {"check_content": True, "check_formatting": True},
-                    )
-                ),
-                json.dumps(test_case.get("supplementary_files", [])),
-                json.dumps(test_case.get("tags", [])),
-            )
-            return True
-        except Exception as e:
-            logger.error(f"Failed to create test case: {e}")
-            return False
-        finally:
-            await self._return_connection(conn)
+        result = await self._execute_operation(params=self._build_params(**locals()))
+        if result["success"]:
+            return result["data"]
+        logger.error(f"Failed to create test case: {result.get('error')}")
+        return False
 
     async def get_test_case(self, task_id: str) -> Optional[Dict]:
         """Get a single test case by ID"""
-        if not self.enabled:
-            return None
-
-        conn = await self._get_connection()
-        if not conn:
-            return None
-
-        try:
-            result = await conn.fetchrow(
-                """SELECT *,
-                   created_at::text as created_at,
-                   updated_at::text as updated_at
-                   FROM benchmark_test_cases WHERE task_id = $1""",
-                task_id,
-            )
-            if not result:
-                return None
-            return self._parse_jsonb_fields(
-                result,
-                ["tags", "extracted_ranges", "verifiers_dict", "supplementary_files"],
-            )
-        except Exception as e:
-            logger.error(f"Failed to get test case: {e}")
-            return None
-        finally:
-            await self._return_connection(conn)
+        result = await self._execute_operation(params=self._build_params(**locals()))
+        if result["success"]:
+            return result["data"]
+        if "error" in result:
+            logger.error(f"Failed to get test case: {result['error']}")
+        return None
 
     async def get_all_tags(self) -> List[str]:
         """Get all unique tags from all test cases"""
-        if not self.enabled:
-            return []
-
-        conn = await self._get_connection()
-        if not conn:
-            return []
-
-        try:
-            results = await conn.fetch("""
-                SELECT DISTINCT jsonb_array_elements_text(tags) as tag
-                FROM benchmark_test_cases
-                ORDER BY tag
-            """)
-            return [row["tag"] for row in results]
-        except Exception as e:
-            logger.error(f"Failed to get all tags: {e}")
-            return []
-        finally:
-            await self._return_connection(conn)
+        result = await self._execute_operation(params=self._build_params(**locals()))
+        if result["success"]:
+            return result["data"]
+        logger.error(f"Failed to get all tags: {result.get('error')}")
+        return []
 
     async def get_test_cases_paginated(
         self,
@@ -269,186 +131,27 @@ class BenchmarkDatabase:
         Returns:
             List of test cases
         """
-        logger.info(
-            f"get_test_cases_paginated called with: page={page}, page_size={page_size}, tags={tags}, search={search}"
-        )
-
-        if not self.enabled:
-            logger.warning("Database not enabled, returning empty results")
-            return []
-
-        conn = await self._get_connection()
-        if not conn:
-            logger.error("Failed to get database connection")
-            return []
-
-        try:
-            # Build WHERE clause for filtering
-            where_clauses = []
-            query_params = []
-            param_count = 1
-
-            if tags and len(tags) > 0:
-                logger.info(f"Building WHERE clause for tags: {tags}")
-                # OR mode: must have ANY tag
-                # Use EXISTS with jsonb_array_elements_text to check if any tag matches
-                where_clauses.append(f"""EXISTS (
-                    SELECT 1 FROM jsonb_array_elements_text(tags) AS tag
-                    WHERE tag = ANY(${param_count})
-                )""")
-                query_params.append(tags)
-                param_count += 1
-                logger.info("Added tags filter")
-
-            if search and search.strip():
-                logger.info(f"Building WHERE clause for search: {search}")
-                search_pattern = f"%{search.lower()}%"
-                # Search in task_id, user_query, and tags (as text)
-                where_clauses.append(f"""(
-                    LOWER(task_id) LIKE ${param_count} OR
-                    LOWER(user_query) LIKE ${param_count + 1} OR
-                    EXISTS (
-                        SELECT 1 FROM jsonb_array_elements_text(tags) AS tag
-                        WHERE LOWER(tag) LIKE ${param_count + 2}
-                    )
-                )""")
-                query_params.extend([search_pattern, search_pattern, search_pattern])
-                param_count += 3
-                logger.info("Added search filter")
-
-            where_clause = ""
-            if where_clauses:
-                where_clause = "WHERE " + " AND ".join(where_clauses)
-                logger.info(f"Final WHERE clause: {where_clause}")
-            else:
-                logger.info("No filters provided, fetching all tests")
-
-            # Get paginated results with filters
-            offset = (page - 1) * page_size
-            query = f"""
-                SELECT task_id, user_query, initial_file, reference_file, 
-                       golden_query, extracted_ranges, golden_query_hash,
-                       verifiers_dict, supplementary_files, tags, golden_diff,
-                       created_at::text as created_at,
-                       updated_at::text as updated_at
-                FROM benchmark_test_cases
-                {where_clause}
-                ORDER BY benchmark_test_cases.created_at DESC
-                LIMIT ${param_count} OFFSET ${param_count + 1}
-            """
-            query_params.extend([page_size, offset])
-            logger.info(f"Executing main query with params: {query_params}")
-
-            results = await conn.fetch(query, *query_params)
-            logger.info(f"Retrieved {len(results)} test cases")
-
-            # Parse JSONB fields for all results
-            test_cases = [
-                self._parse_jsonb_fields(
-                    row,
-                    [
-                        "tags",
-                        "extracted_ranges",
-                        "verifiers_dict",
-                        "supplementary_files",
-                    ],
-                )
-                for row in results
-            ]
-
-            if test_cases:
-                logger.info(f"First result tags: {test_cases[0].get('tags', [])}")
-
-            return test_cases
-        except Exception as e:
-            logger.error(f"Failed to get paginated test cases: {e}")
-            logger.exception(e)  # Log full traceback
-            return []
-        finally:
-            await self._return_connection(conn)
+        result = await self._execute_operation(params=self._build_params(**locals()))
+        if result["success"]:
+            return result["data"]
+        logger.error(f"Failed to get paginated test cases: {result.get('error')}")
+        return []
 
     async def update_test_case(self, task_id: str, updates: Dict) -> bool:
         """Update a single test case with provided fields"""
-        if not self.enabled:
-            return False
-
-        conn = await self._get_connection()
-        if not conn:
-            return False
-
-        # Build dynamic UPDATE only for provided fields
-        update_fields = []
-        params = []
-        param_count = 1
-
-        for field in [
-            "user_query",
-            "initial_file",
-            "reference_file",
-            "golden_query",
-            "extracted_ranges",
-            "golden_query_hash",
-            "verifiers_dict",
-            "supplementary_files",
-            "tags",
-            "golden_diff",
-        ]:
-            if field in updates:
-                update_fields.append(f"{field} = ${param_count}")
-                # Convert dict/list fields to JSON
-                if field in [
-                    "verifiers_dict",
-                    "supplementary_files",
-                    "tags",
-                    "extracted_ranges",
-                ]:
-                    params.append(json.dumps(updates[field]))
-                else:
-                    params.append(updates[field])
-                param_count += 1
-
-        if not update_fields:
-            return True  # Nothing to update
-
-        update_sql = f"""
-        UPDATE benchmark_test_cases
-        SET {", ".join(update_fields)}
-        WHERE task_id = ${param_count}
-        """
-        params.append(task_id)
-
-        try:
-            result = await conn.execute(update_sql, *params)
-            # Extract number from result like "UPDATE 1"
-            success = result.split()[-1] != "0"
-            return success
-        except Exception as e:
-            logger.error(f"Failed to update test case: {e}")
-            return False
-        finally:
-            await self._return_connection(conn)
+        result = await self._execute_operation(params=self._build_params(**locals()))
+        if result["success"]:
+            return result["data"]
+        logger.error(f"Failed to update test case: {result.get('error')}")
+        return False
 
     async def delete_test_case(self, task_id: str) -> bool:
         """Delete a single test case"""
-        if not self.enabled:
-            return False
-
-        conn = await self._get_connection()
-        if not conn:
-            return False
-
-        try:
-            result = await conn.execute(
-                "DELETE FROM benchmark_test_cases WHERE task_id = $1", task_id
-            )
-            # Extract number from result like "DELETE 1"
-            success = result.split()[-1] != "0"
-            return success
-        except Exception as e:
-            logger.error(f"Failed to delete test case: {e}")
-            return False
-        finally:
-            await self._return_connection(conn)
+        result = await self._execute_operation(params=self._build_params(**locals()))
+        if result["success"]:
+            return result["data"]
+        logger.error(f"Failed to delete test case: {result.get('error')}")
+        return False
 
     async def delete_test_cases_batch(self, task_ids: List[str]) -> Dict:
         """
@@ -460,40 +163,13 @@ class BenchmarkDatabase:
         Returns:
             Dict with 'success' (bool), 'deleted_count' (int), and 'deleted_ids' (list)
         """
-        if not self.enabled:
-            return {"success": False, "deleted_count": 0, "deleted_ids": []}
-
         if not task_ids:
             return {"success": True, "deleted_count": 0, "deleted_ids": []}
 
-        conn = await self._get_connection()
-        if not conn:
-            return {"success": False, "deleted_count": 0, "deleted_ids": []}
-
-        try:
-            # Delete and return the deleted task_ids for verification
-            deleted_rows = await conn.fetch(
-                """
-                DELETE FROM benchmark_test_cases
-                WHERE task_id = ANY($1)
-                RETURNING task_id
-                """,
-                task_ids,
-            )
-            deleted_ids = [row["task_id"] for row in deleted_rows]
-            deleted_count = len(deleted_ids)
-
-            logger.info(f"Batch deleted {deleted_count} test cases")
-            return {
-                "success": True,
-                "deleted_count": deleted_count,
-                "deleted_ids": deleted_ids,
-            }
-        except Exception as e:
-            logger.error(f"Failed to batch delete test cases: {e}")
-            return {"success": False, "deleted_count": 0, "deleted_ids": []}
-        finally:
-            await self._return_connection(conn)
+        result = await self._execute_operation(params=self._build_params(**locals()))
+        if result["success"]:
+            return result["data"]
+        return {"success": False, "deleted_count": 0, "deleted_ids": []}
 
     async def set_test_tags(self, task_id: str, tags: List[str]) -> bool:
         """
@@ -506,105 +182,29 @@ class BenchmarkDatabase:
         Returns:
             True if successfully updated, False otherwise
         """
-        if not self.enabled:
-            return False
-
-        conn = await self._get_connection()
-        if not conn:
-            return False
-
-        # Sanitize tags: strip whitespace, lowercase, replace spaces/hyphens with underscores
-        sanitized_tags = [
-            tag.strip().lower().replace(" ", "_").replace("-", "_")
-            for tag in tags
-            if tag.strip()
-        ]
-
-        try:
-            result = await conn.execute(
-                "UPDATE benchmark_test_cases SET tags = $1 WHERE task_id = $2",
-                json.dumps(sanitized_tags),
-                task_id,
-            )
-            success = result.split()[-1] != "0"
-
-            if success:
-                logger.info(f"Set tags for test '{task_id}': {sanitized_tags}")
-            else:
-                logger.warning(f"No test found with task_id '{task_id}'")
-
-            return success
-        except Exception as e:
-            logger.error(f"Failed to set tags for test case: {e}")
-            return False
-        finally:
-            await self._return_connection(conn)
+        result = await self._execute_operation(params=self._build_params(**locals()))
+        if result["success"]:
+            return result["data"]
+        logger.error(f"Failed to set tags: {result.get('error')}")
+        return False
 
     async def get_test_cases_by_ids(self, task_ids: List[str]) -> Dict[str, Dict]:
         """Get multiple test cases by IDs"""
-        if not self.enabled or not task_ids:
+        if not task_ids:
             return {}
 
-        conn = await self._get_connection()
-        if not conn:
-            return {}
-
-        try:
-            results = await conn.fetch(
-                """
-                SELECT *,
-                created_at::text as created_at,
-                updated_at::text as updated_at
-                FROM benchmark_test_cases
-                WHERE task_id = ANY($1)
-                """,
-                task_ids,
-            )
-            return {
-                row["task_id"]: self._parse_jsonb_fields(
-                    row,
-                    [
-                        "tags",
-                        "extracted_ranges",
-                        "verifiers_dict",
-                        "supplementary_files",
-                    ],
-                )
-                for row in results
-            }
-        except Exception as e:
-            logger.error(f"Failed to get test cases by IDs: {e}")
-            return {}
-        finally:
-            await self._return_connection(conn)
+        result = await self._execute_operation(params=self._build_params(**locals()))
+        if result["success"]:
+            return result["data"]
+        logger.error(f"Failed to get test cases by IDs: {result.get('error')}")
+        return {}
 
     async def get_extracted_ranges(self, task_id: str) -> Optional[Dict]:
         """Get extracted ranges and golden_query_hash for a specific task"""
-        if not self.enabled:
-            return None
-
-        conn = await self._get_connection()
-        if not conn:
-            return None
-
-        try:
-            result = await conn.fetchrow(
-                """SELECT extracted_ranges, golden_query_hash
-                   FROM benchmark_test_cases WHERE task_id = $1""",
-                task_id,
-            )
-            if result:
-                parsed = self._parse_jsonb_fields(result, ["extracted_ranges"])
-                return {
-                    "extracted_ranges": parsed.get("extracted_ranges", []),
-                    "golden_query_hash": parsed.get("golden_query_hash"),
-                }
-            return None
-        except Exception as e:
-            logger.error(f"Failed to get extracted ranges: {e}")
-            return None
-        finally:
-            await self._return_connection(conn)
+        result = await self._execute_operation(params=self._build_params(**locals()))
+        if result["success"]:
+            return result["data"]
+        return None
 
     async def save_extracted_ranges(
         self, task_id: str, ranges: List[str], golden_query_hash: str
@@ -617,66 +217,6 @@ class BenchmarkDatabase:
                 "golden_query_hash": golden_query_hash,
             },
         )
-
-    async def save_score(
-        self,
-        score_data: ScoreDataPoint,
-    ) -> bool:
-        """
-        Save a benchmark score to the database
-
-        Args:
-            score_data: ScoreDataPoint object containing all score data
-
-        Returns:
-            True if successfully saved, False otherwise
-        """
-        if not self.enabled:
-            logger.warning("Database not enabled, skipping score save")
-            return False
-
-        conn = await self._get_connection()
-        if not conn:
-            logger.error("Failed to get database connection")
-            return False
-
-        insert_sql = """
-        INSERT INTO benchmark_verification_scores (
-            score, target_url, model, run_id, verification_run_number,
-            trial_number, original_task_id, timestamp, tags, execution_time_ms,
-            golden_reason, existing_run_id
-        ) VALUES (
-            $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12
-        )
-        """
-
-        try:
-            await conn.execute(
-                insert_sql,
-                score_data.score,
-                score_data.target_url,
-                score_data.model,
-                score_data.request_id,  # Using request_id as run_id
-                score_data.verifier_run_number,  # Field is named verifier_run_number in ScoreDataPoint
-                score_data.trial_number,
-                score_data.original_task_id,
-                score_data.timestamp,
-                json.dumps(score_data.tags) if score_data.tags else None,
-                score_data.execution_time_ms,
-                score_data.golden_reason,
-                getattr(
-                    score_data, "existing_run_id", None
-                ),  # New field, may not exist on old ScoreDataPoints
-            )
-            logger.info(
-                f"Saved benchmark score for task {score_data.original_task_id} (verification run {score_data.verifier_run_number}, trial {score_data.trial_number}): {score_data.score}"
-            )
-            return True
-        except Exception as e:
-            logger.error(f"Failed to save score: {e}")
-            return False
-        finally:
-            await self._return_connection(conn)
 
     async def save_programmatic_score(
         self,
@@ -692,61 +232,39 @@ class BenchmarkDatabase:
         Returns:
             True if successfully saved, False otherwise
         """
-        if not self.enabled:
-            logger.warning("Database not enabled, skipping programmatic score save")
-            return False
+        # Convert ScoreDataPoint to dict for serialization
+        score_data_dict = {
+            "score": score_data.score,
+            "original_task_id": score_data.original_task_id,
+            "request_id": score_data.request_id,
+            "trial_number": score_data.trial_number,
+            "model": score_data.model,
+            "timestamp": score_data.timestamp.isoformat()
+            if hasattr(score_data.timestamp, "isoformat")
+            else score_data.timestamp,
+            "execution_time_ms": score_data.execution_time_ms,
+            "golden_file": score_data.golden_file,
+            "target_url": score_data.target_url,
+            "tags": score_data.tags,
+            "annotated_output_file": score_data.annotated_output_file,
+            "metadata": score_data.metadata,
+        }
 
-        conn = await self._get_connection()
-        if not conn:
-            logger.error("Failed to get database connection")
-            return False
-
-        insert_sql = """
-        INSERT INTO benchmark_programmatic_scores (
-            score, original_task_id, run_id, trial_number,
-            ranges_compared, golden_query_hash, num_ranges,
-            model, timestamp, execution_time_ms,
-            golden_file, output_file, metadata, verification_type, target_url, tags, annotated_output_file
-        ) VALUES (
-            $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17
+        result = await self._execute_operation(
+            "save_programmatic_score",
+            {
+                "score_data": score_data_dict,
+                "verification_type": verification_type,
+            },
         )
-        """
-
-        try:
-            # Extract ranges from metadata if available
-            ranges = score_data.metadata.get("ranges_compared", [])
-            golden_query_hash = score_data.metadata.get("golden_query_hash")
-
-            await conn.execute(
-                insert_sql,
-                score_data.score,
-                score_data.original_task_id,
-                score_data.request_id,  # Using request_id as run_id
-                score_data.trial_number,
-                json.dumps(ranges) if ranges else None,
-                golden_query_hash,
-                len(ranges) if ranges else 0,
-                score_data.model,
-                score_data.timestamp,
-                score_data.execution_time_ms,
-                score_data.golden_file,
-                score_data.metadata.get("output_file"),
-                json.dumps(score_data.metadata) if score_data.metadata else {},
-                verification_type if verification_type else "from_range",
-                score_data.target_url,
-                json.dumps(score_data.tags) if score_data.tags else None,
-                score_data.annotated_output_file,
-            )
+        if result["success"]:
             logger.info(
                 f"Saved programmatic score for task {score_data.original_task_id} "
                 f"(trial {score_data.trial_number}): {score_data.score:.2f}"
             )
-            return True
-        except Exception as e:
-            logger.error(f"Failed to save programmatic score: {e}")
-            return False
-        finally:
-            await self._return_connection(conn)
+            return result["data"]
+        logger.error(f"Failed to save programmatic score: {result.get('error')}")
+        return False
 
     async def get_programmatic_scores(
         self,
@@ -765,240 +283,11 @@ class BenchmarkDatabase:
         Returns:
             List of programmatic score records
         """
-        if not self.enabled:
-            return []
-
-        conn = await self._get_connection()
-        if not conn:
-            return []
-
-        try:
-            query = """
-            SELECT
-                run_id,
-                original_task_id,
-                original_task_id as task_id,
-                trial_number,
-                score,
-                timestamp,
-                execution_time_ms,
-                verification_type,
-                ranges_compared,
-                metadata,
-                annotated_output_file
-            FROM benchmark_programmatic_scores
-            WHERE 1=1
-            """
-            params = []
-            param_count = 1
-
-            if task_id:
-                query += f" AND original_task_id = ${param_count}"
-                params.append(task_id)
-                param_count += 1
-
-            if run_id:
-                query += f" AND run_id = ${param_count}"
-                params.append(run_id)
-                param_count += 1
-
-            query += f" ORDER BY timestamp DESC LIMIT ${param_count}"
-            params.append(limit)
-
-            results = await conn.fetch(query, *params)
-
-            # Parse JSONB fields and format timestamps
-            results_list = []
-            for row in results:
-                result = self._parse_jsonb_fields(
-                    row, ["ranges_compared", "metadata", "tags"]
-                )
-                # Ensure ranges_compared is not None
-                if result.get("ranges_compared") is None:
-                    result["ranges_compared"] = []
-                # Convert datetime to ISO format string for JSON serialization
-                if result.get("timestamp"):
-                    result["timestamp"] = result["timestamp"].isoformat()
-                results_list.append(result)
-
-            return results_list
-        except Exception as e:
-            logger.error(f"Failed to fetch programmatic scores: {e}")
-            return []
-        finally:
-            await self._return_connection(conn)
-
-    async def get_scores(
-        self,
-        task_id: Optional[str] = None,
-        date_from: Optional[datetime] = None,
-        date_to: Optional[datetime] = None,
-        model: Optional[str] = None,
-        tags: Optional[List[str]] = None,
-        run_id: Optional[str] = None,
-        limit: int = 1000,
-    ) -> List[Dict]:
-        """
-        Retrieve benchmark scores from the database
-
-        Args:
-            task_id: Filter by specific task
-            date_from: Start date filter
-            date_to: End date filter
-            model: Filter by model
-            tags: Filter by tags (OR operation)
-            run_id: Filter by specific run ID
-            limit: Maximum number of results
-
-        Returns:
-            List of score records
-        """
-        if not self.enabled:
-            return []
-
-        conn = await self._get_connection()
-        if not conn:
-            return []
-
-        # Build query dynamically based on filters
-        where_clauses = []
-        params = []
-        param_count = 1
-
-        if run_id:
-            where_clauses.append(f"run_id = ${param_count}")
-            params.append(run_id)
-            param_count += 1
-
-        if task_id:
-            where_clauses.append(f"original_task_id = ${param_count}")
-            params.append(task_id)
-            param_count += 1
-
-        if date_from:
-            where_clauses.append(f"timestamp >= ${param_count}")
-            params.append(date_from)
-            param_count += 1
-
-        if date_to:
-            where_clauses.append(f"timestamp <= ${param_count}")
-            params.append(date_to)
-            param_count += 1
-
-        if model:
-            where_clauses.append(f"model = ${param_count}")
-            params.append(model)
-            param_count += 1
-
-        if tags:
-            # Check if any of the tags are in the tags JSON array using jsonb_exists_any
-            where_clauses.append(f"tags ?| ${param_count}")
-            params.append(tags)
-            param_count += 1
-
-        where_sql = f"WHERE {' AND '.join(where_clauses)}" if where_clauses else ""
-
-        query_sql = f"""
-        SELECT
-            score, target_url, model, run_id, verification_run_number,
-            trial_number, original_task_id, timestamp, tags, execution_time_ms,
-            golden_reason, created_at
-        FROM benchmark_verification_scores
-        {where_sql}
-        ORDER BY timestamp DESC
-        LIMIT ${param_count}
-        """
-        params.append(limit)
-
-        try:
-            results = await conn.fetch(query_sql, *params)
-            return [self._parse_jsonb_fields(row, ["tags"]) for row in results]
-        except Exception as e:
-            logger.error(f"Failed to retrieve scores: {e}")
-            return []
-        finally:
-            await self._return_connection(conn)
-
-    async def get_baselines(
-        self,
-        task_id: Optional[str] = None,
-        tags: Optional[List[str]] = None,
-        target_url: Optional[str] = None,
-    ) -> Dict[str, float]:
-        """
-        Get baseline scores for tasks.
-
-        Returns the most recent score for each task from benchmark_programmatic_scores.
-
-        Args:
-            task_id: Filter by specific task ID
-            tags: Filter by tags (OR operation)
-            target_url: Filter by specific target URL
-
-        Returns:
-            Dictionary with task_id as key and score as value
-        """
-        if not self.enabled:
-            return {}
-
-        conn = await self._get_connection()
-        if not conn:
-            return {}
-
-        try:
-            # Build query to get most recent score per task
-            where_clauses = []
-            params = []
-            param_count = 1
-
-            if task_id:
-                where_clauses.append(f"original_task_id = ${param_count}")
-                params.append(task_id)
-                param_count += 1
-
-            if tags:
-                # Check if any of the tags are in the tags JSON array using jsonb_exists_any
-                where_clauses.append(f"tags ?| ${param_count}")
-                params.append(tags)
-                param_count += 1
-
-            if target_url:
-                where_clauses.append(f"target_url = ${param_count}")
-                params.append(target_url)
-                param_count += 1
-
-            where_sql = f"WHERE {' AND '.join(where_clauses)}" if where_clauses else ""
-
-            # Use DISTINCT ON to get one row per task (the most recent)
-            query_sql = f"""
-            SELECT DISTINCT ON (original_task_id)
-                original_task_id,
-                score,
-                timestamp
-            FROM benchmark_programmatic_scores
-            {where_sql}
-            ORDER BY original_task_id, timestamp DESC
-            """
-
-            logger.info(
-                f"Fetching baselines: task_id={task_id}, tags={tags}, target_url={target_url}"
-            )
-
-            results = await conn.fetch(query_sql, *params)
-
-            # Build dictionary with task_id -> score
-            baselines = {
-                row["original_task_id"]: float(row["score"]) for row in results
-            }
-
-            logger.info(f"Found {len(baselines)} baseline scores")
-            return baselines
-
-        except Exception as e:
-            logger.error(f"Failed to fetch baselines: {e}")
-            return {}
-        finally:
-            await self._return_connection(conn)
+        result = await self._execute_operation(params=self._build_params(**locals()))
+        if result["success"]:
+            return result["data"]
+        logger.error(f"Failed to get programmatic scores: {result.get('error')}")
+        return []
 
     # Benchmark Runs Tracking Methods
 
@@ -1077,44 +366,16 @@ class BenchmarkDatabase:
         Returns:
             True if successfully created
         """
-        if not self.enabled:
-            logger.warning("Database not enabled, skipping benchmark run creation")
-            return False
-
-        conn = await self._get_connection()
-        if not conn:
-            return False
-
-        try:
-            await conn.execute(
-                """
-                INSERT INTO benchmark_runs (
-                    run_id, benchmark_type, total_tasks,
-                    expected_verifications_per_task, expected_programmatic_per_task,
-                    target_url, api_url, agent_commit_id, metadata
-                ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
-                """,
-                run_id,
-                benchmark_type,
-                total_tasks,
-                expected_verifications_per_task,
-                expected_programmatic_per_task,
-                target_url,
-                api_url,
-                agent_commit_id,
-                json.dumps(metadata or {}),
-            )
+        result = await self._execute_operation(params=self._build_params(**locals()))
+        if result["success"]:
             logger.info(
                 f"Created benchmark run {run_id} ({benchmark_type}): "
                 f"{total_tasks} tasks, {expected_verifications_per_task} vf/task, "
                 f"{expected_programmatic_per_task} prog/task"
             )
-            return True
-        except Exception as e:
-            logger.error(f"Failed to create benchmark run: {e}")
-            return False
-        finally:
-            await self._return_connection(conn)
+            return result["data"]
+        logger.error(f"Failed to create benchmark run: {result.get('error')}")
+        return False
 
     async def _increment_and_check_complete(
         self, run_id: str, field: str, increment: int = 1
@@ -1132,90 +393,16 @@ class BenchmarkDatabase:
         Returns:
             True if benchmark was newly marked complete, False otherwise
         """
-        if not self.enabled:
-            return False
-
-        conn = await self._get_connection()
-        if not conn:
-            return False
-
-        try:
-            # Atomic increment and fetch current state
-            result = await conn.fetchrow(
-                f"""
-                UPDATE benchmark_runs
-                SET {field} = {field} + $1
-                WHERE run_id = $2
-                RETURNING
-                    benchmark_type,
-                    total_tasks,
-                    completed_stage1,
-                    failed_stage1,
-                    expected_verifications_per_task,
-                    expected_programmatic_per_task,
-                    completed_verifications,
-                    completed_programmatic,
-                    fully_complete
-                """,
-                increment,
-                run_id,
-            )
-
-            if not result:
-                logger.warning(f"Benchmark run {run_id} not found")
-                return False
-
-            # Check completion criteria
-            benchmark_type = result["benchmark_type"]
-            total_tasks = result["total_tasks"]
-            completed_stage1 = result["completed_stage1"]
-            failed_stage1 = result["failed_stage1"]
-            expected_vf_per_task = result["expected_verifications_per_task"]
-            expected_prog_per_task = result["expected_programmatic_per_task"]
-            completed_vf = result["completed_verifications"]
-            completed_prog = result["completed_programmatic"]
-            was_complete = result["fully_complete"]
-
-            # Calculate if all work is done
-            # For external benchmarks: verifications are counted directly against total_tasks
-            # For normal benchmarks: stage1 must complete first, then verifications per task
-            if benchmark_type == "external":
-                # External benchmarks: only verifications/programmatic checks, no stage1
-                expected_vf_total = total_tasks * expected_vf_per_task
-                expected_prog_total = total_tasks * expected_prog_per_task
-                all_vf_done = completed_vf >= expected_vf_total
-                all_prog_done = completed_prog >= expected_prog_total
-                is_now_complete = all_vf_done and all_prog_done
-            else:
-                # Normal benchmarks: stage1 first, then verifications per completed task
-                all_stage1_done = (completed_stage1 + failed_stage1) >= total_tasks
-                expected_vf_total = completed_stage1 * expected_vf_per_task
-                expected_prog_total = completed_stage1 * expected_prog_per_task
-                all_vf_done = completed_vf >= expected_vf_total
-                all_prog_done = completed_prog >= expected_prog_total
-                is_now_complete = all_stage1_done and all_vf_done and all_prog_done
-
-            # Mark complete if newly complete
-            newly_complete = False
-            if is_now_complete and not was_complete:
-                await conn.execute(
-                    """
-                    UPDATE benchmark_runs
-                    SET fully_complete = TRUE, completed_at = CURRENT_TIMESTAMP
-                    WHERE run_id = $1
-                    """,
-                    run_id,
-                )
-                newly_complete = True
+        result = await self._execute_operation(
+            operation="increment_and_check_complete",
+            params=self._build_params(**locals()),
+        )
+        if result["success"]:
+            newly_complete = result["data"]["newly_complete"]
+            if newly_complete:
                 logger.info(f"✅ Benchmark {run_id} is now FULLY COMPLETE!")
-
             return newly_complete
-
-        except Exception as e:
-            logger.error(f"Failed to increment {field} for {run_id}: {e}")
-            return False
-        finally:
-            await self._return_connection(conn)
+        return False
 
     async def increment_stage1_complete(self, run_id: str) -> bool:
         """Atomically increment completed_stage1 counter"""
@@ -1239,56 +426,10 @@ class BenchmarkDatabase:
 
     async def get_benchmark_run_status(self, run_id: str) -> Optional[Dict]:
         """Get current status of a benchmark run"""
-        if not self.enabled:
-            return None
-
-        conn = await self._get_connection()
-        if not conn:
-            return None
-
-        try:
-            result = await conn.fetchrow(
-                """
-                SELECT
-                    run_id,
-                    benchmark_type,
-                    target_url,
-                    api_url,
-                    agent_commit_id,
-                    created_at,
-                    total_tasks,
-                    expected_verifications_per_task,
-                    expected_programmatic_per_task,
-                    completed_stage1,
-                    failed_stage1,
-                    completed_verifications,
-                    completed_programmatic,
-                    fully_complete,
-                    completed_at,
-                    metadata
-                FROM benchmark_runs
-                WHERE run_id = $1
-                """,
-                run_id,
-            )
-
-            if not result:
-                return None
-
-            # Parse JSONB fields and format timestamps
-            status = self._parse_jsonb_fields(result, ["metadata"])
-            if status.get("created_at"):
-                status["created_at"] = status["created_at"].isoformat()
-            if status.get("completed_at"):
-                status["completed_at"] = status["completed_at"].isoformat()
-
-            return status
-
-        except Exception as e:
-            logger.error(f"Failed to get benchmark run status: {e}")
-            return None
-        finally:
-            await self._return_connection(conn)
+        result = await self._execute_operation(params=self._build_params(**locals()))
+        if result["success"]:
+            return result["data"]
+        return None
 
     async def get_all_benchmark_runs(
         self, hours: int = 48, benchmark_type: Optional[str] = None
@@ -1303,71 +444,11 @@ class BenchmarkDatabase:
         Returns:
             List of benchmark run records with all fields
         """
-        if not self.enabled:
-            return []
-
-        conn = await self._get_connection()
-        if not conn:
-            return []
-
-        try:
-            # Build query with time filter
-            params = []
-            param_count = 1
-
-            # Build the query with proper INTERVAL syntax
-            time_filter = f"created_at >= NOW() - INTERVAL '{hours} hours'"
-            if benchmark_type:
-                where_sql = f"{time_filter} AND benchmark_type = ${param_count}"
-                params.append(benchmark_type)
-            else:
-                where_sql = time_filter
-
-            query = f"""
-            SELECT
-                run_id,
-                benchmark_type,
-                target_url,
-                api_url,
-                agent_commit_id,
-                created_at,
-                total_tasks,
-                expected_verifications_per_task,
-                expected_programmatic_per_task,
-                completed_stage1,
-                failed_stage1,
-                completed_verifications,
-                completed_programmatic,
-                fully_complete,
-                completed_at,
-                metadata
-            FROM benchmark_runs
-            WHERE {where_sql}
-            ORDER BY created_at DESC
-            """
-
-            results = await conn.fetch(query, *params)
-
-            # Parse JSONB fields and format timestamps
-            runs = []
-            for row in results:
-                run = self._parse_jsonb_fields(row, ["metadata"])
-                if run.get("created_at"):
-                    run["created_at"] = run["created_at"].isoformat()
-                if run.get("completed_at"):
-                    run["completed_at"] = run["completed_at"].isoformat()
-                runs.append(run)
-
-            logger.info(
-                f"Retrieved {len(runs)} benchmark runs from database (last {hours} hours)"
-            )
-            return runs
-
-        except Exception as e:
-            logger.error(f"Failed to get all benchmark runs: {e}")
-            return []
-        finally:
-            await self._return_connection(conn)
+        result = await self._execute_operation(params=self._build_params(**locals()))
+        if result["success"]:
+            return result["data"]
+        logger.error(f"Failed to get all benchmark runs: {result.get('error')}")
+        return []
 
 
 async def safe_track_benchmark(

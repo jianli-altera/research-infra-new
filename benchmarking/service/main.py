@@ -14,20 +14,9 @@ import boto3
 import modal
 from modal import current_function_call_id
 
-from benchmarking.deployment.image import image, image_with_playwright
-from benchmarking.deployment.secret import (
-    anthropic_secret,
-    better_auth_secret,
-    gcs_secret,
-    langsmith_secret,
-    shortcut_secret,
-    vercel_secret,
-)
-from benchmarking.deployment.volume import gcp_test_bucket
 from benchmarking.service.constants import (
     MAX_CONCURRENT_QUERIES,
     SHORTCUT_RUNNER_APP_NAME,
-    VERIFICATION_APP_NAME,
 )
 from benchmarking.service.database import BenchmarkDatabase, safe_track_benchmark
 from benchmarking.type.event import LongcutRunDefinition, TaskDefinition
@@ -41,11 +30,6 @@ logging.basicConfig(
     format="%(asctime)s - %(levelname)s - %(name)s - %(message)s",
     datefmt="%Y-%m-%d %H:%M:%S",
 )
-
-app = modal.App(name=SHORTCUT_RUNNER_APP_NAME)
-# Create a separate app for verification endpoints
-verification_app = modal.App(name=VERIFICATION_APP_NAME)
-proxy = modal.Proxy.from_name("shortcut-benchmark", environment_name="staging")
 
 COOKIE_FILE = "/data/metadata/cookie/cookie.json"
 BASE_QUEUE_NAME = "playwright-runner-queue"
@@ -66,11 +50,7 @@ def get_playwright_queue():
         raise e
 
 
-@app.function(
-    image=image,
-    secrets=[gcs_secret],
-)
-def initialize_playwright_queue():
+def initialize_playwright_queue_impl():
     """
     Initialize the playwright queue with exactly MAX_CONCURRENT_QUERIES tokens.
     This should be run once after deployment via `modal run`.
@@ -162,29 +142,11 @@ def create_fastapi_app(title: str, routers: list):
     Returns:
         FastAPI application instance
     """
-    from contextlib import asynccontextmanager
 
     from fastapi import FastAPI
     from fastapi.middleware.cors import CORSMiddleware
 
-    @asynccontextmanager
-    async def lifespan(app: FastAPI):
-        """FastAPI lifespan - runs once per Modal container"""
-        # Startup: Initialize database pool
-        logging.info(f"🚀 [{title} startup] Initializing database connection pool...")
-        await BenchmarkDatabase.initialize_pool()
-        logging.info(
-            f"✅ [{title} startup] Database pool ready for concurrent requests"
-        )
-
-        yield  # App runs here
-
-        # Shutdown: Close database pool
-        logging.info(f"🛑 [{title} shutdown] Closing database connection pool...")
-        await BenchmarkDatabase.close_pool()
-        logging.info(f"✅ [{title} shutdown] Database pool closed")
-
-    web_app = FastAPI(title=title, lifespan=lifespan)
+    web_app = FastAPI(title=title)
 
     web_app.add_middleware(
         CORSMiddleware,
@@ -224,21 +186,7 @@ def create_fastapi_app(title: str, routers: list):
     return web_app
 
 
-@app.function(
-    image=image,
-    volumes={"/data": gcp_test_bucket},
-    secrets=[gcs_secret],  # For PostgreSQL access
-    min_containers=10,  # Keep 10 containers always warm
-    max_containers=20,  # Cap maximum containers to avoid runaway scaling
-    scaledown_window=600,  # Keep containers alive for 10 minutes after last request
-    proxy=proxy,
-    timeout=1800,  # 30 minutes timeout to handle large golden diff generation
-)
-@modal.concurrent(
-    max_inputs=100, target_inputs=30
-)  # Enable concurrent request handling
-@modal.asgi_app()
-def benchmark_api():
+def create_benchmark_api():
     """
     Main FastAPI app for benchmark operations (excluding learning/verification endpoints).
     Uses FastAPI's lifespan context manager to initialize DB pool once per container.
@@ -259,21 +207,7 @@ def benchmark_api():
     )
 
 
-@verification_app.function(
-    image=image,
-    volumes={"/data": gcp_test_bucket},
-    secrets=[gcs_secret],  # For PostgreSQL access
-    min_containers=5,  # Keep 5 containers always warm for verification
-    max_containers=50,  # Higher max for burst verification loads
-    scaledown_window=300,  # Keep containers alive for 5 minutes after last request
-    proxy=proxy,
-    timeout=1800,  # 30 minutes timeout to handle verification operations
-)
-@modal.concurrent(
-    max_inputs=100, target_inputs=30
-)  # Enable concurrent request handling
-@modal.asgi_app()
-def verification_api():
+def create_verification_api():
     """
     Dedicated FastAPI app for learning/verification endpoints (/verify, /verify-with-file).
     This is separated to allow independent scaling and deployment from the main benchmark API.
@@ -283,24 +217,7 @@ def verification_api():
     return create_fastapi_app(title="Verification API", routers=[learning_router])
 
 
-@app.function(
-    image=image_with_playwright,
-    volumes={"/data": gcp_test_bucket},
-    secrets=[
-        anthropic_secret,
-        vercel_secret,
-        better_auth_secret,
-        shortcut_secret,
-        gcs_secret,
-    ],  # For database access and Playwright automation
-    timeout=1800,  # 30 minutes timeout for AI analysis
-    min_containers=0,
-    max_containers=100,
-    proxy=proxy,
-)
-async def process_golden_diff_for_task(
-    task_id: str,
-) -> dict:
+async def process_golden_diff_for_task_impl(task_id: str) -> dict:
     """
     Complete golden diff pipeline for a single task using AI analysis:
     1. Read file paths from database
@@ -320,7 +237,7 @@ async def process_golden_diff_for_task(
     url = "https://dev.tryshortcut.ai"
     cookie = get_cookie(COOKIE_FILE, url)
     if not cookie:
-        cookie = await renew_cookie.local(url)
+        cookie = await renew_cookie_impl(url)
 
     return await run_golden_diff_for_task(
         task_id, url, cookie, os.getenv("VERCEL_BYPASS_HEADER")
@@ -334,28 +251,17 @@ def get_modal_url():
     )
 
 
-@app.function(
-    image=image_with_playwright,
-    secrets=[
-        anthropic_secret,
-        vercel_secret,
-        better_auth_secret,  # sometimes this may need to fetch cookie, thus need auth secret
-        shortcut_secret,
-        gcs_secret,  # For GCS and PostgreSQL access
-    ],
-    volumes={"/data": gcp_test_bucket},
-    timeout=6000,  # 100 minutes for long-running tasks
-    min_containers=1,
-    max_containers=700,
-    proxy=proxy,
-)
-async def run_shortcut(
+async def run_shortcut_impl(
     task_definition: TaskDefinition,
     url: str | None = None,
-    cookie_file: str = COOKIE_FILE,
+    cookie_file: str | None = None,
     report_task_function: str | None = "report_task",
     existing_run_id: str | None = None,
 ):
+    # Set defaults
+    if cookie_file is None:
+        cookie_file = COOKIE_FILE
+
     # Directory structure constants
     REQUEST_BASE_DIR = f"/data/task/{task_definition.request_id}"
     TASK_DIR = f"{REQUEST_BASE_DIR}/task_{task_definition.task_id}"
@@ -373,7 +279,7 @@ async def run_shortcut(
 
     cookie = get_cookie(cookie_file, url)
     if not cookie:
-        cookie = await renew_cookie.local(url)
+        cookie = await renew_cookie_impl(url)
 
     # Run the shortcut.
     DEFAULT_INPUT_FILE = Path(__file__).parent / "empty_file.xlsx"
@@ -643,6 +549,8 @@ async def run_shortcut(
         if task_definition.programmatic_only:
             print("🔵 Running programmatic validation only (programmatic_only mode)...")
             # For programmatic_only, run unified verification once to get programmatic score
+            from benchmarking.service.app import run_unified_verification
+
             golden_handles = [
                 run_unified_verification.spawn(
                     task_definition=task_definition,
@@ -658,6 +566,9 @@ async def run_shortcut(
             print(
                 f"🔵 RUNNING STAGE 2 VALIDATION ({task_definition.num_verification_runs} runs in parallel)..."
             )
+
+            # Import Modal function for spawning
+            from benchmarking.service.app import run_unified_verification
 
             # Create tasks for parallel execution using Modal's spawn
             for trial_number in range(task_definition.num_verification_runs):
@@ -726,26 +637,15 @@ async def run_shortcut(
     return {"status": "success", "output_file": output_file}
 
 
-@app.function(
-    image=image,
-    secrets=[
-        anthropic_secret,
-        vercel_secret,
-        better_auth_secret,
-        shortcut_secret,
-        gcs_secret,
-    ],
-    volumes={"/data": gcp_test_bucket},
-    timeout=6000,  # if it takes longer than this, it's cooked
-    min_containers=1,
-    max_containers=200,
-    proxy=proxy,
-)
-async def run_longcut(
+async def run_longcut_impl(
     run_definition: LongcutRunDefinition,
-    cookie_file: str = COOKIE_FILE,
+    cookie_file: str | None = None,
     report_task_function: str | None = "report_task",
 ):
+    # Set defaults
+    if cookie_file is None:
+        cookie_file = COOKIE_FILE
+
     run_info = run_definition.model_dump()
     run_info["modal_url"] = get_modal_url()
 
@@ -927,6 +827,9 @@ async def run_longcut(
         f"Spawning {run_definition.num_verification_runs} verification agents for run {run_definition.run_id}"
     )
 
+    # Import Modal function for spawning
+    from benchmarking.service.app import run_unified_verification
+
     verification_results = []
     verification_id = f"{uuid.uuid4().hex[:8]}_vf_{run_definition.timestamp.strftime('%Y%m%d_%H%M%S')}"
 
@@ -949,27 +852,11 @@ async def run_longcut(
     return {"status": "success", "output_file": f"{outdir}/output.xlsx"}
 
 
-@app.function(
-    image=image_with_playwright,
-    secrets=[
-        anthropic_secret,
-        vercel_secret,
-        better_auth_secret,
-        shortcut_secret,
-        gcs_secret,
-        langsmith_secret,
-    ],
-    volumes={"/data": gcp_test_bucket},
-    timeout=3900,  # 65 minutes for long-running tasks
-    min_containers=1,
-    max_containers=100,
-    proxy=proxy,
-)
-async def run_unified_verification(
+async def run_unified_verification_impl(
     # Common parameters
     stage1_output: str | None,
     url: str | None = None,
-    cookie_file: str = COOKIE_FILE,
+    cookie_file: str | None = None,
     report_task_function: str | None = "report_task",
     verifier_run_number: int = 0,
     # Parameters for TaskDefinition (shortcut)
@@ -989,6 +876,10 @@ async def run_unified_verification(
 
     from benchmarking.runners.playwright_runner import ShortcutRunner
     from benchmarking.type.event import ShortcutRunnerResult
+
+    # Set defaults
+    if cookie_file is None:
+        cookie_file = COOKIE_FILE
 
     # Determine which type of run this is
     is_longcut = run_definition is not None
@@ -1092,7 +983,7 @@ async def run_unified_verification(
 
     cookie = get_cookie(cookie_file, url)
     if not cookie and is_shortcut:
-        cookie = await renew_cookie.local(url)
+        cookie = await renew_cookie_impl(url)
 
     # Build the golden validation query
     if is_shortcut:
@@ -1328,15 +1219,7 @@ async def run_unified_verification(
     }
 
 
-@app.function(
-    image=image_with_playwright,
-    secrets=[vercel_secret, better_auth_secret, shortcut_secret],
-    volumes={"/data": gcp_test_bucket},
-)
-async def renew_cookie(
-    url: str,
-    record_video: bool = False,
-):
+async def renew_cookie_impl(url: str, record_video: bool = False):
     """Renew the cookie for the given shortcut url."""
     # Import dependencies
     print(f"🔵 RENEWING COOKIE..., {url}")
@@ -1373,18 +1256,7 @@ async def renew_cookie(
     return cookie
 
 
-@app.function(
-    image=image,
-    secrets=[
-        anthropic_secret,
-        gcs_secret,
-        langsmith_secret,
-    ],
-    volumes={"/data": gcp_test_bucket},
-    timeout=1800,  # 30 minutes max for comparison
-    proxy=proxy,
-)
-async def run_programmatic_verification(
+async def run_programmatic_verification_impl(
     task_definition: TaskDefinition,
     output_file: str,
     input_file: str | None = None,
@@ -1529,22 +1401,7 @@ async def run_programmatic_verification(
         }
 
 
-@app.function(
-    image=image_with_playwright,
-    volumes={"/data": gcp_test_bucket},
-    secrets=[
-        anthropic_secret,
-        vercel_secret,
-        better_auth_secret,
-        shortcut_secret,
-        gcs_secret,
-    ],
-    timeout=1800,
-    min_containers=0,
-    max_containers=100,
-    proxy=proxy,
-)
-async def summarize_programmatic_score(
+async def summarize_programmatic_score_impl(
     output_file: str, golden_file: str, task_definition: TaskDefinition
 ) -> tuple[str, str]:
     """
@@ -1564,7 +1421,7 @@ async def summarize_programmatic_score(
     url = os.environ.get("SHORTCUT_URL", "https://dev.tryshortcut.ai")
     cookie = get_cookie(COOKIE_FILE, url)
     if not cookie:
-        cookie = await renew_cookie.local(url)
+        cookie = await renew_cookie_impl(url)
 
     result = await run_programmatic_diff_summary(
         output_file,

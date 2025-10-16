@@ -1,0 +1,662 @@
+"""
+Database service implementation for centralized database operations.
+This service maintains a single connection pool shared across all callers.
+Modal function registration is in app.py.
+"""
+
+import json
+import logging
+import os
+from typing import Dict, List
+
+import asyncpg
+
+logging.basicConfig(
+    level=logging.INFO,
+    format="%(asctime)s - %(levelname)s - %(name)s - %(message)s",
+    datefmt="%Y-%m-%d %H:%M:%S",
+)
+logger = logging.getLogger(__name__)
+
+
+# Global connection pool
+_pool = None
+
+
+class DatabaseServiceImpl:
+    """Implementation of centralized database service with connection pooling"""
+
+    async def initialize_pool(self):
+        """Initialize the connection pool at container startup"""
+        global _pool
+        if _pool is not None:
+            logger.info("Database pool already initialized")
+            return
+
+        try:
+            logger.info(
+                "Creating async database connection pool at container startup..."
+            )
+            _pool = await asyncpg.create_pool(
+                host="34.169.139.232",
+                port=5432,
+                database="postgres",
+                user="postgres",
+                password=os.getenv("POSTGRES_PASSWORD"),
+                ssl="prefer",
+                min_size=2,
+                max_size=20,
+                command_timeout=60,
+            )
+            logger.info("✅ Async database connection pool created successfully")
+        except Exception as e:
+            logger.error(f"Failed to create connection pool: {e}")
+            raise
+
+    async def close_pool(self):
+        """Close the connection pool at container shutdown"""
+        global _pool
+        if _pool is not None:
+            logger.info("Closing database connection pool...")
+            await _pool.close()
+            _pool = None
+            logger.info("✅ Database connection pool closed")
+
+    @staticmethod
+    def _parse_jsonb_fields(row: dict, jsonb_fields: List[str]) -> dict:
+        """Parse JSONB fields that asyncpg returns as JSON strings"""
+        result = dict(row)
+        for field in jsonb_fields:
+            if field in result and isinstance(result[field], str):
+                try:
+                    result[field] = json.loads(result[field])
+                except (json.JSONDecodeError, TypeError):
+                    if field in [
+                        "tags",
+                        "extracted_ranges",
+                        "supplementary_files",
+                        "ranges_compared",
+                    ]:
+                        result[field] = []
+                    else:
+                        result[field] = {}
+        return result
+
+    async def execute_operation(self, operation: str, params: Dict) -> Dict:
+        """
+        Execute a database operation.
+
+        Args:
+            operation: Name of the operation to execute
+            params: Parameters for the operation
+
+        Returns:
+            Result dictionary with success status and data/error
+        """
+        global _pool
+        if _pool is None:
+            return {"success": False, "error": "Database pool not initialized"}
+
+        try:
+            conn = await _pool.acquire()
+            try:
+                result = await self._execute_operation_impl(conn, operation, params)
+                return {"success": True, "data": result}
+            finally:
+                await _pool.release(conn)
+        except Exception as e:
+            logger.error(f"Database operation '{operation}' failed: {e}")
+            return {"success": False, "error": str(e)}
+
+    async def _execute_operation_impl(self, conn, operation: str, params: Dict):
+        """Internal implementation of database operations - dispatches to specific methods"""
+        logger.info(f"Executing operation: {operation} with params: {params}")
+
+        # Map operations to their handler methods
+        operation_handlers = {
+            # Test Cases Operations
+            "create_test_case": self._create_test_case,
+            "get_test_case": self._get_test_case,
+            "get_all_tags": self._get_all_tags,
+            "get_test_cases_paginated": self._get_test_cases_paginated,
+            "update_test_case": self._update_test_case,
+            "delete_test_case": self._delete_test_case,
+            "delete_test_cases_batch": self._delete_test_cases_batch,
+            "set_test_tags": self._set_test_tags,
+            "get_test_cases_by_ids": self._get_test_cases_by_ids,
+            "get_extracted_ranges": self._get_extracted_ranges,
+            # Score Operations
+            "save_programmatic_score": self._save_programmatic_score,
+            "get_programmatic_scores": self._get_programmatic_scores,
+            # Benchmark Run Tracking Operations
+            "create_benchmark_run": self._create_benchmark_run,
+            "increment_and_check_complete": self._increment_and_check_complete,
+            "get_benchmark_run_status": self._get_benchmark_run_status,
+            "get_all_benchmark_runs": self._get_all_benchmark_runs,
+        }
+
+        handler = operation_handlers.get(operation)
+        if handler is None:
+            raise ValueError(f"Unknown operation: {operation}")
+
+        return await handler(conn, params)
+
+    # Test Cases Operations
+
+    async def _create_test_case(self, conn, params: Dict):
+        test_case = params["test_case"]
+        insert_sql = """
+        INSERT INTO benchmark_test_cases
+        (task_id, user_query, initial_file, reference_file, golden_query,
+         extracted_ranges, golden_query_hash,
+         verifiers_dict, supplementary_files, tags)
+        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+        """
+        await conn.execute(
+            insert_sql,
+            test_case["task_id"],
+            test_case["user_query"],
+            test_case["initial_file"],
+            test_case.get("reference_file", ""),
+            test_case.get("golden_query"),
+            json.dumps(test_case.get("extracted_ranges", [])),
+            test_case.get("golden_query_hash"),
+            json.dumps(
+                test_case.get(
+                    "verifiers_dict",
+                    {"check_content": True, "check_formatting": True},
+                )
+            ),
+            json.dumps(test_case.get("supplementary_files", [])),
+            json.dumps(test_case.get("tags", [])),
+        )
+        return True
+
+    async def _get_test_case(self, conn, params: Dict):
+        result = await conn.fetchrow(
+            """SELECT *,
+               created_at::text as created_at,
+               updated_at::text as updated_at
+               FROM benchmark_test_cases WHERE task_id = $1""",
+            params["task_id"],
+        )
+        if not result:
+            return None
+        return self._parse_jsonb_fields(
+            result,
+            ["tags", "extracted_ranges", "verifiers_dict", "supplementary_files"],
+        )
+
+    async def _get_all_tags(self, conn, params: Dict):
+        results = await conn.fetch("""
+            SELECT DISTINCT jsonb_array_elements_text(tags) as tag
+            FROM benchmark_test_cases
+            ORDER BY tag
+        """)
+        return [row["tag"] for row in results]
+
+    async def _get_test_cases_paginated(self, conn, params: Dict):
+        page = params["page"]
+        page_size = params["page_size"]
+        tags = params.get("tags")
+        search = params.get("search")
+
+        where_clauses = []
+        query_params = []
+        param_count = 1
+
+        if tags and len(tags) > 0:
+            where_clauses.append(f"""EXISTS (
+                SELECT 1 FROM jsonb_array_elements_text(tags) AS tag
+                WHERE tag = ANY(${param_count})
+            )""")
+            query_params.append(tags)
+            param_count += 1
+
+        if search and search.strip():
+            search_pattern = f"%{search.lower()}%"
+            where_clauses.append(f"""(
+                LOWER(task_id) LIKE ${param_count} OR
+                LOWER(user_query) LIKE ${param_count + 1} OR
+                EXISTS (
+                    SELECT 1 FROM jsonb_array_elements_text(tags) AS tag
+                    WHERE LOWER(tag) LIKE ${param_count + 2}
+                )
+            )""")
+            query_params.extend([search_pattern, search_pattern, search_pattern])
+            param_count += 3
+
+        where_clause = ""
+        if where_clauses:
+            where_clause = "WHERE " + " AND ".join(where_clauses)
+
+        offset = (page - 1) * page_size
+        query = f"""
+            SELECT task_id, user_query, initial_file, reference_file, 
+                   golden_query, extracted_ranges, golden_query_hash,
+                   verifiers_dict, supplementary_files, tags, golden_diff,
+                   created_at::text as created_at,
+                   updated_at::text as updated_at
+            FROM benchmark_test_cases
+            {where_clause}
+            ORDER BY benchmark_test_cases.created_at DESC
+            LIMIT ${param_count} OFFSET ${param_count + 1}
+        """
+        query_params.extend([page_size, offset])
+
+        results = await conn.fetch(query, *query_params)
+        return [
+            self._parse_jsonb_fields(
+                row,
+                [
+                    "tags",
+                    "extracted_ranges",
+                    "verifiers_dict",
+                    "supplementary_files",
+                ],
+            )
+            for row in results
+        ]
+
+    async def _update_test_case(self, conn, params: Dict):
+        task_id = params["task_id"]
+        updates = params["updates"]
+
+        update_fields = []
+        query_params = []
+        param_count = 1
+
+        for field in [
+            "user_query",
+            "initial_file",
+            "reference_file",
+            "golden_query",
+            "extracted_ranges",
+            "golden_query_hash",
+            "verifiers_dict",
+            "supplementary_files",
+            "tags",
+            "golden_diff",
+        ]:
+            if field in updates:
+                update_fields.append(f"{field} = ${param_count}")
+                if field in [
+                    "verifiers_dict",
+                    "supplementary_files",
+                    "tags",
+                    "extracted_ranges",
+                ]:
+                    query_params.append(json.dumps(updates[field]))
+                else:
+                    query_params.append(updates[field])
+                param_count += 1
+
+        if not update_fields:
+            return True
+
+        update_sql = f"""
+        UPDATE benchmark_test_cases
+        SET {", ".join(update_fields)}
+        WHERE task_id = ${param_count}
+        """
+        query_params.append(task_id)
+
+        result = await conn.execute(update_sql, *query_params)
+        return result.split()[-1] != "0"
+
+    async def _delete_test_case(self, conn, params: Dict):
+        result = await conn.execute(
+            "DELETE FROM benchmark_test_cases WHERE task_id = $1",
+            params["task_id"],
+        )
+        return result.split()[-1] != "0"
+
+    async def _delete_test_cases_batch(self, conn, params: Dict):
+        task_ids = params["task_ids"]
+        if not task_ids:
+            return {"success": True, "deleted_count": 0, "deleted_ids": []}
+
+        deleted_rows = await conn.fetch(
+            """
+            DELETE FROM benchmark_test_cases
+            WHERE task_id = ANY($1)
+            RETURNING task_id
+            """,
+            task_ids,
+        )
+        deleted_ids = [row["task_id"] for row in deleted_rows]
+        return {
+            "success": True,
+            "deleted_count": len(deleted_ids),
+            "deleted_ids": deleted_ids,
+        }
+
+    async def _set_test_tags(self, conn, params: Dict):
+        task_id = params["task_id"]
+        tags = params["tags"]
+        sanitized_tags = [
+            tag.strip().lower().replace(" ", "_").replace("-", "_")
+            for tag in tags
+            if tag.strip()
+        ]
+
+        result = await conn.execute(
+            "UPDATE benchmark_test_cases SET tags = $1 WHERE task_id = $2",
+            json.dumps(sanitized_tags),
+            task_id,
+        )
+        return result.split()[-1] != "0"
+
+    async def _get_test_cases_by_ids(self, conn, params: Dict):
+        task_ids = params["task_ids"]
+        if not task_ids:
+            return {}
+
+        results = await conn.fetch(
+            """
+            SELECT *,
+            created_at::text as created_at,
+            updated_at::text as updated_at
+            FROM benchmark_test_cases
+            WHERE task_id = ANY($1)
+            """,
+            task_ids,
+        )
+        return {
+            row["task_id"]: self._parse_jsonb_fields(
+                row,
+                [
+                    "tags",
+                    "extracted_ranges",
+                    "verifiers_dict",
+                    "supplementary_files",
+                ],
+            )
+            for row in results
+        }
+
+    async def _get_extracted_ranges(self, conn, params: Dict):
+        result = await conn.fetchrow(
+            """SELECT extracted_ranges, golden_query_hash
+               FROM benchmark_test_cases WHERE task_id = $1""",
+            params["task_id"],
+        )
+        if result:
+            parsed = self._parse_jsonb_fields(result, ["extracted_ranges"])
+            return {
+                "extracted_ranges": parsed.get("extracted_ranges", []),
+                "golden_query_hash": parsed.get("golden_query_hash"),
+            }
+        return None
+
+    # Score Operations
+
+    async def _save_programmatic_score(self, conn, params: Dict):
+        score_data_dict = params["score_data"]
+        verification_type = params["verification_type"]
+
+        insert_sql = """
+        INSERT INTO benchmark_programmatic_scores (
+            score, original_task_id, run_id, trial_number,
+            ranges_compared, golden_query_hash, num_ranges,
+            model, timestamp, execution_time_ms,
+            golden_file, output_file, metadata, verification_type, target_url, tags, annotated_output_file
+        ) VALUES (
+            $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17
+        )
+        """
+
+        ranges = score_data_dict.get("metadata", {}).get("ranges_compared", [])
+        golden_query_hash = score_data_dict.get("metadata", {}).get("golden_query_hash")
+
+        await conn.execute(
+            insert_sql,
+            score_data_dict["score"],
+            score_data_dict["original_task_id"],
+            score_data_dict["request_id"],
+            score_data_dict["trial_number"],
+            json.dumps(ranges) if ranges else None,
+            golden_query_hash,
+            len(ranges) if ranges else 0,
+            score_data_dict["model"],
+            score_data_dict["timestamp"],
+            score_data_dict.get("execution_time_ms"),
+            score_data_dict.get("golden_file"),
+            score_data_dict.get("metadata", {}).get("output_file"),
+            json.dumps(score_data_dict.get("metadata", {})),
+            verification_type if verification_type else "from_range",
+            score_data_dict["target_url"],
+            json.dumps(score_data_dict.get("tags"))
+            if score_data_dict.get("tags")
+            else None,
+            score_data_dict.get("annotated_output_file"),
+        )
+        return True
+
+    async def _get_programmatic_scores(self, conn, params: Dict):
+        task_id = params.get("task_id")
+        run_id = params.get("run_id")
+        limit = params.get("limit", 1000)
+
+        query = """
+        SELECT
+            run_id,
+            original_task_id,
+            original_task_id as task_id,
+            trial_number,
+            score,
+            timestamp,
+            execution_time_ms,
+            verification_type,
+            ranges_compared,
+            metadata,
+            annotated_output_file
+        FROM benchmark_programmatic_scores
+        WHERE 1=1
+        """
+        query_params = []
+        param_count = 1
+
+        if task_id:
+            query += f" AND original_task_id = ${param_count}"
+            query_params.append(task_id)
+            param_count += 1
+
+        if run_id:
+            query += f" AND run_id = ${param_count}"
+            query_params.append(run_id)
+            param_count += 1
+
+        query += f" ORDER BY timestamp DESC LIMIT ${param_count}"
+        query_params.append(limit)
+
+        results = await conn.fetch(query, *query_params)
+
+        results_list = []
+        for row in results:
+            result = self._parse_jsonb_fields(
+                row, ["ranges_compared", "metadata", "tags"]
+            )
+            if result.get("ranges_compared") is None:
+                result["ranges_compared"] = []
+            if result.get("timestamp"):
+                result["timestamp"] = result["timestamp"].isoformat()
+            results_list.append(result)
+
+        return results_list
+
+    # Benchmark Run Tracking Operations
+
+    async def _create_benchmark_run(self, conn, params: Dict):
+        await conn.execute(
+            """
+            INSERT INTO benchmark_runs (
+                run_id, benchmark_type, total_tasks,
+                expected_verifications_per_task, expected_programmatic_per_task,
+                target_url, api_url, agent_commit_id, metadata
+            ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+            """,
+            params["run_id"],
+            params["benchmark_type"],
+            params["total_tasks"],
+            params["expected_verifications_per_task"],
+            params["expected_programmatic_per_task"],
+            params.get("target_url"),
+            params.get("api_url"),
+            params.get("agent_commit_id"),
+            json.dumps(params.get("metadata", {})),
+        )
+        return True
+
+    async def _increment_and_check_complete(self, conn, params: Dict):
+        field = params["field"]
+        increment = params.get("increment", 1)
+        run_id = params["run_id"]
+
+        result = await conn.fetchrow(
+            f"""
+            UPDATE benchmark_runs
+            SET {field} = {field} + $1
+            WHERE run_id = $2
+            RETURNING
+                benchmark_type,
+                total_tasks,
+                completed_stage1,
+                failed_stage1,
+                expected_verifications_per_task,
+                expected_programmatic_per_task,
+                completed_verifications,
+                completed_programmatic,
+                fully_complete
+            """,
+            increment,
+            run_id,
+        )
+
+        if not result:
+            return {"newly_complete": False}
+
+        benchmark_type = result["benchmark_type"]
+        total_tasks = result["total_tasks"]
+        completed_stage1 = result["completed_stage1"]
+        failed_stage1 = result["failed_stage1"]
+        expected_vf_per_task = result["expected_verifications_per_task"]
+        expected_prog_per_task = result["expected_programmatic_per_task"]
+        completed_vf = result["completed_verifications"]
+        completed_prog = result["completed_programmatic"]
+        was_complete = result["fully_complete"]
+
+        if benchmark_type == "external":
+            expected_vf_total = total_tasks * expected_vf_per_task
+            expected_prog_total = total_tasks * expected_prog_per_task
+            all_vf_done = completed_vf >= expected_vf_total
+            all_prog_done = completed_prog >= expected_prog_total
+            is_now_complete = all_vf_done and all_prog_done
+        else:
+            all_stage1_done = (completed_stage1 + failed_stage1) >= total_tasks
+            expected_vf_total = completed_stage1 * expected_vf_per_task
+            expected_prog_total = completed_stage1 * expected_prog_per_task
+            all_vf_done = completed_vf >= expected_vf_total
+            all_prog_done = completed_prog >= expected_prog_total
+            is_now_complete = all_stage1_done and all_vf_done and all_prog_done
+
+        newly_complete = False
+        if is_now_complete and not was_complete:
+            await conn.execute(
+                """
+                UPDATE benchmark_runs
+                SET fully_complete = TRUE, completed_at = CURRENT_TIMESTAMP
+                WHERE run_id = $1
+                """,
+                run_id,
+            )
+            newly_complete = True
+
+        return {"newly_complete": newly_complete}
+
+    async def _get_benchmark_run_status(self, conn, params: Dict):
+        result = await conn.fetchrow(
+            """
+            SELECT
+                run_id,
+                benchmark_type,
+                target_url,
+                api_url,
+                agent_commit_id,
+                created_at,
+                total_tasks,
+                expected_verifications_per_task,
+                expected_programmatic_per_task,
+                completed_stage1,
+                failed_stage1,
+                completed_verifications,
+                completed_programmatic,
+                fully_complete,
+                completed_at,
+                metadata
+            FROM benchmark_runs
+            WHERE run_id = $1
+            """,
+            params["run_id"],
+        )
+
+        if not result:
+            return None
+
+        status = self._parse_jsonb_fields(result, ["metadata"])
+        if status.get("created_at"):
+            status["created_at"] = status["created_at"].isoformat()
+        if status.get("completed_at"):
+            status["completed_at"] = status["completed_at"].isoformat()
+
+        return status
+
+    async def _get_all_benchmark_runs(self, conn, params: Dict):
+        hours = params.get("hours", 48)
+        benchmark_type = params.get("benchmark_type")
+
+        query_params = []
+        param_count = 1
+
+        time_filter = f"created_at >= NOW() - INTERVAL '{hours} hours'"
+        if benchmark_type:
+            where_sql = f"{time_filter} AND benchmark_type = ${param_count}"
+            query_params.append(benchmark_type)
+        else:
+            where_sql = time_filter
+
+        query = f"""
+        SELECT
+            run_id,
+            benchmark_type,
+            target_url,
+            api_url,
+            agent_commit_id,
+            created_at,
+            total_tasks,
+            expected_verifications_per_task,
+            expected_programmatic_per_task,
+            completed_stage1,
+            failed_stage1,
+            completed_verifications,
+            completed_programmatic,
+            fully_complete,
+            completed_at,
+            metadata
+        FROM benchmark_runs
+        WHERE {where_sql}
+        ORDER BY created_at DESC
+        """
+
+        results = await conn.fetch(query, *query_params)
+
+        runs = []
+        for row in results:
+            run = self._parse_jsonb_fields(row, ["metadata"])
+            if run.get("created_at"):
+                run["created_at"] = run["created_at"].isoformat()
+            if run.get("completed_at"):
+                run["completed_at"] = run["completed_at"].isoformat()
+            runs.append(run)
+
+        return runs
