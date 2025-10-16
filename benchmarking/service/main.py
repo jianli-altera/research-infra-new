@@ -549,10 +549,11 @@ async def run_shortcut_impl(
         if task_definition.programmatic_only:
             print("🔵 Running programmatic validation only (programmatic_only mode)...")
             # For programmatic_only, run unified verification once to get programmatic score
-            from benchmarking.service.app import run_unified_verification
 
             golden_handles = [
-                run_unified_verification.spawn(
+                modal.Function.from_name(
+                    SHORTCUT_RUNNER_APP_NAME, "run_unified_verification"
+                ).spawn(
                     task_definition=task_definition,
                     stage1_output=result.output_file,
                     url=url,
@@ -567,16 +568,15 @@ async def run_shortcut_impl(
                 f"🔵 RUNNING STAGE 2 VALIDATION ({task_definition.num_verification_runs} runs in parallel)..."
             )
 
-            # Import Modal function for spawning
-            from benchmarking.service.app import run_unified_verification
-
             # Create tasks for parallel execution using Modal's spawn
             for trial_number in range(task_definition.num_verification_runs):
                 print(
                     f"🔵 Spawning verification {trial_number + 1}/{task_definition.num_verification_runs}..."
                 )
                 # Use spawn for non-blocking parallel execution
-                handle = run_unified_verification.spawn(
+                handle = modal.Function.from_name(
+                    SHORTCUT_RUNNER_APP_NAME, "run_unified_verification"
+                ).spawn(
                     task_definition=task_definition,
                     stage1_output=result.output_file,
                     url=url,
@@ -827,15 +827,14 @@ async def run_longcut_impl(
         f"Spawning {run_definition.num_verification_runs} verification agents for run {run_definition.run_id}"
     )
 
-    # Import Modal function for spawning
-    from benchmarking.service.app import run_unified_verification
-
     verification_results = []
     verification_id = f"{uuid.uuid4().hex[:8]}_vf_{run_definition.timestamp.strftime('%Y%m%d_%H%M%S')}"
 
     for v in range(run_definition.num_verification_runs):
         verification_results.append(
-            run_unified_verification.spawn(
+            modal.Function.from_name(
+                SHORTCUT_RUNNER_APP_NAME, "run_unified_verification"
+            ).spawn(
                 run_definition=run_definition,
                 stage1_output=f"{outdir}/output.xlsx",  # Will use stage1_dir/output.xlsx for longcut
                 stage1_dir=outdir,
