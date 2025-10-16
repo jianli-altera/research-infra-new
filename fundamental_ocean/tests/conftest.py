@@ -34,11 +34,13 @@ REMOVING THIS FILE WOULD BREAK:
 - Database transaction testing
 """
 
-import pytest
 import uuid
+
+import pytest
+
 from fundamental_ocean import Ocean
-from fundamental_ocean.db.database import Database
 from fundamental_ocean.core.config import OceanConfig
+from fundamental_ocean.db.database import Database
 
 
 @pytest.fixture(scope="session")
@@ -54,7 +56,10 @@ def ocean():
         def test_create_execution(self, ocean, test_execution_data):
             result = ocean.executions.create(execution)
     """
-    return Ocean()
+    ocean_instance = Ocean()
+    yield ocean_instance
+    # Clean up connection after all tests complete
+    ocean_instance.close()
 
 
 @pytest.fixture(scope="function")

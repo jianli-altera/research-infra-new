@@ -555,66 +555,65 @@ async def write_programmatic_verification_to_ocean(
         True if write was successful, False otherwise
     """
     try:
-        ocean = Ocean()
+        with Ocean() as ocean:
+            # Query Ocean to verify execution exists
+            executions = ocean.executions.get(execution_id=ocean_execution_id)
 
-        # Query Ocean to verify execution exists
-        executions = ocean.executions.get(execution_id=ocean_execution_id)
+            if not executions:
+                logging.warning(
+                    f"No execution found in Ocean for execution_id={ocean_execution_id}"
+                )
+                return False
 
-        if not executions:
-            logging.warning(
-                f"No execution found in Ocean for execution_id={ocean_execution_id}"
+            # Build comprehensive metadata
+            verification_metadata = {
+                # From TaskDefinition
+                "task_description": score_data.task_description,
+                "trial_number": score_data.trial_number,
+                "num_verification_runs": score_data.num_verification_runs,
+                "spreadsheet_template_file": score_data.spreadsheet_template_file,
+                "reference_data_files": score_data.reference_data_files,
+                "model": score_data.model,
+                "tags": score_data.tags,
+                "programmatic_only": score_data.programmatic_only,
+                # Optional fields
+                "agent_commit_id": score_data.agent_commit_id,
+                "agent_mode": score_data.agent_mode,
+                "golden_file": score_data.golden_file,
+                "golden_query": score_data.golden_query,
+                "golden_diff": score_data.golden_diff,
+                "verification_script_path": score_data.verification_script_path,
+                # From verification result
+                "verifier_run_number": score_data.verifier_run_number,
+                "target_url": score_data.target_url,
+                "annotated_output_file": score_data.annotated_output_file,
+                "verification_method": result.verification_type,
+            }
+
+            # Merge with existing metadata
+            if score_data.metadata:
+                verification_metadata.update(score_data.metadata)
+
+            # Create verification object
+            verification = VerificationResult(
+                verification_id=f"verification_prog_{score_data.task_id}_{score_data.request_id}_{uuid.uuid4().hex[:8]}",
+                task_id=score_data.task_id,
+                benchmark_run_id=score_data.request_id,
+                type="programmatic",
+                score=score_data.score,
+                reason=score_data.golden_reason,
+                ended_at=str(score_data.timestamp),
+                duration_ms=score_data.execution_time_ms,
+                metadata=verification_metadata,
             )
-            return False
 
-        # Build comprehensive metadata
-        verification_metadata = {
-            # From TaskDefinition
-            "task_description": score_data.task_description,
-            "trial_number": score_data.trial_number,
-            "num_verification_runs": score_data.num_verification_runs,
-            "spreadsheet_template_file": score_data.spreadsheet_template_file,
-            "reference_data_files": score_data.reference_data_files,
-            "model": score_data.model,
-            "tags": score_data.tags,
-            "programmatic_only": score_data.programmatic_only,
-            # Optional fields
-            "agent_commit_id": score_data.agent_commit_id,
-            "agent_mode": score_data.agent_mode,
-            "golden_file": score_data.golden_file,
-            "golden_query": score_data.golden_query,
-            "golden_diff": score_data.golden_diff,
-            "verification_script_path": score_data.verification_script_path,
-            # From verification result
-            "verifier_run_number": score_data.verifier_run_number,
-            "target_url": score_data.target_url,
-            "annotated_output_file": score_data.annotated_output_file,
-            "verification_method": result.verification_type,
-        }
+            # Add verification to execution
+            ocean.executions.add_verifications(ocean_execution_id, [verification])
 
-        # Merge with existing metadata
-        if score_data.metadata:
-            verification_metadata.update(score_data.metadata)
-
-        # Create verification object
-        verification = VerificationResult(
-            verification_id=f"verification_prog_{score_data.task_id}_{score_data.request_id}_{uuid.uuid4().hex[:8]}",
-            task_id=score_data.task_id,
-            benchmark_run_id=score_data.request_id,
-            type="programmatic",
-            score=score_data.score,
-            reason=score_data.golden_reason,
-            ended_at=str(score_data.timestamp),
-            duration_ms=score_data.execution_time_ms,
-            metadata=verification_metadata,
-        )
-
-        # Add verification to execution
-        ocean.executions.add_verifications(ocean_execution_id, [verification])
-
-        logging.info(
-            f"Successfully wrote programmatic verification {verification.verification_id} to Ocean"
-        )
-        return True
+            logging.info(
+                f"Successfully wrote programmatic verification {verification.verification_id} to Ocean"
+            )
+            return True
 
     except Exception:
         logging.error(

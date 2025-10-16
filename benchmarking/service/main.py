@@ -554,8 +554,6 @@ async def run_shortcut(
     ocean_execution_id = None
     try:
         print("🔵 Writing execution and verifications to Ocean...")
-        ocean = Ocean()
-
         # Calculate duration from actual timing or use result's reported duration
         if hasattr(result, "total_time_ms") and result.total_time_ms:
             duration_ms = result.total_time_ms
@@ -576,28 +574,20 @@ async def run_shortcut(
         }
         if hasattr(result, "share_link") and result.share_link:
             execution_metadata["share_link"] = result.share_link
+            # Build execution context
+            execution_context = {
+                "url": url,
+                "tags": task_definition.tags if task_definition.tags else [],
+                "agent_commit_id": task_definition.agent_commit_id
+                if task_definition.agent_commit_id
+                else None,
+            }
 
-        # Add agent trace and model to execution metadata
-        agent_trace = AgentTrace(
-            agent_name="shortcut",
-            model=task_definition.model,
-            message_history=result.conversation_parts,
-        )
-
-        # Build execution context
-        execution_context = {
-            "url": url,
-            "tags": task_definition.tags if task_definition.tags else [],
-            "agent_commit_id": task_definition.agent_commit_id
-            if task_definition.agent_commit_id
-            else None,
-        }
-
-        # Create BenchmarkExecution model
-        # Collect all output files created during execution
-        output_files = []
-        if result.output_file:
-            output_files.append(result.output_file)
+            # Create BenchmarkExecution model
+            # Collect all output files created during execution
+            output_files = []
+            if result.output_file:
+                output_files.append(result.output_file)
 
         # Add task metadata files
         task_json = f"{REQUEST_BASE_DIR}/task_{task_definition.task_id}.json"
@@ -611,26 +601,34 @@ async def run_shortcut(
 
         logging.info(f"Output files to write to Ocean: {output_files}")
 
-        # Create BenchmarkExecution model for the ocean write
-        execution = BenchmarkExecution(
-            agent_trace=agent_trace,
-            benchmark_run_id=task_definition.request_id,
-            task_id=task_definition.original_task_id,
-            output_files=output_files,
-            code_execution_environment="spreadjs",
-            started_at=str(execution_start_time),
-            ended_at=str(execution_end_time),
-            duration_ms=duration_ms,
-            metadata=execution_metadata,
-            execution_context=execution_context,
-        )
+        with Ocean() as ocean:
+            # Add agent trace and model to execution metadata
+            agent_trace = AgentTrace(
+                agent_name="shortcut",
+                model=task_definition.model,
+                message_history=result.conversation_parts,
+            )
 
-        # Write to Ocean
-        created = ocean.executions.create(execution)
-        ocean_execution_id = created.id
-        print(
-            f"🔵 Successfully wrote to Ocean: execution ID {ocean_execution_id}, no verifications yet"
-        )
+            # Create BenchmarkExecution model for the ocean write
+            execution = BenchmarkExecution(
+                agent_trace=agent_trace,
+                benchmark_run_id=task_definition.request_id,
+                task_id=task_definition.original_task_id,
+                output_files=output_files,
+                code_execution_environment="spreadjs",
+                started_at=str(execution_start_time),
+                ended_at=str(execution_end_time),
+                duration_ms=duration_ms,
+                metadata=execution_metadata,
+                execution_context=execution_context,
+            )
+
+            # Write to Ocean
+            created = ocean.executions.create(execution)
+            ocean_execution_id = created.id
+            print(
+                f"🔵 Successfully wrote to Ocean: execution ID {ocean_execution_id}, no verifications yet"
+            )
 
     except Exception as e:
         print(f"⚠️ Failed to write to Ocean: {e}")

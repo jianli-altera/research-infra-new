@@ -115,9 +115,9 @@ def retrieve_traces_for_benchmark(
 
     # Step 0: Check if benchmark_run_id already exists in database (skip if local mode)
     if not local:
-        ocean = Ocean()
-        if check_benchmark_exists(ocean, benchmark_id):
-            return True
+        with Ocean() as ocean:
+            if check_benchmark_exists(ocean, benchmark_id):
+                return True
 
     # Handle different flows based on benchmark type
     if is_longcut:
@@ -277,8 +277,8 @@ ocean db executions --filter "t.benchmark_run_id = '{benchmark_id}'" --format js
     print(f"\n✅ Successfully retrieved all data for benchmark: {benchmark_id}")
 
     # Show summary
-    ocean = Ocean()
-    show_benchmark_summary(ocean, benchmark_id)
+    with Ocean() as ocean:
+        show_benchmark_summary(ocean, benchmark_id)
 
     return True
 
@@ -368,8 +368,8 @@ def finalize_benchmark_import(
     print(f"\n✅ Successfully retrieved all data for benchmark: {benchmark_id}")
 
     # Step 6: Show summary
-    ocean = Ocean()
-    show_benchmark_summary(ocean, benchmark_id)
+    with Ocean() as ocean:
+        show_benchmark_summary(ocean, benchmark_id)
 
     return True
 

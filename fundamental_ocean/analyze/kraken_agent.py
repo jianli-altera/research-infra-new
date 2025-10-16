@@ -9,19 +9,21 @@ multi-agent workflow with proper handoffs between agents, running on Modal.
 from __future__ import annotations
 
 import logging
-from typing import Dict, List, Optional, TypedDict, Annotated
 import traceback
-from langchain_core.messages import BaseMessage, HumanMessage, AIMessage
+from typing import Annotated, List, Optional, TypedDict
+
 from langchain_anthropic import ChatAnthropic
-from langgraph.graph import StateGraph, END
+from langchain_core.messages import BaseMessage
 from langgraph.checkpoint.memory import MemorySaver
+from langgraph.graph import END, StateGraph
 from langgraph.graph.message import add_messages
 from langsmith import traceable
 
+from fundamental_ocean.analyze.agent_tools import FileType
+from fundamental_ocean.analyze.report_agent_loop import ReportGenerationAgentLoop
+
 # Import the agent loops
 from fundamental_ocean.analyze.research_agent_loop import ResearchAgentLoop
-from fundamental_ocean.analyze.report_agent_loop import ReportGenerationAgentLoop
-from fundamental_ocean.analyze.agent_tools import FileType
 
 logger = logging.getLogger(__name__)
 
@@ -131,7 +133,9 @@ class KrakenAgent:
             return state
 
     @traceable(name="Report Phase", run_type="chain")
-    def _report_phase(self, state: KrakenAgentState, command_type: str = "query") -> KrakenAgentState:
+    def _report_phase(
+        self, state: KrakenAgentState, command_type: str = "query"
+    ) -> KrakenAgentState:
         """Execute the report generation phase."""
         try:
             logger.info("Starting report generation phase...")
@@ -143,7 +147,7 @@ class KrakenAgent:
                 "sections": ["executive_summary", "key_findings", "task_context"],
                 "max_length": 2000,
                 "focus": "concise",
-                "strict_sections": True
+                "strict_sections": True,
             }
 
             # Execute the report generation loop
@@ -153,7 +157,7 @@ class KrakenAgent:
                 output_mode=output_mode,
                 benchmark_run_id=state["benchmark_run_id"],
                 task_id=state["task_id"],
-                command_type=command_type
+                command_type=command_type,
             )
 
             # Update state with report content - extract from state object
@@ -171,33 +175,34 @@ class KrakenAgent:
             state["report_content"] = f"Report generation failed: {str(e)}"
             return state
 
-
     @traceable(name="Summary Analysis Workflow", run_type="chain")
     def _run_summary_analysis(self, benchmark_run_id: str) -> str:
         """Run SQL templates deterministically and save results."""
         try:
-            from fundamental_ocean.analyze.constants import SQL_TEMPLATES
             from fundamental_ocean.analyze.agent_tools import TOOLS
+            from fundamental_ocean.analyze.constants import SQL_TEMPLATES
 
             all_results = []
 
-            import_result = TOOLS["run_code"].invoke({
-                "code": "from fundamental_ocean.core.ocean import Ocean"
-            })
+            import_result = TOOLS["run_code"].invoke(
+                {"code": "from fundamental_ocean.core.ocean import Ocean"}
+            )
 
             # Create Ocean instance
-            ocean_result = TOOLS["run_code"].invoke({
-                "code": "ocean = Ocean()"
-            })
+            ocean_result = TOOLS["run_code"].invoke({"code": "ocean = Ocean()"})
 
             for template_name, template_query in SQL_TEMPLATES.items():
                 # Format the query with benchmark_run_id
-                formatted_query = template_query.format(benchmark_run_id=benchmark_run_id)
+                formatted_query = template_query.format(
+                    benchmark_run_id=benchmark_run_id
+                )
 
                 # Execute the SQL query
-                sql_result = TOOLS["run_code"].invoke({
-                    "code": f"ocean.db.execute({formatted_query.replace(chr(10), ' ')!r})"
-                })
+                sql_result = TOOLS["run_code"].invoke(
+                    {
+                        "code": f"ocean.db.execute({formatted_query.replace(chr(10), ' ')!r})"
+                    }
+                )
 
                 # Clean up the result - remove "Stdout:" prefix if present
                 cleaned_result = sql_result
@@ -208,19 +213,22 @@ class KrakenAgent:
                 template_result = {
                     "template_name": template_name,
                     "query": formatted_query,
-                    "result": cleaned_result
+                    "result": cleaned_result,
                 }
                 all_results.append(template_result)
 
             # Create JSON content with all results
             import json
+
             json_content = json.dumps(all_results, indent=2)
 
-            save_result = TOOLS["write_file"].invoke({
-                "content": json_content,
-                "directory": benchmark_run_id,
-                "file_type": FileType.DATA
-            })
+            save_result = TOOLS["write_file"].invoke(
+                {
+                    "content": json_content,
+                    "directory": benchmark_run_id,
+                    "file_type": FileType.DATA,
+                }
+            )
 
             return f"Benchmark summary analysis completed with {len(SQL_TEMPLATES)} templates: {save_result}"
 
@@ -233,47 +241,58 @@ class KrakenAgent:
         try:
             from fundamental_ocean.analyze.agent_tools import TOOLS
 
-            logger.info(f"Running task analysis for task_id: {task_id}, benchmark_run_id: {benchmark_run_id}")
+            logger.info(
+                f"Running task analysis for task_id: {task_id}, benchmark_run_id: {benchmark_run_id}"
+            )
 
-            import_result = TOOLS["run_code"].invoke({
-                "code": "from fundamental_ocean.core.ocean import Ocean"
-            })
+            import_result = TOOLS["run_code"].invoke(
+                {"code": "from fundamental_ocean.core.ocean import Ocean"}
+            )
 
             # Create Ocean instance
-            ocean_result = TOOLS["run_code"].invoke({
-                "code": "ocean = Ocean()"
-            })
+            ocean_result = TOOLS["run_code"].invoke({"code": "ocean = Ocean()"})
 
             # Query executions for the specific task
-            executions = TOOLS["run_code"].invoke({
-                "code": f"ocean.executions.query(benchmark_run_id='{benchmark_run_id}', task_id='{task_id}')"
-            })
+            executions = TOOLS["run_code"].invoke(
+                {
+                    "code": f"ocean.executions.query(benchmark_run_id='{benchmark_run_id}', task_id='{task_id}')"
+                }
+            )
 
             # Workaround to adjust runs for multiple trials
             if "[]" in executions:
                 task_id += "_run_1"
-                executions = TOOLS["run_code"].invoke({
-                    "code": f"ocean.executions.query(benchmark_run_id='{benchmark_run_id}', task_id='{task_id}')"
-                })
+                executions = TOOLS["run_code"].invoke(
+                    {
+                        "code": f"ocean.executions.query(benchmark_run_id='{benchmark_run_id}', task_id='{task_id}')"
+                    }
+                )
 
             logger.info(f"Executions: {executions}")
 
-            save_result = TOOLS["write_file"].invoke({
-                "content": executions,
-                "directory": benchmark_run_id,
-                "file_type": FileType.DATA,
-                "task_id": task_id
-            })
+            save_result = TOOLS["write_file"].invoke(
+                {
+                    "content": executions,
+                    "directory": benchmark_run_id,
+                    "file_type": FileType.DATA,
+                    "task_id": task_id,
+                }
+            )
 
             return f"Task analysis completed for task {task_id}: {save_result}"
 
         except Exception as e:
             return f"Error running task analysis templates: {str(e)}"
 
-
-    def process_with_command(self, instruction: str, command: str = "research", benchmark_run_id: str = "unknown_benchmark", task_id: str = "unknown_task") -> str:
+    def process_with_command(
+        self,
+        instruction: str,
+        command: str = "research",
+        benchmark_run_id: str = "unknown_benchmark",
+        task_id: str = "unknown_task",
+    ) -> str:
         """
-        Process with command routing - handles summary/benchmark-task commands directly, 
+        Process with command routing - handles summary/benchmark-task commands directly,
         then routes to report agent. For other commands, routes to research agent.
         """
         try:
@@ -290,7 +309,7 @@ class KrakenAgent:
                     "task_id": task_id,
                     "research_findings": [],
                     "report_content": "",
-                    "current_phase": "research"
+                    "current_phase": "research",
                 }
                 result_state = self._report_phase(state, "summary")
                 return result_state.get("report_content", "Report generation failed")
@@ -308,7 +327,7 @@ class KrakenAgent:
                     "task_id": task_id,
                     "research_findings": [],
                     "report_content": "",
-                    "current_phase": "research"
+                    "current_phase": "research",
                 }
                 result_state = self._report_phase(state, "benchmark-task")
                 return result_state.get("report_content", "Report generation failed")
@@ -316,13 +335,17 @@ class KrakenAgent:
             else:
                 # Route to unified LangGraph workflow for other commands
                 logger.info(f"Routing to LangGraph workflow for command: {command}")
-                return self._execute_langgraph_workflow(instruction, command, benchmark_run_id, task_id)
+                return self._execute_langgraph_workflow(
+                    instruction, command, benchmark_run_id, task_id
+                )
 
         except Exception as e:
             logger.error(f"Error in process_with_command: {e}")
             return f"Error: {str(e)}"
 
-    def _execute_langgraph_workflow(self, instruction: str, command: str, benchmark_run_id: str, task_id: str) -> str:
+    def _execute_langgraph_workflow(
+        self, instruction: str, command: str, benchmark_run_id: str, task_id: str
+    ) -> str:
         """Execute the full LangGraph workflow for research commands."""
         try:
             # Initialize state for the workflow
@@ -334,7 +357,7 @@ class KrakenAgent:
                 "research_findings": [],
                 "report_content": "",
                 "current_phase": "research",
-                "final_output": None
+                "final_output": None,
             }
 
             # Execute the full workflow
@@ -351,6 +374,10 @@ class KrakenAgent:
         """Process a summary analysis (runs deterministic SQL templates)."""
         return self.process_with_command(instruction, "summary", benchmark_run_id)
 
-    def task_process(self, instruction: str, benchmark_run_id: str, task_id: str) -> str:
+    def task_process(
+        self, instruction: str, benchmark_run_id: str, task_id: str
+    ) -> str:
         """Process a task-specific analysis."""
-        return self.process_with_command(instruction, "benchmark-task", benchmark_run_id, task_id)
+        return self.process_with_command(
+            instruction, "benchmark-task", benchmark_run_id, task_id
+        )

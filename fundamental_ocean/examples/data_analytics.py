@@ -9,10 +9,11 @@ uv run fundamental_ocean/examples/data_analytics.py --benchmark-run-id benchmark
 """
 
 import json
-from collections import defaultdict, Counter
-from datetime import datetime
-from typing import Dict, List, Any
 import statistics
+from collections import Counter, defaultdict
+from datetime import datetime
+from typing import Any, Dict, List
+
 from rich.console import Console
 from rich.table import Table
 
@@ -25,7 +26,6 @@ class BenchmarkAnalytics:
 
     def __init__(self, benchmark_run_id: str):
         self.benchmark_run_id = benchmark_run_id
-        self.ocean = Ocean()
         self.console = Console()
         self.executions: List[BenchmarkExecution] = []
 
@@ -35,16 +35,15 @@ class BenchmarkAnalytics:
             f"[blue]Fetching executions for benchmark run: {self.benchmark_run_id}[/blue]"
         )
 
-        # Get count first
-        total_count = self.ocean.executions.count(
-            benchmark_run_id=self.benchmark_run_id
-        )
-        self.console.print(f"[green]Total executions found: {total_count}[/green]")
+        with Ocean() as ocean:
+            # Get count first
+            total_count = ocean.executions.count(benchmark_run_id=self.benchmark_run_id)
+            self.console.print(f"[green]Total executions found: {total_count}[/green]")
 
-        # Fetch all executions
-        self.executions = self.ocean.executions.query(
-            benchmark_run_id=self.benchmark_run_id
-        )
+            # Fetch all executions
+            self.executions = ocean.executions.query(
+                benchmark_run_id=self.benchmark_run_id
+            )
 
     def analyze_message_history(self) -> Dict[str, Any]:
         """Analyze message history across all traces."""
@@ -581,48 +580,49 @@ def main():
 
     if args.list_runs:
         # List available benchmark runs
-        ocean = Ocean()
-        console = Console()
+        with Ocean() as ocean:
+            console = Console()
 
-        # Query for unique benchmark runs
-        runs = ocean.db.execute("""
-            SELECT DISTINCT benchmark_run_id, COUNT(*) as execution_count, 
-                   MIN(started_at) as first_execution, MAX(started_at) as last_execution
-            FROM traces 
-            WHERE benchmark_run_id IS NOT NULL 
-            GROUP BY benchmark_run_id 
-            ORDER BY last_execution DESC 
-            LIMIT 20
-        """)
+            # Query for unique benchmark runs
+            runs = ocean.db.execute("""
+                SELECT DISTINCT benchmark_run_id, COUNT(*) as execution_count, 
+                       MIN(started_at) as first_execution, MAX(started_at) as last_execution
+                FROM traces 
+                WHERE benchmark_run_id IS NOT NULL 
+                GROUP BY benchmark_run_id 
+                ORDER BY last_execution DESC 
+                LIMIT 20
+            """)
 
-        if runs:
-            console.print("\n[bold blue]Available Benchmark Runs:[/bold blue]")
-            table = Table(show_header=True, header_style="bold magenta")
-            table.add_column("Benchmark Run ID", style="cyan")
-            table.add_column("Executions", style="white")
-            table.add_column("First Execution", style="white")
-            table.add_column("Last Execution", style="white")
+            if runs:
+                console.print("\n[bold blue]Available Benchmark Runs:[/bold blue]")
+                table = Table(show_header=True, header_style="bold magenta")
+                table.add_column("Benchmark Run ID", style="cyan")
+                table.add_column("Executions", style="white")
+                table.add_column("First Execution", style="white")
+                table.add_column("Last Execution", style="white")
 
-            for run in runs:
-                # Show full benchmark run ID
-                table.add_row(
-                    run["benchmark_run_id"],
-                    str(run["execution_count"]),
-                    str(run["first_execution"])[:19]
-                    if run["first_execution"]
-                    else "N/A",
-                    str(run["last_execution"])[:19] if run["last_execution"] else "N/A",
-                )
+                for run in runs:
+                    # Show full benchmark run ID
+                    table.add_row(
+                        run["benchmark_run_id"],
+                        str(run["execution_count"]),
+                        str(run["first_execution"])[:19]
+                        if run["first_execution"]
+                        else "N/A",
+                        str(run["last_execution"])[:19]
+                        if run["last_execution"]
+                        else "N/A",
+                    )
 
-            console.print(table)
-        else:
-            console.print("[red]No benchmark runs found in the database.[/red]")
+                console.print(table)
+            else:
+                console.print("[red]No benchmark runs found in the database.[/red]")
         return
-
-    analytics = BenchmarkAnalytics(args.benchmark_run_id)
 
     # Export message history if requested
     if args.export_messages:
+        analytics = BenchmarkAnalytics(args.benchmark_run_id)
         analytics.fetch_executions()
         if analytics.executions:
             messages_data = []
@@ -645,7 +645,7 @@ def main():
 
             console = Console()
             console.print(f"\n[green]✓ Message history exported to: {filename}[/green]")
-            return
+        return
 
     analytics = BenchmarkAnalytics(args.benchmark_run_id)
     analytics.run()

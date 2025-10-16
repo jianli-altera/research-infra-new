@@ -1,5 +1,6 @@
 """Main Ocean class that coordinates all functionality."""
 
+import warnings
 from pathlib import Path
 from typing import Any, Dict, Optional
 
@@ -249,6 +250,17 @@ class Ocean:
         """Close all connections."""
         if self._database:
             self._database.disconnect()
+
+    def __del__(self):
+        """Destructor to warn about unclosed connections."""
+        if self._database and self._database.conn:
+            warnings.warn(
+                "Ocean connection not properly closed. Use 'with Ocean() as ocean:' "
+                "or explicitly call ocean.close()",
+                ResourceWarning,
+                stacklevel=2,
+            )
+            self.close()
 
     def __enter__(self):
         """Context manager entry."""

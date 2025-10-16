@@ -35,14 +35,13 @@ uv venv && source .venv/bin/activate && uv sync
 ```python
 from fundamental_ocean import Ocean
 
-ocean = Ocean()
-
-# Query executions with type-safe models
-executions = ocean.executions.query(
-    benchmark_run_id="abc123",
-    min_score=8.0,
-    limit=10
-)
+with ocean as Ocean():
+    # Query executions with type-safe models
+    executions = ocean.executions.query(
+        benchmark_run_id="abc123",
+        min_score=8.0,
+        limit=10
+    )
 
 for exec in executions:
     print(f"{exec.task_id}: {exec.agent_trace.model}")

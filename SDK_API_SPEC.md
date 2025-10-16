@@ -56,25 +56,24 @@ Execute raw SQL and return results as list of dicts (no model conversion).
 ```python
 from fundamental_ocean import Ocean
 
-ocean = Ocean()
-
 # Raw SQL with full control
-results = ocean.db.execute("""
-    SELECT
-        t.id,
-        t.task_id,
-        at.langgraph_trace->'metadata'->>'client_id' as client_id,
-        AVG(vr.score) as avg_score
-    FROM traces t
-    JOIN agent_traces at ON t.agent_trace_id = at.id
-    LEFT JOIN verification_results vr ON t.id = vr.trace_id
-    WHERE t.benchmark_run_id = %s
-    GROUP BY t.id, t.task_id, client_id
-    HAVING AVG(vr.score) > %s
-""", params=("abc123", 8.0))
+with ocean as Ocean():
+    results = ocean.db.execute("""
+        SELECT
+            t.id,
+            t.task_id,
+            at.langgraph_trace->'metadata'->>'client_id' as client_id,
+            AVG(vr.score) as avg_score
+        FROM traces t
+        JOIN agent_traces at ON t.agent_trace_id = at.id
+        LEFT JOIN verification_results vr ON t.id = vr.trace_id
+        WHERE t.benchmark_run_id = %s
+        GROUP BY t.id, t.task_id, client_id
+        HAVING AVG(vr.score) > %s
+    """, params=("abc123", 8.0))
 
-for row in results:
-    print(f"{row['task_id']}: {row['avg_score']}")
+    for row in results:
+        print(f"{row['task_id']}: {row['avg_score']}")
 ```
 
 ---
@@ -263,15 +262,14 @@ verification = ocean.verifications.get("verification_0")
 from fundamental_ocean import Ocean
 from fundamental_ocean.models import BenchmarkExecutionResponse
 
-ocean = Ocean()
-
-# Layer 2: Most common - domain queries with typed models
-executions = ocean.executions.query(
-    benchmark_run_id="abc123",
-    min_score=8.0,
-    code_execution_environment="excel",
-    limit=10
-)
+with ocean as Ocean():
+    # Layer 2: Most common - domain queries with typed models
+    executions = ocean.executions.query(
+        benchmark_run_id="abc123",
+        min_score=8.0,
+        code_execution_environment="excel",
+        limit=10
+    )
 
 print(f"Found {len(executions)} executions")
 for exec in executions:
