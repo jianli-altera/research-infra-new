@@ -12,7 +12,7 @@ from typing import Dict, List, Optional, Tuple
 
 import boto3
 import modal
-from fastapi import APIRouter, Header, HTTPException
+from fastapi import APIRouter, Header
 from fastapi.responses import JSONResponse
 from google.cloud import storage
 
@@ -35,7 +35,9 @@ db = BenchmarkDatabase()  # Add database instance
 ocean = Ocean()  # Initialize Ocean SDK
 
 
-def extract_user_from_auth_header(authorization: Optional[str] = Header(None)) -> Optional[str]:
+def extract_user_from_auth_header(
+    authorization: Optional[str] = Header(None),
+) -> Optional[str]:
     """
     Extract username from authorization header.
 
@@ -1301,8 +1303,7 @@ async def get_benchmark_run(
 
 @benchmark_router.post("/start-longcut")
 async def start_longcut(
-    request: StartLongcutBenchmarkRequest,
-    authorization: Optional[str] = Header(None)
+    request: StartLongcutBenchmarkRequest, authorization: Optional[str] = Header(None)
 ):
     """Start a longcut benchmark"""
     import traceback
@@ -1608,8 +1609,7 @@ async def start_longcut(
 
 @benchmark_router.post("/start-benchmark")
 async def start_benchmark(
-    request: StartBenchmarkRequest,
-    authorization: Optional[str] = Header(None)
+    request: StartBenchmarkRequest, authorization: Optional[str] = Header(None)
 ):
     """Start a benchmark run with selected test IDs, by tags, or reverify existing run"""
 

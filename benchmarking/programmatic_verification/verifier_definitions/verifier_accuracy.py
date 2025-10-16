@@ -12,6 +12,7 @@ from typing import Tuple
 
 import numpy as np
 import pandas as pd
+
 from benchmarking.programmatic_verification.verifier_utils.dataframe_utils import (
     align_multiple_dataframes,
     exceeds_tolerance,

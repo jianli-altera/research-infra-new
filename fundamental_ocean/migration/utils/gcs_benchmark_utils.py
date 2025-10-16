@@ -14,11 +14,6 @@ from fundamental_ocean.migration.utils.gcs_utils import (
     create_gcs_client,
     read_json_from_gcs,
 )
-from fundamental_ocean.models import (
-    AgentTrace,
-    BenchmarkExecution,
-    VerificationResult,
-)
 
 
 def retrieve_shortcut_benchmark_from_gcs(
@@ -383,7 +378,6 @@ def insert_trace(conn, trace: BenchmarkExecution, agent_trace_uuid: str) -> str:
                 %(duration_ms)s, %(metadata)s, %(execution_context)s,
                 %(source)s, %(benchmark_run_id)s, %(task_id)s, %(verification_ids)s
             )
-            ON CONFLICT (benchmark_run_id, task_id) DO NOTHING
             RETURNING id
             """,
             {
@@ -408,16 +402,7 @@ def insert_trace(conn, trace: BenchmarkExecution, agent_trace_uuid: str) -> str:
             },
         )
         result = cur.fetchone()
-        if result:
-            return result[0]
-        else:
-            # Get existing UUID
-            cur.execute(
-                "SELECT id FROM traces WHERE benchmark_run_id = %s AND task_id = %s",
-                (trace_dict.get("benchmark_run_id"), trace_dict.get("task_id")),
-            )
-            existing = cur.fetchone()
-            return existing[0] if existing else None
+        return result[0] if result else None
 
 
 def insert_verification_result(

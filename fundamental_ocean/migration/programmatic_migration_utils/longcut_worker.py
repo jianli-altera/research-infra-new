@@ -7,11 +7,12 @@ import time
 from threading import Lock
 from typing import Any, Dict, List, Optional, Tuple
 
+from fundamental_ocean.core.ocean import Ocean
 from fundamental_ocean.migration.programmatic_migration_utils import (
     db_utils,
     gcs_benchmark_utils,
 )
-from fundamental_ocean.models import AgentTrace
+from fundamental_ocean.models import AgentTrace, BenchmarkExecution
 
 
 class Statistics:
@@ -49,11 +50,12 @@ def process_verification_results(
 
     for vr in verification_results:
         # Create verifier AgentTrace
-        verifier_trace = AgentTrace()
-        verifier_trace.agent_name = "verifier"
-        verifier_trace.trace_id = f"{vr['verification_id']}_verifier"
-        verifier_trace.message_history = vr["conversation_parts"]
-        verifier_trace.model = "claude-sonnet-4-20250514"
+        verifier_trace = AgentTrace(
+            agent_name="verifier",
+            trace_id=f"{vr['verification_id']}_verifier",
+            message_history=vr.get("conversation_parts", []),
+            model="claude-sonnet-4-20250514",
+        )
 
         if dry_run:
             verification_ids.append(vr["verification_id"])
@@ -95,23 +97,41 @@ def process_single_task_run(
     # Check if trace exists in PostgreSQL
     trace = db_utils.find_trace_by_client_id(conn, run_id)
 
+    # Extract task_id from metadata or use task_name
+    task_id = run_info["task_name"]
+
     if not trace:
         if verbose:
             print(
                 f"      ❌ {task_name}/{run_folder}: No trace found for client_id={run_id}"
             )
-        return None, "not_found"
-
-    # Check if already a benchmark
-    if trace["source"] == "benchmark":
-        if verbose:
-            print(
-                f"      ⏭️  {task_name}/{run_folder}: Already benchmark (trace_id={trace['trace_id']})"
-            )
-        return None, "already_benchmark"
-
-    # Extract task_id from metadata or use task_name
-    task_id = run_info["task_name"]
+        benchmark_execution = BenchmarkExecution(
+            benchmark_run_id=benchmark_id,
+            task_id=task_id,
+            agent_trace=AgentTrace(
+                trace_id=run_id, agent_name="longcut", model="", message_history=[]
+            ),
+            metadata={
+                **run_info,
+                "run_id": run_id,
+            },
+        )
+        with Ocean() as ocean:
+            execution = ocean.executions.create(execution=benchmark_execution)
+            benchmark_execution_id = execution.id
+            if verbose:
+                print(
+                    f"      ✅ {task_name}/{run_folder}: Created benchmark execution {benchmark_execution_id} without trace"
+                )
+            trace = {
+                "trace_id": benchmark_execution_id,
+                "source": "benchmark",
+                "trace_type": "benchmark",
+                "task_id": task_id,
+                "benchmark_run_id": benchmark_id,
+                "verification_ids": [],
+                "output_files": [],
+            }
 
     # Get verification results
     verification_results = gcs_benchmark_utils.extract_verification_results_for_folder(

@@ -17,6 +17,7 @@ from typing import Tuple
 
 import numpy as np
 import openpyxl
+
 from benchmarking.programmatic_verification.spreadjs_to_ooxml import (
     ensure_ooxml_compliance,
 )

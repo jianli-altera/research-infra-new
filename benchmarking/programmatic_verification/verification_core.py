@@ -189,13 +189,13 @@ def run_programmatic_verification(
         # Handle None score (task cannot be verified)
         if score is None:
             logger.warning(
-                f"Verifier returned None for task {task_def.original_task_id} - cannot verify"
+                f"Verifier returned None for task {task_def.original_task_id} when the agent output file is identical to the initial file"
             )
             return ProgrammaticVerificationResult(
                 score=-1.0,
                 verification_type=verification_type,
                 success=False,
-                error="Task cannot be verified - no differences detected between input and golden",
+                error="Task cannot be verified when the agent output file is identical to the initial file",
             )
 
         # Convert score to 0-10 scale (verifiers return 0-1)

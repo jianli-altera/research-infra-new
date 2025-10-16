@@ -871,6 +871,34 @@ async def run_longcut(
             os.makedirs(outdir, exist_ok=True)
             with open(f"{outdir}/metadata.json", "w") as f:
                 f.write(json.dumps(run_info, indent=2, default=str))
+
+            run_info = {}
+            try:
+                with open(f"{outdir}/run.json", "r") as f:
+                    run_info = json.load(f)
+            except Exception as e:
+                print(f"Error loading run info: {e}")
+
+            # Safe failed longcut run to Ocean
+            with Ocean() as ocean:
+                benchmark_execution = BenchmarkExecution(
+                    benchmark_run_id=run_definition.benchmark_id,
+                    task_id=run_definition.task_id,
+                    code_execution_environment="excel",
+                    started_at=run_definition.timestamp,
+                    ended_at=str(datetime.now(timezone.utc)),
+                    metadata={
+                        "trial_number": run_definition.run_index,
+                    },
+                    execution_context={
+                        **run_info,
+                        "status": "FAILED",
+                        "error": str(e),
+                        "api_url": run_definition.api_url,
+                    },
+                )
+                ocean.executions.create(execution=benchmark_execution)
+            print(f"Saved to ocean: {benchmark_execution.id}")
             raise Exception(
                 f"Job error occurred, last known status: {status}, error: {e}"
             )

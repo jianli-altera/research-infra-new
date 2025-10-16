@@ -132,8 +132,8 @@ def create_agent_trace(trace_id: str, thread_runs: List[Dict]) -> AgentTrace:
     tools = {}
     commit_id = None
     for run in thread_runs:
-        if run["metadata"].get("commit_id"):
-            commit_id = run["metadata"]["commit_id"]
+        if run["metadata"].get("git_commit"):
+            commit_id = run["metadata"]["git_commit"]
 
     message_history = extract_message_history(thread_runs)
     logger.info(f"  📝 Extracted {len(message_history)} messages from agent node")
@@ -178,8 +178,8 @@ def create_execution_trace(trace_id: str, thread_runs: List[Dict]) -> BaseExecut
     for run in thread_runs:
         if run.get("metadata"):
             metadata.update(run["metadata"])
-            if run["metadata"].get("commit_id"):
-                commit_id = run["metadata"]["commit_id"]
+            if run["metadata"].get("git_commit"):
+                commit_id = run["metadata"]["git_commit"]
 
     # Look for session_id in thread runs
     for run in thread_runs:
@@ -200,7 +200,7 @@ def create_execution_trace(trace_id: str, thread_runs: List[Dict]) -> BaseExecut
     # Sanitize metadata to handle any UUID objects
     execution.metadata = sanitize_for_json(metadata)
 
-    execution.execution_context = {"commit_id": commit_id}
+    execution.execution_context = {"agent_commit_id": commit_id}
 
     return execution
 
