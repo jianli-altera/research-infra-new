@@ -51,6 +51,77 @@ function isoToLocalTimestamp(iso?: string): string {
   });
 }
 
+// Helper function to check if an item has valid verifications
+function hasValidItemVerifications(
+  item: UnifiedItem,
+  agenticAnalyses: AgenticAnalysis[] = [],
+  runKind?: string,
+  externalProgrammaticScores: any[] = [],
+  taskGroupId?: string
+): boolean {
+  // Only check for valid verifications if the run was successful
+  if (item.success !== true) {
+    return false;
+  }
+
+  // Check for programmatic verification from the endpoint (exclude -1 scores)
+  // Handle task ID matching - programmatic-scores endpoint uses base task ID without _run_N suffix
+  const baseTaskId = taskGroupId?.replace(/_run_\d+$/, '') || taskGroupId;
+  const hasProgrammatic = externalProgrammaticScores.some(
+    (ps) =>
+      ps.score !== null &&
+      ps.score !== undefined &&
+      ps.score !== -1 &&
+      ps.score >= 0 &&
+      ps.task_id === baseTaskId
+  );
+
+  // Check for programmatic-details scores (from item.programmatic_score)
+  const hasProgrammaticDetails =
+    item.programmatic_score &&
+    item.programmatic_score.score !== null &&
+    item.programmatic_score.score !== undefined &&
+    item.programmatic_score.score !== -1 &&
+    item.programmatic_score.score >= 0;
+
+  // Check for agentic verification (agentic analyses available for this specific task)
+  const hasAgentic = agenticAnalyses.some(
+    (analysis) =>
+      analysis.task_id === taskGroupId || analysis.task_id === taskGroupId?.split('_run_')[0]
+  );
+
+  // Check for regular verifications (VFS data) - only for shortcut runs
+  const hasRegularVerifications =
+    (runKind === 'shortcut' &&
+      item.verifications?.some(
+        (v) =>
+          (v.golden_score !== null && v.golden_score !== undefined && v.golden_score !== -1) ||
+          (v.score !== null && v.score !== undefined && v.score !== -1)
+      )) ||
+    false;
+
+  // Check for verification_results - only for shortcut runs
+  const hasVerificationResults =
+    (runKind === 'shortcut' &&
+      item.verification_results?.some(
+        (vr: any) =>
+          vr.golden_score !== null &&
+          vr.golden_score !== undefined &&
+          vr.golden_score !== -1 &&
+          vr.golden_score >= 0 &&
+          vr.golden_reason !== null &&
+          vr.golden_reason !== undefined
+      )) ||
+    false;
+
+  // Must have at least one programmatic score source (endpoint or programmatic-details)
+  // Agentic analysis alone is not sufficient for validation
+  const hasAnyProgrammaticScore = hasProgrammatic || hasProgrammaticDetails;
+
+  // Return true only if there's a programmatic score (other verification types are optional)
+  return Boolean(hasAnyProgrammaticScore);
+}
+
 // Consistent verification badge component
 function VerificationBadge({
   verification,
@@ -239,7 +310,7 @@ function GradingFormWrapper({
           run.kind === 'shortcut' && item.output_file
             ? `${MODAL_API_BASE_URL}/files${item.output_file.replace('/data/', '/')}`
             : run.kind === 'longcut' && item.output_file
-              ? `${MODAL_API_BASE_URL}/files/benchmark_runs/${run.id}/${taskGroup.id}/${item.id}/output.xlsx`
+              ? `${MODAL_API_BASE_URL}/files${item.output_file}`
               : undefined
         }
         testCase={testCase || undefined}
@@ -303,7 +374,7 @@ const ConsistentUnifiedCard = memo(function ConsistentUnifiedCard({
     }
   };
 
-  // Extract programmatic scores from the run data
+  // Extract programmatic scores from verification metadata (loaded from programmatic-scores endpoint)
   const programmaticScores = React.useMemo(() => {
     const scores: any[] = [];
     const seenKeys = new Set<string>(); // For deduplication
@@ -426,8 +497,6 @@ const ConsistentUnifiedCard = memo(function ConsistentUnifiedCard({
   };
 
   const handleGradeClick = async (item: UnifiedItem, run: UnifiedRun) => {
-    console.log('Grade Task clicked', item.id);
-
     // Toggle: if already selected, close it
     if (selectedGradeRun === item.id) {
       setSelectedGradeRun(null);
@@ -449,6 +518,7 @@ const ConsistentUnifiedCard = memo(function ConsistentUnifiedCard({
         setGradingData((prev) => new Map(prev).set(item.id, existingGrading));
       }
     } catch (error) {
+      console.error('Error loading grading data:', error);
       console.error('Error loading grading data:', error);
     } finally {
       setLoadingGrading(false);
@@ -495,7 +565,6 @@ const ConsistentUnifiedCard = memo(function ConsistentUnifiedCard({
         format_thousands_separator_score: parseInt(formData.format_thousands_separator_score),
         format_comments: formData.format_comments || ''
       };
-      console.log('Grading data:', gradingData);
 
       const response = await fetch('/api/benchmark/grading', {
         method: 'POST',
@@ -579,42 +648,106 @@ const ConsistentUnifiedCard = memo(function ConsistentUnifiedCard({
       )
     : run.verifying_items || 0;
 
-  // For validation counts - only count verifications from successful runs
+  // For validation counts - count successful runs that have any validation data
   const totalVals = hasFullData
     ? run.groups.reduce(
         (sum, group) =>
           sum +
-          group.items.reduce(
-            (itemSum, item) =>
-              itemSum + (item.state === 'SUCCESS' ? item.verifications?.length || 0 : 0),
-            0
-          ),
+          group.items.filter((item) => {
+            // Only count completed runs
+            if (item.state !== 'SUCCESS') return false;
+
+            // Check if this run has any validation data at all
+            const hasVerificationResults =
+              item.verification_results && item.verification_results.length > 0;
+            const hasRegularVerifications = item.verifications && item.verifications.length > 0;
+
+            return hasVerificationResults || hasRegularVerifications;
+          }).length,
         0
       )
     : run.total_validations || 0;
 
-  // Calculate validation-specific metrics
+  // Calculate validation-specific metrics - count successful runs that have any validation data
   const completedValidations = hasFullData
     ? run.groups.reduce(
         (sum, group) =>
           sum +
-          group.items.reduce(
-            (itemSum, item) =>
-              itemSum + (item.verifications?.filter((v) => v.success === true).length || 0),
-            0
-          ),
+          group.items.filter((item) => {
+            // Only count completed runs
+            if (item.state !== 'SUCCESS') return false;
+
+            // Check if this run has any validation data at all
+            const hasVerificationResults =
+              item.verification_results && item.verification_results.length > 0;
+            const hasRegularVerifications = item.verifications && item.verifications.length > 0;
+
+            return hasVerificationResults || hasRegularVerifications;
+          }).length,
         0
       )
     : run.completed_items || 0; // Use completed items as a proxy for light data
+
+  // Check if there are any valid verifications (programmatic, agentic, or hybrid)
+  const hasValidVerifications = hasFullData
+    ? run.groups.some((group) =>
+        group.items.some((item) => {
+          // Check for programmatic verification
+          const hasProgrammatic = item.programmatic_score && item.programmatic_score.score !== null;
+
+          // Check for regular verifications with valid scores
+          const hasRegularVerifications = item.verifications?.some(
+            (v) => v.golden_score !== null || v.score !== null
+          );
+
+          // Check for verification results with valid data
+          const hasVerificationResults = item.verification_results?.some(
+            (vr: any) =>
+              vr.golden_score !== null &&
+              vr.golden_score !== undefined &&
+              vr.golden_reason !== null &&
+              vr.golden_reason !== undefined
+          );
+
+          return hasProgrammatic || hasRegularVerifications || hasVerificationResults;
+        })
+      )
+    : (run.total_validations && run.total_validations > 0) || agenticAnalyses.length > 0;
   const failedValidations = hasFullData
     ? run.groups.reduce(
         (sum, group) =>
           sum +
-          group.items.reduce(
-            (itemSum, item) =>
-              itemSum + (item.verifications?.filter((v) => v.success === false).length || 0),
-            0
-          ),
+          group.items.filter((item) => {
+            // Only count completed runs
+            if (item.state !== 'SUCCESS') return false;
+
+            // Check if this run has valid validations but they all failed
+            const hasValidVerificationResults = item.verification_results?.some(
+              (vr: any) =>
+                vr.golden_score !== null &&
+                vr.golden_score !== undefined &&
+                vr.golden_reason !== null &&
+                vr.golden_reason !== undefined
+            );
+
+            const hasValidRegularVerifications = item.verifications?.some(
+              (v) => v.golden_score !== null || v.score !== null
+            );
+
+            const hasValidValidations = hasValidVerificationResults || hasValidRegularVerifications;
+
+            // If there are valid validations, check if they all failed
+            if (hasValidValidations) {
+              const allValidationsFailed =
+                item.verifications?.every(
+                  (v) => (v.golden_score === null && v.score === null) || v.success === false
+                ) && !hasValidVerificationResults;
+
+              return allValidationsFailed;
+            }
+
+            return false;
+          }).length,
         0
       )
     : 0; // We don't have failed validation count in light data
@@ -622,48 +755,81 @@ const ConsistentUnifiedCard = memo(function ConsistentUnifiedCard({
     ? run.groups.reduce(
         (sum, group) =>
           sum +
-          group.items.reduce(
-            (itemSum, item) =>
-              itemSum + (item.verifications?.filter((v) => v.success === null).length || 0),
-            0
-          ),
+          group.items.filter((item) => {
+            // Only count completed runs
+            if (item.state !== 'SUCCESS') return false;
+
+            // Check if this run has valid validations but they are all pending
+            const hasValidVerificationResults = item.verification_results?.some(
+              (vr: any) =>
+                vr.golden_score !== null &&
+                vr.golden_score !== undefined &&
+                vr.golden_reason !== null &&
+                vr.golden_reason !== undefined
+            );
+
+            const hasValidRegularVerifications = item.verifications?.some(
+              (v) => v.golden_score !== null || v.score !== null
+            );
+
+            const hasValidValidations = hasValidVerificationResults || hasValidRegularVerifications;
+
+            // If there are valid validations, check if they are all pending
+            if (hasValidValidations) {
+              const allValidationsPending =
+                item.verifications?.every(
+                  (v) => (v.golden_score === null && v.score === null) || v.success === null
+                ) && !hasValidVerificationResults;
+
+              return allValidationsPending;
+            }
+
+            return false;
+          }).length,
         0
       )
     : run.verifying_items || 0; // Use verifying items as a proxy for light data
 
-  // Calculate overall average score consistently
+  // Calculate overall average score consistently - only from successful runs
   const allScores: number[] = [];
   let isProgrammatic = false;
 
-  // First, add programmatic scores from fetched data (only valid scores, not filtered by success)
+  // Add programmatic scores from fetched data (only valid scores from successful items)
   programmaticScores.forEach((ps) => {
-    isProgrammatic = true;
-    // Only include valid scores (not null, undefined, or -1)
-    if (ps.score !== null && ps.score !== undefined && ps.score !== -1) {
-      allScores.push(ps.score);
+    // Find the corresponding item to check if it's successful
+    // Handle task ID matching - programmatic-scores endpoint uses base task ID without _run_N suffix
+    const correspondingItem = run.groups
+      .flatMap((group) => group.items)
+      .find((item) => {
+        const baseTaskId = item.id.replace(/_run_\d+$/, '');
+        return item.id === ps.run_id || item.id.includes(ps.task_id) || baseTaskId === ps.task_id;
+      });
+
+    // Only include scores from successful items
+    if (correspondingItem?.success === true) {
+      isProgrammatic = true;
+      // Only include valid scores (not null, undefined, or -1)
+      if (ps.score !== null && ps.score !== undefined && ps.score !== -1 && ps.score >= 0) {
+        allScores.push(ps.score);
+      }
     }
   });
 
-  // Then add verification scores for items without programmatic scores
+  // Add programmatic-details scores from items (only successful runs)
   run.groups.forEach((group) => {
-    const taskScores = programmaticScores.filter((ps) => ps.task_id === group.id);
-
-    // Only add verification scores if no programmatic scores exist for this task
-    if (taskScores.length === 0) {
-      group.items.forEach((item) => {
-        if (item.verifications) {
-          item.verifications.forEach((v) => {
-            const score = v.score ?? v.golden_score;
-            // Only include valid scores (not null, undefined, or -1)
-            if (score !== undefined && score !== null && score !== -1) {
-              // For Longcut, scores are already 0-10, for Shortcut they're 0-1
-              const normalizedScore = run.kind === 'longcut' ? score : score * 10;
-              allScores.push(normalizedScore);
-            }
-          });
-        }
-      });
-    }
+    group.items.forEach((item) => {
+      if (
+        item.success === true &&
+        item.programmatic_score &&
+        item.programmatic_score.score !== null &&
+        item.programmatic_score.score !== undefined &&
+        item.programmatic_score.score !== -1 &&
+        item.programmatic_score.score >= 0
+      ) {
+        isProgrammatic = true;
+        allScores.push(item.programmatic_score.score);
+      }
+    });
   });
 
   const avgScore =
@@ -880,6 +1046,7 @@ const ConsistentUnifiedCard = memo(function ConsistentUnifiedCard({
             <div className="mb-2 rounded border border-red-200 bg-red-50 p-3">
               <div className="flex items-center gap-2">
                 <span className="text-sm font-medium text-red-600">⚠️ Error Loading Details</span>
+                <span className="text-sm font-medium text-red-600">⚠️ Error Loading Details</span>
               </div>
               <div className="mt-1 text-xs text-red-700">{loadError}</div>
               <button
@@ -969,19 +1136,53 @@ const ConsistentUnifiedCard = memo(function ConsistentUnifiedCard({
                                 </span>
                               )}
 
-                              {/* Consistent programmatic score display */}
+                              {/* Consistent programmatic score display - only from programmatic-scores endpoint */}
                               {(() => {
-                                // For shortcut runs, check item.programmatic_score directly
-                                if (item.programmatic_score) {
-                                  return (
-                                    <>
-                                      <ScoreDisplay
-                                        score={item.programmatic_score.score}
-                                        isLongcut={run.kind === 'longcut'}
-                                        label="Programmatic"
-                                      />
-                                      {/* Only show details button if verification didn't fail */}
-                                      {item.state !== 'FAILED' && item.state !== 'CRASHED' && (
+                                // Only show programmatic scores for successful tasks from the programmatic-scores endpoint
+                                if (
+                                  item.state === 'SUCCESS' &&
+                                  hasValidItemVerifications(
+                                    item,
+                                    agenticAnalyses,
+                                    run.kind,
+                                    programmaticScores,
+                                    taskGroup.id
+                                  )
+                                ) {
+                                  // For longcut runs, get programmatic scores from the endpoint
+                                  let displayScore = 0;
+                                  if (run.kind === 'longcut') {
+                                    // Get programmatic scores for this specific run from the endpoint
+                                    const runProgrammaticScores = programmaticScores.filter(
+                                      (ps) =>
+                                        ps.task_id === taskGroup.id &&
+                                        ps.annotated_output_file &&
+                                        ps.annotated_output_file.includes(item.id)
+                                    );
+                                    if (runProgrammaticScores.length > 0) {
+                                      // Use the score from the fetched programmatic scores
+                                      displayScore = runProgrammaticScores[0].score;
+                                    }
+                                  } else {
+                                    // For shortcut runs, get programmatic scores from the endpoint
+                                    const runProgrammaticScores = programmaticScores.filter(
+                                      (ps) => ps.task_id === taskGroup.id
+                                    );
+                                    if (runProgrammaticScores.length > 0) {
+                                      // Use the score from the fetched programmatic scores
+                                      displayScore = runProgrammaticScores[0].score;
+                                    }
+                                  }
+
+                                  // Only show if we have a valid score from the endpoint
+                                  if (displayScore >= 0) {
+                                    return (
+                                      <>
+                                        <ScoreDisplay
+                                          score={displayScore}
+                                          isLongcut={run.kind === 'longcut'}
+                                          label="Programmatic"
+                                        />
                                         <button
                                           onClick={() => toggleProgrammaticScores(item.id)}
                                           className="ml-2 flex items-center gap-1 rounded bg-blue-100 px-2 py-1 text-xs font-medium text-blue-800 transition-opacity hover:opacity-80"
@@ -993,68 +1194,29 @@ const ConsistentUnifiedCard = memo(function ConsistentUnifiedCard({
                                             <ChevronDown className="h-3 w-3" />
                                           )}
                                         </button>
-                                      )}
-                                    </>
-                                  );
+                                      </>
+                                    );
+                                  }
                                 }
 
-                                // For this specific item, we should only show its own programmatic score
-                                // The item.programmatic_score is already the correct score for this item
-                                // If it exists, use it directly; otherwise filter from the fetched scores
-                                const itemScores = item.programmatic_score
-                                  ? [item.programmatic_score]
-                                  : programmaticScores.filter((ps) => {
-                                      // Extract run/trial number from item - try multiple methods
-                                      let runNumber: number | null = null;
-
-                                      // Method 1: Use item.index if available
-                                      if (item.index !== undefined && item.index !== null) {
-                                        runNumber = item.index;
-                                      }
-
-                                      // Method 2: Parse from item.id format "task_run_N"
-                                      if (runNumber === null) {
-                                        const parts = item.id.split('_run_');
-                                        if (parts.length === 2 && parts[1]) {
-                                          runNumber = parseInt(parts[1]);
-                                        }
-                                      }
-
-                                      const taskMatches = ps.task_id === taskGroup.id;
-                                      // Only filter by trial if we successfully extracted a run number
-                                      const trialMatches =
-                                        runNumber !== null ? ps.trial_number === runNumber : false;
-                                      return taskMatches && trialMatches;
-                                    });
-
-                                if (itemScores.length > 0) {
-                                  const avgScore =
-                                    itemScores.reduce((sum, s) => sum + s.score, 0) /
-                                    itemScores.length;
+                                // Show "No Scores Found" if there's no valid verification data to display
+                                if (
+                                  item.state === 'SUCCESS' &&
+                                  !hasValidItemVerifications(
+                                    item,
+                                    agenticAnalyses,
+                                    run.kind,
+                                    programmaticScores,
+                                    taskGroup.id
+                                  )
+                                ) {
                                   return (
-                                    <>
-                                      <ScoreDisplay
-                                        score={avgScore}
-                                        isLongcut={run.kind === 'longcut'}
-                                        label="Programmatic"
-                                      />
-                                      {/* Only show details button if verification didn't fail */}
-                                      {item.state !== 'FAILED' && item.state !== 'CRASHED' && (
-                                        <button
-                                          onClick={() => toggleProgrammaticScores(item.id)}
-                                          className="ml-2 flex items-center gap-1 rounded bg-blue-100 px-2 py-1 text-xs font-medium text-blue-800 transition-opacity hover:opacity-80"
-                                        >
-                                          Details
-                                          {expandedProgrammaticScores.has(item.id) ? (
-                                            <ChevronUp className="h-3 w-3" />
-                                          ) : (
-                                            <ChevronDown className="h-3 w-3" />
-                                          )}
-                                        </button>
-                                      )}
-                                    </>
+                                    <span className="rounded bg-red-100 px-2 py-0.5 text-xs font-medium text-red-800">
+                                      No Scores Found
+                                    </span>
                                   );
                                 }
+
                                 return null;
                               })()}
                             </div>
@@ -1096,7 +1258,7 @@ const ConsistentUnifiedCard = memo(function ConsistentUnifiedCard({
                                   </a>
                                   {item.output_file && (
                                     <a
-                                      href={`${MODAL_API_BASE_URL}/files/benchmark_runs/${run.id}/${taskGroup.id}/${item.id}/output.xlsx`}
+                                      href={`${MODAL_API_BASE_URL}/files${item.output_file}`}
                                       target="_blank"
                                       rel="noopener noreferrer"
                                       className="flex items-center hover:text-blue-600"
@@ -1157,11 +1319,7 @@ const ConsistentUnifiedCard = memo(function ConsistentUnifiedCard({
                                         <>
                                           <DropdownMenuItem asChild>
                                             <a
-                                              href={
-                                                item.result_json_path
-                                                  ? `${MODAL_API_BASE_URL}/files${item.result_json_path.replace('/data/', '/')}`
-                                                  : `${MODAL_API_BASE_URL}/files${item.output_file.replace('/data/', '/')}`
-                                              }
+                                              href={`${MODAL_API_BASE_URL}/files${item.output_file.replace('/data/', '/')}`}
                                               target="_blank"
                                               rel="noopener noreferrer"
                                             >
@@ -1224,7 +1382,7 @@ const ConsistentUnifiedCard = memo(function ConsistentUnifiedCard({
                                 <div className="max-h-32 space-y-0.5 overflow-y-auto">
                                   {item.console_errors.map((error, idx) => (
                                     <div
-                                      key={idx}
+                                      key={`${item.id}-console-error-${idx}`}
                                       className="rounded border border-orange-100 bg-white p-0.5 font-mono text-xs text-orange-700"
                                     >
                                       [{idx + 1}] {error}
@@ -1234,208 +1392,323 @@ const ConsistentUnifiedCard = memo(function ConsistentUnifiedCard({
                               </div>
                             )}
 
-                          {/* Consistent expanded sections - Validation Results */}
-                          {item.verifications &&
-                            item.verifications.length > 0 &&
-                            expandedVerifications.has(item.id) && (
-                              <div className="mt-3 ml-6 rounded border border-blue-200 bg-blue-50 p-3">
-                                <div className="mb-2 flex items-center">
-                                  <span className="text-xs font-semibold text-blue-800">
-                                    Validation Results ({item.verifications.length}/
-                                    {item.num_verification_runs || item.verifications.length} runs)
-                                  </span>
-                                </div>
-                                <div className="space-y-2">
-                                  {item.verifications.map((verification, idx) => (
-                                    <div
-                                      key={verification.id}
-                                      className="rounded border border-blue-100 bg-white p-2"
-                                    >
-                                      <div className="flex items-center justify-between">
-                                        <div className="flex items-center gap-3">
-                                          <span className="font-mono text-xs">Run #{idx + 1}</span>
-                                          {verification.golden_score !== null &&
-                                            verification.golden_score !== undefined && (
-                                              <ScoreDisplay
-                                                score={verification.golden_score}
-                                                isLongcut={run.kind === 'longcut'}
-                                                label="Score"
-                                              />
-                                            )}
-                                          <span
-                                            className={`rounded px-2 py-0.5 text-xs ${
-                                              verification.success
-                                                ? 'bg-green-100 text-green-800'
-                                                : 'bg-red-100 text-red-800'
-                                            }`}
-                                          >
-                                            {verification.success ? 'Success' : 'Failed'}
-                                          </span>
-                                        </div>
-                                        <div className="flex gap-2">
-                                          {verification.share_link && (
-                                            <a
-                                              href={verification.share_link}
-                                              target="_blank"
-                                              rel="noopener noreferrer"
-                                              className="flex items-center rounded border px-2 py-0.5 text-xs hover:bg-gray-50"
-                                            >
-                                              <Share2 className="mr-1 h-3 w-3" />
-                                              Share
-                                            </a>
-                                          )}
-                                        </div>
-                                      </div>
-                                      {/* Verification Reason */}
-                                      {verification.golden_reason && (
-                                        <div className="mt-2 text-xs">
-                                          <span className="font-semibold text-gray-700">
-                                            Reason:
-                                          </span>
-                                          <div className="mt-1 leading-relaxed text-gray-600">
-                                            <p>{verification.golden_reason}</p>
-                                          </div>
-                                        </div>
-                                      )}
-                                    </div>
-                                  ))}
-                                </div>
-                              </div>
-                            )}
-
                           {/* Agentic Analysis Section - Show when programmatic scores are expanded */}
                           {agenticAnalyses.length > 0 &&
-                            expandedProgrammaticScores.has(item.id) && (
+                            expandedProgrammaticScores.has(item.id) &&
+                            hasValidItemVerifications(
+                              item,
+                              agenticAnalyses,
+                              run.kind,
+                              programmaticScores,
+                              taskGroup.id
+                            ) && (
                               <AgenticAnalysisDisplay
                                 analyses={agenticAnalyses}
                                 taskId={taskGroup.id}
                               />
                             )}
 
-                          {/* Consistent expanded sections - Programmatic Scores */}
-                          {item.programmatic_score && expandedProgrammaticScores.has(item.id) && (
-                            <div className="mt-3 ml-6 rounded border border-indigo-200 bg-indigo-50 p-3">
-                              <div className="mb-2 flex items-center">
-                                <span className="text-xs font-semibold text-indigo-800">
-                                  Programmatic Verification Details (1 trial)
-                                </span>
-                              </div>
-                              <div className="space-y-2">
-                                <div className="rounded border border-indigo-100 bg-white p-2">
-                                  <div className="flex items-center justify-between">
-                                    <div className="flex items-center gap-3">
-                                      <span className="font-mono text-xs">Trial #1</span>
-                                      <ScoreDisplay
-                                        score={item.programmatic_score.score}
-                                        isLongcut={run.kind === 'longcut'}
-                                        label="Score"
-                                      />
-                                      {item.programmatic_score.verification_type && (
-                                        <span className="text-xs text-gray-600">
-                                          Type: {item.programmatic_score.verification_type}
-                                        </span>
-                                      )}
-                                      {item.programmatic_score.execution_time_ms && (
-                                        <span className="text-xs text-gray-500">
-                                          {(
-                                            item.programmatic_score.execution_time_ms / 1000
-                                          ).toFixed(1)}
-                                          s
-                                        </span>
-                                      )}
-                                    </div>
-                                    <span className="text-xs text-gray-500">
-                                      {isoToLocalTimestamp(item.programmatic_score.timestamp)}
+                          {/* Consistent expanded sections - All Verification Details (only for Shortcut runs) */}
+                          {run.kind === 'shortcut' &&
+                            item.state === 'SUCCESS' &&
+                            expandedProgrammaticScores.has(item.id) &&
+                            hasValidItemVerifications(
+                              item,
+                              agenticAnalyses,
+                              run.kind,
+                              programmaticScores,
+                              taskGroup.id
+                            ) && (
+                              <div className="mt-3 ml-6 rounded border border-indigo-200 bg-indigo-50 p-3">
+                                <div className="mb-2 flex items-center">
+                                  <span className="text-xs font-semibold text-indigo-800">
+                                    Programmatic Verification Details
+                                    <span className="ml-2">
+                                      (
+                                      {(() => {
+                                        // Extract run/trial number from item - try multiple methods
+                                        let runNumber: number | null = null;
+                                        if (item.index !== undefined && item.index !== null) {
+                                          runNumber = item.index;
+                                        }
+                                        if (runNumber === null) {
+                                          const parts = item.id.split('_run_');
+                                          if (parts.length === 2 && parts[1]) {
+                                            runNumber = parseInt(parts[1]);
+                                          }
+                                        }
+
+                                        // Filter by task_id AND trial_number
+                                        // Handle task ID matching - programmatic-scores endpoint uses base task ID without _run_N suffix
+                                        const baseTaskId = taskGroup.id.replace(/_run_\d+$/, '');
+                                        const itemScores = programmaticScores.filter((ps) => {
+                                          const taskMatches = ps.task_id === baseTaskId;
+                                          const trialMatches =
+                                            runNumber !== null
+                                              ? ps.trial_number === runNumber
+                                              : false;
+                                          return taskMatches && trialMatches;
+                                        });
+                                        return itemScores.length;
+                                      })()}{' '}
+                                      trial
+                                      {(() => {
+                                        // Extract run/trial number from item - try multiple methods
+                                        let runNumber: number | null = null;
+                                        if (item.index !== undefined && item.index !== null) {
+                                          runNumber = item.index;
+                                        }
+                                        if (runNumber === null) {
+                                          const parts = item.id.split('_run_');
+                                          if (parts.length === 2 && parts[1]) {
+                                            runNumber = parseInt(parts[1]);
+                                          }
+                                        }
+
+                                        // Filter by task_id AND trial_number
+                                        // Handle task ID matching - programmatic-scores endpoint uses base task ID without _run_N suffix
+                                        const baseTaskId = taskGroup.id.replace(/_run_\d+$/, '');
+                                        const itemScores = programmaticScores.filter((ps) => {
+                                          const taskMatches = ps.task_id === baseTaskId;
+                                          const trialMatches =
+                                            runNumber !== null
+                                              ? ps.trial_number === runNumber
+                                              : false;
+                                          return taskMatches && trialMatches;
+                                        });
+                                        return itemScores.length > 1 ? 's' : '';
+                                      })()}
+                                      )
                                     </span>
-                                  </div>
-                                  {/* Display metadata information */}
-                                  {item.programmatic_score.metadata && (
-                                    <div className="mt-2 text-xs">
-                                      <span className="font-semibold text-gray-700">
-                                        Verification Details:
-                                      </span>
-                                      <div className="mt-1 space-y-0.5 text-gray-600">
-                                        <div>
-                                          • Method:{' '}
-                                          {item.programmatic_score.metadata.verification_method ||
-                                            'programmatic_validation'}
-                                        </div>
-                                        <div>
-                                          • Test ID:{' '}
-                                          {item.programmatic_score.metadata.test_id || taskGroup.id}
-                                        </div>
-                                        <div>
-                                          • Run ID: {item.programmatic_score.run_id || run.id}
-                                        </div>
-                                        {item.programmatic_score.metadata.input_file && (
-                                          <div>
-                                            • Input:{' '}
-                                            <span className="font-mono">
-                                              {item.programmatic_score.metadata.input_file
-                                                .split('/')
-                                                .pop()}
-                                            </span>
-                                          </div>
-                                        )}
-                                        {item.programmatic_score.metadata.output_file && (
-                                          <div>
-                                            • Output:{' '}
-                                            <span className="font-mono">
-                                              {item.programmatic_score.metadata.output_file
-                                                .split('/')
-                                                .pop()}
-                                            </span>
-                                          </div>
-                                        )}
-                                        {item.programmatic_score.metadata.programmatic_details && (
-                                          <div>
-                                            • Details:{' '}
-                                            <a
-                                              href={
-                                                item.programmatic_score.metadata
-                                                  .details_share_link || '#'
-                                              }
-                                              target="_blank"
-                                              rel="noopener noreferrer"
-                                              className="inline-flex items-center gap-1 font-mono text-xs text-blue-600 hover:text-blue-800 hover:underline"
-                                            >
-                                              {item.programmatic_score.metadata.programmatic_details
-                                                .split('/')
-                                                .pop()}
-                                              <ExternalLink className="h-3 w-3" />
-                                            </a>
-                                          </div>
-                                        )}
-                                        {!item.programmatic_score.metadata.programmatic_details &&
-                                          (item.programmatic_score.metadata.details ||
-                                            item.programmatic_score.metadata.reason) && (
-                                            <>
-                                              <div>• Details:</div>
-                                              <div className="ml-2 rounded bg-blue-50 p-2 text-xs leading-relaxed whitespace-pre-wrap">
-                                                <ReactMarkdown remarkPlugins={[remarkGfm]}>
-                                                  {item.programmatic_score.metadata.details ||
-                                                    item.programmatic_score.metadata.reason}
-                                                </ReactMarkdown>
+                                  </span>
+                                </div>
+                                <div className="space-y-2">
+                                  {/* Show programmatic scores from endpoint */}
+                                  {(() => {
+                                    // Extract run/trial number from item - try multiple methods
+                                    let runNumber: number | null = null;
+                                    if (item.index !== undefined && item.index !== null) {
+                                      runNumber = item.index;
+                                    }
+                                    if (runNumber === null) {
+                                      const parts = item.id.split('_run_');
+                                      if (parts.length === 2 && parts[1]) {
+                                        runNumber = parseInt(parts[1]);
+                                      }
+                                    }
+
+                                    // Handle task ID matching - programmatic-scores endpoint uses base task ID without _run_N suffix
+                                    const baseTaskId = taskGroup.id.replace(/_run_\d+$/, '');
+                                    const itemScores = programmaticScores.filter((ps) => {
+                                      const taskMatches = ps.task_id === baseTaskId;
+                                      const trialMatches =
+                                        runNumber !== null ? ps.trial_number === runNumber : false;
+                                      return taskMatches && trialMatches;
+                                    });
+
+                                    if (itemScores.length > 0) {
+                                      return (
+                                        <div className="mb-3">
+                                          <div className="space-y-1">
+                                            {itemScores.map((ps: any, idx: number) => (
+                                              <div
+                                                key={ps.trial_number || idx}
+                                                className="rounded border border-indigo-100 bg-white p-2"
+                                              >
+                                                <div className="mb-2 flex items-center justify-between">
+                                                  <div className="flex items-center gap-3">
+                                                    <span className="font-mono text-xs">
+                                                      Trial #{ps.trial_number || idx + 1}
+                                                    </span>
+                                                    <span
+                                                      className={`text-xs font-medium ${
+                                                        ps.score && ps.score >= 8
+                                                          ? 'text-green-600'
+                                                          : ps.score && ps.score >= 5
+                                                            ? 'text-yellow-600'
+                                                            : 'text-red-600'
+                                                      }`}
+                                                    >
+                                                      Score:{' '}
+                                                      {ps.score ? ps.score.toFixed(2) : '0.00'}/10
+                                                    </span>
+                                                    <span className="text-xs text-gray-600">
+                                                      Type: {ps.verification_type || 'programmatic'}
+                                                    </span>
+                                                    {ps.execution_time_ms && (
+                                                      <span className="text-xs text-gray-500">
+                                                        {(ps.execution_time_ms / 1000).toFixed(1)}s
+                                                      </span>
+                                                    )}
+                                                  </div>
+                                                  <span className="text-xs text-gray-500">
+                                                    {isoToLocalTimestamp(
+                                                      ps.timestamp || item.timestamp
+                                                    )}
+                                                  </span>
+                                                </div>
+                                                <div className="text-xs">
+                                                  <div className="mb-1 font-semibold text-gray-700">
+                                                    Verification Details:
+                                                  </div>
+                                                  <div className="space-y-0.5 text-gray-600">
+                                                    <div>
+                                                      • Method:{' '}
+                                                      {ps.metadata?.verification_method ||
+                                                        'programmatic_validation'}
+                                                    </div>
+                                                    <div>
+                                                      • Test ID:{' '}
+                                                      {ps.metadata?.test_id || taskGroup.id}
+                                                    </div>
+                                                    <div>• Run ID: {ps.run_id || run.id}</div>
+                                                    {ps.metadata?.input_file && (
+                                                      <div>
+                                                        • Input:{' '}
+                                                        <span className="font-mono">
+                                                          {ps.metadata.input_file.split('/').pop()}
+                                                        </span>
+                                                      </div>
+                                                    )}
+                                                    {ps.metadata?.output_file && (
+                                                      <div>
+                                                        • Output:{' '}
+                                                        <span className="font-mono">
+                                                          {ps.metadata.output_file.split('/').pop()}
+                                                        </span>
+                                                      </div>
+                                                    )}
+                                                    {ps.metadata?.programmatic_details && (
+                                                      <div>
+                                                        • Details:{' '}
+                                                        <a
+                                                          href={
+                                                            ps.metadata.details_share_link || '#'
+                                                          }
+                                                          target="_blank"
+                                                          rel="noopener noreferrer"
+                                                          className="inline-flex items-center gap-1 font-mono text-xs text-blue-600 hover:text-blue-800 hover:underline"
+                                                        >
+                                                          {ps.metadata.programmatic_details
+                                                            .split('/')
+                                                            .pop()}
+                                                          <ExternalLink className="h-3 w-3" />
+                                                        </a>
+                                                      </div>
+                                                    )}
+                                                    {!ps.metadata?.programmatic_details &&
+                                                      (ps.metadata?.details ||
+                                                        ps.metadata?.reason) && (
+                                                        <>
+                                                          <div>• Details:</div>
+                                                          <div className="ml-2 rounded bg-blue-50 p-2 text-xs leading-relaxed whitespace-pre-wrap">
+                                                            <ReactMarkdown
+                                                              remarkPlugins={[remarkGfm]}
+                                                            >
+                                                              {ps.metadata.details ||
+                                                                ps.metadata.reason}
+                                                            </ReactMarkdown>
+                                                          </div>
+                                                        </>
+                                                      )}
+                                                  </div>
+                                                </div>
                                               </div>
-                                            </>
-                                          )}
+                                            ))}
+                                          </div>
+                                        </div>
+                                      );
+                                    }
+                                    return null;
+                                  })()}
+
+                                  {/* Show regular verifications */}
+                                  {item.verifications
+                                    ?.filter((v) => v.golden_score !== null || v.score !== null)
+                                    .map((verification, idx) => (
+                                      <div
+                                        key={verification.id}
+                                        className="rounded border border-indigo-100 bg-white p-2"
+                                      >
+                                        <div className="flex items-center justify-between">
+                                          <div className="flex items-center gap-3">
+                                            <span className="font-mono text-xs">
+                                              Run #{idx + 1}
+                                            </span>
+                                            {verification.golden_score !== null &&
+                                              verification.golden_score !== undefined && (
+                                                <ScoreDisplay
+                                                  score={verification.golden_score}
+                                                  isLongcut={run.kind === 'longcut'}
+                                                  label="Score"
+                                                />
+                                              )}
+                                            <span
+                                              className={`rounded px-2 py-0.5 text-xs ${
+                                                verification.success
+                                                  ? 'bg-green-100 text-green-800'
+                                                  : 'bg-red-100 text-red-800'
+                                              }`}
+                                            >
+                                              {verification.success ? 'Success' : 'Failed'}
+                                            </span>
+                                          </div>
+                                          <div className="flex gap-2">
+                                            {verification.share_link && (
+                                              <a
+                                                href={verification.share_link}
+                                                target="_blank"
+                                                rel="noopener noreferrer"
+                                                className="flex items-center rounded border px-2 py-0.5 text-xs hover:bg-gray-50"
+                                              >
+                                                <Share2 className="mr-1 h-3 w-3" />
+                                                Share
+                                              </a>
+                                            )}
+                                          </div>
+                                        </div>
+                                        {/* Verification Reason */}
+                                        {verification.golden_reason && (
+                                          <div className="mt-2 text-xs">
+                                            <span className="font-semibold text-gray-700">
+                                              Reason:
+                                            </span>
+                                            <div className="mt-1 leading-relaxed text-gray-600">
+                                              <p>{verification.golden_reason}</p>
+                                            </div>
+                                          </div>
+                                        )}
                                       </div>
-                                    </div>
-                                  )}
+                                    ))}
+
+                                  {/* Show "No verifications found" if no valid verifications exist */}
+                                  {!programmaticScores.some((ps) => {
+                                    const baseTaskId = taskGroup.id.replace(/_run_\d+$/, '');
+                                    return ps.task_id === baseTaskId;
+                                  }) &&
+                                    (!item.verifications ||
+                                      !item.verifications.some(
+                                        (v) => v.golden_score !== null || v.score !== null
+                                      )) && (
+                                      <div className="rounded border border-gray-200 bg-gray-50 p-4 text-center">
+                                        <div className="text-sm text-gray-500">
+                                          No verifications found
+                                        </div>
+                                      </div>
+                                    )}
                                 </div>
                               </div>
-                            </div>
-                          )}
+                            )}
 
-                          {/* Expanded programmatic scores - using fetched data (only for longcut or when item.programmatic_score is not available) */}
-                          {/* Don't show programmatic details if item has manual verification */}
-                          {!item.programmatic_score &&
+                          {/* Expanded programmatic scores - using fetched data (only for Longcut runs) */}
+                          {run.kind !== 'shortcut' &&
                             expandedProgrammaticScores.has(item.id) &&
-                            !(
-                              item.verifications &&
-                              item.verifications.some(
-                                (v) => v.golden_score !== null && v.golden_score !== undefined
-                              )
+                            hasValidItemVerifications(
+                              item,
+                              agenticAnalyses,
+                              run.kind,
+                              programmaticScores,
+                              taskGroup.id
                             ) && (
                               <div className="mt-2 ml-6 rounded border border-indigo-200 bg-indigo-50 p-3">
                                 <div className="mb-2 text-xs font-semibold text-indigo-800">
@@ -1456,8 +1729,10 @@ const ConsistentUnifiedCard = memo(function ConsistentUnifiedCard({
                                       }
 
                                       // Filter by task_id AND trial_number
+                                      // Handle task ID matching - programmatic-scores endpoint uses base task ID without _run_N suffix
+                                      const baseTaskId = taskGroup.id.replace(/_run_\d+$/, '');
                                       const itemScores = programmaticScores.filter((ps) => {
-                                        const taskMatches = ps.task_id === taskGroup.id;
+                                        const taskMatches = ps.task_id === baseTaskId;
                                         const trialMatches =
                                           runNumber !== null
                                             ? ps.trial_number === runNumber
@@ -1481,8 +1756,10 @@ const ConsistentUnifiedCard = memo(function ConsistentUnifiedCard({
                                       }
 
                                       // Filter by task_id AND trial_number
+                                      // Handle task ID matching - programmatic-scores endpoint uses base task ID without _run_N suffix
+                                      const baseTaskId = taskGroup.id.replace(/_run_\d+$/, '');
                                       const itemScores = programmaticScores.filter((ps) => {
-                                        const taskMatches = ps.task_id === taskGroup.id;
+                                        const taskMatches = ps.task_id === baseTaskId;
                                         const trialMatches =
                                           runNumber !== null
                                             ? ps.trial_number === runNumber
@@ -1527,12 +1804,14 @@ const ConsistentUnifiedCard = memo(function ConsistentUnifiedCard({
                                       programmaticScores.map((ps) => ps.trial_number)
                                     );
 
+                                    // Handle task ID matching - programmatic-scores endpoint uses base task ID without _run_N suffix
+                                    const baseTaskId = taskGroup.id.replace(/_run_\d+$/, '');
                                     const filtered = programmaticScores.filter((ps) => {
-                                      const taskMatches = ps.task_id === taskGroup.id;
+                                      const taskMatches = ps.task_id === baseTaskId;
                                       const trialMatches =
                                         runNumber !== null ? ps.trial_number === runNumber : false;
                                       console.log(
-                                        `Checking score: task_id="${ps.task_id}" vs taskGroup.id="${taskGroup.id}" | trial=${ps.trial_number} vs runNumber=${runNumber} | taskMatches=${taskMatches}, trialMatches=${trialMatches}`
+                                        `Checking score: task_id="${ps.task_id}" vs baseTaskId="${baseTaskId}" | trial=${ps.trial_number} vs runNumber=${runNumber} | taskMatches=${taskMatches}, trialMatches=${trialMatches}`
                                       );
                                       return taskMatches && trialMatches;
                                     });

@@ -111,6 +111,17 @@ export interface UnifiedItem {
 
   // ---- Verifications ----
   verifications?: UnifiedVerification[];
+  verification_results?: Array<{
+    verification_number: number;
+    golden_score?: number | null;
+    golden_reason?: string | null;
+    share_link?: string | null;
+    timestamp?: string | null;
+    execution_time_ms?: number | null;
+    ranges_compared?: any[];
+    metadata?: Record<string, any>;
+    [key: string]: any;
+  }>; // Raw verification results from backend - programmatic scores when golden_score and golden_reason are present
   num_verification_runs?: number | null;
 
   // ---- Scoring ----
