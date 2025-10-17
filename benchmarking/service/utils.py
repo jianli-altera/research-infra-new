@@ -25,6 +25,32 @@ from fundamental_ocean.models import VerificationResult
 from .database import BenchmarkDatabase
 
 
+def compute_average_programmatic_score(metadata: dict) -> float | None:
+    """
+    Compute average programmatic score from metadata.
+
+    Args:
+        metadata: Dictionary containing programmatic_scores list
+
+    Returns:
+        Average score rounded to 2 decimal places, or None if no valid scores
+    """
+    programmatic_scores = metadata.get("programmatic_scores", [])
+    if not programmatic_scores:
+        return None
+
+    valid_scores = [
+        score["score"]
+        for score in programmatic_scores
+        if score.get("score") is not None
+    ]
+
+    if not valid_scores:
+        return None
+
+    return round(sum(valid_scores) / len(valid_scores), 2)
+
+
 # Pydantic types for the API
 class StartBenchmarkRequest(BaseModel):
     tests: Optional[Dict[str, int]] = Field(

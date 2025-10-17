@@ -439,6 +439,27 @@ class DatabaseServiceImpl:
             else None,
             score_data_dict.get("annotated_output_file"),
         )
+
+        # Update benchmark_runs metadata with raw programmatic score
+        run_id = score_data_dict["request_id"]
+        score_entry = {
+            "task_id": score_data_dict["original_task_id"],
+            "score": score_data_dict["score"],
+            "timestamp": timestamp.isoformat(),
+            "trial_number": score_data_dict["trial_number"]
+        }
+
+        # Use JSONB operations to atomically append to programmatic_scores array
+        await conn.execute("""
+            UPDATE benchmark_runs
+            SET metadata = COALESCE(metadata, '{}'::jsonb) ||
+                jsonb_build_object(
+                    'programmatic_scores',
+                    COALESCE(metadata->'programmatic_scores', '[]'::jsonb) || $1::jsonb
+                )
+            WHERE run_id = $2
+        """, json.dumps(score_entry), run_id)
+
         return True
 
     async def _get_programmatic_scores(self, conn, params: Dict):

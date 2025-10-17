@@ -258,6 +258,7 @@ function adaptShortcutRun(run: BenchmarkRun, programmaticScores?: any[]): Unifie
     total_validations: totalValidations,
     groups,
     programmatic_score: null,
+    average_programmatic_score: run.average_programmatic_score,
     meta: run.metadata || {}
   };
 }
@@ -340,6 +341,7 @@ function adaptLongcutRun(run: LongcutBenchmarkRunHttp, programmaticScores?: any[
     total_validations: run.total_vals,
     groups,
     programmatic_score: null,
+    average_programmatic_score: run.average_programmatic_score,
     meta: run.metadata || {}
   };
 }

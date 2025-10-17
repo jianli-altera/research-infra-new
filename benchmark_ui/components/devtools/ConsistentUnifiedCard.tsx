@@ -16,6 +16,7 @@ import {
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu';
 import type { UnifiedItem, UnifiedRun, UnifiedVerification } from '@/lib/types/unified-types';
+import { computeAverageProgrammaticScore } from '@/lib/utils';
 import {
   ChevronDown,
   ChevronUp,
@@ -859,49 +860,7 @@ const ConsistentUnifiedCard = memo(function ConsistentUnifiedCard({
     : run.verifying_items || 0; // Use verifying items as a proxy for light data
 
   // Calculate overall average score consistently - only from successful runs
-  const allScores: number[] = [];
-  let isProgrammatic = false;
-
-  // Add programmatic scores from fetched data (only valid scores from successful items)
-  programmaticScores.forEach((ps) => {
-    // Find the corresponding item to check if it's successful
-    // Handle task ID matching - programmatic-scores endpoint uses base task ID without _run_N suffix
-    const correspondingItem = run.groups
-      .flatMap((group) => group.items)
-      .find((item) => {
-        const baseTaskId = item.id.replace(/_run_\d+$/, '');
-        return item.id === ps.run_id || item.id.includes(ps.task_id) || baseTaskId === ps.task_id;
-      });
-
-    // Only include scores from successful items
-    if (correspondingItem?.success === true) {
-      isProgrammatic = true;
-      // Only include valid scores (not null, undefined, or -1)
-      if (ps.score !== null && ps.score !== undefined && ps.score !== -1 && ps.score >= 0) {
-        allScores.push(ps.score);
-      }
-    }
-  });
-
-  // Add programmatic-details scores from items (only successful runs)
-  run.groups.forEach((group) => {
-    group.items.forEach((item) => {
-      if (
-        item.success === true &&
-        item.programmatic_score &&
-        item.programmatic_score.score !== null &&
-        item.programmatic_score.score !== undefined &&
-        item.programmatic_score.score !== -1 &&
-        item.programmatic_score.score >= 0
-      ) {
-        isProgrammatic = true;
-        allScores.push(item.programmatic_score.score);
-      }
-    });
-  });
-
-  const avgScore =
-    allScores.length > 0 ? allScores.reduce((sum, s) => sum + s, 0) / allScores.length : 0;
+  const { avgScore, isProgrammatic } = computeAverageProgrammaticScore(run, programmaticScores);
 
   return (
     <div className="rounded-lg border">
@@ -994,6 +953,24 @@ const ConsistentUnifiedCard = memo(function ConsistentUnifiedCard({
                   <span className="text-gray-400"> | {cancelledRuns} –</span>
                 )} | {totalRuns} Total
               </span>
+              {(run.average_programmatic_score !== null &&
+                run.average_programmatic_score !== undefined) ||
+              avgScore > 0 ? (
+                <span className="flex items-center gap-1">
+                  Avg Score:
+                  <span
+                    className={`font-medium ${
+                      (run.average_programmatic_score ?? avgScore) >= 8
+                        ? 'text-green-600'
+                        : (run.average_programmatic_score ?? avgScore) >= 5
+                          ? 'text-yellow-600'
+                          : 'text-red-600'
+                    }`}
+                  >
+                    {(run.average_programmatic_score ?? avgScore).toFixed(2)}/10
+                  </span>
+                </span>
+              ) : null}
             </div>
           </div>
 
@@ -1119,11 +1096,6 @@ const ConsistentUnifiedCard = memo(function ConsistentUnifiedCard({
                 isLongcut={run.kind === 'longcut'}
                 label="Avg Score"
               />
-            )}
-            {isProgrammatic && (
-              <span className="inline-flex items-center rounded-full bg-purple-100 px-2 py-1 text-xs font-medium">
-                Avg. Prog: {avgScore.toFixed(2)}
-              </span>
             )}
           </div>
 

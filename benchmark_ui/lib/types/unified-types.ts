@@ -182,6 +182,7 @@ export interface UnifiedRun {
 
   // ---- Scoring ----
   programmatic_score?: ProgrammaticScore | null;
+  average_programmatic_score?: number | null;
 
   // ---- Metadata ----
   meta?: Record<string, any>;

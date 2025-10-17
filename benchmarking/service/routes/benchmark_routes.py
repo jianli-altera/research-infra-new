@@ -18,6 +18,7 @@ from benchmarking.service.database import BenchmarkDatabase
 from benchmarking.service.utils import (
     StartBenchmarkRequest,
     StartLongcutBenchmarkRequest,
+    compute_average_programmatic_score,
     load_run_metadata,
     load_run_tasks,
     runs_cache,
@@ -202,6 +203,9 @@ async def list_benchmark_runs_light(hours: int = 48):
             cancelled_function_ids = metadata.get("cancelled_function_ids", [])
             cancelled_count = len(cancelled_function_ids)
 
+            # Compute average programmatic score from metadata
+            average_programmatic_score = compute_average_programmatic_score(metadata)
+
             if benchmark_type == "shortcut":
                 # Transform to BenchmarkRun format
                 # Only runs that are not completed or failed are considered cancelled if there are any cancelled functions
@@ -211,7 +215,7 @@ async def list_benchmark_runs_light(hours: int = 48):
                 failed_tasks = db_run.get("failed_stage1", 0)
 
                 # Base running count is total minus completed and failed
-                base_running = max(0, total_tasks - completed_tasks - failed_tasks)
+                base_running = max(0, total_tasks - completed_tasks - failed_tasks - verifying_tasks)
 
                 if cancelled_count > 0:
                     running_tasks = 0
@@ -228,13 +232,14 @@ async def list_benchmark_runs_light(hours: int = 48):
                     "pr_link": "",  # Not stored in database
                     "agent_commit_id": db_run.get("agent_commit_id", ""),
                     "total_tasks": total_tasks,
-                    "completed_tasks": verifying_tasks,
+                    "completed_tasks": completed_tasks,
                     "failed_tasks": failed_tasks,
                     "running_tasks": running_tasks,
                     "cancelled_tasks": cancelled_count,
-                    "verifying_tasks": 0,
+                    "verifying_tasks": verifying_tasks,
                     "tasks": [],  # Tasks not included in lightweight endpoint
                     "metadata": metadata,
+                    "average_programmatic_score": average_programmatic_score,
                 }
             elif benchmark_type == "external":
                 # Transform external benchmarks to BenchmarkRun format (same as shortcut)
@@ -256,6 +261,7 @@ async def list_benchmark_runs_light(hours: int = 48):
                     "verifying_tasks": 0,
                     "tasks": [],
                     "metadata": db_run.get("metadata", {}),
+                    "average_programmatic_score": average_programmatic_score,
                 }
                 logging.info(
                     f"External run {db_run.get('run_id')}: {completed_programmatic}/{total_tasks} tasks complete"
@@ -301,6 +307,7 @@ async def list_benchmark_runs_light(hours: int = 48):
                         "CANCELLED": cancelled_count,
                     },
                     "metadata": metadata,
+                    "average_programmatic_score": average_programmatic_score,
                 }
 
             transformed_runs.append(transformed_run)
@@ -457,6 +464,9 @@ async def get_longcut_benchmark_details(benchmark_id: str):
     db_metadata = db_status.get("metadata", {}) if db_status else {}
     cancelled_function_ids = set(db_metadata.get("cancelled_function_ids", []))
     spawned_runs_metadata = db_metadata.get("spawned_runs", [])
+
+    # Compute average programmatic score
+    average_programmatic_score = compute_average_programmatic_score(db_metadata)
 
     # Create mapping from run_id to function_id for cancelled status
     run_to_function_id = {r["run_id"]: r["function_id"] for r in spawned_runs_metadata}
@@ -714,6 +724,7 @@ async def get_longcut_benchmark_details(benchmark_id: str):
     response_data = {
         "benchmark_id": benchmark_id,
         "task_groups": task_groups,
+        "average_programmatic_score": average_programmatic_score,
     }
 
     # Cache the details only if all runs are completed (no RUNNING state)
@@ -795,6 +806,10 @@ async def get_benchmark_run(
         running_tasks = max(0, total_tasks - completed_tasks)
         failed_tasks = 0  # External benchmarks don't track failures separately
 
+        # Compute average programmatic score from metadata
+        metadata = status.get("metadata", {})
+        average_programmatic_score = compute_average_programmatic_score(metadata)
+
         run_info = {
             "run_id": run_id,
             "type": "external",  # Add type field for frontend
@@ -812,6 +827,7 @@ async def get_benchmark_run(
             "verifying_tasks": 0,
             "tasks": tasks,
             "metadata": status.get("metadata", {}),
+            "average_programmatic_score": average_programmatic_score,
         }
 
         return JSONResponse(content=run_info)
@@ -845,6 +861,10 @@ async def get_benchmark_run(
 
             benchmark_type = status.get("benchmark_type", "shortcut")
 
+            # Compute average programmatic score from metadata
+            metadata = status.get("metadata", {})
+            average_programmatic_score = compute_average_programmatic_score(metadata)
+
             if benchmark_type == "longcut":
                 # Return LongcutBenchmarkRunHttp format for longcut runs
                 run_info = {
@@ -868,6 +888,7 @@ async def get_benchmark_run(
                         "CANCELLED": cancelled_count,
                     },
                     "metadata": metadata,
+                    "average_programmatic_score": average_programmatic_score,
                 }
             else:
                 # Return BenchmarkRun format for shortcut runs
@@ -888,6 +909,7 @@ async def get_benchmark_run(
                     "tasks": [],  # No task details available for cancelled runs
                     "metadata": metadata,
                     "cancelled": True,  # Flag to indicate this is a cancelled run
+                    "average_programmatic_score": average_programmatic_score,
                 }
 
             return JSONResponse(content=run_info)
@@ -944,6 +966,9 @@ async def get_benchmark_run(
             if function_id in cancelled_function_ids:
                 task["status"] = "cancelled"
 
+    # Compute average programmatic score from metadata
+    average_programmatic_score = compute_average_programmatic_score(db_metadata)
+
     # Determine run type and format response accordingly
     if is_longcut_id:
         # For longcut runs, return LongcutBenchmarkRunHttp format
@@ -968,6 +993,7 @@ async def get_benchmark_run(
                 "CANCELLED": sum(1 for t in tasks if t["status"] == "cancelled"),
             },
             "metadata": db_metadata,
+            "average_programmatic_score": average_programmatic_score,
         }
     else:
         # For shortcut runs, return BenchmarkRun format
@@ -993,6 +1019,7 @@ async def get_benchmark_run(
             "verifying_tasks": sum(1 for t in tasks if t["status"] == "verifying"),
             "tasks": tasks,
             "metadata": db_metadata,
+            "average_programmatic_score": average_programmatic_score,
         }
 
     return JSONResponse(content=run_info)

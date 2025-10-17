@@ -22,6 +22,7 @@ import {
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import type { UnifiedRun, UnifiedVerification } from '@/lib/types/unified-types';
+import { computeAverageProgrammaticScore } from '@/lib/utils';
 import {
   ChevronDown,
   ChevronUp,
@@ -212,29 +213,10 @@ function OldUnifiedCard({
   const totalVals = calculatedTotalVals > 0 ? calculatedTotalVals : run.total_validations || 0;
 
   // Calculate overall average score
-  const allScores: number[] = [];
-  let isProgrammatic = false;
-  run.groups.forEach((group) => {
-    group.items.forEach((item) => {
-      if (item.verifications) {
-        item.verifications.forEach((v) => {
-          if (v.programmatic) isProgrammatic = true;
-          const score = v.score ?? v.golden_score;
-          if (score !== undefined && score !== null) {
-            allScores.push(score);
-          }
-        });
-      }
-      if (item.programmatic_score) {
-        isProgrammatic = true;
-        if (item.programmatic_score.score !== undefined) {
-          allScores.push(item.programmatic_score.score);
-        }
-      }
-    });
+  const { avgScore, isProgrammatic } = computeAverageProgrammaticScore(run, [], {
+    includeVerifications: true,
+    scaleFactor: 10
   });
-  const avgScore =
-    allScores.length > 0 ? (allScores.reduce((sum, s) => sum + s, 0) / allScores.length) * 10 : 0;
 
   return (
     <div className="rounded-lg border">

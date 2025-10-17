@@ -108,6 +108,7 @@ export interface BenchmarkRun {
   cancelled_tasks?: number; // NEW field
   tasks: TaskResult[];
   metadata?: Record<string, any>;
+  average_programmatic_score?: number | null;
 }
 
 export interface LongcutBenchmarkRunHttp {
@@ -125,6 +126,7 @@ export interface LongcutBenchmarkRunHttp {
   verifying_runs: number;
   task_groups?: LongcutTaskGroupHttp[]; // Optional - loaded on demand for performance
   metadata?: Record<string, any>;
+  average_programmatic_score?: number | null;
 }
 
 export interface LongcutTaskGroupHttp {
