@@ -1222,6 +1222,19 @@ const ConsistentUnifiedCard = memo(function ConsistentUnifiedCard({
                             </div>
 
                             <div className="flex items-center gap-2 text-xs text-gray-600">
+                              {/* For Shortcut: Modal Logs button (outside dropdown) */}
+                              {run.kind === 'shortcut' && item.modal_url && (
+                                <a
+                                  href={item.modal_url}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="flex items-center rounded border px-2 py-1 text-xs hover:bg-gray-50"
+                                >
+                                  <ExternalLink className="mr-1 h-3 w-3" />
+                                  Modal Logs
+                                </a>
+                              )}
+
                               {/* Consistent share button */}
                               {item.share_link && (
                                 <a
@@ -1231,7 +1244,7 @@ const ConsistentUnifiedCard = memo(function ConsistentUnifiedCard({
                                   className="flex items-center rounded border px-2 py-1 text-xs hover:bg-gray-50"
                                 >
                                   <Share2 className="mr-1 h-3 w-3" />
-                                  Share
+                                  Output
                                 </a>
                               )}
 
@@ -1305,67 +1318,54 @@ const ConsistentUnifiedCard = memo(function ConsistentUnifiedCard({
                                   );
                                 })()}
 
-                              {/* For Shortcut: Dropdown menu with all links */}
-                              {run.kind === 'shortcut' &&
-                                (item.modal_url || item.output_file || item.video_file) && (
-                                  <DropdownMenu>
-                                    <DropdownMenuTrigger asChild>
-                                      <button className="rounded border px-2 py-1 text-xs hover:bg-gray-50">
-                                        <MoreHorizontal className="h-4 w-4" />
-                                      </button>
-                                    </DropdownMenuTrigger>
-                                    <DropdownMenuContent align="end">
-                                      {item.output_file && (
-                                        <>
-                                          <DropdownMenuItem asChild>
-                                            <a
-                                              href={`${MODAL_API_BASE_URL}/files${item.output_file.replace('/data/', '/')}`}
-                                              target="_blank"
-                                              rel="noopener noreferrer"
-                                            >
-                                              <FileJson className="mr-2 h-4 w-4" />
-                                              result.json
-                                            </a>
-                                          </DropdownMenuItem>
-                                          <DropdownMenuItem asChild>
-                                            <a
-                                              href={`${MODAL_API_BASE_URL}/files${item.output_file.replace('/data/', '/')}`}
-                                              target="_blank"
-                                              rel="noopener noreferrer"
-                                            >
-                                              <FileSpreadsheet className="mr-2 h-4 w-4" />
-                                              Excel Output
-                                            </a>
-                                          </DropdownMenuItem>
-                                        </>
-                                      )}
-                                      {item.modal_url && (
+                              {/* For Shortcut: Dropdown menu with other links (excluding Modal Logs which is now a separate button) */}
+                              {run.kind === 'shortcut' && (item.output_file || item.video_file) && (
+                                <DropdownMenu>
+                                  <DropdownMenuTrigger asChild>
+                                    <button className="rounded border px-2 py-1 text-xs hover:bg-gray-50">
+                                      <MoreHorizontal className="h-4 w-4" />
+                                    </button>
+                                  </DropdownMenuTrigger>
+                                  <DropdownMenuContent align="end">
+                                    {item.output_file && (
+                                      <>
                                         <DropdownMenuItem asChild>
                                           <a
-                                            href={item.modal_url}
+                                            href={`${MODAL_API_BASE_URL}/files${item.output_file.replace('/data/', '/')}`}
                                             target="_blank"
                                             rel="noopener noreferrer"
                                           >
-                                            <ExternalLink className="mr-2 h-4 w-4" />
-                                            Modal Logs
+                                            <FileJson className="mr-2 h-4 w-4" />
+                                            result.json
                                           </a>
                                         </DropdownMenuItem>
-                                      )}
-                                      {item.video_file && (
                                         <DropdownMenuItem asChild>
                                           <a
-                                            href={`${MODAL_API_BASE_URL}/files${item.video_file.replace('/data/', '/')}`}
+                                            href={`${MODAL_API_BASE_URL}/files${item.output_file.replace('/data/', '/')}`}
                                             target="_blank"
                                             rel="noopener noreferrer"
                                           >
-                                            <Video className="mr-2 h-4 w-4" />
-                                            Video
+                                            <FileSpreadsheet className="mr-2 h-4 w-4" />
+                                            Excel Output
                                           </a>
                                         </DropdownMenuItem>
-                                      )}
-                                    </DropdownMenuContent>
-                                  </DropdownMenu>
-                                )}
+                                      </>
+                                    )}
+                                    {item.video_file && (
+                                      <DropdownMenuItem asChild>
+                                        <a
+                                          href={`${MODAL_API_BASE_URL}/files${item.video_file.replace('/data/', '/')}`}
+                                          target="_blank"
+                                          rel="noopener noreferrer"
+                                        >
+                                          <Video className="mr-2 h-4 w-4" />
+                                          Video
+                                        </a>
+                                      </DropdownMenuItem>
+                                    )}
+                                  </DropdownMenuContent>
+                                </DropdownMenu>
+                              )}
                             </div>
                           </div>
 
