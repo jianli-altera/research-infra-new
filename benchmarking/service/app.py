@@ -62,6 +62,7 @@ class DatabaseService:
 @app.function(
     image=image,
     secrets=[gcs_secret],
+    env={"SHORTCUT_RUNNER_APP_NAME": SHORTCUT_RUNNER_APP_NAME},
 )
 def initialize_playwright_queue():
     """Initialize the playwright queue. Implementation in main.py"""
@@ -75,6 +76,7 @@ def initialize_playwright_queue():
     image=image,
     volumes={"/data": gcp_test_bucket},
     secrets=[gcs_secret],
+    env={"SHORTCUT_RUNNER_APP_NAME": SHORTCUT_RUNNER_APP_NAME},
     min_containers=10,
     max_containers=20,
     scaledown_window=600,
@@ -95,6 +97,7 @@ def benchmark_api():
     image=image,
     volumes={"/data": gcp_test_bucket},
     secrets=[gcs_secret],
+    env={"SHORTCUT_RUNNER_APP_NAME": SHORTCUT_RUNNER_APP_NAME},
     min_containers=5,
     max_containers=50,
     scaledown_window=300,
@@ -144,6 +147,7 @@ async def process_golden_diff_for_task(task_id: str) -> dict:
         gcs_secret,
     ],
     volumes={"/data": gcp_test_bucket},
+    env={"SHORTCUT_RUNNER_APP_NAME": SHORTCUT_RUNNER_APP_NAME},
     timeout=6000,
     min_containers=1,
     max_containers=700,
@@ -205,6 +209,7 @@ async def run_longcut(
         langsmith_secret,
     ],
     volumes={"/data": gcp_test_bucket},
+    env={"SHORTCUT_RUNNER_APP_NAME": SHORTCUT_RUNNER_APP_NAME},
     timeout=3900,
     min_containers=1,
     max_containers=100,
@@ -263,6 +268,7 @@ async def renew_cookie(url: str, record_video: bool = False):
         langsmith_secret,
     ],
     volumes={"/data": gcp_test_bucket},
+    env={"SHORTCUT_RUNNER_APP_NAME": SHORTCUT_RUNNER_APP_NAME},
     timeout=1800,
     proxy=proxy,
 )

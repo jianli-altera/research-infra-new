@@ -34,7 +34,7 @@ logging.basicConfig(
 logger = logging.getLogger(__name__)
 
 COOKIE_FILE = "/data/metadata/cookie/cookie.json"
-BASE_QUEUE_NAME = "playwright-runner-queue"
+BASE_QUEUE_NAME = "runner-q"
 
 
 # Modal Queue for regulating concurrent Playwright queries
