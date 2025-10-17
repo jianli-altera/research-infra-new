@@ -189,7 +189,7 @@ def _get_modal_function_stats():
     function_names = [
         "run_shortcut",
         "run_longcut",
-        "run_programmatic_verification",
+        "verification",
         "summarize_programmatic_score",
     ]
 

@@ -14,6 +14,7 @@ from fundamental_ocean.migration.utils.gcs_utils import (
     create_gcs_client,
     read_json_from_gcs,
 )
+from fundamental_ocean.models import AgentTrace, BenchmarkExecution, VerificationResult
 
 
 def retrieve_shortcut_benchmark_from_gcs(
@@ -245,12 +246,13 @@ def create_trace_from_gcs_data(
 ) -> Dict:
     """Create trace data structure from GCS data."""
     # Create AgentTrace
-    agent_trace = AgentTrace()
-    agent_trace.agent_name = "shortcut"
-    agent_trace.trace_id = f"{benchmark_id}_{task_def.get('task_id', '')}"
-    agent_trace.message_history = task_result.get("conversation_parts", [])
-    agent_trace.tools = task_def.get("tools", {})
-    agent_trace.model = task_def.get("model", "claude-sonnet-4-20250514")
+    agent_trace = AgentTrace(
+        agent_name="shortcut",
+        trace_id=f"{benchmark_id}_{task_def.get('task_id', '')}",
+        message_history=task_result.get("conversation_parts", []),
+        tools=task_def.get("tools", {}),
+        model=task_def.get("model", "claude-sonnet-4-20250514"),
+    )
 
     # Get output files
     output_files = []
@@ -258,35 +260,25 @@ def create_trace_from_gcs_data(
         output_files = [f"gs://{task_result['output_file']}"]
 
     # Create BenchmarkExecution
-    trace = BenchmarkExecution()
-    trace.benchmark_run_id = benchmark_id
-    trace.task_id = task_def.get("task_id", "")
-    trace.agent_trace = agent_trace
-    trace.output_files = output_files
-    trace.code_execution_environment = task_def.get(
-        "code_execution_environment", "excel"
+    trace = BenchmarkExecution(
+        benchmark_run_id=benchmark_id,
+        task_id=task_def.get("task_id", ""),
+        agent_trace=agent_trace,
+        output_files=output_files,
+        code_execution_environment="spreadjs",
+        duration_ms=task_result.get("total_time_ms"),
+        metadata=metadata,
+        execution_context={
+            "share_link": task_result.get("share_link"),
+            "video_file": task_result.get("video_file"),
+            "network_trace": task_result.get("network_trace"),
+            "agent_commit_id": metadata.get("agent_commit_id"),
+            "shortcut_deployment_url": metadata.get("target_url"),
+            "pr_link": metadata.get("pr_link"),
+        },
+        verification_ids=[vr.verification_id for vr in verification_results],
+        source="benchmark",
     )
-    trace.duration_ms = task_result.get("total_time_ms")
-    trace.metadata = {
-        "share_link": task_result.get("share_link"),
-        "video_file": task_result.get("video_file"),
-        "network_trace": task_result.get("network_trace"),
-    }
-
-    # Set execution_context
-    execution_context = {}
-    if metadata:
-        if metadata.get("target_url"):
-            execution_context["shortcut_deployment_url"] = metadata["target_url"]
-        if metadata.get("pr_link"):
-            execution_context["pr_link"] = metadata["pr_link"]
-        if metadata.get("agent_commit_id"):
-            execution_context["agent_commit_id"] = metadata["agent_commit_id"]
-    trace.execution_context = execution_context if execution_context else None
-
-    # Store verification IDs
-    trace.verification_ids = [vr.verification_id for vr in verification_results]
-    trace.source = "benchmark"
 
     return {
         "agent_trace": agent_trace,

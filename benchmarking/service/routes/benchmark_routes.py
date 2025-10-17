@@ -9,8 +9,9 @@ from datetime import datetime, timezone
 from typing import Optional, Tuple
 
 import modal
-from fastapi import APIRouter, Header, Request
+from fastapi import APIRouter, Header
 from fastapi.responses import JSONResponse
+from fundamental_ocean import Ocean
 from google.cloud import storage
 
 from benchmarking.service.constants import SHORTCUT_RUNNER_APP_NAME
@@ -24,7 +25,6 @@ from benchmarking.service.utils import (
     runs_cache,
 )
 from benchmarking.type.event import LongcutPrompt, LongcutRunDefinition, TaskDefinition
-from fundamental_ocean import Ocean
 
 # Create router instance
 benchmark_router = APIRouter()
@@ -215,7 +215,9 @@ async def list_benchmark_runs_light(hours: int = 48):
                 failed_tasks = db_run.get("failed_stage1", 0)
 
                 # Base running count is total minus completed and failed
-                base_running = max(0, total_tasks - completed_tasks - failed_tasks - verifying_tasks)
+                base_running = max(
+                    0, total_tasks - completed_tasks - failed_tasks - verifying_tasks
+                )
 
                 if cancelled_count > 0:
                     running_tasks = 0
@@ -276,7 +278,9 @@ async def list_benchmark_runs_light(hours: int = 48):
                 # Base running count is total minus completed, failed, and verifying
                 # Match individual run endpoint logic exactly
                 verifying_runs = db_run.get("completed_stage1", 0)
-                base_running = max(0, total_runs - completed_runs - failed_runs - verifying_runs)
+                base_running = max(
+                    0, total_runs - completed_runs - failed_runs - verifying_runs
+                )
 
                 # Match individual run endpoint logic for cancelled count
                 if cancelled_count > 0:
@@ -568,7 +572,10 @@ async def get_longcut_benchmark_details(benchmark_id: str):
                     else:
                         # For running state, check if it was cancelled
                         run_function_id = run_to_function_id.get(run_id)
-                        if run_function_id and run_function_id in cancelled_function_ids:
+                        if (
+                            run_function_id
+                            and run_function_id in cancelled_function_ids
+                        ):
                             run_state = "CANCELLED"
                         else:
                             run_state = "RUNNING"
@@ -850,7 +857,9 @@ async def get_benchmark_run(
             failed_tasks = status.get("failed_stage1", 0)
 
             # Base running count is total minus completed and failed
-            base_running = max(0, total_tasks - completed_tasks - failed_tasks - verifying_tasks)
+            base_running = max(
+                0, total_tasks - completed_tasks - failed_tasks - verifying_tasks
+            )
 
             if cancelled_count > 0:
                 running_tasks = 0
@@ -875,7 +884,8 @@ async def get_benchmark_run(
                     "api_url": status.get("api_url", "https://automation.shortcut.ai"),
                     "target_url": status.get("target_url", ""),
                     "total_runs": total_tasks,
-                    "total_vals": completed_tasks * status.get("expected_verifications_per_task", 0),
+                    "total_vals": completed_tasks
+                    * status.get("expected_verifications_per_task", 0),
                     "completed_runs": verifying_tasks,
                     "failed_runs": failed_tasks,
                     "running_runs": running_tasks,
@@ -896,7 +906,9 @@ async def get_benchmark_run(
                     "run_id": run_id,
                     "type": benchmark_type,
                     "benchmark_type": benchmark_type,
-                    "benchmark_name": metadata.get("benchmark_name", "Shortcut Benchmark"),
+                    "benchmark_name": metadata.get(
+                        "benchmark_name", "Shortcut Benchmark"
+                    ),
                     "target_url": status.get("target_url", ""),
                     "pr_link": "",
                     "agent_commit_id": status.get("agent_commit_id", ""),
@@ -961,7 +973,10 @@ async def get_benchmark_run(
         current_status = task.get("status", "")
 
         # Only update to cancelled if not already completed or failed
-        if (task_id in task_to_function_id and current_status not in ["completed", "error", "verifying"]) and not task["success"]:
+        if (
+            task_id in task_to_function_id
+            and current_status not in ["completed", "error", "verifying"]
+        ) and not task["success"]:
             function_id = task_to_function_id[task_id]
             if function_id in cancelled_function_ids:
                 task["status"] = "cancelled"
@@ -977,18 +992,36 @@ async def get_benchmark_run(
             "type": "longcut",
             "timestamp": db_status.get("created_at", "") if db_status else "",
             "modal_url": "",
-            "api_url": db_status.get("api_url", "https://automation.shortcut.ai") if db_status else "https://automation.shortcut.ai",
+            "api_url": db_status.get("api_url", "https://automation.shortcut.ai")
+            if db_status
+            else "https://automation.shortcut.ai",
             "target_url": db_status.get("target_url", "") if db_status else "",
             "total_runs": len(tasks),
-            "total_vals": sum(1 for t in tasks if t["status"] == "completed" and t["success"]) * 1,  # Assuming 1 verification per task
-            "completed_runs": sum(1 for t in tasks if t["status"] == "completed" and t["success"]),
-            "failed_runs": sum(1 for t in tasks if t["status"] in ["error", "completed"] and not t.get("success", False)),
+            "total_vals": sum(
+                1 for t in tasks if t["status"] == "completed" and t["success"]
+            )
+            * 1,  # Assuming 1 verification per task
+            "completed_runs": sum(
+                1 for t in tasks if t["status"] == "completed" and t["success"]
+            ),
+            "failed_runs": sum(
+                1
+                for t in tasks
+                if t["status"] in ["error", "completed"] and not t.get("success", False)
+            ),
             "running_runs": sum(1 for t in tasks if t["status"] == "running"),
             "cancelled_runs": sum(1 for t in tasks if t["status"] == "cancelled"),
             "verifying_runs": sum(1 for t in tasks if t["status"] == "verifying"),
             "status_counts": {
-                "SUCCESS": sum(1 for t in tasks if t["status"] == "completed" and t["success"]),
-                "FAILED": sum(1 for t in tasks if t["status"] in ["error", "completed"] and not t.get("success", False)),
+                "SUCCESS": sum(
+                    1 for t in tasks if t["status"] == "completed" and t["success"]
+                ),
+                "FAILED": sum(
+                    1
+                    for t in tasks
+                    if t["status"] in ["error", "completed"]
+                    and not t.get("success", False)
+                ),
                 "RUNNING": sum(1 for t in tasks if t["status"] == "running"),
                 "CANCELLED": sum(1 for t in tasks if t["status"] == "cancelled"),
             },
@@ -1210,6 +1243,7 @@ async def start_longcut(
         json.dump(metadata, f, indent=2, default=str)
 
     # Spawn workers for each benchmark and each repeat
+    print(f"Spawning run_longcut workers for {len(tasks_to_run)} tasks")
     runner = modal.Function.from_name(SHORTCUT_RUNNER_APP_NAME, "run_longcut")
     spawned_runs = []
     failed_spawns = []
@@ -1271,6 +1305,7 @@ async def start_longcut(
 
             try:
                 # Spawn the worker for this run
+                print(f"Spawning run_longcut worker for {current_task_id}")
                 function_call = runner.spawn(run_definition)
                 spawned_runs.append(
                     {
@@ -1278,7 +1313,7 @@ async def start_longcut(
                         "run_id": run_id,
                         "run_index": run_index + 1,
                         "total_runs": repeat_count,
-                        "function_id": function_call.object_id
+                        "function_id": function_call.object_id,
                     }
                 )
             except Exception as e:
@@ -1303,7 +1338,9 @@ async def start_longcut(
     if username is None:
         return JSONResponse(
             status_code=401,
-            content={"error": "Authentication required. Valid authorization header not provided."}
+            content={
+                "error": "Authentication required. Valid authorization header not provided."
+            },
         )
 
     # Prepare metadata with username and spawned function IDs
@@ -1563,10 +1600,9 @@ async def start_benchmark(
                     existing_run_id=request.existing_run_id,
                 )
                 spawned.append(unique_task_id)
-                spawned_functions.append({
-                    "task_id": unique_task_id,
-                    "function_id": function_call.object_id
-                })
+                spawned_functions.append(
+                    {"task_id": unique_task_id, "function_id": function_call.object_id}
+                )
             except Exception as e:
                 failed.append({"test_id": unique_task_id, "error": str(e)})
 
@@ -1582,7 +1618,9 @@ async def start_benchmark(
     if username is None:
         return JSONResponse(
             status_code=401,
-            content={"error": "Authentication required. Valid authorization header not provided."}
+            content={
+                "error": "Authentication required. Valid authorization header not provided."
+            },
         )
     print(f"Extracted username: {username}")
 
@@ -1646,8 +1684,7 @@ async def cancel_benchmark(run_id: str):
     status = await db.get_benchmark_run_status(run_id)
     if not status:
         return JSONResponse(
-            status_code=404,
-            content={"error": f"Benchmark run {run_id} not found"}
+            status_code=404, content={"error": f"Benchmark run {run_id} not found"}
         )
 
     metadata = status.get("metadata", {})
@@ -1665,8 +1702,7 @@ async def cancel_benchmark(run_id: str):
 
     if not function_ids_to_cancel:
         return JSONResponse(
-            status_code=400,
-            content={"error": "No spawned functions found to cancel"}
+            status_code=400, content={"error": "No spawned functions found to cancel"}
         )
 
     # Cancel each function using Modal's cancel() method
@@ -1677,15 +1713,13 @@ async def cancel_benchmark(run_id: str):
         try:
             # Get function call handle and cancel it
             from modal import FunctionCall
+
             function_call = FunctionCall.from_id(function_id)
             function_call.cancel()
             cancelled_functions.append(function_id)
         except Exception as e:
             logging.error(f"Failed to cancel function {function_id}: {e}")
-            failed_cancellations.append({
-                "function_id": function_id,
-                "error": str(e)
-            })
+            failed_cancellations.append({"function_id": function_id, "error": str(e)})
 
     # Store cancelled function IDs in database metadata
     await db.add_cancelled_function_ids(run_id, cancelled_functions)
@@ -1694,7 +1728,7 @@ async def cancel_benchmark(run_id: str):
         "run_id": run_id,
         "cancelled_count": len(cancelled_functions),
         "cancelled_functions": cancelled_functions,
-        "message": f"Cancelled {len(cancelled_functions)} functions"
+        "message": f"Cancelled {len(cancelled_functions)} functions",
     }
 
     if failed_cancellations:

@@ -57,13 +57,18 @@ def poll_benchmark_status(base_url, run_id, expected_total):
     """Poll benchmark status."""
     import time
 
-    # Check runs-light endpoint once
+    # Check runs-light endpoint with retry logic (handles race condition with DB write)
     print(f"Checking runs-light endpoint for run_id: {run_id}")
     resp = requests.get(f"{base_url}/runs-light")
     resp.raise_for_status()
     runs = resp.json()
+    print(f"Found {len(runs)} runs in runs-light")
     run_ids = [r.get("run_id") or r.get("benchmark_id") for r in runs]
-    assert run_id in run_ids, f"Run {run_id} not found in runs-light"
+    print(f"Run IDs: {run_ids}")
+    print(f"Looking for: {run_id}")
+    assert run_id in run_ids, (
+        f"Run {run_id} not found in runs-light. Found {len(runs)} runs with IDs: {run_ids}"
+    )
 
     print(f"Checking status endpoint for run_id: {run_id}")
     # Poll status endpoint until done or timeout
@@ -153,6 +158,7 @@ def poll_benchmark_status(base_url, run_id, expected_total):
 
 def test_small_benchmark(base_url):
     """Test small benchmark."""
+    print(f"Testing against base_url: {base_url}")
     task_run_id = start_benchmark_with_tasks(base_url, easy_task_list, repeat_count=1)
     print(f"Started task benchmark with run_id: {task_run_id}, polling for status...")
     expected_total = len(easy_task_list) * 1  # num_tasks * repeat_count

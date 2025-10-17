@@ -2,7 +2,7 @@
 """
 Quick test script for the new Ocean SDK.
 
-uv run python fundamental_ocean/tests/test_sdk.py
+uv run python fundamental-ocean/fundamental_ocean/tests/test_sdk.py
 """
 
 from fundamental_ocean import Ocean
@@ -34,7 +34,9 @@ def test_sdk():
 
         # List benchmark runs (fast alternative to query)
         benchmark_runs = ocean.executions.list_benchmark_runs(limit=2)
-        print(f"✓ executions.list_benchmark_runs() works: {len(benchmark_runs)} results")
+        print(
+            f"✓ executions.list_benchmark_runs() works: {len(benchmark_runs)} results"
+        )
         if benchmark_runs:
             print(f"  Sample keys: {list(benchmark_runs[0].keys())[:5]}")
 
@@ -53,7 +55,9 @@ def test_sdk():
 
 if __name__ == "__main__":
     try:
-        test_sdk()
+        with Ocean() as ocean:
+            task = ocean.tasks.get(task_id="spreadsheet_bench_102-20")
+            print(f"Task: {task}")
     except Exception as e:
         print(f"\n❌ Error: {e}")
         import traceback

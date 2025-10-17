@@ -1,3 +1,4 @@
+import base64
 import logging
 import os
 import shutil
@@ -5,14 +6,16 @@ import uuid
 from pathlib import Path
 from typing import Optional
 
-import modal
 from fastapi import APIRouter, File, Form, UploadFile
 from fastapi.responses import JSONResponse
+from fundamental_ocean import Ocean
 from pydantic import BaseModel
 
-from benchmarking.service.constants import SHORTCUT_RUNNER_APP_NAME
+from benchmarking.programmatic_verification.verification_core import (
+    VerificationResponse,
+)
 from benchmarking.service.database import BenchmarkDatabase
-from benchmarking.type.event import TaskDefinition
+from benchmarking.service.verifier import run_verification_impl
 
 # Setup logging
 logging.basicConfig(
@@ -45,93 +48,6 @@ def resolve_path(path: str) -> str:
 
     # Return original path
     return path
-
-
-async def save_score_and_track_progress(
-    benchmark_id: str,
-    task_id: str,
-    score: float,
-    verification_type: str,
-    input_file: str,
-    golden_file: str,
-    agent_output: str,
-    annotated_output_file: str = None,
-    user_query: str = "",
-    tags: list = None,
-    model: str = "",
-    target_url: str = None,
-    summary: str = None,
-    share_link: str = None,
-) -> None:
-    """
-    Save programmatic verification score to database and track benchmark progress.
-
-    Args:
-        benchmark_id: The benchmark run ID
-        task_id: The task identifier
-        score: Verification score (0-10)
-        verification_type: Type of verification performed
-        input_file: Path to input file
-        golden_file: Path to golden/reference file
-        agent_output: Path to agent output file
-        annotated_output_file: Path to colored/annotated output file
-        user_query: Optional task description
-        tags: Optional list of tags
-        model: Model used for verification
-        target_url: Target URL for benchmark
-        summary: Optional verification summary
-        share_link: Optional share link for annotated file
-    """
-    from benchmarking.programmatic_verification.verification_core import (
-        ProgrammaticVerificationResult,
-    )
-    from benchmarking.service.utils import (
-        save_programmatic_verification,
-    )
-
-    try:
-        # Create TaskDefinition
-        task_def = TaskDefinition(
-            request_id=benchmark_id,
-            task_id=task_id,
-            original_task_id=task_id,
-            task_description=user_query,
-            trial_number=0,
-            num_verification_runs=0,
-            spreadsheet_template_file=input_file,
-            reference_data_files=[],
-            model=model,
-            tags=tags or [],
-            golden_file=golden_file,
-        )
-
-        # Create verification result
-        result = ProgrammaticVerificationResult(
-            score=score,
-            verification_type=verification_type,
-            annotated_output_path=annotated_output_file,
-            details=summary,
-            details_share_link=share_link,
-            success=True,
-        )
-
-        # Save to database and Ocean
-        is_longcut = "longcut" in benchmark_id.lower()
-        await save_programmatic_verification(
-            result=result,
-            task_definition=task_def,
-            target_url=target_url,
-            db=db,
-            ocean_execution_id=None,  # External benchmarks don't have Ocean execution IDs
-            is_longcut=is_longcut,
-        )
-
-        # Update benchmark run progress
-        await db.increment_programmatic_complete(benchmark_id)
-
-        logger.info(f"Saved score to benchmark {benchmark_id} for task {task_id}")
-    except Exception as e:
-        logger.error(f"Failed to save benchmark score: {e}")
 
 
 async def get_and_validate_test_case(task_id: str) -> tuple[dict, str, str]:
@@ -174,81 +90,6 @@ async def get_and_validate_test_case(task_id: str) -> tuple[dict, str, str]:
     return test_case, initial_file_path, golden_file_path
 
 
-def run_verification_for_task(
-    test_case: dict,
-    initial_file_path: str,
-    golden_file_path: str,
-    agent_output_path: str,
-    work_dir: str,
-    benchmark_run_id: Optional[str] = None,
-    verification_type_override: Optional[str] = None,
-) -> tuple[float, str, str]:
-    """
-    Run programmatic verification for a test case.
-
-    Args:
-        test_case: Test case dict from database with task metadata
-        initial_file_path: Path to input file
-        golden_file_path: Path to golden/reference file
-        agent_output_path: Path to agent output file
-        work_dir: Working directory to save colored output
-        benchmark_run_id: Optional benchmark run ID for tracking
-        verification_type_override: Optional explicit verification type to use
-
-    Returns:
-        Tuple of (score 0-10, verification_type, annotated_output_path)
-    """
-    from benchmarking.programmatic_verification.verification_core import (
-        ProgrammaticVerificationInput,
-        run_programmatic_verification,
-    )
-
-    # Extract task info from test case
-    tags = test_case.get("tags", [])
-    task_id = test_case.get("task_id", "unknown")
-    user_query = test_case.get("user_query", f"Task {task_id}")
-
-    # Use benchmark_run_id if provided, otherwise generate unique ID for standalone verification
-    request_id = benchmark_run_id or f"verify_{uuid.uuid4().hex[:8]}"
-
-    # Create TaskDefinition from test case
-    task_def = TaskDefinition(
-        request_id=request_id,  # This is the benchmark_run_id
-        original_task_id=task_id,
-        task_description=user_query,
-        task_id=task_id,
-        trial_number=0,
-        num_verification_runs=1,
-        spreadsheet_template_file=initial_file_path,
-        reference_data_files=[],
-        model="claude-sonnet-4-20250514",
-        tags=tags,
-        golden_file=golden_file_path,
-    )
-
-    # Create verification input
-    verification_input = ProgrammaticVerificationInput(
-        task_definition=task_def,
-        agent_output_path=agent_output_path,
-        input_file_path=initial_file_path,
-        golden_file_path=golden_file_path,
-        work_dir=work_dir,
-        generate_colored_output=True,
-        verification_type_override=verification_type_override,
-    )
-
-    # Run verification
-    result = run_programmatic_verification(verification_input)
-
-    if not result.success:
-        raise Exception(f"Verification failed: {result.error}")
-
-    if not result.annotated_output_path:
-        raise FileNotFoundError("Annotated output file was not created by verifier")
-
-    return result.score, result.verification_type, result.annotated_output_path
-
-
 class VerificationRequest(BaseModel):
     """Request model for verification - only needs output file and task ID"""
 
@@ -259,15 +100,6 @@ class VerificationRequest(BaseModel):
     verification_type: Optional[str] = (
         None  # Optional: specify verifier (spreadsheet_benchmark, accuracy, root_cause, placement, overwriting, hardcodes)
     )
-
-
-class VerificationResponse(BaseModel):
-    """Response model for verification"""
-
-    score: float  # Score from 0.0 to 10.0
-    verification_type: str  # Either "from_script" or "from_fallback"
-    success: bool
-    error: Optional[str] = None
 
 
 class RegisterBenchmarkRequest(BaseModel):
@@ -355,10 +187,6 @@ async def verify(request: VerificationRequest) -> VerificationResponse:
                 score=0.0, verification_type="error", success=False, error=error_msg
             )
 
-        # Extract metadata from test case
-        tags = test_case.get("tags", [])
-        user_query = test_case.get("user_query", f"Task {request.task_id}")
-
         logger.info(f"Running verification for task_id: {request.task_id}")
         logger.info(f"Input file: {initial_file_path}")
         logger.info(f"Golden file: {golden_file_path}")
@@ -372,76 +200,31 @@ async def verify(request: VerificationRequest) -> VerificationResponse:
         work_agent_path = os.path.join(work_dir, "output.xlsx")
         shutil.copyfile(agent_output_path, work_agent_path)
 
+        task_def = None
+        with Ocean() as ocean:
+            task_def = ocean.tasks.get(task_id=request.task_id)
+            if not task_def:
+                raise ValueError(f"Task not found: {request.task_id}")
+
         # Run verification
-        score, verification_type, annotated_output_path = run_verification_for_task(
-            test_case=test_case,
-            initial_file_path=initial_file_path,
-            golden_file_path=golden_file_path,
-            agent_output_path=work_agent_path,
-            work_dir=work_dir,
-            benchmark_run_id=request.benchmark_id,  # Pass benchmark_run_id for tracking
-            verification_type_override=request.verification_type,  # Allow user to specify verifier
+        result = await run_verification_impl(
+            agent_output_files=[agent_output_path],
+            task_definition=task_def,
+            verification_type=request.verification_type,
+            summarize=request.summarize,
         )
+        if not result.success:
+            raise Exception(f"Verification failed: {result.error}")
+
+        if not result.annotated_output_path:
+            raise FileNotFoundError("Annotated output file was not created by verifier")
 
         logger.info(
-            f"Verification completed - Score: {score:.2f}, Type: {verification_type}"
+            f"Verification completed - Score: {result.score:.2f}, Type: {result.verification_type}"
         )
 
-        # Generate score summary if requested (expensive operation)
-        score_summary = None
-        share_link = None
-        if request.summarize:
-            try:
-                # Create minimal TaskDefinition for summary function
-                task_def = TaskDefinition(
-                    request_id="verify",
-                    task_id=request.task_id,
-                    original_task_id=request.task_id,
-                    task_description=user_query,
-                    trial_number=0,
-                    num_verification_runs=1,
-                    spreadsheet_template_file=initial_file_path,
-                    reference_data_files=[],
-                    model="claude-sonnet-4-20250514",
-                    tags=tags,
-                    golden_file=golden_file_path,
-                )
-
-                summarize_handle = modal.Function.from_name(
-                    SHORTCUT_RUNNER_APP_NAME, "summarize_programmatic_score"
-                )
-
-                logger.info("Calling summarize_programmatic_score...")
-                score_summary, share_link = summarize_handle.remote(
-                    output_file=annotated_output_path,
-                    golden_file=golden_file_path,
-                    task_definition=task_def,
-                )
-                logger.info(f"Generated score summary: {len(score_summary)} characters")
-            except Exception as e:
-                logger.error(f"Failed to generate score summary: {e}")
-                score_summary = f"Summary generation failed: {str(e)}"
-
-        # If benchmark_id provided, save score to database and track progress
-        if request.benchmark_id:
-            await save_score_and_track_progress(
-                benchmark_id=request.benchmark_id,
-                task_id=request.task_id,
-                score=score,
-                verification_type=verification_type,
-                input_file=initial_file_path,
-                golden_file=golden_file_path,
-                agent_output=agent_output_path,
-                annotated_output_file=annotated_output_path,
-                user_query=user_query,
-                tags=tags,
-                summary=score_summary,
-                share_link=share_link,
-            )
-
-        return VerificationResponse(
-            score=score, verification_type=verification_type, success=True
-        )
+        # Return successful verification result
+        return result
 
     except ValueError as e:
         # Validation errors (test case not found, files missing, etc.)
@@ -490,100 +273,43 @@ async def verify_with_file(
     Returns:
         JSON response with score, annotated file (base64), and optional summary
     """
-    work_dir = None
+
+    # Create temp directory in GCS-mounted volume
+    work_dir = f"/data/tmp/verify_{uuid.uuid4().hex[:8]}"
+    os.makedirs(work_dir, exist_ok=True)
+    logger.info(f"Created work directory: {work_dir}")
 
     try:
-        # Get and validate test case
-        (
-            test_case,
-            initial_file_path,
-            golden_file_path,
-        ) = await get_and_validate_test_case(task_id)
-
-        # Extract metadata from test case
-        tags = test_case.get("tags", [])
-        user_query = test_case.get("user_query", f"Task {task_id}")
-
-        # Create temp directory in GCS-mounted volume
-        work_dir = f"/data/tmp/verify_{uuid.uuid4().hex[:8]}"
-        os.makedirs(work_dir, exist_ok=True)
-        logger.info(f"Created work directory: {work_dir}")
-
         # Save uploaded file to work directory
         agent_output_path = os.path.join(work_dir, "output.xlsx")
         with open(agent_output_path, "wb") as f:
             shutil.copyfileobj(output_file.file, f)
         logger.info(f"Saved uploaded file to: {agent_output_path}")
 
-        # Run verification using shared helper
-        score, verification_type, annotated_output_path = run_verification_for_task(
-            test_case=test_case,
-            initial_file_path=initial_file_path,
-            golden_file_path=golden_file_path,
-            agent_output_path=agent_output_path,
-            work_dir=work_dir,
-            benchmark_run_id=benchmark_id,  # Pass benchmark_run_id for tracking
+        task_def = None
+        with Ocean() as ocean:
+            task_def = ocean.tasks.get(task_id=task_id)
+            if not task_def:
+                raise ValueError(f"Task not found: {task_id}")
+
+        result = await run_verification_impl(
+            agent_output_files=[agent_output_path], task_definition=task_def
         )
+        if not result.success:
+            raise Exception(f"Verification failed: {result.error}")
+
+        if not result.annotated_output_path:
+            raise FileNotFoundError("Annotated output file was not created by verifier")
+
+        score = result.score
+        verification_type = result.verification_type
+        annotated_output_path = result.annotated_output_path
 
         logger.info(
             f"Verification completed - Score: {score:.2f}, Type: {verification_type}"
         )
 
-        # Generate score summary if requested (expensive operation)
-        score_summary = ""
-        share_link = None
-        if summarize:
-            try:
-                # Create minimal TaskDefinition for summary function
-                task_def = TaskDefinition(
-                    request_id="verify_with_file",
-                    task_id=task_id,
-                    original_task_id=task_id,
-                    task_description=user_query,
-                    trial_number=0,
-                    num_verification_runs=1,
-                    spreadsheet_template_file=initial_file_path,
-                    reference_data_files=[],
-                    model="claude-sonnet-4-20250514",
-                    tags=tags,
-                    golden_file=golden_file_path,
-                )
-
-                summarize_handle = modal.Function.from_name(
-                    SHORTCUT_RUNNER_APP_NAME, "summarize_programmatic_score"
-                )
-
-                logger.info("Calling summarize_programmatic_score...")
-                score_summary, share_link = summarize_handle.remote(
-                    output_file=annotated_output_path,
-                    golden_file=golden_file_path,
-                    task_definition=task_def,
-                )
-                logger.info(f"Generated score summary: {len(score_summary)} characters")
-            except Exception as e:
-                logger.error(f"Failed to generate score summary: {e}")
-                score_summary = f"Summary generation failed: {str(e)}"
-
-        # If benchmark_id provided, save score to database and track progress
-        if benchmark_id:
-            await save_score_and_track_progress(
-                benchmark_id=benchmark_id,
-                task_id=task_id,
-                score=score,
-                verification_type=verification_type,
-                input_file=initial_file_path,
-                golden_file=golden_file_path,
-                agent_output=agent_output_path,
-                annotated_output_file=annotated_output_path,
-                user_query=user_query,
-                tags=tags,
-                summary=score_summary if summarize else None,
-                share_link=share_link,
-            )
-
         # Read annotated file and encode as base64
-        import base64
-
         with open(annotated_output_path, "rb") as f:
             annotated_file_bytes = f.read()
 
@@ -600,13 +326,9 @@ async def verify_with_file(
                 "size_bytes": len(annotated_file_bytes),
             },
             "metadata": {},
+            "score_summary": result.details,
+            "share_link": result.details_share_link,
         }
-
-        # Add optional summary fields
-        if summarize:
-            response_data["score_summary"] = score_summary
-            if share_link:
-                response_data["metadata"]["share_link"] = share_link
 
         logger.info(
             f"Returning results for task '{task_id}': score={score:.2f}, "

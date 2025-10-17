@@ -1,0 +1,248 @@
+import logging
+import os
+import shutil
+from typing import Optional
+
+import modal
+from fundamental_ocean import Ocean
+from fundamental_ocean.models import Task, VerificationType
+
+from benchmarking.programmatic_verification.verification_core import (
+    VerificationResponse,
+    add_ai_summary_to_result,
+    determine_verification_type,
+)
+from benchmarking.programmatic_verification.verifier_models import (
+    VERIFICATION_TYPE_TO_VERIFIER,
+)
+from benchmarking.service.constants import SHORTCUT_RUNNER_APP_NAME
+from benchmarking.service.database import BenchmarkDatabase, safe_track_benchmark
+from benchmarking.service.utils import save_programmatic_verification
+
+logger = logging.getLogger(__name__)
+
+
+async def run_verification_impl(
+    agent_output_files: list[str],
+    task_definition: Task | None = None,
+    verification_type: VerificationType | str | None = None,
+    summarize: bool = False,
+    execution_id: Optional[str] = None,
+) -> VerificationResponse:
+    print(f"Task definition: {task_definition}")
+    print(f"Agent output files: {agent_output_files}")
+    if (agent_output_files and not agent_output_files[0]) or not agent_output_files:
+        raise ValueError("Agent output files are required for verification")
+
+    # Convert string to enum if needed
+    if verification_type is not None and not isinstance(
+        verification_type, VerificationType
+    ):
+        try:
+            verification_type = VerificationType(verification_type)
+        except (ValueError, KeyError) as e:
+            raise ValueError(
+                f"Invalid verification_type '{verification_type}'. "
+                f"Must be one of: {[v.value for v in VerificationType]}"
+            ) from e
+
+    # Fall back to inferring from tags if not provided
+    if verification_type is None:
+        if not task_definition or not task_definition.tags:
+            raise ValueError(
+                "verification_type must be provided or task must have tags to infer verification type"
+            )
+        verification_type = determine_verification_type(task_definition.tags)
+
+    result = await programmatic_verification(
+        agent_output_files, task_definition, verification_type
+    )
+
+    # Save to database if execution_id is provided
+    if execution_id:
+        print(f"🔵 Saving to database for execution ID: {execution_id}")
+        await save_programmatic_verification(result, task_definition, execution_id)
+        benchmark_run_id = None
+        with Ocean() as ocean:
+            execution = ocean.executions.get(execution_id=execution_id)
+            benchmark_run_id = execution.benchmark_run_id
+            if not benchmark_run_id:
+                raise ValueError(
+                    f"Benchmark run not found for execution_id: {execution_id}"
+                )
+
+        await safe_track_benchmark(
+            BenchmarkDatabase(), "programmatic", benchmark_run_id
+        )
+
+        # Lazy import to work around Modal limitation that this file is imported
+        # during deployment, before fundamental_ocean is installed
+        # TODO: Figure out a better way to handle this
+        from fundamental_ocean.analyze.kraken_client import KrakenAgentClient
+
+        kraken_client = KrakenAgentClient()
+        kraken_client_result = kraken_client.task_process(
+            benchmark_run_id=benchmark_run_id,
+            task_id=task_definition.task_id,
+        )
+        # TODO: Figure out where to move summary process
+        kraken_client.summary_process(
+            benchmark_run_id=benchmark_run_id,
+        )
+        print(f"🔵 Kraken Agent result: {kraken_client_result}")
+
+    # Generate AI summary if annotated output exists
+    if (
+        summarize
+        and result.annotated_output_path
+        and os.path.exists(result.annotated_output_path)
+    ):
+        try:
+            result = await add_summary(result, task_definition)
+        except Exception as e:
+            logging.error(f"Failed to generate AI summary: {e}")
+
+        # Update execution metadata with details and share link
+        with Ocean() as ocean:
+            execution = ocean.executions.get(execution_id=execution_id)
+            if not execution:
+                raise ValueError(
+                    f"Execution not found for execution_id: {execution_id}"
+                )
+            metadata = execution.metadata or {}
+            if result.details:
+                metadata["programmatic_details"] = result.details
+            if result.details_share_link:
+                metadata["details_share_link"] = result.details_share_link
+            ocean.executions.update(execution_id, metadata=metadata)
+
+    return result
+
+
+async def programmatic_verification(
+    agent_output_files: list[str],
+    task_definition: Task | None = None,
+    verification_type: VerificationType | None = None,
+) -> VerificationResponse:
+    if not task_definition.reference_data_files or not agent_output_files:
+        raise ValueError(
+            "Golden file and output file are required for programmatic verification"
+        )
+
+    # Helper function to ensure paths are prefixed with /data/benchmark
+    def ensure_benchmark_prefix(
+        paths: list[str], prefixes: list[str] = ["/data/benchmarks"]
+    ) -> list[str]:
+        result = []
+        for path in paths:
+            if not any(path.startswith(prefix) for prefix in prefixes):
+                for prefix in prefixes:
+                    if os.path.exists(f"{prefix}/{path.lstrip('/')}"):
+                        path = f"{prefix}/{path.lstrip('/')}"
+                        break
+            result.append(path)
+        return result
+
+    # Ensure all file paths are prefixed with /data/benchmarks
+    agent_output_files = ensure_benchmark_prefix(
+        agent_output_files, ["/data/task", "/data/benchmark_runs"]
+    )
+    reference_data_files = ensure_benchmark_prefix(
+        [task_definition.reference_data_files]
+    )[0]
+    initial_data_files = ensure_benchmark_prefix([task_definition.initial_files])[0]
+
+    # Create work directory for verification
+    work_dir = os.path.dirname(agent_output_files[0])
+    os.makedirs(work_dir, exist_ok=True)
+    verifier_fn = VERIFICATION_TYPE_TO_VERIFIER[verification_type]
+    print(
+        f"Running verification type: {verification_type} on task {task_definition.task_id}"
+    )
+
+    try:
+        # Copy agent output to work directory so verifier can create colored version
+        work_agent_path = os.path.join(work_dir, "output.xlsx")
+
+        # Only copy if source and destination are different files
+        if not os.path.exists(work_agent_path) or not os.path.samefile(
+            agent_output_files[0], work_agent_path
+        ):
+            shutil.copyfile(agent_output_files[0], work_agent_path)
+
+        # Run the appropriate verifier
+        score: float | None = verifier_fn(
+            input_path=initial_data_files,
+            golden_path=reference_data_files,
+            agent_path=work_agent_path,
+            task_metadata=task_definition.metadata,
+            color_output=True,
+        )
+        # Handle None score (task cannot be verified)
+        if score is None:
+            logger.warning(
+                f"Verifier returned None for task {task_definition.task_id} when the agent output file is identical to the initial file"
+            )
+            programmatic_verification_result = VerificationResponse(
+                score=-1.0,
+                verification_type=verification_type,
+                success=False,
+                error="Task cannot be verified when the agent output file is identical to the initial file",
+            )
+            return programmatic_verification_result
+
+        # Convert score to 0-10 scale (verifiers return 0-1)
+        scaled_score = score * 10.0
+
+        # Find the annotated output file
+        annotated_output_path = None
+
+        colored_filename = "output_colored_accuracy.xlsx"
+        if verification_type == VerificationType.SPREADSHEET_BENCHMARK:
+            colored_filename = "output_colored_spreadsheetbench.xlsx"
+
+        annotated_output_path = os.path.join(work_dir, colored_filename)
+        if not os.path.exists(annotated_output_path):
+            logger.warning(
+                f"Expected annotated output at {annotated_output_path} but not found"
+            )
+            annotated_output_path = None
+
+        logger.info(
+            f"Verification complete: score={scaled_score:.2f}, type={verification_type}"
+        )
+
+        programmatic_verification_result = VerificationResponse(
+            score=scaled_score,
+            verification_type=verification_type,
+            annotated_output_path=annotated_output_path,
+            success=True,
+        )
+        return programmatic_verification_result
+
+    except Exception as e:
+        logger.error(f"Verification failed: {e}", exc_info=True)
+        programmatic_verification_result = VerificationResponse(
+            score=-1.0,
+            verification_type=verification_type,
+            success=False,
+            error=str(e),
+        )
+        return programmatic_verification_result
+
+
+async def add_summary(
+    result: VerificationResponse,
+    task_definition: Task | None = None,
+) -> VerificationResponse:
+    modal_func = modal.Function.from_name(
+        SHORTCUT_RUNNER_APP_NAME, "summarize_programmatic_score"
+    )
+
+    # Wrap Modal function to make it async callable
+    async def summarize_handle(**kwargs):
+        return await modal_func.remote.aio(**kwargs)
+
+    return await add_ai_summary_to_result(
+        result, summarize_handle, task_definition, timeout=900
+    )

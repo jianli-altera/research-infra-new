@@ -1,0 +1,83 @@
+"""
+Test verification endpoint.
+
+This test verifies that the verification API can:
+1. Accept verification requests with task output files
+2. Run programmatic verification on the outputs
+3. Return structured verification results with scores
+"""
+
+import pytest
+import requests
+
+
+@pytest.fixture(scope="session")
+def verification_base_url():
+    """Base URL for the verification API."""
+    import os
+
+    # Default to longdev verification API
+    default_url = (
+        "https://shortcut-longdev--verification-api-verification-api.modal.run"
+    )
+    return os.environ.get("TEST_VERIFICATION_URL", default_url)
+
+
+def test_verify_accuracy(verification_base_url):
+    """Test the /learning/verify endpoint with Task_3."""
+
+    endpoint = f"{verification_base_url}/learning/verify"
+
+    # Test parameters - using Task_3 which should have test data on the server
+    payload = {
+        "output_file": "/data/task/benchmark_20250919_234622_1b2780ab/task_Task_3_run_1/outputs/output_20250919_235527.xlsx",
+        "task_id": "Task_3",
+        "summarize": False,  # Don't generate AI summary for speed
+        "verification_type": "accuracy_verification",
+    }
+
+    print(f"\n🔵 Testing verification endpoint: {endpoint}")
+    print(f"   Task: {payload['task_id']}")
+    print(f"   Verification type: {payload['verification_type']}")
+
+    # Make POST request
+    response = requests.post(
+        endpoint,
+        json=payload,
+        headers={"Content-Type": "application/json"},
+        timeout=300,  # 5 minute timeout for verification
+    )
+
+    # Assert successful response
+    assert response.status_code == 200, f"Request failed: {response.text}"
+
+    result = response.json()
+
+    # Assert response structure
+    assert "success" in result, "Response missing 'success' field"
+    assert "score" in result, "Response missing 'score' field"
+    assert "verification_type" in result, "Response missing 'verification_type' field"
+
+    # Assert verification succeeded
+    assert result["success"] is True, f"Verification failed: {result.get('error')}"
+
+    # Assert verification type matches
+    assert result["verification_type"] == "accuracy_verification", (
+        f"Expected accuracy_verification, got {result['verification_type']}"
+    )
+
+    # Assert score is reasonable (between 0 and 10)
+    score = result["score"]
+    assert isinstance(score, (int, float)), (
+        f"Score should be numeric, got {type(score)}"
+    )
+    assert 0 <= score <= 10, f"Score {score} should be between 0 and 10"
+
+    # For Task_3 with this specific output, we expect a high score (~9.73)
+    assert score > 9.5, f"Expected score > 9.5 for Task_3, got {score}"
+
+    print("✅ Verification successful!")
+    print(f"   Score: {score:.2f}/10.0")
+    print(f"   Type: {result['verification_type']}")
+
+    return result

@@ -333,6 +333,8 @@ def verify(
     else:
         answer_position = "A1"
 
+    print(f"Using the following metadata: {task_metadata}")
+
     diff_masks, mistake_masks = compare_workbooks(
         golden_path, agent_path, answer_position
     )

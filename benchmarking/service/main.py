@@ -12,6 +12,10 @@ from urllib.parse import urlparse
 
 import boto3
 import modal
+
+# Ocean SDK imports for writing executions and verifications
+from fundamental_ocean import Ocean
+from fundamental_ocean.models import AgentTrace, BenchmarkExecution
 from modal import current_function_call_id
 
 from benchmarking.service.constants import (
@@ -20,10 +24,6 @@ from benchmarking.service.constants import (
 )
 from benchmarking.service.database import BenchmarkDatabase, safe_track_benchmark
 from benchmarking.type.event import LongcutRunDefinition, TaskDefinition
-
-# Ocean SDK imports for writing executions and verifications
-from fundamental_ocean import Ocean
-from fundamental_ocean.models import AgentTrace, BenchmarkExecution
 
 logging.basicConfig(
     level=logging.INFO,
@@ -299,7 +299,7 @@ async def run_shortcut_impl(
     modal_url = get_modal_url()
 
     # Add Modal URL and actual commit ID to the task definition
-    task_data = task_definition.model_dump()
+    task_data = task_definition.model_dump(mode="json")
     task_data["modal_url"] = modal_url
 
     with open(
@@ -458,22 +458,26 @@ async def run_shortcut_impl(
             db, "stage1", task_definition.request_id, success=result.success
         )
 
+    # Create BenchmarkExecution model
+    # Collect all output files created during execution
+    if not result.output_file:
+        raise ValueError(
+            f"🔵 No agent output file found for task {task_definition.task_id}"
+        )
+    print(f"🔵 Agent output file: {result.output_file}")
+
     # Write execution and verifications to Ocean
-    ocean_execution_id = None
-    try:
-        print("🔵 Writing execution and verifications to Ocean...")
-        # Calculate duration from actual timing or use result's reported duration
-        if hasattr(result, "total_time_ms") and result.total_time_ms:
-            duration_ms = result.total_time_ms
-        elif execution_start_time and execution_end_time:
-            # Calculate from our captured times
-            execution_start_time = execution_start_time.isoformat()
-            execution_end_time = execution_end_time.isoformat()
-            duration_ms = (
-                execution_end_time - execution_start_time
-            ).total_seconds() * 1000
-        else:
-            duration_ms = None
+    print("🔵 Writing execution and verifications to Ocean...")
+    # Calculate duration from actual timing or use result's reported duration
+    if hasattr(result, "total_time_ms") and result.total_time_ms:
+        duration_ms = result.total_time_ms
+    elif execution_start_time and execution_end_time:
+        # Calculate from our captured times
+        execution_start_time = execution_start_time.isoformat()
+        execution_end_time = execution_end_time.isoformat()
+        duration_ms = (execution_end_time - execution_start_time).total_seconds() * 1000
+    else:
+        duration_ms = None
 
         # Build execution metadata
         execution_metadata = {
@@ -492,24 +496,8 @@ async def run_shortcut_impl(
             else None,
         }
 
-        # Create BenchmarkExecution model
-        # Collect all output files created during execution
-        output_files = []
-        if result.output_file:
-            output_files.append(result.output_file)
-
-        # Add task metadata files
-        task_json = f"{REQUEST_BASE_DIR}/task_{task_definition.task_id}.json"
-        result_json = f"{REQUEST_BASE_DIR}/task_{task_definition.task_id}_result.json"
-        output_files.extend([task_json, result_json])
-
-        # Add verification summary if it exists
-        if task_definition.golden_file:
-            verification_summary = f"{TASK_DIR}/verifications/summary.json"
-            output_files.append(verification_summary)
-
-        logging.info(f"Output files to write to Ocean: {output_files}")
-
+    ocean_execution_id = None
+    try:
         with Ocean() as ocean:
             # Add agent trace and model to execution metadata
             agent_trace = AgentTrace(
@@ -523,7 +511,7 @@ async def run_shortcut_impl(
                 agent_trace=agent_trace,
                 benchmark_run_id=task_definition.request_id,
                 task_id=task_definition.original_task_id,
-                output_files=output_files,
+                output_files=[result.output_file],
                 code_execution_environment="spreadjs",
                 started_at=str(execution_start_time),
                 ended_at=str(execution_end_time),
@@ -547,24 +535,53 @@ async def run_shortcut_impl(
     # Stage 2: Check if we need to run validation
     golden_results = []  # Initialize outside the if block for later use
     if task_definition.golden_file:
+        task_def = None
+        with Ocean() as ocean:
+            task_def = ocean.tasks.get(task_id=task_definition.original_task_id)
+            if not task_def:
+                logging.error(f"Task not found: {task_definition.original_task_id}")
+
         golden_handles = []
+        if task_definition.programmatic_only:
+            print("🔵 Running programmatic validation only (programmatic_only mode)...")
+            # For programmatic_only, run unified verification once to get programmatic score
 
-        print("🔵 Running programmatic validation only (programmatic_only mode)...")
-        # For programmatic_only, run unified verification once to get programmatic score
-
-        golden_handles = [
-            modal.Function.from_name(
-                SHORTCUT_RUNNER_APP_NAME, "run_unified_verification"
-            ).spawn(
-                task_definition=task_definition,
-                stage1_output=result.output_file,
-                url=url,
-                cookie_file=cookie_file,
-                report_task_function=None,  # Don't report twice
-                verifier_run_number=0,
-                ocean_execution_id=ocean_execution_id,
+            golden_handles = [
+                modal.Function.from_name(
+                    SHORTCUT_RUNNER_APP_NAME, "run_verification"
+                ).spawn(
+                    task_definition=task_def,
+                    agent_output_files=[result.output_file],
+                    execution_id=ocean_execution_id,
+                )
+            ]
+        else:
+            print(
+                f"🔵 RUNNING STAGE 2 VALIDATION ({task_definition.num_verification_runs} runs in parallel)..."
             )
-        ]
+
+            # Create tasks for parallel execution using Modal's spawn
+            for trial_number in range(task_definition.num_verification_runs):
+                print(
+                    f"🔵 Spawning verification {trial_number + 1}/{task_definition.num_verification_runs}..."
+                )
+                task_def = None
+                with Ocean() as ocean:
+                    task_def = ocean.tasks.get(task_id=task_definition.original_task_id)
+                    if not task_def:
+                        logging.error(
+                            f"Task not found: {task_definition.original_task_id}"
+                        )
+
+                # Use spawn for non-blocking parallel execution
+                handle = modal.Function.from_name(
+                    SHORTCUT_RUNNER_APP_NAME, "run_verification"
+                ).spawn(
+                    task_definition=task_def,
+                    agent_output_files=[result.output_file],
+                    execution_id=ocean_execution_id,
+                )
+                golden_handles.append(handle)
 
         # Wait for all validations to complete and get their results
         for handle in golden_handles:
@@ -619,7 +636,6 @@ async def run_shortcut_impl(
 async def run_longcut_impl(
     run_definition: LongcutRunDefinition,
     cookie_file: str | None = None,
-    report_task_function: str | None = "report_task",
 ):
     # Set defaults
     if cookie_file is None:
@@ -762,10 +778,11 @@ async def run_longcut_impl(
                     benchmark_run_id=run_definition.benchmark_id,
                     task_id=run_definition.task_id,
                     code_execution_environment="excel",
-                    started_at=run_definition.timestamp,
-                    ended_at=str(datetime.now(timezone.utc)),
+                    started_at=str(run_definition.timestamp.isoformat()),
+                    ended_at=str(datetime.now(timezone.utc).isoformat()),
                     metadata={
                         "trial_number": run_definition.run_index,
+                        "run_id": run_definition.run_id,
                     },
                     execution_context={
                         **run_info,
@@ -774,8 +791,11 @@ async def run_longcut_impl(
                         "api_url": run_definition.api_url,
                     },
                 )
-                ocean.executions.create(execution=benchmark_execution)
-            print(f"Saved to ocean: {benchmark_execution.id}")
+                created_execution = ocean.executions.create(
+                    execution=benchmark_execution
+                )
+            print(f"Saved to ocean: {created_execution.id}")
+
             raise Exception(
                 f"Job error occurred, last known status: {status}, error: {e}"
             )
@@ -803,346 +823,40 @@ async def run_longcut_impl(
     )
 
     verification_results = []
-    verification_id = f"{uuid.uuid4().hex[:8]}_vf_{run_definition.timestamp.strftime('%Y%m%d_%H%M%S')}"
 
-    verification_results.append(
-        modal.Function.from_name(
-            SHORTCUT_RUNNER_APP_NAME, "run_unified_verification"
-        ).spawn(
-            run_definition=run_definition,
-            stage1_output=f"{outdir}/output.xlsx",  # Will use stage1_dir/output.xlsx for longcut
-            stage1_dir=outdir,
-            stage1_runid=run_definition.run_id,
-            url=run_definition.api_url,
-            cookie_file=cookie_file,
-            report_task_function=None,  # Don't report twice
-            verifier_run_number=0,
-            verifier_id=verification_id,
+    execution_id = None
+    with Ocean() as ocean:
+        task_definition = ocean.tasks.get(task_id=run_definition.task_id)
+        benchmark_execution = BenchmarkExecution(
+            benchmark_run_id=run_definition.benchmark_id,
+            task_id=run_definition.task_id,
+            code_execution_environment="excel",
+            started_at=str(run_definition.timestamp),
+            ended_at=str(datetime.now(timezone.utc).isoformat()),
+            metadata={
+                "trial_number": run_definition.run_index,
+                "run_id": run_definition.run_id,
+            },
+            execution_context={
+                **run_info,
+                "api_url": run_definition.api_url,
+            },
         )
-    )
+        execution_id = ocean.executions.create(execution=benchmark_execution)
+
+    for v in range(run_definition.num_verification_runs):
+        verification_results.append(
+            modal.Function.from_name(
+                SHORTCUT_RUNNER_APP_NAME, "run_verification"
+            ).spawn(
+                agent_output_files=[f"{outdir}/output.xlsx"],
+                task_definition=task_definition,
+                execution_id=execution_id,
+            )
+        )
 
     # step 5: return
     return {"status": "success", "output_file": f"{outdir}/output.xlsx"}
-
-
-async def run_unified_verification_impl(
-    # Common parameters
-    stage1_output: str | None,
-    url: str | None = None,
-    cookie_file: str | None = None,
-    report_task_function: str | None = "report_task",
-    verifier_run_number: int = 0,
-    # Parameters for TaskDefinition (shortcut)
-    task_definition: TaskDefinition | None = None,
-    # Parameters for LongcutRunDefinition (longcut)
-    run_definition: LongcutRunDefinition | None = None,
-    stage1_dir: str | None = None,
-    stage1_runid: str | None = None,
-    verifier_id: str = "",
-    ocean_execution_id: str | None = None,
-):
-    """
-    Unified verification function for both shortcut and longcut runs.
-    Combines logic from run_golden_validation and longcut_verification.
-    """
-    from datetime import datetime, timezone
-
-    from benchmarking.type.event import ShortcutRunnerResult
-
-    # Set defaults
-    if cookie_file is None:
-        cookie_file = COOKIE_FILE
-
-    # Determine which type of run this is
-    is_longcut = run_definition is not None
-    is_shortcut = task_definition is not None
-
-    if not is_longcut and not is_shortcut:
-        raise ValueError("Either task_definition or run_definition must be provided")
-
-    if is_longcut and is_shortcut:
-        raise ValueError("Cannot provide both task_definition and run_definition")
-
-    db = BenchmarkDatabase()
-
-    # Setup directory structure based on run type
-    if is_shortcut:
-        REQUEST_BASE_DIR = f"/data/task/{task_definition.request_id}"
-        TASK_DIR = f"{REQUEST_BASE_DIR}/task_{task_definition.task_id}"
-        VERIFICATION_DIR = (
-            f"{TASK_DIR}/verifications/verification_{verifier_run_number}"
-        )
-        os.makedirs(VERIFICATION_DIR, exist_ok=True)
-
-        # Write verification task metadata for shortcut
-        verification_modal_url = get_modal_url()
-        verification_task_data = {
-            "modal_url": verification_modal_url,
-            "created_at": datetime.now(timezone.utc).isoformat(),
-        }
-        with open(f"{VERIFICATION_DIR}/task.json", "w") as f:
-            json.dump(verification_task_data, f, indent=2)
-
-    else:  # is_longcut
-        # Verify AWS for longcut
-        sts = boto3.client("sts", region_name="us-west-1")
-        creds_response = sts.assume_role_with_web_identity(
-            RoleArn="arn:aws:iam::411731113094:role/longcut-zweihander-modal-runner",
-            RoleSessionName="longcut-zweihander-modal-runner",
-            WebIdentityToken=os.getenv("MODAL_IDENTITY_TOKEN"),
-        )["Credentials"]
-        logging.info("Assumed role with web identity")
-
-        boto3_creds = {
-            "aws_access_key_id": creds_response["AccessKeyId"],
-            "aws_secret_access_key": creds_response["SecretAccessKey"],
-            "aws_session_token": creds_response["SessionToken"],
-        }
-
-        ddb = boto3.client("dynamodb", region_name="us-west-1", **boto3_creds)
-
-        # Check DynamoDB status for longcut
-        try:
-            response = ddb.get_item(
-                TableName="longcut-zweihander-ddb",
-                Key={"run": {"S": stage1_runid}},
-            )
-
-            if "Item" not in response:
-                print(
-                    f"Run ID {stage1_runid} not found in DynamoDB, cannot start verification"
-                )
-                return {
-                    "status": "error",
-                    "message": f"Run ID {stage1_runid} not found",
-                }
-
-            status = response.get("Item").get("status").get("S")
-
-            if status != "SUCCESS":
-                print(
-                    f"Run ID {stage1_runid} is not finished, cannot start verification"
-                )
-                return {
-                    "status": "error",
-                    "message": f"Run ID {stage1_runid} is not finished (found) {status}",
-                }
-        except Exception as e:
-            print(f"Failed to find DynamoDB entry for run {stage1_runid}: {e}")
-            return {
-                "status": "error",
-                "message": f"Failed to update DynamoDB: {str(e)}",
-            }
-
-        logging.info("Found verifiable run in DynamoDB; writing log info")
-
-        vf_run = f"{verifier_id}_{verifier_run_number}"
-        VERIFICATION_DIR = f"{stage1_dir}/{vf_run}"
-        os.makedirs(VERIFICATION_DIR, exist_ok=True)
-
-        logging.info(f"Stage 1 directory: {stage1_dir}")
-        logging.info(f"Stage 1 run ID: {stage1_runid}")
-        logging.info(f"Verifier run number: {verifier_run_number}")
-        logging.info(f"Verifier ID: {verifier_id}")
-        logging.info(f"Verification directory: {VERIFICATION_DIR}")
-
-    # Common setup
-    if not url:
-        url = os.environ["SHORTCUT_URL"]
-    url = url.rstrip("/")
-
-    print(f"running verification with url: {url} for longcut: {is_longcut}")
-
-    cookie = get_cookie(cookie_file, url)
-    if not cookie and is_shortcut:
-        cookie = await renew_cookie_impl(url)
-
-    # Build the golden validation query
-    if is_shortcut:
-        task_description = task_definition.task_description
-        golden_file = task_definition.golden_file
-        golden_diff = task_definition.golden_diff
-        golden_query_param = task_definition.golden_query
-        original_task_id = task_definition.original_task_id
-        programmatic_only = task_definition.programmatic_only
-        verification_script_path = task_definition.verification_script_path
-        spreadsheet_template_file = task_definition.spreadsheet_template_file
-        request_id = task_definition.request_id
-        task_id = task_definition.task_id
-        tags = task_definition.tags
-        model = "claude-sonnet-4-20250514"
-        trial_number = task_definition.trial_number
-        num_verification_runs = task_definition.num_verification_runs
-        reference_data_files = task_definition.reference_data_files
-    else:  # is_longcut
-        # Extract from longcut run definition
-        task_description = ""
-        if run_definition.turns and len(run_definition.turns) > 0:
-            task_description = run_definition.turns[0].user
-
-        golden_file = run_definition.golden_file
-        golden_diff = run_definition.golden_diff
-        golden_query_param = run_definition.golden_query
-        original_task_id = run_definition.task_id
-        programmatic_only = run_definition.programmatic_only  # Now supported in longcut
-        verification_script_path = None  # Longcut doesn't have this
-        spreadsheet_template_file = (
-            f"/data/benchmarks/ten_tests/{original_task_id}/"
-            + run_definition.initial_sheet
-        )
-        request_id = run_definition.benchmark_id
-        task_id = run_definition.run_id
-        tags = run_definition.tags
-        model = "claude-sonnet-4-20250514"  # Hardcoded for longcut
-        trial_number = run_definition.run_index
-        num_verification_runs = run_definition.num_verification_runs
-
-        # Collect reference files from turns
-        reference_data_files = []
-        for turn in run_definition.turns:
-            reference_data_files.extend(turn.files)
-
-    # Check if golden_query is complete or needs building
-    if golden_query_param and golden_query_param.strip().startswith("Compare"):
-        golden_query = golden_query_param
-    else:
-        golden_query = create_golden_validation_prompt(
-            task_description=task_description
-            if task_description
-            else f"Task {original_task_id}",
-            golden_diff=golden_diff,
-            golden_query=golden_query_param,
-        )
-
-    # Spawn programmatic validation (fire-and-forget)
-    # The Modal function handles scoring + AI summary + DB/Ocean persistence
-    print(
-        "Spawning programmatic validation on",
-        stage1_output,
-        golden_file,
-        spreadsheet_template_file,
-    )
-    if stage1_output and golden_file:
-        if is_shortcut:
-            print(f"🔵 Spawning programmatic validation for task '{task_id}'...")
-            modal.Function.from_name(
-                SHORTCUT_RUNNER_APP_NAME, "run_programmatic_verification"
-            ).spawn(
-                task_definition=task_definition,
-                output_file=stage1_output,
-                input_file=spreadsheet_template_file,
-                url=url,
-                is_longcut=is_longcut,
-                ocean_execution_id=ocean_execution_id,
-            )
-        else:  # is_longcut
-            # For longcut runs, create a TaskDefinition for programmatic verification
-            print(
-                f"🔵 Spawning programmatic validation for longcut task '{task_id}'..."
-            )
-
-            # Create a TaskDefinition from longcut parameters
-            from benchmarking.type.event import TaskDefinition as TD
-
-            temp_task_def = TD(
-                request_id=request_id,
-                original_task_id=original_task_id,
-                task_description=task_description
-                if task_description
-                else f"Task {original_task_id}",
-                task_id=task_id,
-                trial_number=trial_number,
-                num_verification_runs=num_verification_runs,
-                spreadsheet_template_file=spreadsheet_template_file,
-                reference_data_files=reference_data_files,
-                model=model,
-                tags=tags,
-                golden_file=golden_file,
-                golden_query=golden_query_param,
-                golden_diff=golden_diff,
-                programmatic_only=programmatic_only,
-            )
-
-            modal.Function.from_name(
-                SHORTCUT_RUNNER_APP_NAME, "run_programmatic_verification"
-            ).spawn(
-                task_definition=temp_task_def,
-                output_file=f"{stage1_dir}/output.xlsx",  # Longcut output location
-                input_file=spreadsheet_template_file,
-                url=url,
-                is_longcut=is_longcut,
-                ocean_execution_id=ocean_execution_id,
-            )
-
-    if stage1_output:
-        logger.info("Running programmatic verification")
-        result = ShortcutRunnerResult(
-            success=True,
-            output_file=stage1_output,
-            total_time_ms=0,
-            error=None,
-            conversation_parts=[],
-            share_link="",
-        )
-    else:
-        result = ShortcutRunnerResult(
-            success=False,
-            output_file=None,
-            total_time_ms=0,
-            error="Stage 1 output file not available",
-            conversation_parts=[],
-            share_link="",
-        )
-
-    # Save result JSON
-    with open(f"{VERIFICATION_DIR}/result.json", "w") as f:
-        json.dump(result.model_dump(), f, indent=2, default=str)
-
-    # Track verification completion (skip for programmatic-only)
-    if not programmatic_only:
-        benchmark_run_id = request_id if is_shortcut else run_definition.benchmark_id
-        await safe_track_benchmark(db, "verification", benchmark_run_id)
-
-    # Handle longcut-specific DynamoDB updates
-    if is_longcut:
-        score_value = (
-            result.golden_score
-            if hasattr(result, "golden_score") and result.golden_score is not None
-            else -1
-        )
-
-        ddb.put_item(
-            TableName="longcut-zweihander-ddb",
-            Item={
-                "run": {"S": vf_run},
-                f"vf{verifier_run_number}": {"S": "FINISHED"},
-                "score": {"N": str(score_value)},
-            },
-        )
-
-        # Serialize metadata for longcut
-        run_data = run_definition.model_dump()
-        run_data["score"] = score_value
-        run_data["reason"] = (
-            result.golden_reason
-            if hasattr(result, "golden_reason") and result.golden_reason
-            else None
-        )
-
-        with open(f"{VERIFICATION_DIR}/metadata.json", "w") as f:
-            json.dump(run_data, f, indent=2, default=str)
-
-    # Report task completion for shortcut
-    if is_shortcut and report_task_function:
-        modal.Function.from_name("shortcut-event-server", report_task_function).spawn(
-            request_id, f"{task_id}_golden"
-        )
-
-    return {
-        "status": "success",
-        "score": result.golden_score if hasattr(result, "golden_score") else None,
-        "reason": result.golden_reason if hasattr(result, "golden_reason") else None,
-    }
 
 
 async def renew_cookie_impl(url: str, record_video: bool = False):
@@ -1180,151 +894,6 @@ async def renew_cookie_impl(url: str, record_video: bool = False):
         json.dump(cookie_data, f, indent=2)
 
     return cookie
-
-
-async def run_programmatic_verification_impl(
-    task_definition: TaskDefinition,
-    output_file: str,
-    input_file: str | None = None,
-    url: str | None = None,
-    is_longcut: bool = False,
-    ocean_execution_id: str | None = None,
-):
-    """
-    Modal function for programmatic verification - THE SINGLE PLACE for persistence.
-
-    This orchestrates the complete verification workflow:
-    1. Run core verification (scoring only)
-    2. Generate AI summary
-    3. Save to DB and Ocean
-
-    Args:
-        task_definition: Task definition with all context
-        output_file: Path to agent output file
-        input_file: Optional path to input file (uses task_definition.spreadsheet_template_file if not provided)
-        url: Optional target URL
-        is_longcut: Whether this is a longcut run
-        ocean_execution_id: Ocean execution ID to attach verification to
-
-    Returns:
-        Dict with verification results
-    """
-    from benchmarking.programmatic_verification.verification_core import (
-        ProgrammaticVerificationInput,
-        add_ai_summary_to_result,
-    )
-    from benchmarking.programmatic_verification.verification_core import (
-        run_programmatic_verification as core_verification,
-    )
-    from benchmarking.service.utils import (
-        save_programmatic_verification,
-    )
-
-    if not task_definition.golden_file or not output_file:
-        raise ValueError(
-            "Golden file and output file are required for programmatic verification"
-        )
-
-    # Use the input file from task_definition if not provided
-    if not input_file:
-        input_file = task_definition.spreadsheet_template_file
-
-    try:
-        # Create work directory for verification
-        output_dir = os.path.dirname(output_file)
-        work_dir = output_dir
-
-        # Prepare verification input
-        verification_input = ProgrammaticVerificationInput(
-            task_definition=task_definition,
-            agent_output_path=output_file,
-            input_file_path=input_file,
-            golden_file_path=task_definition.golden_file,
-            work_dir=work_dir,
-            generate_colored_output=True,
-        )
-
-        # Run core verification (pure scoring logic)
-        result = core_verification(verification_input)
-
-        # Initialize database
-        db = BenchmarkDatabase()
-
-        # Save verification result (handles both DB and Ocean)
-        await save_programmatic_verification(
-            result=result,
-            task_definition=task_definition,
-            target_url=url,
-            db=db,
-            is_longcut=is_longcut,
-            ocean_execution_id=ocean_execution_id,
-        )
-
-        if not result.success:
-            logging.error(f"Verification failed: {result.error}")
-            return {
-                "success": False,
-                "score": -1.0,
-                "verification_type": "error",
-                "error": result.error,
-            }
-
-        # Generate AI summary if annotated output exists
-        if result.annotated_output_path and Path(result.annotated_output_path).exists():
-            try:
-                modal_func = modal.Function.from_name(
-                    SHORTCUT_RUNNER_APP_NAME, "summarize_programmatic_score"
-                )
-
-                # Wrap Modal function to make it async callable
-                async def summarize_handle(**kwargs):
-                    return await modal_func.remote.aio(**kwargs)
-
-                result = await add_ai_summary_to_result(
-                    result, summarize_handle, task_definition, timeout=900
-                )
-            except Exception as e:
-                logging.error(f"Failed to generate AI summary: {e}")
-
-        # Track programmatic completion
-        await safe_track_benchmark(db, "programmatic", task_definition.request_id)
-
-        print(
-            f"✅ Saved programmatic verification score {result.score:.2f} for task {task_definition.original_task_id}"
-        )
-
-        print(f"🔵 Running Kraken Agent for task {task_definition.original_task_id}")
-        # Lazy import to work around Modal limitation that this file is imported
-        # during deployment, before fundamental_ocean is installed
-        # TODO: Figure out a better way to handle this
-        from fundamental_ocean.analyze.kraken_client import KrakenAgentClient
-
-        kraken_client = KrakenAgentClient()
-        kraken_client_result = kraken_client.task_process(
-            benchmark_run_id=task_definition.request_id,
-            task_id=task_definition.original_task_id,
-        )
-        # TODO: Figure out where to move summary process
-        kraken_client.summary_process(
-            benchmark_run_id=task_definition.request_id,
-        )
-        print(f"🔵 Kraken Agent result: {kraken_client_result}")
-
-        return {
-            "success": True,
-            "score": result.score,
-            "verification_type": result.verification_type,
-            "annotated_output_path": result.annotated_output_path,
-        }
-
-    except Exception as e:
-        logging.error(f"Failed to run programmatic verification: {e}")
-        return {
-            "success": False,
-            "score": -1.0,
-            "verification_type": "error",
-            "error": str(e),
-        }
 
 
 async def summarize_programmatic_score_impl(

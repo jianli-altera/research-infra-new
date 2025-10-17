@@ -100,11 +100,31 @@ jobs:
           TEST_BASE_URL: ${{ needs.deploy.outputs.test_url }}
         run: uv run --directory benchmarking pytest tests/test_benchmark_management.py -v --tb=short
 
+  test-verification:
+    name: Test Verification API
+    runs-on: ubuntu-latest
+    needs: deploy
+    if: github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch'
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Install the latest version of uv
+        uses: astral-sh/setup-uv@v6
+        with:
+          version: "latest"
+
+      - name: Run verification tests
+        env:
+          TEST_VERIFICATION_URL: https://shortcut-longdev--${{ needs.deploy.outputs.verification_app_name }}-verification-api.modal.run
+        run: uv run --directory benchmarking pytest tests/test_verification.py -v --tb=short
+
   # Cleanup (always runs after tests on PRs and workflow_dispatch)
   teardown:
     name: Teardown Test Services
     runs-on: ubuntu-latest
-    needs: [deploy, test-task-management, test-benchmark-management]
+    needs: [deploy, test-task-management, test-benchmark-management, test-verification]
     if: always() && (github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch')
     env:
       MODAL_ENV: ${{ (github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch') && 'longdev' || 'longdev' }}

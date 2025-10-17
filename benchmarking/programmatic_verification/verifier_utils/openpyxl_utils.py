@@ -12,6 +12,7 @@ from typing import Dict
 import numpy as np
 from openpyxl import load_workbook
 from openpyxl.styles import Border, PatternFill, Side
+
 from benchmarking.programmatic_verification.spreadjs_to_ooxml import (
     ensure_ooxml_compliance,
 )
@@ -73,16 +74,8 @@ def apply_coloring(
                 if mistakes_mask[row, col]:
                     cell.fill = red_fill
 
-    try:
-        wb.save(output_path)
-        return
-    except Exception as e:
-        logger.error(
-            f"Error saving workbook to {output_path}: {e}, trying with temp file"
-        )
-
     # Save the colored workbook
-    # Save to temporary file first (to avoid issues with network filesystems like Modal Volumes)
+    # Always use temporary file approach to avoid issues with network filesystems like Modal Volumes
     # openpyxl uses zipfile internally which requires full seek support
     # Use /tmp explicitly as it's guaranteed to be writable and support full file operations
     with tempfile.NamedTemporaryFile(

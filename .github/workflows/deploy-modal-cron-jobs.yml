@@ -4,8 +4,6 @@ on:
   push:
     branches:
       - main
-      - master
-      - melissa/update-root-pyproject
     paths:
       # Deploy when any cron job files change
       - 'fundamental-ocean/fundamental_ocean/migration/modal_cron_jobs/**'

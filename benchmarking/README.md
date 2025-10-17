@@ -55,8 +55,7 @@ This service orchestrates end-to-end benchmark testing of AI agents working with
 - **`main.py`**: Modal entry point with key functions:
   - `run_shortcut()` - Execute benchmark task with agent
   - `run_longcut()` - AWS-based task execution
-  - `run_unified_verification()` - Verify outputs against golden files
-  - `run_programmatic_verification()` - Automated scoring
+  - `run_verification()` - Verify outputs against golden files
   - `benchmark_api()` - FastAPI endpoints for results/management
 - `routes/` - API endpoints for benchmarks, visualization, and test handling
 - `database.py` - PostgreSQL integration for storing scores and metadata

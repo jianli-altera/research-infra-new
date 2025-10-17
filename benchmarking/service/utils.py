@@ -10,17 +10,17 @@ from datetime import datetime, timezone
 from typing import Dict, List, Literal, Optional
 
 import modal
-from pydantic import BaseModel, Field, model_validator
-
-from benchmarking.programmatic_verification.verification_core import (
-    ProgrammaticVerificationResult,
-)
-from benchmarking.type.event import ScoreDataPoint, ShortcutRunnerResult, TaskDefinition
 from fundamental_ocean import Ocean
 from fundamental_ocean.migration.retrieve_benchmark_run import (
     retrieve_longcut_benchmark,
 )
-from fundamental_ocean.models import VerificationResult
+from fundamental_ocean.models import Task, VerificationResult
+from pydantic import BaseModel, Field, model_validator
+
+from benchmarking.programmatic_verification.verification_core import (
+    VerificationResponse,
+)
+from benchmarking.type.event import ScoreDataPoint, ShortcutRunnerResult
 
 from .database import BenchmarkDatabase
 
@@ -467,11 +467,8 @@ async def load_run_tasks(run_dir: str, include_metadata: bool = False) -> List[d
 
 
 async def save_programmatic_verification(
-    result: ProgrammaticVerificationResult,
-    task_definition: TaskDefinition,
-    target_url: Optional[str] = None,
-    db: Optional[BenchmarkDatabase] = None,
-    is_longcut: bool = False,
+    result: VerificationResponse,
+    task_definition: Task,
     ocean_execution_id: Optional[str] = None,
 ) -> bool:
     """
@@ -493,69 +490,97 @@ async def save_programmatic_verification(
             f"Verification failed, but will still persist to database: {result.error}"
         )
 
-    # Create database instance if not provided
-    if db is None:
-        db = BenchmarkDatabase()
+    db = BenchmarkDatabase()
+    # Build metadata - merge task's existing metadata with verification-specific metadata
+    metadata = {
+        **(task_definition.metadata or {}),
+        "verification_method": result.verification_type,
+        "test_id": task_definition.task_id,
+    }
 
+    if result.details:
+        metadata["programmatic_details"] = result.details
+    if result.details_share_link:
+        metadata["details_share_link"] = result.details_share_link
+
+    is_longcut = False
+    benchmark_run_id = None
     try:
-        # Build metadata
-        metadata = {
-            "output_file": task_definition.spreadsheet_template_file,
-            "verification_method": result.verification_type,
-            "test_id": task_definition.original_task_id,
-        }
+        with Ocean() as ocean:
+            # Query Ocean to verify execution exists
+            execution = ocean.executions.get(execution_id=ocean_execution_id)
 
-        if result.details:
-            metadata["programmatic_details"] = result.details
-        if result.details_share_link:
-            metadata["details_share_link"] = result.details_share_link
+            if not execution:
+                logging.warning(
+                    f"No execution found in Ocean for execution_id={ocean_execution_id}"
+                )
+            is_longcut = not execution.code_execution_environment == "spreadjs"
+            benchmark_run_id = execution.benchmark_run_id
+    except Exception as e:
+        logging.error(f"Failed to retrieve execution from Ocean: {e}", exc_info=True)
+        is_longcut = False
 
-        # Create ScoreDataPoint for database
+    # Create ScoreDataPoint for database - exclude metadata from model_dump to avoid conflict
+    # Deprecate this once Ocean reliably stores programmatic scores
+    if ocean_execution_id:
         score_data = ScoreDataPoint(
-            **task_definition.model_dump(),
+            task_id=task_definition.task_id,
+            reference_data_files=[task_definition.reference_data_files],
+            request_id=benchmark_run_id,
+            original_task_id=task_definition.task_id,
+            task_description=task_definition.description,
+            trial_number=0,
+            num_verification_runs=0,
+            spreadsheet_template_file=task_definition.reference_data_files[0],
+            model="claude-sonnet-4-20250514",
             score=result.score,
             timestamp=datetime.now(timezone.utc),
             execution_time_ms=None,
-            target_url=target_url,
-            golden_reason=f"Programmatic verification: {task_definition.original_task_id}",
+            golden_reason=f"Programmatic verification: {task_definition.task_id}",
             verifier_run_number=0,
             annotated_output_file=result.annotated_output_path,
             metadata=metadata,
         )
 
-        # Save to database
-        await db.save_programmatic_score(
-            score_data=score_data,
-            verification_type=result.verification_type,
-        )
+        try:
+            # Save to database
+            await db.save_programmatic_score(
+                score_data=score_data,
+                verification_type=result.verification_type,
+            )
 
-        logging.info(
-            f"Saved programmatic score {result.score:.2f} for task {task_definition.task_id}"
-        )
+            logging.info(
+                f"Saved programmatic score {result.score:.2f} for task {task_definition.task_id}"
+            )
+        except Exception as e:
+            logging.error(f"Failed to save programmatic score: {e}", exc_info=True)
+            return False
 
+    try:
+        if not ocean_execution_id:
+            print(
+                f"No ocean execution id provided, cannot save programmatic verification to Oceanfor {benchmark_run_id}"
+            )
+            return False
         # Write to Ocean if execution_id provided
-        if ocean_execution_id and not is_longcut:
+        if not is_longcut:
             await write_programmatic_verification_to_ocean(
                 result=result,
                 score_data=score_data,
                 ocean_execution_id=ocean_execution_id,
             )
 
-        elif is_longcut:
+        else:
             # Write full longcut benchmark run to Ocean
             retrieve_longcut_benchmark(
                 bucket_name="shortcut_bg_task",
-                benchmark_id=task_definition.request_id,
+                benchmark_id=benchmark_run_id,
                 project="longcut-benchmark",
                 dry_run=False,
                 local=False,
             )
             print(
-                f"🔵 Imported completed longcut benchmark run to Ocean: {task_definition.request_id}"
-            )
-        else:
-            print(
-                f"No ocean execution id provided and not longcut run, failed to save programmatic verification for {task_definition.request_id}"
+                f"🔵 Imported completed longcut benchmark run to Ocean: {benchmark_run_id}"
             )
         return True
 
@@ -565,7 +590,7 @@ async def save_programmatic_verification(
 
 
 async def write_programmatic_verification_to_ocean(
-    result: ProgrammaticVerificationResult,
+    result: VerificationResponse,
     score_data: ScoreDataPoint,
     ocean_execution_id: str,
 ) -> bool:
@@ -625,7 +650,7 @@ async def write_programmatic_verification_to_ocean(
                 verification_id=f"verification_prog_{score_data.task_id}_{score_data.request_id}_{uuid.uuid4().hex[:8]}",
                 task_id=score_data.task_id,
                 benchmark_run_id=score_data.request_id,
-                type="programmatic",
+                type=result.verification_type,
                 score=score_data.score,
                 reason=score_data.golden_reason,
                 ended_at=str(score_data.timestamp),

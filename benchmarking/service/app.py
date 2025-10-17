@@ -1,4 +1,7 @@
+from typing import Optional
+
 import modal
+from fundamental_ocean.models import Task, VerificationType
 
 from benchmarking.deployment.image import image, image_with_playwright
 from benchmarking.deployment.secret import (
@@ -14,6 +17,13 @@ from benchmarking.service.constants import (
     SHORTCUT_RUNNER_APP_NAME,
     VERIFICATION_APP_NAME,
 )
+from benchmarking.service.main import (
+    renew_cookie_impl,
+    run_longcut_impl,
+    run_shortcut_impl,
+    summarize_programmatic_score_impl,
+)
+from benchmarking.service.verifier import run_verification_impl
 
 app = modal.App(name=SHORTCUT_RUNNER_APP_NAME)
 # Create a separate app for verification endpoints
@@ -161,9 +171,8 @@ async def run_shortcut(
     existing_run_id: str | None = None,
 ):
     """Run shortcut benchmark task. Implementation in main.py"""
-    from benchmarking.service import main
 
-    return await main.run_shortcut_impl(
+    return await run_shortcut_impl(
         task_definition, url, cookie_file, report_task_function, existing_run_id
     )
 
@@ -187,19 +196,26 @@ async def run_shortcut(
 async def run_longcut(
     run_definition,
     cookie_file: str | None = None,
-    report_task_function: str | None = "report_task",
 ):
     """Run longcut benchmark task. Implementation in main.py"""
-    from benchmarking.service import main
 
-    return await main.run_longcut_impl(
-        run_definition, cookie_file, report_task_function
-    )
+    return await run_longcut_impl(run_definition, cookie_file)
 
 
-# Run Unified Verification
+# Renew Cookie
 @app.function(
     image=image_with_playwright,
+    secrets=[vercel_secret, better_auth_secret, shortcut_secret],
+    volumes={"/data": gcp_test_bucket},
+)
+async def renew_cookie(url: str, record_video: bool = False):
+    """Renew cookie for shortcut URL. Implementation in main.py"""
+
+    return await renew_cookie_impl(url, record_video)
+
+
+@app.function(
+    image=image,
     secrets=[
         anthropic_secret,
         vercel_secret,
@@ -215,77 +231,19 @@ async def run_longcut(
     max_containers=100,
     proxy=proxy,
 )
-async def run_unified_verification(
-    stage1_output: str | None,
-    url: str | None = None,
-    cookie_file: str | None = None,
-    report_task_function: str | None = "report_task",
-    verifier_run_number: int = 0,
-    task_definition=None,
-    run_definition=None,
-    stage1_dir: str | None = None,
-    stage1_runid: str | None = None,
-    verifier_id: str = "",
-    ocean_execution_id: str | None = None,
-):
-    """Run unified verification. Implementation in main.py"""
-    from benchmarking.service import main
+async def run_verification(
+    agent_output_files: list[str],
+    task_definition: Task | None = None,
+    verification_type: VerificationType | None = None,
+    summarize: bool = False,
+    execution_id: Optional[str] = None,
+) -> dict:
+    """Run verification. Implementation in verifier.py"""
 
-    return await main.run_unified_verification_impl(
-        stage1_output,
-        url,
-        cookie_file,
-        report_task_function,
-        verifier_run_number,
-        task_definition,
-        run_definition,
-        stage1_dir,
-        stage1_runid,
-        verifier_id,
-        ocean_execution_id,
+    result = await run_verification_impl(
+        agent_output_files, task_definition, verification_type, summarize, execution_id
     )
-
-
-# Renew Cookie
-@app.function(
-    image=image_with_playwright,
-    secrets=[vercel_secret, better_auth_secret, shortcut_secret],
-    volumes={"/data": gcp_test_bucket},
-)
-async def renew_cookie(url: str, record_video: bool = False):
-    """Renew cookie for shortcut URL. Implementation in main.py"""
-    from benchmarking.service import main
-
-    return await main.renew_cookie_impl(url, record_video)
-
-
-# Run Programmatic Verification
-@app.function(
-    image=image,
-    secrets=[
-        anthropic_secret,
-        gcs_secret,
-        langsmith_secret,
-    ],
-    volumes={"/data": gcp_test_bucket},
-    env={"SHORTCUT_RUNNER_APP_NAME": SHORTCUT_RUNNER_APP_NAME},
-    timeout=1800,
-    proxy=proxy,
-)
-async def run_programmatic_verification(
-    task_definition,
-    output_file: str,
-    input_file: str | None = None,
-    url: str | None = None,
-    is_longcut: bool = False,
-    ocean_execution_id: str | None = None,
-):
-    """Run programmatic verification. Implementation in main.py"""
-    from benchmarking.service import main
-
-    return await main.run_programmatic_verification_impl(
-        task_definition, output_file, input_file, url, is_longcut, ocean_execution_id
-    )
+    return result.model_dump(mode="json")  # Serialize enums to strings
 
 
 # Summarize Programmatic Score
@@ -308,8 +266,7 @@ async def summarize_programmatic_score(
     output_file: str, golden_file: str, task_definition
 ) -> tuple[str, str]:
     """Summarize programmatic score differences. Implementation in main.py"""
-    from benchmarking.service import main
 
-    return await main.summarize_programmatic_score_impl(
+    return await summarize_programmatic_score_impl(
         output_file, golden_file, task_definition
     )
