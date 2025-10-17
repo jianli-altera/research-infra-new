@@ -482,14 +482,15 @@ async def run_shortcut_impl(
         }
         if hasattr(result, "share_link") and result.share_link:
             execution_metadata["share_link"] = result.share_link
-            # Build execution context
-            execution_context = {
-                "url": url,
-                "tags": task_definition.tags if task_definition.tags else [],
-                "agent_commit_id": task_definition.agent_commit_id
-                if task_definition.agent_commit_id
-                else None,
-            }
+
+        # Build execution context (should always be defined, not conditional)
+        execution_context = {
+            "url": url,
+            "tags": task_definition.tags if task_definition.tags else [],
+            "agent_commit_id": task_definition.agent_commit_id
+            if task_definition.agent_commit_id
+            else None,
+        }
 
         # Create BenchmarkExecution model
         # Collect all output files created during execution
@@ -548,46 +549,22 @@ async def run_shortcut_impl(
     if task_definition.golden_file:
         golden_handles = []
 
-        if task_definition.programmatic_only:
-            print("🔵 Running programmatic validation only (programmatic_only mode)...")
-            # For programmatic_only, run unified verification once to get programmatic score
+        print("🔵 Running programmatic validation only (programmatic_only mode)...")
+        # For programmatic_only, run unified verification once to get programmatic score
 
-            golden_handles = [
-                modal.Function.from_name(
-                    SHORTCUT_RUNNER_APP_NAME, "run_unified_verification"
-                ).spawn(
-                    task_definition=task_definition,
-                    stage1_output=result.output_file,
-                    url=url,
-                    cookie_file=cookie_file,
-                    report_task_function=None,  # Don't report twice
-                    verifier_run_number=0,
-                    ocean_execution_id=ocean_execution_id,
-                )
-            ]
-        else:
-            print(
-                f"🔵 RUNNING STAGE 2 VALIDATION ({task_definition.num_verification_runs} runs in parallel)..."
+        golden_handles = [
+            modal.Function.from_name(
+                SHORTCUT_RUNNER_APP_NAME, "run_unified_verification"
+            ).spawn(
+                task_definition=task_definition,
+                stage1_output=result.output_file,
+                url=url,
+                cookie_file=cookie_file,
+                report_task_function=None,  # Don't report twice
+                verifier_run_number=0,
+                ocean_execution_id=ocean_execution_id,
             )
-
-            # Create tasks for parallel execution using Modal's spawn
-            for trial_number in range(task_definition.num_verification_runs):
-                print(
-                    f"🔵 Spawning verification {trial_number + 1}/{task_definition.num_verification_runs}..."
-                )
-                # Use spawn for non-blocking parallel execution
-                handle = modal.Function.from_name(
-                    SHORTCUT_RUNNER_APP_NAME, "run_unified_verification"
-                ).spawn(
-                    task_definition=task_definition,
-                    stage1_output=result.output_file,
-                    url=url,
-                    cookie_file=cookie_file,
-                    report_task_function=None,  # Don't report twice
-                    verifier_run_number=trial_number,
-                    ocean_execution_id=ocean_execution_id,
-                )
-                golden_handles.append(handle)
+        ]
 
         # Wait for all validations to complete and get their results
         for handle in golden_handles:
@@ -818,11 +795,7 @@ async def run_longcut_impl(
 
     # step 4: wrap up the test and check for golden validation; output is at
     #         located at gs://shortcut_bg_task/benchmark_runs/{BENCHMARK_ID}/{TASK_ID}/{RUN_ID}/output.xlsx
-    if (
-        not run_definition.golden_file
-        or not run_definition.num_verification_runs
-        or run_definition.num_verification_runs == 0
-    ):
+    if not run_definition.golden_file:
         return {"status": "success", "output_file": f"{outdir}/output.xlsx"}
 
     logging.info(
@@ -832,22 +805,21 @@ async def run_longcut_impl(
     verification_results = []
     verification_id = f"{uuid.uuid4().hex[:8]}_vf_{run_definition.timestamp.strftime('%Y%m%d_%H%M%S')}"
 
-    for v in range(run_definition.num_verification_runs):
-        verification_results.append(
-            modal.Function.from_name(
-                SHORTCUT_RUNNER_APP_NAME, "run_unified_verification"
-            ).spawn(
-                run_definition=run_definition,
-                stage1_output=f"{outdir}/output.xlsx",  # Will use stage1_dir/output.xlsx for longcut
-                stage1_dir=outdir,
-                stage1_runid=run_definition.run_id,
-                url=run_definition.api_url,
-                cookie_file=cookie_file,
-                report_task_function=None,  # Don't report twice
-                verifier_run_number=v,
-                verifier_id=verification_id,
-            )
+    verification_results.append(
+        modal.Function.from_name(
+            SHORTCUT_RUNNER_APP_NAME, "run_unified_verification"
+        ).spawn(
+            run_definition=run_definition,
+            stage1_output=f"{outdir}/output.xlsx",  # Will use stage1_dir/output.xlsx for longcut
+            stage1_dir=outdir,
+            stage1_runid=run_definition.run_id,
+            url=run_definition.api_url,
+            cookie_file=cookie_file,
+            report_task_function=None,  # Don't report twice
+            verifier_run_number=0,
+            verifier_id=verification_id,
         )
+    )
 
     # step 5: return
     return {"status": "success", "output_file": f"{outdir}/output.xlsx"}
