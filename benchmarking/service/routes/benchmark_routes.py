@@ -211,7 +211,7 @@ async def list_benchmark_runs_light(hours: int = 48):
                 failed_tasks = db_run.get("failed_stage1", 0)
 
                 # Base running count is total minus completed and failed
-                base_running = max(0, total_tasks - completed_tasks - failed_tasks - verifying_tasks)
+                base_running = max(0, total_tasks - completed_tasks - failed_tasks)
 
                 if cancelled_count > 0:
                     running_tasks = 0

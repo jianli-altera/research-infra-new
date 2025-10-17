@@ -133,20 +133,33 @@ function adaptShortcutRun(run: BenchmarkRun, programmaticScores?: any[]): Unifie
                 ranges_compared: taskProgrammaticScores[0].ranges_compared,
                 metadata: taskProgrammaticScores[0].metadata
               }
-            : task.programmatic_score
+            : task.programmatic_scores && task.programmatic_scores.length > 0
               ? {
-                  run_id: task.programmatic_score.run_id,
-                  original_item_id: task.programmatic_score.original_task_id,
-                  item_id: task.programmatic_score.task_id,
-                  trial_number: task.programmatic_score.trial_number,
-                  score: task.programmatic_score.score,
-                  timestamp: task.programmatic_score.timestamp,
-                  execution_time_ms: task.programmatic_score.execution_time_ms,
-                  verification_type: task.programmatic_score.verification_type,
-                  ranges_compared: task.programmatic_score.ranges_compared,
-                  metadata: task.programmatic_score.metadata
+                  run_id: task.programmatic_scores[0].run_id,
+                  original_item_id: task.programmatic_scores[0].original_task_id,
+                  item_id: task.programmatic_scores[0].task_id,
+                  trial_number: task.programmatic_scores[0].trial_number,
+                  score: task.programmatic_scores[0].score,
+                  timestamp: task.programmatic_scores[0].timestamp,
+                  execution_time_ms: task.programmatic_scores[0].execution_time_ms,
+                  verification_type: task.programmatic_scores[0].verification_type,
+                  ranges_compared: task.programmatic_scores[0].ranges_compared,
+                  metadata: task.programmatic_scores[0].metadata
                 }
-              : null;
+              : task.programmatic_score
+                ? {
+                    run_id: task.programmatic_score.run_id,
+                    original_item_id: task.programmatic_score.original_task_id,
+                    item_id: task.programmatic_score.task_id,
+                    trial_number: task.programmatic_score.trial_number,
+                    score: task.programmatic_score.score,
+                    timestamp: task.programmatic_score.timestamp,
+                    execution_time_ms: task.programmatic_score.execution_time_ms,
+                    verification_type: task.programmatic_score.verification_type,
+                    ranges_compared: task.programmatic_score.ranges_compared,
+                    metadata: task.programmatic_score.metadata
+                  }
+                : null;
 
         return {
           id: task.task_id,
@@ -176,6 +189,7 @@ function adaptShortcutRun(run: BenchmarkRun, programmaticScores?: any[]): Unifie
             : undefined,
           num_verification_runs: task.num_verification_runs,
           programmatic_score: programmaticScore,
+          programmatic_scores: (task.programmatic_scores as any) || null,
           conversation_parts: (task.conversation_parts as any) || null,
           network_trace: (task.network_trace as any) || null
         };

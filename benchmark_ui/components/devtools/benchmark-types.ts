@@ -88,6 +88,7 @@ export interface TaskResult {
   verification_results?: VerificationResult[] | null; // NEW field
   num_verification_runs?: number; // NEW field
   programmatic_score?: ProgrammaticScore | null; // NEW field for programmatic scores
+  programmatic_scores?: ProgrammaticScore[] | null; // NEW field for programmatic scores array
   conversation_parts?: ModelMessage[]; // Using the Vercel AI SDK type
   network_trace?: NetworkTraceEntry[]; // Properly typed network trace
   vercel_loop_timings?: VercelLoopTiming[]; // Add this new field

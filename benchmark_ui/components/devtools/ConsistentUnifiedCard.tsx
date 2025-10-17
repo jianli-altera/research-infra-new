@@ -407,6 +407,28 @@ const ConsistentUnifiedCard = memo(function ConsistentUnifiedCard({
           }
         }
 
+        // Also check for programmatic_scores array (from API)
+        if (item.programmatic_scores && item.programmatic_scores.length > 0) {
+          item.programmatic_scores.forEach((ps: any) => {
+            const key = `${group.id}_${ps.trial_number}_${ps.timestamp}`;
+            if (!seenKeys.has(key)) {
+              seenKeys.add(key);
+              scores.push({
+                task_id: group.id,
+                run_id: ps.run_id || run.id,
+                original_task_id: ps.original_task_id,
+                trial_number: ps.trial_number,
+                score: ps.score,
+                timestamp: ps.timestamp,
+                execution_time_ms: ps.execution_time_ms,
+                verification_type: ps.verification_type,
+                ranges_compared: ps.ranges_compared,
+                metadata: ps.metadata
+              });
+            }
+          });
+        }
+
         // For longcut runs, programmatic scores are stored in verification metadata
         if (item.verifications) {
           item.verifications.forEach((verification) => {

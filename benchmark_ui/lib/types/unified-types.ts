@@ -128,6 +128,7 @@ export interface UnifiedItem {
 
   // ---- Scoring ----
   programmatic_score?: ProgrammaticScore | null;
+  programmatic_scores?: ProgrammaticScore[] | null; // Array of programmatic scores from API
 
   // ---- Optional Conversation & Network Trace ----
   conversation_parts?: ModelMessage[] | null;
