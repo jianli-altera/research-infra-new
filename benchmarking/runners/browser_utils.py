@@ -73,3 +73,7 @@ async def file_upload(page: Page, input_file: str):
 async def enter_user_query(page: Page, user_query: str):
     logging.info(f"Original query: {user_query}")
     await page.fill("#userQuery", user_query)
+    # check that the user query is filled
+    assert await page.locator("#userQuery").input_value() == user_query, (
+        f"User query not filled: {await page.locator('#userQuery').input_value()}"
+    )

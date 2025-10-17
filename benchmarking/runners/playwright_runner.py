@@ -469,12 +469,6 @@ class ShortcutRunner(PlaywrightHandlers):
         logging.info(f"Updated test URL: {self.test_url}")
         logging.info(f"Updated query params: {self.query_params}")
 
-        # Navigate to preview page first to ensure authentication
-        await page.goto(f"{self.test_url}/shortcut", timeout=300000)
-
-        await wait_for_loading(page)
-        await asyncio.sleep(3)
-
         # Navigate to benchmark page with query params
         benchmark_url = f"{self.test_url}/benchmark"
         if self.query_params:
