@@ -7,10 +7,11 @@ import shutil
 import time
 from pathlib import Path
 from typing import Any, Dict, List, Optional
-from urllib.parse import urlencode
+from urllib.parse import parse_qs, urlencode, urlparse
 
 from dotenv import load_dotenv
 from playwright.async_api import BrowserContext, Page, async_playwright
+
 from benchmarking.runners.browser_utils import (
     build_browser_context,
     enter_user_query,
@@ -449,6 +450,24 @@ class ShortcutRunner(PlaywrightHandlers):
         logging.info(f"Timeout: {timeout_ms}")
         logging.info(f"Test URL: {self.test_url}")
         logging.info(f"Query params: {self.query_params}")
+
+        parsed_url = urlparse(self.test_url)
+        query_string = parsed_url.query
+
+        # parse_qs returns Dict[str, List[str]], extract first value of each
+        parsed_params = parse_qs(query_string)
+        extracted_params = {k: v[0] for k, v in parsed_params.items()}
+
+        # Update self.query_params with extracted params
+        self.query_params.update(extracted_params)
+
+        logging.info(f"Parsed URL: {parsed_url}")
+        logging.info(f"Extracted query params: {extracted_params}")
+
+        # Reconstruct base URL with /shortcut path
+        self.test_url = f"{parsed_url.scheme}://{parsed_url.netloc}"
+        logging.info(f"Updated test URL: {self.test_url}")
+        logging.info(f"Updated query params: {self.query_params}")
 
         # Navigate to preview page first to ensure authentication
         await page.goto(f"{self.test_url}/shortcut", timeout=300000)
