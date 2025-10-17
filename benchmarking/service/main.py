@@ -491,11 +491,11 @@ async def run_shortcut_impl(
                 else None,
             }
 
-            # Create BenchmarkExecution model
-            # Collect all output files created during execution
-            output_files = []
-            if result.output_file:
-                output_files.append(result.output_file)
+        # Create BenchmarkExecution model
+        # Collect all output files created during execution
+        output_files = []
+        if result.output_file:
+            output_files.append(result.output_file)
 
         # Add task metadata files
         task_json = f"{REQUEST_BASE_DIR}/task_{task_definition.task_id}.json"

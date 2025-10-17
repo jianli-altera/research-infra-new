@@ -424,7 +424,6 @@ async def verify(request: VerificationRequest) -> VerificationResponse:
 
         # If benchmark_id provided, save score to database and track progress
         if request.benchmark_id:
-            is_longcut = "longcut" in request.benchmark_id.lower()
             await save_score_and_track_progress(
                 benchmark_id=request.benchmark_id,
                 task_id=request.task_id,
@@ -438,7 +437,6 @@ async def verify(request: VerificationRequest) -> VerificationResponse:
                 tags=tags,
                 summary=score_summary,
                 share_link=share_link,
-                is_longcut=is_longcut,
             )
 
         return VerificationResponse(
@@ -568,7 +566,6 @@ async def verify_with_file(
 
         # If benchmark_id provided, save score to database and track progress
         if benchmark_id:
-            is_longcut = "longcut" in benchmark_id.lower()
             await save_score_and_track_progress(
                 benchmark_id=benchmark_id,
                 task_id=task_id,
@@ -582,7 +579,6 @@ async def verify_with_file(
                 tags=tags,
                 summary=score_summary if summarize else None,
                 share_link=share_link,
-                is_longcut=is_longcut,
             )
 
         # Read annotated file and encode as base64
