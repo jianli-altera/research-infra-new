@@ -355,6 +355,8 @@ function DevToolsPageContent() {
                     // Tags
                     allTags={allTags}
                     onTagsUpdate={fetchAllTags}
+                    // API URL
+                    apiUrl={apiUrl}
                   />
                 </Suspense>
               </div>

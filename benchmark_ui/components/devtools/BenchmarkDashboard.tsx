@@ -47,6 +47,8 @@ interface BenchmarkDashboardProps {
   // Tags
   allTags?: string[];
   onTagsUpdate?: () => void;
+  // API URL
+  apiUrl?: string;
 }
 
 export const BenchmarkDashboard = memo(function BenchmarkDashboard({
@@ -68,7 +70,8 @@ export const BenchmarkDashboard = memo(function BenchmarkDashboard({
   testsPagination,
   onTestsPageChange,
   allTags = [],
-  onTagsUpdate
+  onTagsUpdate,
+  apiUrl = MODAL_API_BASE_URL
 }: BenchmarkDashboardProps) {
   const searchParams = useSearchParams();
   const router = useRouter();
@@ -126,7 +129,7 @@ export const BenchmarkDashboard = memo(function BenchmarkDashboard({
   // Helper to fetch Longcut details if needed
   const fetchLongcutDetails = async (benchmarkId: string) => {
     try {
-      const url = `${MODAL_API_BASE_URL}/runs/${benchmarkId}/longcut-details`;
+      const url = `${apiUrl}/runs/${benchmarkId}/longcut-details`;
       const response = await fetch(url);
 
       if (response.ok) {
@@ -148,7 +151,7 @@ export const BenchmarkDashboard = memo(function BenchmarkDashboard({
   // Helper to fetch programmatic scores for Longcut
   const fetchProgrammaticScores = async (benchmarkId: string) => {
     try {
-      const url = `${MODAL_API_BASE_URL}/runs/${benchmarkId}/programmatic-scores`;
+      const url = `${apiUrl}/runs/${benchmarkId}/programmatic-scores`;
       const response = await fetch(url);
 
       if (response.ok) {
@@ -514,7 +517,7 @@ export const BenchmarkDashboard = memo(function BenchmarkDashboard({
         headers['Authorization'] = `Bearer ${userEmail.split('@')[0]}`;
       }
 
-      const response = await fetch(`${MODAL_API_BASE_URL}/start-benchmark`, {
+      const response = await fetch(`${apiUrl}/start-benchmark`, {
         method: 'POST',
         headers,
         body: JSON.stringify(requestBody)
@@ -573,7 +576,7 @@ export const BenchmarkDashboard = memo(function BenchmarkDashboard({
         headers['Authorization'] = `Bearer ${userEmail.split('@')[0]}`;
       }
 
-      const response = await fetch(`${MODAL_API_BASE_URL}/start-longcut`, {
+      const response = await fetch(`${apiUrl}/start-longcut`, {
         method: 'POST',
         headers,
         body: JSON.stringify(requestBody)
@@ -601,7 +604,7 @@ export const BenchmarkDashboard = memo(function BenchmarkDashboard({
     setLoading(true);
 
     try {
-      const response = await fetch(`${MODAL_API_BASE_URL}/create-test`, {
+      const response = await fetch(`${apiUrl}/create-test`, {
         method: 'POST',
         body: formData
       });
@@ -635,7 +638,7 @@ export const BenchmarkDashboard = memo(function BenchmarkDashboard({
     }
 
     try {
-      const response = await fetch(`${MODAL_API_BASE_URL}/delete-test/${taskId}`, {
+      const response = await fetch(`${apiUrl}/delete-test/${taskId}`, {
         method: 'DELETE'
       });
 
@@ -655,7 +658,7 @@ export const BenchmarkDashboard = memo(function BenchmarkDashboard({
     setLoading(true);
 
     try {
-      const response = await fetch(`${MODAL_API_BASE_URL}/update-test/${taskId}`, {
+      const response = await fetch(`${apiUrl}/update-test/${taskId}`, {
         method: 'PUT',
         body: formData
       });
@@ -687,7 +690,7 @@ export const BenchmarkDashboard = memo(function BenchmarkDashboard({
     setLoading(true);
 
     try {
-      const response = await fetch(`${MODAL_API_BASE_URL}/start-benchmark`, {
+      const response = await fetch(`${apiUrl}/start-benchmark`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
