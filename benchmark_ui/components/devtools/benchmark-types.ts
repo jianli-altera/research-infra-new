@@ -186,4 +186,15 @@ export interface EditFormData {
   tags: string[];
 }
 
+export interface ModalFunctionStats {
+  backlog: number;
+  num_total_runners: number;
+}
+
+export interface ModalFunctionDetailsResponse {
+  functions: Record<string, ModalFunctionStats>;
+  errors?: Record<string, string>;
+  status?: string; // Optional status field for SSE control messages (e.g., 'closed')
+}
+
 export const MODAL_API_BASE_URL = env.NEXT_PUBLIC_MODAL_API_BASE_URL;

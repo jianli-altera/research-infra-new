@@ -2,6 +2,38 @@
 
 Modal-based benchmarking service for evaluating spreadsheet AI agents through automated testing and verification.
 
+## Quick Start
+
+### Deployment
+
+Use the `deploy_dev.sh` script to deploy the benchmarking service to Modal:
+
+```bash
+# From the repository root
+./benchmarking/service/deploy_dev.sh
+```
+
+The script will deploy both the benchmark API and verification API, then initialize the Playwright queue.
+
+**Options:**
+- `--app`: Deploy only the main benchmark app (skips verification API and Playwright queue initialization)
+
+**Environment Configuration:**
+
+Create a `.env` file in the `/benchmarking` directory to customize deployment settings:
+
+```bash
+# /benchmarking/.env
+
+# Name for the benchmark service Modal app (default: benchmark-service)
+SHORTCUT_RUNNER_APP_NAME=benchmark-service-yourname
+
+# Name for the verification API Modal app (default: verification-api)
+VERIFICATION_APP_NAME=verification-api-yourname
+```
+
+The script defaults to deploying to the `longdev` Modal environment. You can override this by setting `MODAL_ENV` before running the script.
+
 ## Overview
 
 This service orchestrates end-to-end benchmark testing of AI agents working with spreadsheets. It runs tasks via Playwright automation, validates outputs against golden files, and scores performance using both programmatic and AI-based evaluation.

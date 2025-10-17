@@ -5,16 +5,20 @@
 
 'use client';
 
-import { BenchmarkDashboard } from '@/components/devtools/BenchmarkDashboard';
 import type {
   BenchmarkRun,
   LongcutBenchmarkRunHttp,
   TestCase
 } from '@/components/devtools/benchmark-types';
 import { MODAL_API_BASE_URL } from '@/components/devtools/benchmark-types';
+import { BenchmarkDashboard } from '@/components/devtools/BenchmarkDashboard';
+import { DebugSidebar } from '@/components/devtools/DebugSidebar';
+import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from '@/components/ui/resizable';
 import { useAuth } from '@/lib/auth/AuthProvider';
+import { ChevronRight } from 'lucide-react';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { Suspense, useEffect, useState } from 'react';
+import { Suspense, useEffect, useRef, useState } from 'react';
+import type { ImperativePanelHandle } from 'react-resizable-panels';
 
 function DevToolsPageContent() {
   const { user, isAuthenticated, isLoading, login, logout } = useAuth();
@@ -39,6 +43,13 @@ function DevToolsPageContent() {
   });
   // All available tags
   const [allTags, setAllTags] = useState<string[]>([]);
+
+  // Debug panel state
+  const debugPanelRef = useRef<ImperativePanelHandle>(null);
+  const [isDebugPanelCollapsed, setIsDebugPanelCollapsed] = useState(true);
+
+  // API URL state - defaults to env variable, can be changed via debug sidebar
+  const [apiUrl, setApiUrl] = useState(MODAL_API_BASE_URL);
 
   // Only allow editing for users with @altera.al email addresses
   const canEdit = user?.email?.endsWith('@altera.al') ?? false;
@@ -68,9 +79,19 @@ function DevToolsPageContent() {
     fetchAllTags();
   }, []);
 
+  // Refresh all data when API URL changes
+  useEffect(() => {
+    if (apiUrl !== MODAL_API_BASE_URL) {
+      // Only refetch if the URL has actually changed from the default
+      fetchSharedTests(1);
+      fetchSharedRuns();
+      fetchAllTags();
+    }
+  }, [apiUrl]);
+
   const fetchAllTags = async () => {
     try {
-      const response = await fetch(`${MODAL_API_BASE_URL}/tags`, {
+      const response = await fetch(`${apiUrl}/tags`, {
         cache: 'no-store'
       });
       const tags = await response.json();
@@ -85,7 +106,7 @@ function DevToolsPageContent() {
     try {
       setTestsLoading(true);
       // Build query params
-      let url = `${MODAL_API_BASE_URL}/benchmark/tasks?page=${page}&page_size=100`;
+      let url = `${apiUrl}/benchmark/tasks?page=${page}&page_size=100`;
       if (tags && tags.length > 0) {
         tags.forEach((tag) => {
           url += `&tags=${encodeURIComponent(tag)}`;
@@ -128,7 +149,7 @@ function DevToolsPageContent() {
       setRunsLoading(true);
 
       // Choose endpoint based on useLegacyLoading
-      const url = `${MODAL_API_BASE_URL}/runs-light?hours=${hoursParam}`;
+      const url = `${apiUrl}/runs-light?hours=${hoursParam}`;
 
       const response = await fetch(url);
 
@@ -162,7 +183,7 @@ function DevToolsPageContent() {
   // Add new function to fetch a specific run by ID
   const fetchSpecificRun = async (runId: string): Promise<BenchmarkRun | null> => {
     try {
-      const response = await fetch(`${MODAL_API_BASE_URL}/runs/${runId}`);
+      const response = await fetch(`${apiUrl}/runs/${runId}`);
       if (response.ok) {
         const runData: BenchmarkRun = await response.json();
 
@@ -231,7 +252,7 @@ function DevToolsPageContent() {
 
   return (
     <div className="flex h-screen flex-col">
-      {/* Header */}
+      {/* Header - Full Width */}
       <div className="border-b bg-white px-6">
         <div className="flex items-center justify-between">
           <h1 className="py-3 text-xl font-semibold text-gray-900">Benchmark Dashboard</h1>
@@ -252,51 +273,95 @@ function DevToolsPageContent() {
         </div>
       </div>
 
-      {/* Main Content */}
-      <div className="flex-1 overflow-hidden">
-        <div className="container mx-auto h-full overflow-y-auto px-4 py-8">
-          <Suspense
-            fallback={
-              <div className="flex h-64 items-center justify-center">
-                <div className="h-8 w-8 animate-spin rounded-full border-b-2 border-blue-600"></div>
+      {/* Content Area with Resizable Panels */}
+      <ResizablePanelGroup direction="horizontal" className="flex-1">
+        {/* Left Panel - Debug Sidebar */}
+        <ResizablePanel
+          ref={debugPanelRef}
+          defaultSize={0}
+          minSize={15}
+          maxSize={50}
+          collapsible
+          collapsedSize={0}
+          onCollapse={() => setIsDebugPanelCollapsed(true)}
+          onExpand={() => setIsDebugPanelCollapsed(false)}
+        >
+          <DebugSidebar
+            defaultApiUrl={MODAL_API_BASE_URL}
+            onApiUrlChange={(newUrl) => {
+              setApiUrl(newUrl);
+            }}
+          />
+        </ResizablePanel>
+
+        {/* Resize Handle - Hidden when panel is collapsed */}
+        <ResizableHandle
+          withHandle={!isDebugPanelCollapsed}
+          className={isDebugPanelCollapsed ? 'pointer-events-none opacity-0' : 'z-0'}
+        />
+
+        {/* Right Panel - Main Content */}
+        <ResizablePanel defaultSize={300}>
+          <div className="relative flex h-full flex-col">
+            {/* Open Debug Panel Button - Shown when collapsed as chevron on left side */}
+            {isDebugPanelCollapsed && (
+              <button
+                onClick={() => debugPanelRef.current?.expand()}
+                className="bg-excelgreen hover:bg-excelgreen/80 fixed top-1/2 left-0 z-50 -translate-y-1/2 rounded-r-md p-2 text-white shadow-lg transition-colors"
+                aria-label="Open debug panel"
+              >
+                <ChevronRight className="h-5 w-5" />
+              </button>
+            )}
+
+            {/* Main Content */}
+            <div className="flex-1 overflow-hidden">
+              <div className="container mx-auto h-full overflow-y-auto px-4 py-8">
+                <Suspense
+                  fallback={
+                    <div className="flex h-64 items-center justify-center">
+                      <div className="h-8 w-8 animate-spin rounded-full border-b-2 border-blue-600"></div>
+                    </div>
+                  }
+                >
+                  <BenchmarkDashboard
+                    initialTests={sharedTests}
+                    initialRuns={sharedRuns}
+                    testsLoading={testsLoading}
+                    runsLoading={runsLoading}
+                    onTestsUpdate={() => fetchSharedTests(testsPagination.currentPage)}
+                    onRunsUpdate={fetchSharedRuns}
+                    onFetchSpecificRun={fetchSpecificRun}
+                    canEdit={canEdit}
+                    hoursToFetch={hoursToFetch}
+                    onHoursChange={(hours) => {
+                      // Fetch first with new hours, then update state
+                      fetchSharedRuns(hours)
+                        .then(() => {
+                          setHoursToFetch(hours);
+                        })
+                        .catch((error) => {
+                          console.error('Failed to fetch with new hours:', error);
+                        });
+                    }}
+                    showLongcutRuns={showLongcutRuns}
+                    onShowLongcutRunsChange={setShowLongcutRuns}
+                    useLegacyLoading={useLegacyLoading}
+                    onUseLegacyLoadingChange={setUseLegacyLoading}
+                    userEmail={user?.email || ''}
+                    // Pagination props
+                    testsPagination={testsPagination}
+                    onTestsPageChange={fetchSharedTests}
+                    // Tags
+                    allTags={allTags}
+                    onTagsUpdate={fetchAllTags}
+                  />
+                </Suspense>
               </div>
-            }
-          >
-            <BenchmarkDashboard
-              initialTests={sharedTests}
-              initialRuns={sharedRuns}
-              testsLoading={testsLoading}
-              runsLoading={runsLoading}
-              onTestsUpdate={() => fetchSharedTests(testsPagination.currentPage)}
-              onRunsUpdate={fetchSharedRuns}
-              onFetchSpecificRun={fetchSpecificRun}
-              canEdit={canEdit}
-              hoursToFetch={hoursToFetch}
-              onHoursChange={(hours) => {
-                // Fetch first with new hours, then update state
-                fetchSharedRuns(hours)
-                  .then(() => {
-                    setHoursToFetch(hours);
-                  })
-                  .catch((error) => {
-                    console.error('Failed to fetch with new hours:', error);
-                  });
-              }}
-              showLongcutRuns={showLongcutRuns}
-              onShowLongcutRunsChange={setShowLongcutRuns}
-              useLegacyLoading={useLegacyLoading}
-              onUseLegacyLoadingChange={setUseLegacyLoading}
-              userEmail={user?.email || ''}
-              // Pagination props
-              testsPagination={testsPagination}
-              onTestsPageChange={fetchSharedTests}
-              // Tags
-              allTags={allTags}
-              onTagsUpdate={fetchAllTags}
-            />
-          </Suspense>
-        </div>
-      </div>
+            </div>
+          </div>
+        </ResizablePanel>
+      </ResizablePanelGroup>
     </div>
   );
 }
