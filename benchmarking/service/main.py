@@ -12,10 +12,6 @@ from urllib.parse import urlparse
 
 import boto3
 import modal
-
-# Ocean SDK imports for writing executions and verifications
-from fundamental_ocean import Ocean
-from fundamental_ocean.models import AgentTrace, BenchmarkExecution
 from modal import current_function_call_id
 
 from benchmarking.service.constants import (
@@ -24,6 +20,10 @@ from benchmarking.service.constants import (
 )
 from benchmarking.service.database import BenchmarkDatabase, safe_track_benchmark
 from benchmarking.type.event import LongcutRunDefinition, TaskDefinition
+
+# Ocean SDK imports for writing executions and verifications
+from fundamental_ocean import Ocean
+from fundamental_ocean.models import AgentTrace, BenchmarkExecution
 
 logging.basicConfig(
     level=logging.INFO,
@@ -473,28 +473,32 @@ async def run_shortcut_impl(
         duration_ms = result.total_time_ms
     elif execution_start_time and execution_end_time:
         # Calculate from our captured times
-        execution_start_time = execution_start_time.isoformat()
-        execution_end_time = execution_end_time.isoformat()
         duration_ms = (execution_end_time - execution_start_time).total_seconds() * 1000
     else:
         duration_ms = None
 
-        # Build execution metadata
-        execution_metadata = {
-            "modal_url": get_modal_url(),
-            "task_description": task_definition.task_description,
-        }
-        if hasattr(result, "share_link") and result.share_link:
-            execution_metadata["share_link"] = result.share_link
+    # Convert timestamps to ISO format strings for storage
+    if execution_start_time:
+        execution_start_time = execution_start_time.isoformat()
+    if execution_end_time:
+        execution_end_time = execution_end_time.isoformat()
 
-        # Build execution context (should always be defined, not conditional)
-        execution_context = {
-            "url": url,
-            "tags": task_definition.tags if task_definition.tags else [],
-            "agent_commit_id": task_definition.agent_commit_id
-            if task_definition.agent_commit_id
-            else None,
-        }
+    # Build execution metadata
+    execution_metadata = {
+        "modal_url": get_modal_url(),
+        "task_description": task_definition.task_description,
+    }
+    if hasattr(result, "share_link") and result.share_link:
+        execution_metadata["share_link"] = result.share_link
+
+    # Build execution context (should always be defined, not conditional)
+    execution_context = {
+        "url": url,
+        "tags": task_definition.tags if task_definition.tags else [],
+        "agent_commit_id": task_definition.agent_commit_id
+        if task_definition.agent_commit_id
+        else None,
+    }
 
     ocean_execution_id = None
     try:
@@ -513,8 +517,8 @@ async def run_shortcut_impl(
                 task_id=task_definition.original_task_id,
                 output_files=[result.output_file],
                 code_execution_environment="spreadjs",
-                started_at=str(execution_start_time),
-                ended_at=str(execution_end_time),
+                started_at=execution_start_time,
+                ended_at=execution_end_time,
                 duration_ms=duration_ms,
                 metadata=execution_metadata,
                 execution_context=execution_context,
