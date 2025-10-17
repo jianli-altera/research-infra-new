@@ -1273,6 +1273,11 @@ async def start_longcut(
 
     # Extract username from authorization header
     username = extract_user_from_auth_header(authorization)
+    if username is None:
+        return JSONResponse(
+            status_code=401,
+            content={"error": "Authentication required. Valid authorization header not provided."}
+        )
 
     # Prepare metadata with username and spawned function IDs
     run_metadata = {"tasks": list(tasks_to_run.keys())}
@@ -1547,6 +1552,11 @@ async def start_benchmark(
 
     # Extract username from authorization header
     username = extract_user_from_auth_header(authorization)
+    if username is None:
+        return JSONResponse(
+            status_code=401,
+            content={"error": "Authentication required. Valid authorization header not provided."}
+        )
     print(f"Extracted username: {username}")
 
     # Prepare metadata with username and spawned function IDs
