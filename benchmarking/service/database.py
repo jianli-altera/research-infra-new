@@ -450,6 +450,26 @@ class BenchmarkDatabase:
         logger.error(f"Failed to get all benchmark runs: {result.get('error')}")
         return []
 
+    async def add_cancelled_function_ids(
+        self, run_id: str, function_ids: List[str]
+    ) -> bool:
+        """
+        Add function IDs to the cancelled list in metadata.
+
+        Args:
+            run_id: Benchmark run ID
+            function_ids: List of function IDs to mark as cancelled
+
+        Returns:
+            True if successfully updated
+        """
+        result = await self._execute_operation(params=self._build_params(**locals()))
+        if result["success"]:
+            logger.info(f"Added {len(function_ids)} cancelled function IDs for benchmark run {run_id}")
+            return result["data"]
+        logger.error(f"Failed to add cancelled function IDs: {result.get('error')}")
+        return False
+
 
 async def safe_track_benchmark(
     db: BenchmarkDatabase,

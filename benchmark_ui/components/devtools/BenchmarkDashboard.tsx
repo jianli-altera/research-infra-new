@@ -104,7 +104,11 @@ export const BenchmarkDashboard = memo(function BenchmarkDashboard({
 
   // Helper type guard to check if a run is a Shortcut run
   const isShortcutRun = (run: BenchmarkRun | LongcutBenchmarkRunHttp): run is BenchmarkRun => {
-    return 'run_id' in run && (!('type' in run) || run.type === 'shortcut');
+    return !(
+      'benchmark_id' in run ||
+      ('type' in run && (run as any).type === 'longcut') ||
+      ('run_id' in run && typeof run.run_id === 'string' && run.run_id.includes('_longcut_'))
+    );
   };
 
   // Create a stable reference for initialRuns that changes when content changes
@@ -443,7 +447,12 @@ export const BenchmarkDashboard = memo(function BenchmarkDashboard({
         return bTime - aTime;
       });
 
-      setRuns(unifiedRuns);
+      // Deduplicate runs by ID to prevent React key warnings
+      const uniqueRuns = unifiedRuns.filter(
+        (run, index, self) => index === self.findIndex((r) => r.id === run.id)
+      );
+
+      setRuns(uniqueRuns);
       setLoading(false);
     };
 

@@ -24,14 +24,16 @@ import type {
 // HELPER FUNCTIONS
 // ============================================================================
 
-function isShortcutRun(run: BenchmarkRun | LongcutBenchmarkRunHttp): run is BenchmarkRun {
-  return 'run_id' in run && (!('type' in run) || run.type === 'shortcut');
-}
-
 function isLongcutRun(run: BenchmarkRun | LongcutBenchmarkRunHttp): run is LongcutBenchmarkRunHttp {
   return (
-    'benchmark_id' in run && (!('type' in run) || run.type === 'longcut' || run.type === 'external')
+    'benchmark_id' in run ||
+    ('type' in run && (run as any).type === 'longcut') ||
+    ('run_id' in run && typeof run.run_id === 'string' && run.run_id.includes('_longcut_'))
   );
+}
+
+function isShortcutRun(run: BenchmarkRun | LongcutBenchmarkRunHttp): run is BenchmarkRun {
+  return !isLongcutRun(run);
 }
 
 // Convert Shortcut verification results to unified format
@@ -155,9 +157,11 @@ function adaptShortcutRun(run: BenchmarkRun, programmaticScores?: any[]): Unifie
               ? 'verifying'
               : task.status === 'running'
                 ? 'running'
-                : task.success === true
-                  ? 'SUCCESS'
-                  : 'FAILED',
+                : task.status === 'cancelled'
+                  ? 'cancelled'
+                  : task.success === true
+                    ? 'SUCCESS'
+                    : 'FAILED',
           success: task.success,
           output_file: task.output_file,
           result_json_path: task.result_json_path,
@@ -224,7 +228,7 @@ function adaptShortcutRun(run: BenchmarkRun, programmaticScores?: any[]): Unifie
   }
 
   return {
-    id: run.run_id,
+    id: run.run_id || `unknown-shortcut-${Date.now()}`,
     kind: 'shortcut',
     timestamp: timestamp || run.run_id,
     target_url: run.target_url,
@@ -236,6 +240,7 @@ function adaptShortcutRun(run: BenchmarkRun, programmaticScores?: any[]): Unifie
     failed_items: run.failed_tasks,
     running_items: run.running_tasks,
     verifying_items: run.verifying_tasks,
+    cancelled_items: run.cancelled_tasks,
     total_validations: totalValidations,
     groups,
     programmatic_score: null,
@@ -306,7 +311,7 @@ function adaptLongcutRun(run: LongcutBenchmarkRunHttp, programmaticScores?: any[
   }
 
   return {
-    id: run.benchmark_id,
+    id: run.benchmark_id || `unknown-longcut-${Date.now()}`,
     kind: 'longcut',
     timestamp: run.timestamp,
     target_url: null,
@@ -390,6 +395,8 @@ export function getItemStatusColor(item: UnifiedItem): string {
       return 'orange';
     case 'verifying':
       return 'purple';
+    case 'cancelled':
+      return 'gray';
     case 'FAILED':
       return 'red';
     default:

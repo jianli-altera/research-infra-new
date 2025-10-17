@@ -224,6 +224,7 @@ function StatusBadge({
     if (state === 'FAILED' || state === 'CRASHED') return 'bg-red-100 text-red-800';
     if (state === 'running' || isRunning) return 'bg-orange-100 text-orange-800';
     if (state === 'verifying' || isVerifying) return 'bg-purple-100 text-purple-800';
+    if (state === 'cancelled') return 'bg-gray-100 text-gray-500';
     return 'bg-gray-100 text-gray-800';
   };
 
@@ -232,6 +233,7 @@ function StatusBadge({
     if (state === 'verifying' || isVerifying) return 'Verifying';
     if (state === 'SUCCESS') return 'Success';
     if (state === 'FAILED' || state === 'CRASHED') return 'Failed';
+    if (state === 'cancelled') return 'Cancelled';
     return state;
   };
 
@@ -359,6 +361,10 @@ const ConsistentUnifiedCard = memo(function ConsistentUnifiedCard({
     Record<string, { count: number; testers: string[] }>
   >({});
   const [fetchedTestCases, setFetchedTestCases] = useState<Map<string, TestCase>>(new Map());
+
+  // Add state for cancellation functionality
+  const [isCancelling, setIsCancelling] = useState(false);
+
   // Function to fetch agentic analyses for this run
   const fetchAgenticAnalysesForRun = async () => {
     if (isLoadingAgenticAnalyses || agenticAnalyses.length > 0) return;
@@ -612,6 +618,39 @@ const ConsistentUnifiedCard = memo(function ConsistentUnifiedCard({
     });
   };
 
+  // Cancel handler function
+  const handleCancelRun = async () => {
+    if (isCancelling) return;
+
+    setIsCancelling(true);
+    try {
+      const response = await fetch(`${MODAL_API_BASE_URL}/cancel_benchmark/${run.id}`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json'
+        }
+      });
+
+      if (response.ok) {
+        const result = await response.json();
+        console.log('Benchmark cancelled successfully:', result);
+
+        // Refresh the run data by triggering a parent refresh
+        // This will cause the component to re-render with updated data
+        window.location.reload(); // Simple refresh for now
+      } else {
+        const error = await response.text();
+        console.error('Failed to cancel benchmark:', error);
+        alert(`Failed to cancel benchmark: ${error}`);
+      }
+    } catch (error) {
+      console.error('Error cancelling benchmark:', error);
+      alert('Failed to cancel benchmark. Please try again.');
+    } finally {
+      setIsCancelling(false);
+    }
+  };
+
   // Calculate metrics - use run-level counts if available (light data), otherwise calculate from groups (full data)
   const hasFullData =
     run.groups.length > 0 && run.groups.some((g) => g.items && g.items.length > 0);
@@ -647,6 +686,13 @@ const ConsistentUnifiedCard = memo(function ConsistentUnifiedCard({
         0
       )
     : run.verifying_items || 0;
+
+  const cancelledRuns = hasFullData
+    ? run.groups.reduce(
+        (sum, group) => sum + group.items.filter((item) => item.state === 'cancelled').length,
+        0
+      )
+    : run.cancelled_items || 0;
 
   // For validation counts - count successful runs that have any validation data
   const totalVals = hasFullData
@@ -921,8 +967,9 @@ const ConsistentUnifiedCard = memo(function ConsistentUnifiedCard({
                 Run Status:
                 <span className="text-green-600"> {completedRuns} ✓</span>
                 {failedRuns > 0 && <span className="text-red-600"> | {failedRuns} ×</span>}
-                {runningRuns > 0 && (
-                  <span className="text-blue-600"> | {runningRuns} ↻</span>
+                {runningRuns > 0 && <span className="text-blue-600"> | {runningRuns} ↻</span>}
+                {cancelledRuns > 0 && (
+                  <span className="text-gray-400"> | {cancelledRuns} –</span>
                 )} | {totalRuns} Total
               </span>
             </div>
@@ -1007,6 +1054,23 @@ const ConsistentUnifiedCard = memo(function ConsistentUnifiedCard({
                 <Download className="mr-1 h-3 w-3" />
                 Download CSV
               </button>
+              {/* Cancel button - only show when there are running tasks */}
+              {runningRuns > 0 && (
+                <button
+                  className="flex items-center rounded border border-red-500 bg-red-50 px-3 py-1 text-sm text-red-600 hover:bg-red-100 disabled:cursor-not-allowed disabled:opacity-50"
+                  onClick={handleCancelRun}
+                  disabled={isCancelling}
+                >
+                  {isCancelling ? (
+                    <>
+                      <RefreshCw className="mr-1 h-3 w-3 animate-spin" />
+                      Cancelling...
+                    </>
+                  ) : (
+                    'Cancel'
+                  )}
+                </button>
+              )}
               {/* Consistent reverify button - only for shortcut when no tasks are running */}
               {run.kind === 'shortcut' && runningRuns === 0 && onReverifyRun && (
                 <button

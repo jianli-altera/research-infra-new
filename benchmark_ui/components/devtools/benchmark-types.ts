@@ -73,7 +73,7 @@ export interface AgenticAnalysis {
 
 export interface TaskResult {
   task_id: string;
-  status: 'running' | 'completed' | 'error' | 'verifying'; // Add 'verifying'
+  status: 'running' | 'completed' | 'error' | 'verifying' | 'cancelled';
   success: boolean | null;
   output_file: string | null;
   total_time_ms: number;
@@ -104,6 +104,7 @@ export interface BenchmarkRun {
   failed_tasks: number;
   running_tasks: number;
   verifying_tasks?: number; // NEW field
+  cancelled_tasks?: number; // NEW field
   tasks: TaskResult[];
   metadata?: Record<string, any>;
 }

@@ -134,6 +134,8 @@ class DatabaseServiceImpl:
             "increment_and_check_complete": self._increment_and_check_complete,
             "get_benchmark_run_status": self._get_benchmark_run_status,
             "get_all_benchmark_runs": self._get_all_benchmark_runs,
+            # Metadata Operations
+            "add_cancelled_function_ids": self._add_cancelled_function_ids,
         }
 
         handler = operation_handlers.get(operation)
@@ -233,7 +235,7 @@ class DatabaseServiceImpl:
 
         offset = (page - 1) * page_size
         query = f"""
-            SELECT task_id, user_query, initial_file, reference_file, 
+            SELECT task_id, user_query, initial_file, reference_file,
                    golden_query, extracted_ranges, golden_query_hash,
                    verifiers_dict, supplementary_files, tags, golden_diff,
                    created_at::text as created_at,
@@ -666,3 +668,22 @@ class DatabaseServiceImpl:
             runs.append(run)
 
         return runs
+
+    # Metadata Operations
+
+    async def _add_cancelled_function_ids(self, conn, params: Dict):
+        """Add function IDs to cancelled_function_ids array in metadata"""
+        run_id = params["run_id"]
+        function_ids = params["function_ids"]
+
+        # Use JSONB operations to append to array
+        await conn.execute("""
+            UPDATE benchmark_runs
+            SET metadata = COALESCE(metadata, '{}'::jsonb) ||
+                jsonb_build_object(
+                    'cancelled_function_ids',
+                    COALESCE(metadata->'cancelled_function_ids', '[]'::jsonb) || $1::jsonb
+                )
+            WHERE run_id = $2
+        """, json.dumps(function_ids), run_id)
+        return True

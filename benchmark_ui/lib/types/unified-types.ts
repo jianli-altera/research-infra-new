@@ -63,7 +63,8 @@ export interface UnifiedVerification {
     | 'running'
     | 'completed'
     | 'error'
-    | 'verifying';
+    | 'verifying'
+    | 'cancelled';
   success?: boolean | null;
 
   // ---- Scoring ----
@@ -94,7 +95,8 @@ export interface UnifiedItem {
     | 'running'
     | 'completed'
     | 'error'
-    | 'verifying';
+    | 'verifying'
+    | 'cancelled';
   success?: boolean | null;
 
   // ---- Files & Links ----
@@ -171,6 +173,7 @@ export interface UnifiedRun {
   failed_items?: number;
   running_items?: number;
   verifying_items?: number;
+  cancelled_items?: number;
   total_validations?: number; // total_vals, etc.
 
   // ---- Hierarchical Data ----
