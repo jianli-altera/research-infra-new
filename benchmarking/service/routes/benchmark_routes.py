@@ -11,7 +11,6 @@ from typing import Optional, Tuple
 import modal
 from fastapi import APIRouter, Header
 from fastapi.responses import JSONResponse
-from fundamental_ocean import Ocean
 from google.cloud import storage
 
 from benchmarking.service.constants import SHORTCUT_RUNNER_APP_NAME
@@ -25,6 +24,7 @@ from benchmarking.service.utils import (
     runs_cache,
 )
 from benchmarking.type.event import LongcutPrompt, LongcutRunDefinition, TaskDefinition
+from fundamental_ocean import Ocean
 
 # Create router instance
 benchmark_router = APIRouter()
@@ -1528,35 +1528,6 @@ async def start_benchmark(
         if not test_data:
             failed.append({"test_id": test_id, "error": "Test case not found"})
             continue
-
-        # Check if golden_diff is missing and both files exist
-        if (
-            not test_data.get("golden_diff")
-            and test_data.get("initial_file")
-            and test_data.get("reference_file")
-        ):
-            # Generate golden diff using Modal function
-            print(f"Generating golden diff for test '{test_id}'")
-            try:
-                raise Exception(
-                    "On the fly golden diff generation is not currently supported"
-                )
-                modal_func = modal.Function.from_name(
-                    SHORTCUT_RUNNER_APP_NAME, "process_golden_diff_for_task"
-                )
-                result = modal_func.remote(test_id)
-
-                if result.get("success") and result.get("golden_diff"):
-                    test_data["golden_diff"] = result["golden_diff"]
-                    logging.info(
-                        f"Generated missing golden diff for test '{test_id}': {result['golden_diff']}"
-                    )
-                else:
-                    logging.warning(
-                        f"Failed to generate golden diff for test '{test_id}': {result.get('error')}"
-                    )
-            except Exception as e:
-                logging.error(f"Error generating golden diff for test '{test_id}': {e}")
 
         # Spawn N instances of the same test
         for run_index in range(repeat_count):
