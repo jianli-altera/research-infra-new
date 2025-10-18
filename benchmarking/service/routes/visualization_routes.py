@@ -52,8 +52,6 @@ async def get_task_details_csv(
                 },
             )
 
-        baselines = await db.get_baselines()
-
         # Extract unique task IDs and batch fetch test cases
         task_ids = list(
             set(
@@ -72,7 +70,6 @@ async def get_task_details_csv(
             [
                 "task_name",
                 "benchmark_score",
-                "baseline_score",
                 "task_query",
                 "input_file_url",
                 "output_file_url",
@@ -87,7 +84,6 @@ async def get_task_details_csv(
         for task_score in programmatic_scores:
             task_id = task_score.get("original_task_id") or task_score.get("task_id")
             score = task_score.get("score", "")
-            baseline_score = baselines.get(task_id, "")
 
             # Get test case details
             test_case = test_cases_map.get(task_id, {})
@@ -145,7 +141,6 @@ async def get_task_details_csv(
                 [
                     task_id,
                     score,
-                    baseline_score,
                     user_query,
                     input_url,
                     output_url,

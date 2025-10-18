@@ -1030,24 +1030,10 @@ const ConsistentUnifiedCard = memo(function ConsistentUnifiedCard({
               </button>
               <button
                 className="flex items-center rounded border px-3 py-1 text-sm hover:bg-gray-50"
-                onClick={async () => {
-                  try {
-                    // Download CSV for this run
-                    const csvUrl = `${MODAL_API_BASE_URL}/runs/${run.id}/task-details-csv?api_url=${encodeURIComponent(MODAL_API_BASE_URL)}`;
-
-                    // Test if the endpoint is accessible first
-                    const response = await fetch(csvUrl, { method: 'HEAD' });
-                    if (response.ok) {
-                      window.open(csvUrl, '_blank');
-                    } else {
-                      alert(
-                        `Failed to download CSV: ${response.status} ${response.statusText}. Please try again.`
-                      );
-                    }
-                  } catch (error) {
-                    console.error('Error downloading CSV:', error);
-                    alert('Failed to download CSV. Please check your connection and try again.');
-                  }
+                onClick={() => {
+                  // Download CSV for this run - just open the URL directly
+                  const csvUrl = `${MODAL_API_BASE_URL}/runs/${run.id}/task-details-csv?api_url=${encodeURIComponent(MODAL_API_BASE_URL)}`;
+                  window.open(csvUrl, '_blank');
                 }}
               >
                 <Download className="mr-1 h-3 w-3" />
