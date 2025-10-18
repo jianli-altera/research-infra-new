@@ -10,17 +10,17 @@ from datetime import datetime, timezone
 from typing import Dict, List, Literal, Optional
 
 import modal
-from fundamental_ocean import Ocean
 from fundamental_ocean.migration.retrieve_benchmark_run import (
     retrieve_longcut_benchmark,
 )
-from fundamental_ocean.models import Task, VerificationResult
 from pydantic import BaseModel, Field, model_validator
 
 from benchmarking.programmatic_verification.verification_core import (
     VerificationResponse,
 )
 from benchmarking.type.event import ScoreDataPoint, ShortcutRunnerResult
+from fundamental_ocean import Ocean
+from fundamental_ocean.models import Task, VerificationResult
 
 from .database import BenchmarkDatabase
 
@@ -494,7 +494,7 @@ async def save_programmatic_verification(
     # Build metadata - merge task's existing metadata with verification-specific metadata
     metadata = {
         **(task_definition.metadata or {}),
-        "verification_method": result.verification_type,
+        "verification_method": result.verification_type.value,
         "test_id": task_definition.task_id,
     }
 
@@ -546,7 +546,7 @@ async def save_programmatic_verification(
             # Save to database
             await db.save_programmatic_score(
                 score_data=score_data,
-                verification_type=result.verification_type,
+                verification_type=result.verification_type.value,
             )
 
             logging.info(
@@ -638,7 +638,7 @@ async def write_programmatic_verification_to_ocean(
                 "verifier_run_number": score_data.verifier_run_number,
                 "target_url": score_data.target_url,
                 "annotated_output_file": score_data.annotated_output_file,
-                "verification_method": result.verification_type,
+                "verification_method": result.verification_type.value,
             }
 
             # Merge with existing metadata
@@ -650,7 +650,7 @@ async def write_programmatic_verification_to_ocean(
                 verification_id=f"verification_prog_{score_data.task_id}_{score_data.request_id}_{uuid.uuid4().hex[:8]}",
                 task_id=score_data.task_id,
                 benchmark_run_id=score_data.request_id,
-                type=result.verification_type,
+                type=result.verification_type.value,
                 score=score_data.score,
                 reason=score_data.golden_reason,
                 ended_at=str(score_data.timestamp),

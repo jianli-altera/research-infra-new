@@ -8,7 +8,6 @@ from typing import Optional
 
 from fastapi import APIRouter, File, Form, UploadFile
 from fastapi.responses import JSONResponse
-from fundamental_ocean import Ocean
 from pydantic import BaseModel
 
 from benchmarking.programmatic_verification.verification_core import (
@@ -16,6 +15,7 @@ from benchmarking.programmatic_verification.verification_core import (
 )
 from benchmarking.service.database import BenchmarkDatabase
 from benchmarking.service.verifier import run_verification_impl
+from fundamental_ocean import Ocean
 
 # Setup logging
 logging.basicConfig(
@@ -220,7 +220,7 @@ async def verify(request: VerificationRequest) -> VerificationResponse:
             raise FileNotFoundError("Annotated output file was not created by verifier")
 
         logger.info(
-            f"Verification completed - Score: {result.score:.2f}, Type: {result.verification_type}"
+            f"Verification completed - Score: {result.score:.2f}, Type: {result.verification_type.value}"
         )
 
         # Return successful verification result
@@ -302,7 +302,7 @@ async def verify_with_file(
             raise FileNotFoundError("Annotated output file was not created by verifier")
 
         score = result.score
-        verification_type = result.verification_type
+        verification_type = result.verification_type.value
         annotated_output_path = result.annotated_output_path
 
         logger.info(
