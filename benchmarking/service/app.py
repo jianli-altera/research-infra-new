@@ -1,7 +1,6 @@
 from typing import Optional
 
 import modal
-from fundamental_ocean.models import Task, VerificationType
 
 from benchmarking.deployment.image import image, image_with_playwright
 from benchmarking.deployment.secret import (
@@ -24,6 +23,7 @@ from benchmarking.service.main import (
     summarize_programmatic_score_impl,
 )
 from benchmarking.service.verifier import run_verification_impl
+from fundamental_ocean.models import Task, VerificationType
 
 app = modal.App(name=SHORTCUT_RUNNER_APP_NAME)
 # Create a separate app for verification endpoints
@@ -160,7 +160,7 @@ async def process_golden_diff_for_task(task_id: str) -> dict:
     env={"SHORTCUT_RUNNER_APP_NAME": SHORTCUT_RUNNER_APP_NAME},
     timeout=6000,
     min_containers=1,
-    max_containers=700,
+    max_containers=1500,
     proxy=proxy,
 )
 async def run_shortcut(
