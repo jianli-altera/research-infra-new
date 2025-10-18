@@ -1,11 +1,6 @@
-name: Deploy And Test Benchmark Backend
+name: Test Benchmark Backend PR
 
 on:
-  push:
-    branches:
-      - main
-    paths:
-      - "benchmarking/**"
   pull_request:
     paths:
       - "benchmarking/**"
@@ -18,21 +13,17 @@ on:
         type: string
 
 jobs:
-  # Unified deployment job (runs for both main and PRs)
   deploy:
-    name: Deploy Benchmark Backend
+    name: Deploy Test Environment
     runs-on: ubuntu-latest
     outputs:
       test_url: ${{ steps.set-outputs.outputs.test_url }}
       app_name: ${{ steps.set-outputs.outputs.app_name }}
       verification_app_name: ${{ steps.set-outputs.outputs.verification_app_name }}
     env:
-      # Conditionally set environment variables based on event type
-      MODAL_ENV: ${{ (github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch') && 'longdev' || 'longdev' }} # for now, just deploy to longdev
-      # if PR or workflow_dispatch, deploy to a temporary app name
-      # if main, deploy to the permanent app name
-      SHORTCUT_RUNNER_APP_NAME: ${{ (github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch') && format('bench-test-{0}', github.run_id) || 'benchmark-service' }}
-      VERIFICATION_APP_NAME: ${{ (github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch') && format('verify-api-test-{0}', github.run_id) || 'verification-api' }}
+      MODAL_ENV: longdev
+      SHORTCUT_RUNNER_APP_NAME: bench-test-${{ github.run_id }}
+      VERIFICATION_APP_NAME: verify-api-test-${{ github.run_id }}
 
     steps:
       - name: Checkout code
@@ -45,26 +36,23 @@ jobs:
         with:
           version: "latest"
 
-      - name: Deploy benchmark backend
+      - name: Deploy test environment
         run: uv run benchmarking/service/deploy_dev.sh
         env:
           MODAL_TOKEN_ID: ${{ secrets.MODAL_TOKEN_ID }}
           MODAL_TOKEN_SECRET: ${{ secrets.MODAL_TOKEN_SECRET }}
 
       - name: Set job outputs
-        if: github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch'
         id: set-outputs
         run: |
           echo "test_url=https://shortcut-${{ env.MODAL_ENV }}--${{ env.SHORTCUT_RUNNER_APP_NAME }}-benchmark-api.modal.run" >> $GITHUB_OUTPUT
           echo "app_name=${{ env.SHORTCUT_RUNNER_APP_NAME }}" >> $GITHUB_OUTPUT
           echo "verification_app_name=${{ env.VERIFICATION_APP_NAME }}" >> $GITHUB_OUTPUT
 
-  # Test jobs (run in parallel on PRs)
   test-task-management:
     name: Test Task Management
     runs-on: ubuntu-latest
     needs: deploy
-    if: github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch'
 
     steps:
       - name: Checkout code
@@ -84,7 +72,6 @@ jobs:
     name: Test Benchmark Management
     runs-on: ubuntu-latest
     needs: deploy
-    if: github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch'
 
     steps:
       - name: Checkout code
@@ -104,7 +91,6 @@ jobs:
     name: Test Verification API
     runs-on: ubuntu-latest
     needs: deploy
-    if: github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch'
 
     steps:
       - name: Checkout code
@@ -120,14 +106,13 @@ jobs:
           TEST_VERIFICATION_URL: https://shortcut-longdev--${{ needs.deploy.outputs.verification_app_name }}-verification-api.modal.run
         run: uv run --directory benchmarking pytest tests/test_verification.py -v --tb=short
 
-  # Cleanup (always runs after tests on PRs and workflow_dispatch)
   teardown:
     name: Teardown Test Services
     runs-on: ubuntu-latest
     needs: [deploy, test-task-management, test-benchmark-management, test-verification]
-    if: always() && (github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch')
+    if: always()
     env:
-      MODAL_ENV: ${{ (github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch') && 'longdev' || 'longdev' }}
+      MODAL_ENV: longdev
       SHORTCUT_RUNNER_APP_NAME: ${{ needs.deploy.outputs.app_name }}
       VERIFICATION_APP_NAME: ${{ needs.deploy.outputs.verification_app_name }}
 
@@ -147,3 +132,4 @@ jobs:
         env:
           MODAL_TOKEN_ID: ${{ secrets.MODAL_TOKEN_ID }}
           MODAL_TOKEN_SECRET: ${{ secrets.MODAL_TOKEN_SECRET }}
+

@@ -1,0 +1,38 @@
+name: Deploy Benchmark Backend to Production
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - "benchmarking/**"
+
+jobs:
+  deploy:
+    name: Deploy to Production
+    runs-on: ubuntu-latest
+    env:
+      MODAL_ENV: longdev
+      SHORTCUT_RUNNER_APP_NAME: benchmark-service
+      VERIFICATION_APP_NAME: verification-api
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Install the latest version of uv
+        uses: astral-sh/setup-uv@v6
+        with:
+          version: "latest"
+
+      - name: Deploy benchmark backend
+        run: uv run benchmarking/service/deploy_dev.sh
+        env:
+          MODAL_TOKEN_ID: ${{ secrets.MODAL_TOKEN_ID }}
+          MODAL_TOKEN_SECRET: ${{ secrets.MODAL_TOKEN_SECRET }}
+
+      - name: Deployment successful
+        run: |
+          echo "✅ Benchmark backend deployed to production"
+          echo "🔗 URL: https://shortcut-longdev--benchmark-service-benchmark-api.modal.run"
+

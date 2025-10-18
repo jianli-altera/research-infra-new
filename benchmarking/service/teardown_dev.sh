@@ -1,9 +1,20 @@
 #!/bin/bash
 
-# Accept environment parameters with defaults
-MODAL_ENV="${MODAL_ENV:-longdev}"
-SHORTCUT_RUNNER_APP_NAME="${SHORTCUT_RUNNER_APP_NAME:-benchmark-service}"
-VERIFICATION_APP_NAME="${VERIFICATION_APP_NAME:-verification-api}"
+# Check required environment variables
+if [ -z "$MODAL_ENV" ]; then
+    echo "Error: MODAL_ENV environment variable is required"
+    exit 1
+fi
+
+if [ -z "$SHORTCUT_RUNNER_APP_NAME" ]; then
+    echo "Error: SHORTCUT_RUNNER_APP_NAME environment variable is required" 
+    exit 1
+fi
+
+if [ -z "$VERIFICATION_APP_NAME" ]; then
+    echo "Error: VERIFICATION_APP_NAME environment variable is required"
+    exit 1
+fi
 BASE_QUEUE_NAME="runner-q"
 
 echo "Tearing down Modal resources in environment: $MODAL_ENV"
