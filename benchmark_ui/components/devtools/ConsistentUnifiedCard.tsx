@@ -15,7 +15,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu';
-import type { UnifiedItem, UnifiedRun, UnifiedVerification } from '@/lib/types/unified-types';
+import type { UnifiedItem, UnifiedRun } from '@/lib/types/unified-types';
 import { computeAverageProgrammaticScore } from '@/lib/utils';
 import {
   ChevronDown,
@@ -55,9 +55,7 @@ function isoToLocalTimestamp(iso?: string): string {
 // Helper function to check if an item has valid verifications
 function hasValidItemVerifications(
   item: UnifiedItem,
-  agenticAnalyses: AgenticAnalysis[] = [],
-  runKind?: string,
-  externalProgrammaticScores: any[] = [],
+  programmaticScores: any[] = [],
   taskGroupId?: string
 ): boolean {
   // Only check for valid verifications if the run was successful
@@ -67,14 +65,22 @@ function hasValidItemVerifications(
 
   // Check for programmatic verification from the endpoint (exclude -1 scores)
   // Handle task ID matching - programmatic-scores endpoint uses base task ID without _run_N suffix
+  // Extract trial number from item.id (e.g., "IPO_Valuation_Full_task1_run_1" -> trial_number: 1)
   const baseTaskId = taskGroupId?.replace(/_run_\d+$/, '') || taskGroupId;
-  const hasProgrammatic = externalProgrammaticScores.some(
+  const trialMatch = taskGroupId?.match(/_run_(\d+)$/);
+  const trialNumber = trialMatch ? parseInt(trialMatch[1]) : null;
+
+  const hasProgrammatic = programmaticScores.some(
     (ps) =>
       ps.score !== null &&
       ps.score !== undefined &&
       ps.score !== -1 &&
       ps.score >= 0 &&
-      ps.task_id === baseTaskId
+      (ps.task_id === baseTaskId || ps.original_task_id === baseTaskId) &&
+      (trialNumber === null ||
+        trialNumber === 0 ||
+        ps.trial_number === trialNumber ||
+        ps.trial_number === 0)
   );
 
   // Check for programmatic-details scores (from item.programmatic_score)
@@ -85,103 +91,12 @@ function hasValidItemVerifications(
     item.programmatic_score.score !== -1 &&
     item.programmatic_score.score >= 0;
 
-  // Check for agentic verification (agentic analyses available for this specific task)
-  const hasAgentic = agenticAnalyses.some(
-    (analysis) =>
-      analysis.task_id === taskGroupId || analysis.task_id === taskGroupId?.split('_run_')[0]
-  );
-
-  // Check for regular verifications (VFS data) - only for shortcut runs
-  const hasRegularVerifications =
-    (runKind === 'shortcut' &&
-      item.verifications?.some(
-        (v) =>
-          (v.golden_score !== null && v.golden_score !== undefined && v.golden_score !== -1) ||
-          (v.score !== null && v.score !== undefined && v.score !== -1)
-      )) ||
-    false;
-
-  // Check for verification_results - only for shortcut runs
-  const hasVerificationResults =
-    (runKind === 'shortcut' &&
-      item.verification_results?.some(
-        (vr: any) =>
-          vr.golden_score !== null &&
-          vr.golden_score !== undefined &&
-          vr.golden_score !== -1 &&
-          vr.golden_score >= 0 &&
-          vr.golden_reason !== null &&
-          vr.golden_reason !== undefined
-      )) ||
-    false;
-
   // Must have at least one programmatic score source (endpoint or programmatic-details)
   // Agentic analysis alone is not sufficient for validation
   const hasAnyProgrammaticScore = hasProgrammatic || hasProgrammaticDetails;
 
   // Return true only if there's a programmatic score (other verification types are optional)
   return Boolean(hasAnyProgrammaticScore);
-}
-
-// Consistent verification badge component
-function VerificationBadge({
-  verification,
-  isLongcut = false
-}: {
-  verification: UnifiedVerification;
-  isLongcut?: boolean;
-}) {
-  const score = verification.score ?? verification.golden_score;
-
-  // Determine badge color based on score or state
-  const getBadgeColor = () => {
-    if (score !== null && score !== undefined) {
-      if (verification.programmatic && verification.state === 'FAILED') {
-        return 'bg-red-100 text-red-800';
-      }
-      if (verification.programmatic) {
-        return 'bg-purple-100 text-purple-800';
-      }
-
-      // For non-programmatic, use score-based colors
-      if (isLongcut) {
-        // Longcut scores are 0-10
-        if (score >= 8) return 'bg-green-100 text-green-800';
-        if (score >= 5) return 'bg-yellow-100 text-yellow-800';
-        return 'bg-red-100 text-red-800';
-      } else {
-        // Shortcut scores are 0-1, normalize to 0-1 range
-        const normalizedScore = score;
-        if (normalizedScore >= 0.8) return 'bg-green-100 text-green-800';
-        if (normalizedScore >= 0.5) return 'bg-yellow-100 text-yellow-800';
-        return 'bg-red-100 text-red-800';
-      }
-    }
-
-    // Fallback to state-based coloring (when no score)
-    if (verification.state === 'SUCCESS') return 'bg-green-100 text-green-800';
-    if (verification.state === 'FAILED') return 'bg-red-100 text-red-800';
-    return 'bg-orange-100 text-orange-800'; // RUNNING
-  };
-
-  // Determine badge display text
-  const getBadgeText = () => {
-    if (verification.state === 'SUCCESS' && score !== null && score !== undefined) {
-      if (isLongcut) {
-        return score.toFixed(1);
-      } else {
-        return (score * 10).toFixed(1);
-      }
-    }
-    if (verification.state === 'SUCCESS') return 'SUCCESS';
-    if (verification.state === 'FAILED') return 'FAILED';
-    return 'RUNNING';
-  };
-
-  const badgeColor = getBadgeColor();
-  const badgeText = getBadgeText();
-
-  return <span className={`rounded px-1 py-0.5 text-xs ${badgeColor}`}>{badgeText}</span>;
 }
 
 // Consistent score display component
@@ -717,148 +632,6 @@ const ConsistentUnifiedCard = memo(function ConsistentUnifiedCard({
       )
     : run.cancelled_items || 0;
 
-  // For validation counts - count successful runs that have any validation data
-  const totalVals = hasFullData
-    ? run.groups.reduce(
-        (sum, group) =>
-          sum +
-          group.items.filter((item) => {
-            // Only count completed runs
-            if (item.state !== 'SUCCESS') return false;
-
-            // Check if this run has any validation data at all
-            const hasVerificationResults =
-              item.verification_results && item.verification_results.length > 0;
-            const hasRegularVerifications = item.verifications && item.verifications.length > 0;
-
-            return hasVerificationResults || hasRegularVerifications;
-          }).length,
-        0
-      )
-    : run.total_validations || 0;
-
-  // Calculate validation-specific metrics - count successful runs that have any validation data
-  const completedValidations = hasFullData
-    ? run.groups.reduce(
-        (sum, group) =>
-          sum +
-          group.items.filter((item) => {
-            // Only count completed runs
-            if (item.state !== 'SUCCESS') return false;
-
-            // Check if this run has any validation data at all
-            const hasVerificationResults =
-              item.verification_results && item.verification_results.length > 0;
-            const hasRegularVerifications = item.verifications && item.verifications.length > 0;
-
-            return hasVerificationResults || hasRegularVerifications;
-          }).length,
-        0
-      )
-    : run.completed_items || 0; // Use completed items as a proxy for light data
-
-  // Check if there are any valid verifications (programmatic, agentic, or hybrid)
-  const hasValidVerifications = hasFullData
-    ? run.groups.some((group) =>
-        group.items.some((item) => {
-          // Check for programmatic verification
-          const hasProgrammatic = item.programmatic_score && item.programmatic_score.score !== null;
-
-          // Check for regular verifications with valid scores
-          const hasRegularVerifications = item.verifications?.some(
-            (v) => v.golden_score !== null || v.score !== null
-          );
-
-          // Check for verification results with valid data
-          const hasVerificationResults = item.verification_results?.some(
-            (vr: any) =>
-              vr.golden_score !== null &&
-              vr.golden_score !== undefined &&
-              vr.golden_reason !== null &&
-              vr.golden_reason !== undefined
-          );
-
-          return hasProgrammatic || hasRegularVerifications || hasVerificationResults;
-        })
-      )
-    : (run.total_validations && run.total_validations > 0) || agenticAnalyses.length > 0;
-  const failedValidations = hasFullData
-    ? run.groups.reduce(
-        (sum, group) =>
-          sum +
-          group.items.filter((item) => {
-            // Only count completed runs
-            if (item.state !== 'SUCCESS') return false;
-
-            // Check if this run has valid validations but they all failed
-            const hasValidVerificationResults = item.verification_results?.some(
-              (vr: any) =>
-                vr.golden_score !== null &&
-                vr.golden_score !== undefined &&
-                vr.golden_reason !== null &&
-                vr.golden_reason !== undefined
-            );
-
-            const hasValidRegularVerifications = item.verifications?.some(
-              (v) => v.golden_score !== null || v.score !== null
-            );
-
-            const hasValidValidations = hasValidVerificationResults || hasValidRegularVerifications;
-
-            // If there are valid validations, check if they all failed
-            if (hasValidValidations) {
-              const allValidationsFailed =
-                item.verifications?.every(
-                  (v) => (v.golden_score === null && v.score === null) || v.success === false
-                ) && !hasValidVerificationResults;
-
-              return allValidationsFailed;
-            }
-
-            return false;
-          }).length,
-        0
-      )
-    : 0; // We don't have failed validation count in light data
-  const pendingValidations = hasFullData
-    ? run.groups.reduce(
-        (sum, group) =>
-          sum +
-          group.items.filter((item) => {
-            // Only count completed runs
-            if (item.state !== 'SUCCESS') return false;
-
-            // Check if this run has valid validations but they are all pending
-            const hasValidVerificationResults = item.verification_results?.some(
-              (vr: any) =>
-                vr.golden_score !== null &&
-                vr.golden_score !== undefined &&
-                vr.golden_reason !== null &&
-                vr.golden_reason !== undefined
-            );
-
-            const hasValidRegularVerifications = item.verifications?.some(
-              (v) => v.golden_score !== null || v.score !== null
-            );
-
-            const hasValidValidations = hasValidVerificationResults || hasValidRegularVerifications;
-
-            // If there are valid validations, check if they are all pending
-            if (hasValidValidations) {
-              const allValidationsPending =
-                item.verifications?.every(
-                  (v) => (v.golden_score === null && v.score === null) || v.success === null
-                ) && !hasValidVerificationResults;
-
-              return allValidationsPending;
-            }
-
-            return false;
-          }).length,
-        0
-      )
-    : run.verifying_items || 0; // Use verifying items as a proxy for light data
-
   // Calculate overall average score consistently - only from successful runs
   const { avgScore, isProgrammatic } = computeAverageProgrammaticScore(run, programmaticScores);
 
@@ -1152,10 +925,6 @@ const ConsistentUnifiedCard = memo(function ConsistentUnifiedCard({
                           itemScores.push(item.programmatic_score.score);
                         }
                       }
-                      const itemAvgScore =
-                        itemScores.length > 0
-                          ? itemScores.reduce((sum, s) => sum + s, 0) / itemScores.length
-                          : null;
 
                       return (
                         <div
@@ -1185,35 +954,60 @@ const ConsistentUnifiedCard = memo(function ConsistentUnifiedCard({
                                 // Only show programmatic scores for successful tasks from the programmatic-scores endpoint
                                 if (
                                   item.state === 'SUCCESS' &&
-                                  hasValidItemVerifications(
-                                    item,
-                                    agenticAnalyses,
-                                    run.kind,
-                                    programmaticScores,
-                                    taskGroup.id
-                                  )
+                                  hasValidItemVerifications(item, programmaticScores, taskGroup.id)
                                 ) {
-                                  // For longcut runs, get programmatic scores from the endpoint
+                                  // Extract base task ID and trial number from item ID
+                                  const baseTaskId = taskGroup.id.replace(/_run_\d+$/, '');
+                                  const trialMatch = item.id.match(/_run_(\d+)$/);
+                                  const trialNumber = trialMatch ? parseInt(trialMatch[1]) : null;
+
+                                  // Get programmatic scores matching base task ID and trial number
+                                  // Prioritize exact match, fall back to trial_number 0
                                   let displayScore = 0;
                                   if (run.kind === 'longcut') {
-                                    // Get programmatic scores for this specific run from the endpoint
-                                    const runProgrammaticScores = programmaticScores.filter(
+                                    // For longcut runs, filter by base task ID, trial number, and annotated_output_file
+                                    // Try exact match first
+                                    let runProgrammaticScores = programmaticScores.filter(
                                       (ps) =>
-                                        ps.task_id === taskGroup.id &&
+                                        (ps.task_id === baseTaskId ||
+                                          ps.original_task_id === baseTaskId) &&
+                                        ps.trial_number === trialNumber &&
                                         ps.annotated_output_file &&
                                         ps.annotated_output_file.includes(item.id)
                                     );
+                                    // Fall back to trial_number 0 if no exact match
+                                    if (runProgrammaticScores.length === 0) {
+                                      runProgrammaticScores = programmaticScores.filter(
+                                        (ps) =>
+                                          (ps.task_id === baseTaskId ||
+                                            ps.original_task_id === baseTaskId) &&
+                                          ps.trial_number === 0 &&
+                                          ps.annotated_output_file &&
+                                          ps.annotated_output_file.includes(item.id)
+                                      );
+                                    }
                                     if (runProgrammaticScores.length > 0) {
-                                      // Use the score from the fetched programmatic scores
                                       displayScore = runProgrammaticScores[0].score;
                                     }
                                   } else {
-                                    // For shortcut runs, get programmatic scores from the endpoint
-                                    const runProgrammaticScores = programmaticScores.filter(
-                                      (ps) => ps.task_id === taskGroup.id
+                                    // For shortcut runs, filter by base task ID and trial number
+                                    // Try exact match first
+                                    let runProgrammaticScores = programmaticScores.filter(
+                                      (ps) =>
+                                        (ps.task_id === baseTaskId ||
+                                          ps.original_task_id === baseTaskId) &&
+                                        ps.trial_number === trialNumber
                                     );
+                                    // Fall back to trial_number 0 if no exact match
+                                    if (runProgrammaticScores.length === 0) {
+                                      runProgrammaticScores = programmaticScores.filter(
+                                        (ps) =>
+                                          (ps.task_id === baseTaskId ||
+                                            ps.original_task_id === baseTaskId) &&
+                                          ps.trial_number === 0
+                                      );
+                                    }
                                     if (runProgrammaticScores.length > 0) {
-                                      // Use the score from the fetched programmatic scores
                                       displayScore = runProgrammaticScores[0].score;
                                     }
                                   }
@@ -1246,13 +1040,7 @@ const ConsistentUnifiedCard = memo(function ConsistentUnifiedCard({
                                 // Show "No Scores Found" if there's no valid verification data to display
                                 if (
                                   item.state === 'SUCCESS' &&
-                                  !hasValidItemVerifications(
-                                    item,
-                                    agenticAnalyses,
-                                    run.kind,
-                                    programmaticScores,
-                                    taskGroup.id
-                                  )
+                                  !hasValidItemVerifications(item, programmaticScores, taskGroup.id)
                                 ) {
                                   return (
                                     <span className="rounded bg-red-100 px-2 py-0.5 text-xs font-medium text-red-800">
@@ -1439,13 +1227,7 @@ const ConsistentUnifiedCard = memo(function ConsistentUnifiedCard({
                           {/* Agentic Analysis Section - Show when programmatic scores are expanded */}
                           {agenticAnalyses.length > 0 &&
                             expandedProgrammaticScores.has(item.id) &&
-                            hasValidItemVerifications(
-                              item,
-                              agenticAnalyses,
-                              run.kind,
-                              programmaticScores,
-                              taskGroup.id
-                            ) && (
+                            hasValidItemVerifications(item, programmaticScores, taskGroup.id) && (
                               <AgenticAnalysisDisplay
                                 analyses={agenticAnalyses}
                                 taskId={taskGroup.id}
@@ -1456,13 +1238,7 @@ const ConsistentUnifiedCard = memo(function ConsistentUnifiedCard({
                           {run.kind === 'shortcut' &&
                             item.state === 'SUCCESS' &&
                             expandedProgrammaticScores.has(item.id) &&
-                            hasValidItemVerifications(
-                              item,
-                              agenticAnalyses,
-                              run.kind,
-                              programmaticScores,
-                              taskGroup.id
-                            ) && (
+                            hasValidItemVerifications(item, programmaticScores, taskGroup.id) && (
                               <div className="mt-3 ml-6 rounded border border-indigo-200 bg-indigo-50 p-3">
                                 <div className="mb-2 flex items-center">
                                   <span className="text-xs font-semibold text-indigo-800">
@@ -1470,26 +1246,24 @@ const ConsistentUnifiedCard = memo(function ConsistentUnifiedCard({
                                     <span className="ml-2">
                                       (
                                       {(() => {
-                                        // Extract run/trial number from item - try multiple methods
-                                        let runNumber: number | null = null;
-                                        if (item.index !== undefined && item.index !== null) {
-                                          runNumber = item.index;
-                                        }
-                                        if (runNumber === null) {
-                                          const parts = item.id.split('_run_');
-                                          if (parts.length === 2 && parts[1]) {
-                                            runNumber = parseInt(parts[1]);
-                                          }
-                                        }
+                                        // Extract run/trial number from item ID
+                                        const trialMatch = item.id.match(/_run_(\d+)$/);
+                                        const runNumber = trialMatch
+                                          ? parseInt(trialMatch[1])
+                                          : null;
 
-                                        // Filter by task_id AND trial_number
-                                        // Handle task ID matching - programmatic-scores endpoint uses base task ID without _run_N suffix
+                                        // Extract base task ID (without _run_N suffix)
                                         const baseTaskId = taskGroup.id.replace(/_run_\d+$/, '');
+
+                                        // Filter by base task_id AND trial_number (or trial_number 0 as fallback)
                                         const itemScores = programmaticScores.filter((ps) => {
-                                          const taskMatches = ps.task_id === baseTaskId;
+                                          const taskMatches =
+                                            ps.task_id === baseTaskId ||
+                                            ps.original_task_id === baseTaskId;
                                           const trialMatches =
                                             runNumber !== null
-                                              ? ps.trial_number === runNumber
+                                              ? ps.trial_number === runNumber ||
+                                                ps.trial_number === 0
                                               : false;
                                           return taskMatches && trialMatches;
                                         });
@@ -1497,26 +1271,24 @@ const ConsistentUnifiedCard = memo(function ConsistentUnifiedCard({
                                       })()}{' '}
                                       trial
                                       {(() => {
-                                        // Extract run/trial number from item - try multiple methods
-                                        let runNumber: number | null = null;
-                                        if (item.index !== undefined && item.index !== null) {
-                                          runNumber = item.index;
-                                        }
-                                        if (runNumber === null) {
-                                          const parts = item.id.split('_run_');
-                                          if (parts.length === 2 && parts[1]) {
-                                            runNumber = parseInt(parts[1]);
-                                          }
-                                        }
+                                        // Extract run/trial number from item ID
+                                        const trialMatch = item.id.match(/_run_(\d+)$/);
+                                        const runNumber = trialMatch
+                                          ? parseInt(trialMatch[1])
+                                          : null;
 
-                                        // Filter by task_id AND trial_number
-                                        // Handle task ID matching - programmatic-scores endpoint uses base task ID without _run_N suffix
+                                        // Extract base task ID (without _run_N suffix)
                                         const baseTaskId = taskGroup.id.replace(/_run_\d+$/, '');
+
+                                        // Filter by base task_id AND trial_number (or trial_number 0 as fallback)
                                         const itemScores = programmaticScores.filter((ps) => {
-                                          const taskMatches = ps.task_id === baseTaskId;
+                                          const taskMatches =
+                                            ps.task_id === baseTaskId ||
+                                            ps.original_task_id === baseTaskId;
                                           const trialMatches =
                                             runNumber !== null
-                                              ? ps.trial_number === runNumber
+                                              ? ps.trial_number === runNumber ||
+                                                ps.trial_number === 0
                                               : false;
                                           return taskMatches && trialMatches;
                                         });
@@ -1529,26 +1301,31 @@ const ConsistentUnifiedCard = memo(function ConsistentUnifiedCard({
                                 <div className="space-y-2">
                                   {/* Show programmatic scores from endpoint */}
                                   {(() => {
-                                    // Extract run/trial number from item - try multiple methods
-                                    let runNumber: number | null = null;
-                                    if (item.index !== undefined && item.index !== null) {
-                                      runNumber = item.index;
-                                    }
-                                    if (runNumber === null) {
-                                      const parts = item.id.split('_run_');
-                                      if (parts.length === 2 && parts[1]) {
-                                        runNumber = parseInt(parts[1]);
-                                      }
-                                    }
+                                    // Extract run/trial number from item ID
+                                    const trialMatch = item.id.match(/_run_(\d+)$/);
+                                    const runNumber = trialMatch ? parseInt(trialMatch[1]) : null;
 
-                                    // Handle task ID matching - programmatic-scores endpoint uses base task ID without _run_N suffix
+                                    // Extract base task ID (without _run_N suffix)
                                     const baseTaskId = taskGroup.id.replace(/_run_\d+$/, '');
-                                    const itemScores = programmaticScores.filter((ps) => {
-                                      const taskMatches = ps.task_id === baseTaskId;
+
+                                    // Filter scores by base task ID and trial number - prioritize exact match, fall back to trial_number 0
+                                    let itemScores = programmaticScores.filter((ps) => {
+                                      const taskMatches =
+                                        ps.task_id === baseTaskId ||
+                                        ps.original_task_id === baseTaskId;
                                       const trialMatches =
                                         runNumber !== null ? ps.trial_number === runNumber : false;
                                       return taskMatches && trialMatches;
                                     });
+                                    // Fall back to trial_number 0 if no exact match
+                                    if (itemScores.length === 0) {
+                                      itemScores = programmaticScores.filter((ps) => {
+                                        const taskMatches =
+                                          ps.task_id === baseTaskId ||
+                                          ps.original_task_id === baseTaskId;
+                                        return taskMatches && ps.trial_number === 0;
+                                      });
+                                    }
 
                                     if (itemScores.length > 0) {
                                       return (
@@ -1728,7 +1505,13 @@ const ConsistentUnifiedCard = memo(function ConsistentUnifiedCard({
                                   {/* Show "No verifications found" if no valid verifications exist */}
                                   {!programmaticScores.some((ps) => {
                                     const baseTaskId = taskGroup.id.replace(/_run_\d+$/, '');
-                                    return ps.task_id === baseTaskId;
+                                    const trialMatch = item.id.match(/_run_(\d+)$/);
+                                    const runNumber = trialMatch ? parseInt(trialMatch[1]) : null;
+                                    return (
+                                      (ps.task_id === baseTaskId ||
+                                        ps.original_task_id === baseTaskId) &&
+                                      (ps.trial_number === runNumber || ps.trial_number === 0)
+                                    );
                                   }) &&
                                     (!item.verifications ||
                                       !item.verifications.some(
@@ -1747,39 +1530,28 @@ const ConsistentUnifiedCard = memo(function ConsistentUnifiedCard({
                           {/* Expanded programmatic scores - using fetched data (only for Longcut runs) */}
                           {run.kind !== 'shortcut' &&
                             expandedProgrammaticScores.has(item.id) &&
-                            hasValidItemVerifications(
-                              item,
-                              agenticAnalyses,
-                              run.kind,
-                              programmaticScores,
-                              taskGroup.id
-                            ) && (
+                            hasValidItemVerifications(item, programmaticScores, taskGroup.id) && (
                               <div className="mt-2 ml-6 rounded border border-indigo-200 bg-indigo-50 p-3">
                                 <div className="mb-2 text-xs font-semibold text-indigo-800">
                                   Programmatic Verification Details
                                   <span className="ml-2">
                                     (
                                     {(() => {
-                                      // Extract run/trial number from item - try multiple methods
-                                      let runNumber: number | null = null;
-                                      if (item.index !== undefined && item.index !== null) {
-                                        runNumber = item.index;
-                                      }
-                                      if (runNumber === null) {
-                                        const parts = item.id.split('_run_');
-                                        if (parts.length === 2 && parts[1]) {
-                                          runNumber = parseInt(parts[1]);
-                                        }
-                                      }
+                                      // Extract run/trial number from item ID
+                                      const trialMatch = item.id.match(/_run_(\d+)$/);
+                                      const runNumber = trialMatch ? parseInt(trialMatch[1]) : null;
 
-                                      // Filter by task_id AND trial_number
-                                      // Handle task ID matching - programmatic-scores endpoint uses base task ID without _run_N suffix
+                                      // Extract base task ID (without _run_N suffix)
                                       const baseTaskId = taskGroup.id.replace(/_run_\d+$/, '');
+
+                                      // Filter by base task_id AND trial_number (or trial_number 0 as fallback)
                                       const itemScores = programmaticScores.filter((ps) => {
-                                        const taskMatches = ps.task_id === baseTaskId;
+                                        const taskMatches =
+                                          ps.task_id === baseTaskId ||
+                                          ps.original_task_id === baseTaskId;
                                         const trialMatches =
                                           runNumber !== null
-                                            ? ps.trial_number === runNumber
+                                            ? ps.trial_number === runNumber || ps.trial_number === 0
                                             : false;
                                         return taskMatches && trialMatches;
                                       });
@@ -1787,26 +1559,21 @@ const ConsistentUnifiedCard = memo(function ConsistentUnifiedCard({
                                     })()}{' '}
                                     trial
                                     {(() => {
-                                      // Extract run/trial number from item - try multiple methods
-                                      let runNumber: number | null = null;
-                                      if (item.index !== undefined && item.index !== null) {
-                                        runNumber = item.index;
-                                      }
-                                      if (runNumber === null) {
-                                        const parts = item.id.split('_run_');
-                                        if (parts.length === 2 && parts[1]) {
-                                          runNumber = parseInt(parts[1]);
-                                        }
-                                      }
+                                      // Extract run/trial number from item ID
+                                      const trialMatch = item.id.match(/_run_(\d+)$/);
+                                      const runNumber = trialMatch ? parseInt(trialMatch[1]) : null;
 
-                                      // Filter by task_id AND trial_number
-                                      // Handle task ID matching - programmatic-scores endpoint uses base task ID without _run_N suffix
+                                      // Extract base task ID (without _run_N suffix)
                                       const baseTaskId = taskGroup.id.replace(/_run_\d+$/, '');
+
+                                      // Filter by base task_id AND trial_number (or trial_number 0 as fallback)
                                       const itemScores = programmaticScores.filter((ps) => {
-                                        const taskMatches = ps.task_id === baseTaskId;
+                                        const taskMatches =
+                                          ps.task_id === baseTaskId ||
+                                          ps.original_task_id === baseTaskId;
                                         const trialMatches =
                                           runNumber !== null
-                                            ? ps.trial_number === runNumber
+                                            ? ps.trial_number === runNumber || ps.trial_number === 0
                                             : false;
                                         return taskMatches && trialMatches;
                                       });
@@ -1817,50 +1584,32 @@ const ConsistentUnifiedCard = memo(function ConsistentUnifiedCard({
                                 </div>
                                 <div className="space-y-2">
                                   {(() => {
-                                    // Extract run/trial number from item - try multiple methods
-                                    let runNumber: number | null = null;
-                                    if (item.index !== undefined && item.index !== null) {
-                                      runNumber = item.index;
-                                    }
-                                    if (runNumber === null) {
-                                      const parts = item.id.split('_run_');
-                                      if (parts.length === 2 && parts[1]) {
-                                        runNumber = parseInt(parts[1]);
-                                      }
-                                    }
+                                    // Extract run/trial number from item ID
+                                    const trialMatch = item.id.match(/_run_(\d+)$/);
+                                    const runNumber = trialMatch ? parseInt(trialMatch[1]) : null;
 
-                                    // Debug logging
-                                    console.log('=== DEBUG INFO ===');
-                                    console.log('Item ID:', item.id);
-                                    console.log('Item index:', item.index);
-                                    console.log('Extracted runNumber:', runNumber);
-                                    console.log('TaskGroup ID:', taskGroup.id);
-                                    console.log(
-                                      'Total programmatic scores:',
-                                      programmaticScores.length
-                                    );
-                                    console.log(
-                                      'Programmatic scores task_ids:',
-                                      programmaticScores.map((ps) => ps.task_id)
-                                    );
-                                    console.log(
-                                      'Programmatic scores trial_numbers:',
-                                      programmaticScores.map((ps) => ps.trial_number)
-                                    );
-
-                                    // Handle task ID matching - programmatic-scores endpoint uses base task ID without _run_N suffix
+                                    // Extract base task ID (without _run_N suffix)
                                     const baseTaskId = taskGroup.id.replace(/_run_\d+$/, '');
-                                    const filtered = programmaticScores.filter((ps) => {
-                                      const taskMatches = ps.task_id === baseTaskId;
+
+                                    // Filter scores by base task ID and trial number - prioritize exact match, fall back to trial_number 0
+                                    let filtered = programmaticScores.filter((ps) => {
+                                      const taskMatches =
+                                        ps.task_id === baseTaskId ||
+                                        ps.original_task_id === baseTaskId;
                                       const trialMatches =
                                         runNumber !== null ? ps.trial_number === runNumber : false;
-                                      console.log(
-                                        `Checking score: task_id="${ps.task_id}" vs baseTaskId="${baseTaskId}" | trial=${ps.trial_number} vs runNumber=${runNumber} | taskMatches=${taskMatches}, trialMatches=${trialMatches}`
-                                      );
                                       return taskMatches && trialMatches;
                                     });
+                                    // Fall back to trial_number 0 if no exact match
+                                    if (filtered.length === 0) {
+                                      filtered = programmaticScores.filter((ps) => {
+                                        const taskMatches =
+                                          ps.task_id === baseTaskId ||
+                                          ps.original_task_id === baseTaskId;
+                                        return taskMatches && ps.trial_number === 0;
+                                      });
+                                    }
 
-                                    console.log('Filtered scores:', filtered.length, filtered);
                                     return filtered;
                                   })().map((ps: any, idx: number) => (
                                     <div
@@ -1954,22 +1703,21 @@ const ConsistentUnifiedCard = memo(function ConsistentUnifiedCard({
                                     </div>
                                   ))}
                                   {programmaticScores.filter((ps) => {
-                                    // Extract run/trial number from item - try multiple methods
-                                    let runNumber: number | null = null;
-                                    if (item.index !== undefined && item.index !== null) {
-                                      runNumber = item.index;
-                                    }
-                                    if (runNumber === null) {
-                                      const parts = item.id.split('_run_');
-                                      if (parts.length === 2 && parts[1]) {
-                                        runNumber = parseInt(parts[1]);
-                                      }
-                                    }
+                                    // Extract run/trial number from item ID
+                                    const trialMatch = item.id.match(/_run_(\d+)$/);
+                                    const runNumber = trialMatch ? parseInt(trialMatch[1]) : null;
 
-                                    // Filter by task_id AND trial_number
-                                    const taskMatches = ps.task_id === taskGroup.id;
+                                    // Extract base task ID (without _run_N suffix)
+                                    const baseTaskId = taskGroup.id.replace(/_run_\d+$/, '');
+
+                                    // Filter by base task_id AND trial_number (or trial_number 0 as fallback)
+                                    const taskMatches =
+                                      ps.task_id === baseTaskId ||
+                                      ps.original_task_id === baseTaskId;
                                     const trialMatches =
-                                      runNumber !== null ? ps.trial_number === runNumber : false;
+                                      runNumber !== null
+                                        ? ps.trial_number === runNumber || ps.trial_number === 0
+                                        : false;
                                     return taskMatches && trialMatches;
                                   }).length === 0 && (
                                     <div className="text-xs text-gray-500">

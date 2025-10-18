@@ -957,6 +957,70 @@ async def get_benchmark_run(
     metadata = await load_run_metadata(run_dir)
     tasks = await load_run_tasks(run_dir, include_metadata=include_metadata)
 
+    # Filter programmatic_scores for each task to only include scores matching the trial_number
+    for task in tasks:
+        task_id = task.get("task_id", "")
+
+        # Extract trial number from task_id
+        # Format: "TaskName_run_1" or "Task_Name_With_Underscores_run_1"
+        # Look for _run_ followed by digits at the end
+        trial_match = re.search(r"_run_(\d+)$", task_id)
+        if not trial_match:
+            # No run suffix, skip filtering
+            continue
+
+        trial_number = int(trial_match.group(1))
+
+        if not task.get("programmatic_scores"):
+            continue
+
+        original_count = len(task["programmatic_scores"])
+        logging.debug(
+            f"Filtering programmatic scores for task {task_id} (trial_number={trial_number}), original count: {original_count}"
+        )
+
+        # Filter to only include scores matching this trial number
+        # Try matching by trial_number first, but fall back to annotated_output_file path if trial_number is 0
+        filtered_scores = []
+        for score in task["programmatic_scores"]:
+            db_trial_number = score.get("trial_number", 0)
+
+            # If trial_number is valid (> 0), use it for matching
+            if db_trial_number > 0:
+                if db_trial_number == trial_number:
+                    filtered_scores.append(score)
+                    logging.debug(f"  ✓ Matched by trial_number: {db_trial_number}")
+            else:
+                # Fallback: extract run number from annotated_output_file path
+                # Path format: "/data/task/{benchmark_id}/task_{task_name}_run_{number}/outputs/..."
+                # Example: "/data/task/benchmark_.../task_Waterfall_MixedUse_Investment_Analysis_run_1/outputs/..."
+                annotated_file = score.get("annotated_output_file", "")
+                if annotated_file:
+                    # Look for task_*_run_{number} pattern in the path
+                    path_match = re.search(r"/task_.*?_run_(\d+)/", annotated_file)
+                    if path_match:
+                        file_run_number = int(path_match.group(1))
+                        if file_run_number == trial_number:
+                            filtered_scores.append(score)
+                            logging.debug(
+                                f"  ✓ Matched by path: {annotated_file} -> run_{file_run_number}"
+                            )
+                        else:
+                            logging.debug(
+                                f"  ✗ Path mismatch: {annotated_file} -> run_{file_run_number} != {trial_number}"
+                            )
+                    else:
+                        logging.debug(
+                            f"  ✗ Could not extract run number from path: {annotated_file}"
+                        )
+                else:
+                    logging.debug(
+                        "  ✗ Score has trial_number=0 but no annotated_output_file"
+                    )
+
+        task["programmatic_scores"] = filtered_scores
+        logging.debug(f"  Final filtered count: {len(filtered_scores)}")
+
     # Get database metadata to include username and cancelled function IDs
     db_status = await db.get_benchmark_run_status(run_id)
     db_metadata = db_status.get("metadata", {}) if db_status else {}

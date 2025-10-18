@@ -12,6 +12,10 @@ from urllib.parse import urlparse
 
 import boto3
 import modal
+
+# Ocean SDK imports for writing executions and verifications
+from fundamental_ocean import Ocean
+from fundamental_ocean.models import AgentTrace, BenchmarkExecution
 from modal import current_function_call_id
 
 from benchmarking.service.constants import (
@@ -20,10 +24,6 @@ from benchmarking.service.constants import (
 )
 from benchmarking.service.database import BenchmarkDatabase, safe_track_benchmark
 from benchmarking.type.event import LongcutRunDefinition, TaskDefinition
-
-# Ocean SDK imports for writing executions and verifications
-from fundamental_ocean import Ocean
-from fundamental_ocean.models import AgentTrace, BenchmarkExecution
 
 logging.basicConfig(
     level=logging.INFO,
@@ -487,6 +487,7 @@ async def run_shortcut_impl(
     execution_metadata = {
         "modal_url": get_modal_url(),
         "task_description": task_definition.task_description,
+        "trial_number": task_definition.trial_number,
     }
     if hasattr(result, "share_link") and result.share_link:
         execution_metadata["share_link"] = result.share_link
@@ -514,7 +515,7 @@ async def run_shortcut_impl(
             execution = BenchmarkExecution(
                 agent_trace=agent_trace,
                 benchmark_run_id=task_definition.request_id,
-                task_id=task_definition.original_task_id,
+                task_id=task_definition.task_id,
                 output_files=[result.output_file],
                 code_execution_environment="spreadjs",
                 started_at=execution_start_time,

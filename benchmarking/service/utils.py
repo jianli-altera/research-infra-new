@@ -10,17 +10,17 @@ from datetime import datetime, timezone
 from typing import Dict, List, Literal, Optional
 
 import modal
+from fundamental_ocean import Ocean
 from fundamental_ocean.migration.retrieve_benchmark_run import (
     retrieve_longcut_benchmark,
 )
+from fundamental_ocean.models import Task, VerificationResult
 from pydantic import BaseModel, Field, model_validator
 
 from benchmarking.programmatic_verification.verification_core import (
     VerificationResponse,
 )
 from benchmarking.type.event import ScoreDataPoint, ShortcutRunnerResult
-from fundamental_ocean import Ocean
-from fundamental_ocean.models import Task, VerificationResult
 
 from .database import BenchmarkDatabase
 
@@ -505,6 +505,7 @@ async def save_programmatic_verification(
 
     is_longcut = False
     benchmark_run_id = None
+    trial_number = 0  # Default value
     try:
         with Ocean() as ocean:
             # Query Ocean to verify execution exists
@@ -516,6 +517,9 @@ async def save_programmatic_verification(
                 )
             is_longcut = not execution.code_execution_environment == "spreadjs"
             benchmark_run_id = execution.benchmark_run_id
+            # Extract trial_number from execution metadata
+            if execution.metadata and "trial_number" in execution.metadata:
+                trial_number = execution.metadata["trial_number"]
     except Exception as e:
         logging.error(f"Failed to retrieve execution from Ocean: {e}", exc_info=True)
         is_longcut = False
@@ -529,7 +533,7 @@ async def save_programmatic_verification(
             request_id=benchmark_run_id,
             original_task_id=task_definition.task_id,
             task_description=task_definition.description,
-            trial_number=0,
+            trial_number=trial_number,
             num_verification_runs=0,
             spreadsheet_template_file=task_definition.reference_data_files[0],
             model="claude-sonnet-4-20250514",
