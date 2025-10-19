@@ -112,6 +112,18 @@ class BaseHTTPClient:
 class BenchmarkClient(BaseHTTPClient):
     """Client for benchmark service operations"""
 
+    def get_file_url(self, file_path: str) -> str:
+        """
+        Get the full URL for a file from the benchmark service.
+
+        Args:
+            file_path: Relative file path
+
+        Returns:
+            Full URL to the file
+        """
+        return f"{self.base_url}/files/{file_path}"
+
     async def get_task_definition(self, task_id: str) -> TaskDefinition:
         """
         Get task definition from benchmark service.
@@ -593,7 +605,9 @@ class SpreadsheetEnv:
                 if self.initial_file_path.startswith("http"):
                     init_file_url = self.initial_file_path
                 else:
-                    init_file_url = f"{self.benchmark_client.base_url}/files/{self.initial_file_path}"
+                    init_file_url = self.benchmark_client.get_file_url(
+                        self.initial_file_path
+                    )
 
             response = await self.session_client.create_session(
                 session_id=self.session_id,
