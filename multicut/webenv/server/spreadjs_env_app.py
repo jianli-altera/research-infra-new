@@ -31,6 +31,18 @@ logging.basicConfig(level=logging.INFO)
 sessions: Dict[str, Dict] = {}
 playwright_instance = None
 browser: Optional[Browser] = None
+# !! NOTE: process in Modal Sandbox should default have headless mode enabled
+headless: bool = True
+
+
+def disable_headless():
+    global headless
+    headless = False
+
+
+def get_headless():
+    global headless
+    return headless
 
 
 @asynccontextmanager
@@ -41,7 +53,7 @@ async def lifespan(app: FastAPI):
     # Startup
     playwright_instance = await async_playwright().start()
     browser = await playwright_instance.chromium.launch(
-        headless=True,
+        headless=get_headless(),
         args=[
             "--no-sandbox",
             "--disable-dev-shm-usage",
@@ -114,7 +126,7 @@ class StartSessionRequest(BaseModel):
     video_dir: str = "session_videos"
 
     # Authentication parameters
-    vercel_bypass_header: Optional[str] = "CJxQITfDCToTimOqmrfFJ1e8HYsS9cdF"
+    vercel_bypass_header: Optional[str] = None
 
 
 class UserInputRequest(BaseModel):

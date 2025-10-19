@@ -11,6 +11,7 @@ app = modal.App.lookup("spreadsheet-webenv", create_if_missing=True)
 
 # Volume for sharing session data and videos
 webenv_volume = modal.Volume.from_name("spreadjs_webenv_volume", create_if_missing=True)
+vercel_secret = modal.Secret.from_name("vercel-secrets", environment_name="main")
 
 
 def build_sandbox_image(

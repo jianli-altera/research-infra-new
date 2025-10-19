@@ -1,5 +1,9 @@
 """
-Modal Deployment for Session Management API
+Modal Deployment for Session Management API.
+
+The session API is the api server that allow users to create and manage spreadsheet sessions.
+Each SpreadJS session is a Modal sandbox that runs the spreadjs_env_app.py service.
+
 Deploys the session management FastAPI app to Modal
 """
 
@@ -8,7 +12,8 @@ from pathlib import Path
 
 import modal
 
-import multicut.webenv.server
+import multicut.webenv
+from multicut.webenv.server.modal_utils import vercel_secret
 
 logging.basicConfig(level=logging.INFO)
 
@@ -41,7 +46,7 @@ session_api_image = (
 @app.function(
     image=session_api_image,
     timeout=3600,  # 1 hour timeout for long-running operations
-    secrets=[modal.Secret.from_name("vercel-secrets", environment_name="main")],
+    secrets=[vercel_secret],
 )
 @modal.asgi_app()
 def session_api():

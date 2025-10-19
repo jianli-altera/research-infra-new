@@ -214,8 +214,8 @@ async def delete_session(session_id: str):
             vm_data["sessions"].remove(session_id)
             await vm_store.put.aio(vm_id, vm_data)
 
-    await session_store.delete.aio(session_id)
-    logger.info(f"Deleted session {session_id}")
+    await session_store.pop.aio(session_id)
+    logger.info(f"removed session {session_id} from session_store")
 
     # Notify watch subscribers
     await notify_vm(
