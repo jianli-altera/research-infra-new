@@ -1,6 +1,18 @@
 #!/usr/bin/env python3
 """
 A standalone client for the sheet environment. All dependencies are included in this file, so it is really long.
+
+NOTE(2025/10/16): this file is intended to be kept as a single file without dependencies.
+The reason if before this client, and the rest of the infrastructure, is stablized, the easiest way to communicate between
+Research Infra and Researchers is likely by sending files back and forth, because researchers tend to need something quick
+and dirty and would need to modify here and there for their own purpose.
+
+Forcing researchers to install a not matured python package is not a good idea yet.
+
+As we learn from the researchers and get to understand the problem space and edge cases better, and
+as the rest of the infrastructure matures, we will move this to a more mature package structure.
+
+The main class is `SheetEnvBase`, which is the high-level environment for interacting with spreadsheet sessions.
 """
 
 import asyncio
@@ -17,10 +29,12 @@ import httpx
 from pydantic import BaseModel
 
 logger = logging.getLogger(__name__)
+__version__ = "0.1.0"
 
 # Default service URLs
 DEFAULT_SESSION_URL = (
-    "https://fairies-training2--multicut-server-multicut-server.modal.run"
+    # "https://fairies-training2--multicut-server-multicut-server.modal.run"
+    "https://fairies-training2--spreadsheet-session-api-session-api.modal.run"
 )
 DEFAULT_AGENT_URL = (
     "https://fairies-training2--agent-proxy-agent-proxy-api.modal.run/agents"
@@ -31,7 +45,8 @@ DEFAULT_BENCHMARK_URL = (
 DEFAULT_VERIFICATION_URL = (
     "https://shortcut-longdev--verification-api-verification-api.modal.run"
 )
-DEFAULT_API_URL = "https://pr-403.shortcut.ai"
+# DEFAULT_API_URL = "https://automation.shortcut.ai" <- this is for excel
+DEFAULT_API_URL = "https://shortcut-full-l45428a45-fundamental.vercel.app"
 ALLOWED_BEARER_TOKEN = "iloveshortcutai"
 
 
@@ -412,7 +427,7 @@ class SheetSessionClient(BaseHTTPClient):
     async def create_session(
         self,
         session_id: str,
-        spreadsheet_type: str = "excel",
+        spreadsheet_type: str,
         init_file_url: Optional[str] = None,
         vm_id: Optional[str] = None,
         api_url: str = DEFAULT_API_URL,
@@ -468,11 +483,35 @@ class SheetSessionClient(BaseHTTPClient):
             return None
         return response.json()
 
+    async def get_checkpoint(self, session_id: str) -> bytes | None:
+        """
+        Download the current checkpoint file from the session.
+        NOTE: this is only supported for spreadjs sessions.
+
+        Args:
+            session_id: Session identifier
+
+        Returns:
+            Checkpoint file bytes (Excel file)
+        """
+        logger.info(f"Downloading checkpoint for session {session_id}")
+        response = await self._post(f"sessions/{session_id}/download_checkpoint")
+        if not response.is_success:
+            logger.error(
+                f"Failed to download checkpoint: {response.status_code}\n{response.text}"
+            )
+            return None
+        try:
+            # NOTE: do not need to decode with base64
+            return response.content
+        except Exception as e:
+            raise Exception(f"Failed to parse checkpoint: {e}")
+
 
 # ==================== Spreadsheet Environment ====================
 
 
-class SpreadsheetEnv:
+class SheetEnvBase:
     """
     High-level environment for interacting with spreadsheet sessions.
 
@@ -487,6 +526,7 @@ class SpreadsheetEnv:
         self,
         initial_file_path: Optional[str] = None,
         *,
+        spreadsheet_type: str = "spreadjs",
         session_id: Optional[str] = None,
         timeout_seconds: int = 30,
         session_base_url: str = DEFAULT_SESSION_URL,
@@ -511,7 +551,7 @@ class SpreadsheetEnv:
         self.initial_file_path = initial_file_path
         self.session_id = session_id or f"env-{uuid.uuid4().hex[:8]}"
         self.timeout_seconds = timeout_seconds
-
+        self.spreadsheet_type = spreadsheet_type
         # Initialize clients
         self.session_client = SheetSessionClient(
             base_url=session_base_url,
@@ -611,7 +651,7 @@ class SpreadsheetEnv:
 
             response = await self.session_client.create_session(
                 session_id=self.session_id,
-                spreadsheet_type="excel",
+                spreadsheet_type=self.spreadsheet_type,
                 init_file_url=init_file_url,
                 api_url=api_url,
                 agent_url=agent_url,
@@ -698,6 +738,7 @@ class SpreadsheetEnv:
                     return True
 
                 # Log detailed state information
+                print(f"session data: {session}")
                 status = session.get("status", "unknown")
                 is_alive = session.get("is_alive", False)
                 vm_id = session.get("vm_id", "unknown")
@@ -865,7 +906,11 @@ class SpreadsheetEnv:
         Returns:
             Checkpoint file bytes
         """
-        return await self.agent_client.get_checkpoint(checkpoint_id)
+        if self.spreadsheet_type == "excel":
+            return await self.agent_client.get_checkpoint(checkpoint_id)
+        else:
+            # NOTE: this is only supported for spreadjs sessions.
+            return await self.session_client.get_checkpoint(self.session_id)
 
     # ==================== Verification Methods ====================
 
@@ -941,7 +986,7 @@ class SpreadsheetEnv:
         benchmark_base_url: str = DEFAULT_BENCHMARK_URL,
         verification_base_url: str = DEFAULT_VERIFICATION_URL,
         bearer_token: Optional[str] = ALLOWED_BEARER_TOKEN,
-    ) -> tuple["SpreadsheetEnv", TaskDefinition]:
+    ) -> tuple["SheetEnvBase", TaskDefinition]:
         """
         Create a SpreadsheetEnv from a task ID.
 
