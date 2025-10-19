@@ -141,7 +141,8 @@ python examples/example_health_check.py
 
 ### Session Management API
 
-- `POST /sessions` - Create a new isolated sandbox session
+- `POST /vms` - Create a new Modal VM (infrastructure only)
+- `POST /sessions` - Create a new isolated VM session (all-in-one)
 - `GET /sessions` - List all active sessions
 - `GET /sessions/{session_id}` - Get session details and health status
 - `DELETE /sessions/{session_id}` - Terminate a session and clean up

@@ -7,18 +7,22 @@ Creates and manages Modal sandbox sessions for SpreadJS environments
 
 import asyncio
 import logging
-import os
+import uuid
 from datetime import datetime
 from typing import Literal, Optional
 
 import httpx
 import modal
-from fastapi import APIRouter, FastAPI, HTTPException
+from fastapi import APIRouter, FastAPI, HTTPException, Response
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
 from multicut.webenv.server.modal_utils import app as sandbox_app
-from multicut.webenv.server.modal_utils import build_sandbox_image, webenv_volume
+from multicut.webenv.server.modal_utils import (
+    build_sandbox_image,
+    vercel_secret,
+    webenv_volume,
+)
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
@@ -29,6 +33,7 @@ sessions = modal.Dict.from_name("multicut-webenv-sessions", create_if_missing=Tr
 # Create FastAPI app
 app = FastAPI(title="SpreadJS Session Management API", version="1.0.0")
 session_router = APIRouter(prefix="/sessions")
+vm_router = APIRouter(prefix="/vms")
 
 
 async def check_tunnel_health(tunnel_url: str, timeout: float = 5.0) -> bool:
@@ -97,33 +102,149 @@ async def wait_for_tunnel_ready(
 
 class SessionCreateRequest(BaseModel):
     session_id: str
+    spreadsheet_type: str = "spreadjs"  # excel, sheets, etc
+    # the vm id to use for the session (reuse existing VM)
+    vm_id: Optional[str] = None
+    init_file_url: Optional[str] = None  # Optional - initial file to load
+    # the spreadsheet api url
+    api_url: str = "https://pr-sc-2442.shortcut.ai"
+    # the agent server/proxy api url
+    agent_url: str = "https://longcut-xkfx.onrender.com/"
+    # Infrastructure params (optional, for advanced use)
+    port: int = 8000
+    timeout: int = 600
+    cpu: int = 3  # 3 CPU cores because we need browser
+    memory: int = 2048
+
+
+class VMCreateRequest(BaseModel):
+    session_id: str
+    # Infrastructure params
     port: int = 8000
     timeout: int = 600
     cpu: int = 1
     memory: int = 1024
-    init_file_url: Optional[str] = None
-    api_url: str = "https://pr-403.shortcut.ai"
-    agent_url: str = "https://longcut-xkfx.onrender.com/"
+
+
+class VMResponse(BaseModel):
+    vm_id: str
+    vm_name: str
+    tunnel_url: str
+    port: int
+    created_at: str
+    is_healthy: Optional[bool] = None
 
 
 class SessionResponse(BaseModel):
     session_id: str
-    sandbox_id: str
-    sandbox_name: str
+    vm_id: str
     tunnel_url: str
     status: Literal["creating", "active", "stopped"]
     created_at: str
-    port: int
-    is_healthy: Optional[bool] = None
-    is_running: Optional[bool] = None
+
+
+async def _create_vm_internal(
+    session_id: str,
+    port: int = 8000,
+    timeout: int = 600,
+    cpu: int = 1,
+    memory: int = 1024,
+) -> dict:
+    """
+    Internal function to create a Modal VM (sandbox)
+
+    Returns dict with VM metadata:
+    - vm_id
+    - vm_name
+    - tunnel_url
+    - port
+    - created_at
+    - is_healthy
+    """
+    logger.info(f"Creating Modal VM for session {session_id}...")
+
+    # Build VM image
+    vm_image = build_sandbox_image()
+
+    # Generate VM name
+    vm_name = f"spreadjs-session-{uuid.uuid4().hex[:8]}"
+
+    # Create Modal sandbox (VM)
+    sandbox = modal.Sandbox.create(
+        "uvicorn",
+        "multicut.webenv.server.spreadjs_env_app:app",
+        "--host",
+        "0.0.0.0",
+        "--port",
+        str(port),
+        app=sandbox_app,
+        image=vm_image,
+        timeout=timeout,
+        cpu=cpu,
+        memory=memory,
+        volumes={"/data": webenv_volume},
+        encrypted_ports=[port],
+        secrets=[vercel_secret],
+        name=vm_name,
+    )
+
+    # Get tunnel URL
+    tunnel = sandbox.tunnels()[port]
+    tunnel_url = tunnel.url
+
+    logger.info(f"VM created: {vm_name} at {tunnel_url}")
+
+    # Wait for tunnel to become ready
+    logger.info("Waiting for VM tunnel to be healthy...")
+    tunnel_ready = await wait_for_tunnel_ready(tunnel_url, session_id)
+
+    return {
+        "vm_id": sandbox.object_id,
+        "vm_name": vm_name,
+        "tunnel_url": tunnel_url,
+        "port": port,
+        "created_at": datetime.utcnow().isoformat(),
+        "is_healthy": tunnel_ready,
+    }
+
+
+@vm_router.post("", response_model=VMResponse)
+async def create_vm(request: VMCreateRequest):
+    """
+    Create a Modal VM (infrastructure only)
+
+    This creates the Modal VM and waits for it to be healthy,
+    but does NOT initialize the browser session inside.
+
+    To create a full session with browser initialization, use POST /sessions instead.
+    """
+    try:
+        vm_data = await _create_vm_internal(
+            session_id=request.session_id,
+            port=request.port,
+            timeout=request.timeout,
+            cpu=request.cpu,
+            memory=request.memory,
+        )
+        return JSONResponse(status_code=201, content=vm_data)
+
+    except Exception as e:
+        logger.error(f"Error creating VM for session {request.session_id}: {e}")
+        raise HTTPException(status_code=500, detail=str(e))
 
 
 @session_router.post("", response_model=SessionResponse)
 async def create_session(request: SessionCreateRequest):
     """
-    Create a new spreadsheet session with a Modal sandbox
+    Create a new spreadsheet session (all-in-one)
 
-    Returns tunnel URL, sandbox ID, and sandbox name
+    This is a convenience endpoint that:
+    1. Creates a Modal VM with a browser environment (or uses existing vm_id)
+    2. Waits for the VM to be healthy
+    3. Calls the VM's /start_session endpoint to initialize the browser session
+
+    For more control, use POST /vms first to create infrastructure only,
+    then call the VM's /start_session endpoint directly.
     """
     if await sessions.contains.aio(request.session_id):
         raise HTTPException(
@@ -131,78 +252,129 @@ async def create_session(request: SessionCreateRequest):
         )
 
     try:
-        logger.info(f"Creating session {request.session_id}...")
+        # Step 1: Get or create the Modal VM
+        if request.vm_id:
+            # Use existing VM
+            logger.info(f"Using existing VM: {request.vm_id}")
+            sandbox = modal.Sandbox.from_id(request.vm_id)
+            tunnel = sandbox.tunnels()[request.port]
+            tunnel_url = tunnel.url
 
-        # Build sandbox image
-        logger.info("Building sandbox image...")
-        sandbox_image = build_sandbox_image()
+            vm_data = {
+                "vm_id": request.vm_id,
+                "tunnel_url": tunnel_url,
+                "port": request.port,
+            }
+        else:
+            # Create new VM
+            vm_data = await _create_vm_internal(
+                session_id=request.session_id,
+                port=request.port,
+                timeout=request.timeout,
+                cpu=request.cpu,
+                memory=request.memory,
+            )
 
-        # Get Vercel bypass header from environment
-        vercel_bypass_header = os.getenv("VERCEL_BYPASS_HEADER", "")
-        # Generate sandbox name
-        sandbox_name = f"spreadjs-session-{request.session_id}"
-
-        # Create Modal sandbox
-        logger.info(f"Creating Modal sandbox for session {request.session_id}...")
-        sandbox = modal.Sandbox.create(
-            "uvicorn",
-            "multicut.webenv.server.spreadjs_env_app:app",
-            "--host",
-            "0.0.0.0",
-            "--port",
-            str(request.port),
-            app=sandbox_app,
-            image=sandbox_image,
-            timeout=request.timeout,
-            cpu=request.cpu,
-            memory=request.memory,
-            volumes={"/data": webenv_volume},
-            encrypted_ports=[request.port],
-            secrets=[
-                modal.Secret.from_dict({"VERCEL_BYPASS_HEADER": vercel_bypass_header})
-            ],
-            name=sandbox_name,
-        )
-
-        # Get tunnel URL
-        logger.info("Creating tunnel...")
-        tunnel = sandbox.tunnels()[request.port]
-        tunnel_url = tunnel.url
+            if not vm_data.get("is_healthy"):
+                raise HTTPException(
+                    status_code=503,
+                    detail="VM created but tunnel not ready. Try again later.",
+                )
 
         # Store session data
         session_data = {
             "session_id": request.session_id,
-            "sandbox_id": sandbox.object_id,
-            "sandbox_name": sandbox_name,
-            "tunnel_url": tunnel_url,
+            "vm_id": vm_data["vm_id"],
+            "tunnel_url": vm_data["tunnel_url"],
             "status": "creating",
             "created_at": datetime.utcnow().isoformat(),
-            "port": request.port,
+            "spreadsheet_type": request.spreadsheet_type,
             "init_file_url": request.init_file_url,
             "api_url": request.api_url,
             "agent_url": request.agent_url,
         }
 
         await sessions.put.aio(request.session_id, session_data)
-        logger.info(f"Session {request.session_id} created successfully!")
 
-        # Wait for tunnel to become ready and update status
-        logger.info(f"Checking tunnel health for session {request.session_id}...")
-        tunnel_ready = await wait_for_tunnel_ready(tunnel_url, request.session_id)
+        # Step 3: Call the VM's /start_session endpoint
+        logger.info(f"Calling /start_session on VM for {request.session_id}...")
+        async with httpx.AsyncClient(timeout=120.0) as client:
+            response = await client.post(
+                f"{vm_data['tunnel_url']}/start_session",
+                json={
+                    "session_id": request.session_id,
+                    "input_file_uri": request.init_file_url or "",
+                    "frontend_url": request.api_url,
+                    "agent_url": request.agent_url,
+                    "record_video": False,
+                    "video_dir": "/data/session_videos",
+                },
+            )
+            response.raise_for_status()
 
-        if tunnel_ready:
-            session_data["status"] = "active"
-            await sessions.put.aio(request.session_id, session_data)
-            logger.info(f"Session {request.session_id} is now active!")
-        else:
-            logger.warning(f"Session {request.session_id} created but tunnel not ready")
+        # Update status to active
+        session_data["status"] = "active"
+        session_data["is_alive"] = True
+        await sessions.put.aio(request.session_id, session_data)
+        logger.info(f"Session {request.session_id} is now active!")
 
-        # Return response without sandbox_object
-        response_data = session_data.copy()
-        return JSONResponse(status_code=201, content=response_data)
+        return JSONResponse(status_code=201, content=session_data)
 
+    except httpx.HTTPError as e:
+        logger.error(f"HTTP error starting session {request.session_id}: {e}")
+        raise HTTPException(
+            status_code=502, detail=f"Failed to start session on sandbox: {str(e)}"
+        )
     except Exception as e:
         logger.error(f"Error creating session {request.session_id}: {e}")
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@session_router.post("/{session_id}/download_checkpoint")
+async def download_checkpoint(session_id: str):
+    """
+    Download the current Excel file from the session
+
+    This proxies the request to the sandbox's /download_checkpoint endpoint
+    and returns the Excel file bytes to the user.
+    """
+    if not await sessions.contains.aio(session_id):
+        raise HTTPException(status_code=404, detail=f"Session {session_id} not found")
+
+    session_data = await sessions.get.aio(session_id)
+    tunnel_url = session_data.get("tunnel_url")
+
+    if not tunnel_url:
+        raise HTTPException(
+            status_code=500, detail="Session does not have a tunnel URL"
+        )
+
+    try:
+        # Call the sandbox's /download_checkpoint endpoint
+        logger.info(f"Downloading checkpoint for session {session_id}...")
+        async with httpx.AsyncClient(timeout=60.0) as client:
+            response = await client.post(
+                f"{tunnel_url}/download_checkpoint",
+                json={"session_id": session_id},
+            )
+            response.raise_for_status()
+
+        # Return the Excel file bytes with proper headers
+        return Response(
+            content=response.content,
+            media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            headers={
+                "Content-Disposition": f"attachment; filename=checkpoint_{session_id}.xlsx"
+            },
+        )
+
+    except httpx.HTTPError as e:
+        logger.error(f"HTTP error downloading checkpoint for {session_id}: {e}")
+        raise HTTPException(
+            status_code=502, detail=f"Failed to download checkpoint: {str(e)}"
+        )
+    except Exception as e:
+        logger.error(f"Error downloading checkpoint for {session_id}: {e}")
         raise HTTPException(status_code=500, detail=str(e))
 
 
@@ -214,54 +386,27 @@ async def get_session(session_id: str):
 
     session_data = (await sessions.get.aio(session_id)).copy()
 
-    # Check sandbox status
+    # Check VM status (is the VM process still running?)
     try:
-        sandbox = modal.Sandbox.from_id(session_data["sandbox_id"])
-        sandbox.poll()
-        is_running = sandbox.returncode is None
-        session_data["is_running"] = is_running
-        if not is_running:
-            session_data["status"] = "stopped"
-            # Update in storage
-            updated_data = await sessions.get.aio(session_id)
-            updated_data["status"] = "stopped"
-            await sessions.put.aio(session_id, updated_data)
+        vm_id = session_data.get("vm_id")
+        if vm_id:
+            sandbox = modal.Sandbox.from_id(vm_id)
+            sandbox.poll()
+            is_running = sandbox.returncode is None
+            session_data["vm_running"] = True if is_running else False
+        else:
+            session_data["vm_running"] = False
     except Exception as e:
-        logger.warning(f"Could not check sandbox status: {e}")
-        session_data["is_running"] = False
+        logger.warning(f"Could not check VM status: {e}")
+        session_data["vm_running"] = False
 
-    # Check tunnel health and update status if currently creating
-    if session_data["status"] == "creating" and session_data.get("is_running", False):
-        tunnel_url = session_data.get("tunnel_url")
-        if tunnel_url:
-            is_healthy = await check_tunnel_health(tunnel_url)
-            session_data["is_healthy"] = is_healthy
-
-            if is_healthy:
-                session_data["status"] = "active"
-                # Update in storage
-                updated_data = await sessions.get.aio(session_id)
-                updated_data["status"] = "active"
-                await sessions.put.aio(session_id, updated_data)
-                logger.info(
-                    f"Session {session_id} tunnel is healthy, status updated to active"
-                )
-
-    # Add health status for active sessions
-    elif session_data["status"] == "active":
-        tunnel_url = session_data.get("tunnel_url")
-        if tunnel_url:
-            is_healthy = await check_tunnel_health(tunnel_url)
-            session_data["is_healthy"] = is_healthy
-            if not is_healthy:
-                session_data["status"] = "stopped"
-                # Update in storage
-                updated_data = await sessions.get.aio(session_id)
-                updated_data["status"] = "stopped"
-                await sessions.put.aio(session_id, updated_data)
-                logger.info(
-                    f"Session {session_id} tunnel is not healthy, status updated to stopped"
-                )
+    # Check tunnel health (is the service responding?)
+    tunnel_url = session_data.get("tunnel_url")
+    if tunnel_url and session_data.get("vm_running", False):
+        is_healthy = await check_tunnel_health(tunnel_url)
+        session_data["is_alive"] = True if is_healthy else False
+    else:
+        session_data["is_alive"] = False
 
     return JSONResponse(status_code=200, content=session_data)
 
@@ -274,34 +419,26 @@ async def list_sessions():
     async for session_id, session_data in sessions.items.aio():
         session_copy = session_data.copy()
 
-        # Check sandbox status
+        # Check VM status (is the VM process still running?)
         try:
-            sandbox = modal.Sandbox.from_id(session_data["sandbox_id"])
-            sandbox.poll()
-            is_running = sandbox.returncode is None
-            session_copy["is_running"] = is_running
-            if not is_running and session_copy["status"] != "stopped":
-                session_copy["status"] = "stopped"
-                # Update in storage
-                updated_data = await sessions.get.aio(session_id)
-                updated_data["status"] = "stopped"
-                await sessions.put.aio(session_id, updated_data)
+            vm_id = session_data.get("vm_id")
+            if vm_id:
+                sandbox = modal.Sandbox.from_id(vm_id)
+                sandbox.poll()
+                is_running = sandbox.returncode is None
+                session_copy["is_running"] = is_running
+            else:
+                session_copy["is_running"] = False
         except Exception:
             session_copy["is_running"] = False
 
-        # Check tunnel health
+        # Check tunnel health (is the service responding?)
         tunnel_url = session_copy.get("tunnel_url")
         if tunnel_url and session_copy.get("is_running", False):
             is_healthy = await check_tunnel_health(tunnel_url, timeout=3.0)
             session_copy["is_healthy"] = is_healthy
-
-            # Update status to active if tunnel is healthy and status is creating
-            if is_healthy and session_copy["status"] == "creating":
-                session_copy["status"] = "active"
-                # Update in storage
-                updated_data = await sessions.get.aio(session_id)
-                updated_data["status"] = "active"
-                await sessions.put.aio(session_id, updated_data)
+        else:
+            session_copy["is_healthy"] = False
 
         session_list.append(session_copy)
 
@@ -312,7 +449,7 @@ async def list_sessions():
 
 @session_router.delete("/{session_id}")
 async def delete_session(session_id: str):
-    """Delete a session and terminate its sandbox"""
+    """Delete a session and terminate its VM"""
     if not await sessions.contains.aio(session_id):
         raise HTTPException(status_code=404, detail=f"Session {session_id} not found")
 
@@ -320,18 +457,18 @@ async def delete_session(session_id: str):
         # Get session data
         session_data = await sessions.get.aio(session_id)
 
-        # Try to terminate sandbox
-        sandbox_id = session_data.get("sandbox_id")
-        if sandbox_id:
+        # Try to terminate VM
+        vm_id = session_data.get("vm_id")
+        if vm_id:
             try:
-                sandbox = modal.Sandbox.from_id(sandbox_id)
+                sandbox = modal.Sandbox.from_id(vm_id)
                 sandbox.terminate()
-                logger.info(f"Terminated sandbox for session {session_id}")
+                logger.info(f"Terminated VM for session {session_id}")
             except Exception as e:
-                logger.warning(f"Could not terminate sandbox: {e}")
+                logger.warning(f"Could not terminate VM: {e}")
 
         # Remove from sessions
-        await sessions.delete.aio(session_id)
+        await sessions.pop.aio(session_id)
         logger.info(f"Deleted session {session_id}")
 
         return JSONResponse(
@@ -354,5 +491,6 @@ async def health():
     return {"status": "healthy", "active_sessions": len(sessions)}
 
 
-# Mount session router
+# Mount routers
 app.include_router(session_router)
+app.include_router(vm_router)

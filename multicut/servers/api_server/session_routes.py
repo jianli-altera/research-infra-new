@@ -29,7 +29,9 @@ class SessionCreateRequest(BaseModel):
     spreadsheet_type: str = "excel"  # excel, sheets, etc
     init_file_url: Optional[str] = None  # Optional - initial file to load
     # the spreadsheet api url
-    api_url: str = "https://pr-403.shortcut.ai"
+    # SpreaadJS frontend: https://pr-sc-2442.shortcut.ai
+    # Excel Frontend: https://pr-403.shortcut.ai
+    api_url: str = "https://pr-sc-2442.shortcut.ai"
     # the agent server/proxy api url
     agent_url: str = "https://longcut-xkfx.onrender.com/"
 

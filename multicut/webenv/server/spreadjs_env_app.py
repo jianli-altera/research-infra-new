@@ -22,6 +22,10 @@ from multicut.webenv.server.browser_utils import (
     page_retry,
     wait_for_loading,
 )
+from multicut.webenv.server.error_utils import (
+    capture_error_screenshot,
+    handle_error_and_cleanup,
+)
 
 load_dotenv()
 
@@ -122,7 +126,7 @@ class StartSessionRequest(BaseModel):
     frontend_url: str
     agent_url: str
 
-    record_video: bool = False
+    record_video: bool = True
     video_dir: str = "session_videos"
 
     # Authentication parameters
@@ -162,26 +166,35 @@ async def _close_session(session_id: str):
         del sessions[session_id]
 
 
-async def _setup_authentication(context, page, vercel_bypass_header: Optional[str]):
+async def _setup_authentication(context, page):
     """Set up authentication cookies and headers"""
     # Set Vercel protection bypass header if provided
+    vercel_bypass_header = os.getenv("VERCEL_BYPASS_HEADER")
     print(f"vercel_bypass_header: {vercel_bypass_header}")
-    if vercel_bypass_header:
-        await context.set_extra_http_headers(
-            {
-                "x-vercel-protection-bypass": os.getenv("VERCEL_BYPASS_HEADER"),
-                "x-vercel-set-bypass-cookie": "true",
-            }
-        )
+    await context.set_extra_http_headers(
+        {
+            "x-vercel-protection-bypass": os.getenv("VERCEL_BYPASS_HEADER"),
+            "x-vercel-set-bypass-cookie": "true",
+        }
+    )
 
 
 @app.post("/start_session")
 async def start_session(request: StartSessionRequest):
     """Start a new SpreadJS session"""
     global browser
+    # FIXME: should come from request, here is for debugging purposes
+    request.record_video = True
 
     if request.session_id in sessions:
         raise HTTPException(status_code=400, detail="Session already exists")
+
+    # Verify browser is ready before proceeding
+    if browser is None:
+        raise HTTPException(status_code=503, detail="Browser not initialized")
+
+    if not browser.is_connected():
+        raise HTTPException(status_code=503, detail="Browser not connected")
 
     try:
         # Ensure video directory exists if recording is enabled
@@ -201,7 +214,19 @@ async def start_session(request: StartSessionRequest):
         page = await context.new_page()
 
         # Set up authentication if provided
-        await _setup_authentication(context, page, request.vercel_bypass_header)
+        await _setup_authentication(context, page)
+
+        # Store session
+        sessions[request.session_id] = {
+            "context": context,
+            "page": page,
+            "frontend_url": request.frontend_url,
+            "agent_url": request.agent_url,
+            "created_at": time.time(),
+            "record_video": request.record_video,
+            "video_dir": request.video_dir,
+            "status": "starting",
+        }
 
         # Build URL with query params
         query_params = {
@@ -222,10 +247,13 @@ async def start_session(request: StartSessionRequest):
         await wait_for_loading(page)
         await asyncio.sleep(5)
 
-        # Upload input file
-        input_exists = await page.locator("#inputFile").count() > 0
-        if not input_exists:
-            raise Exception("Input file element not found")
+        # Upload input file - wait for element to be available
+        logging.info(f"Waiting for input file element for {request.session_id}")
+        try:
+            await page.wait_for_selector("#inputFile", timeout=10000)
+            logging.info(f"Input file element found for {request.session_id}")
+        except Exception as e:
+            raise Exception(f"Input file element not found after 10s: {e}")
 
         logging.info(f"Starting file upload for {request.session_id}")
         await file_upload(page, request.input_file_uri)
@@ -243,17 +271,7 @@ async def start_session(request: StartSessionRequest):
         await asyncio.sleep(2)
         logging.info(f"Input file uploaded for {request.session_id}")
 
-        # Store session
-        sessions[request.session_id] = {
-            "context": context,
-            "page": page,
-            "frontend_url": request.frontend_url,
-            "agent_url": request.agent_url,
-            "created_at": time.time(),
-            "record_video": request.record_video,
-            "video_dir": request.video_dir,
-        }
-
+        sessions[request.session_id]["status"] = "active"
         return {
             "status": "success",
             "session_id": request.session_id,
@@ -262,10 +280,18 @@ async def start_session(request: StartSessionRequest):
 
     except Exception as e:
         logging.error(f"Error starting session {request.session_id}: {e}")
-        # Cleanup on error
-        if request.session_id in sessions:
-            await _close_session(request.session_id)
-        raise HTTPException(status_code=500, detail=str(e))
+
+        # Use centralized error handler
+        diagnostic_paths = await handle_error_and_cleanup(
+            sessions, request.session_id, e, "start_session"
+        )
+
+        # Format error message with diagnostic paths
+        error_detail = str(e)
+        if diagnostic_paths:
+            error_detail = f"{error_detail} (diagnostics: {diagnostic_paths})"
+
+        raise HTTPException(status_code=500, detail=error_detail)
 
 
 @app.post("/stop_session")
@@ -275,11 +301,10 @@ async def stop_session(request: StopSessionRequest):
         raise HTTPException(status_code=404, detail="Session not found")
 
     session = sessions[request.session_id]
-    video_path = None
-    final_video_path = None
 
     try:
         # Get video path before closing context (if recording is enabled)
+        video_path = None
         if session.get("record_video") and request.save_video:
             try:
                 page: Page = session["page"]
@@ -296,14 +321,19 @@ async def stop_session(request: StopSessionRequest):
         if "context" in session:
             await session["context"].close()
 
-        # Now save/move the video file after context closure
-        if session.get("record_video") and request.save_video and video_path:
+        # Save video file after context closure (if requested)
+        final_video_path = None
+        if video_path and os.path.exists(video_path):
             try:
-                final_video_path = await _save_video_after_context_close(
-                    str(video_path),
-                    request.session_id,
-                    session.get("video_dir", "session_videos"),
+                video_dir = session.get("video_dir", "session_videos")
+                os.makedirs(video_dir, exist_ok=True)
+
+                timestamp = int(time.time())
+                final_video_path = os.path.join(
+                    video_dir, f"{request.session_id}_{timestamp}.webm"
                 )
+                shutil.move(video_path, final_video_path)
+                logging.info(f"Video saved: {final_video_path}")
             except Exception as video_error:
                 logging.warning(
                     f"Video saving failed for {request.session_id}: {video_error}"
@@ -325,10 +355,17 @@ async def stop_session(request: StopSessionRequest):
 
     except Exception as e:
         logging.error(f"Error stopping session {request.session_id}: {e}")
-        # Ensure session is cleaned up even on error
-        if request.session_id in sessions:
-            del sessions[request.session_id]
-        raise HTTPException(status_code=500, detail=str(e))
+
+        # Use centralized error handler
+        diagnostic_paths = await handle_error_and_cleanup(
+            sessions, request.session_id, e, "stop_session"
+        )
+
+        error_detail = str(e)
+        if diagnostic_paths:
+            error_detail = f"{error_detail} (diagnostics: {diagnostic_paths})"
+
+        raise HTTPException(status_code=500, detail=error_detail)
 
 
 @app.post("/download_checkpoint")
@@ -341,19 +378,111 @@ async def download_checkpoint(request: SessionIdRequest):
     page: Page = session["page"]
 
     try:
+        # First, check if download button is available and enabled
+        logging.info(
+            f"Checking for download button availability for {request.session_id}..."
+        )
+        try:
+            # Check if button exists at all (even if disabled)
+            # Note: Button text includes filename like "Download Result: tmp7h7351tn.xlsx"
+            any_download_button = await page.query_selector(
+                'button:has-text("Download Result")'
+            )
+
+            if not any_download_button:
+                error_msg = "Download button not found on page. The session may not be properly initialized."
+                logging.error(f"{error_msg} for {request.session_id}")
+
+                # Take screenshot but keep session alive (user might fix the issue)
+                diagnostic_paths = await capture_error_screenshot(
+                    sessions, request.session_id, "download_button_not_found"
+                )
+
+                error_detail = error_msg
+                if diagnostic_paths:
+                    error_detail = f"{error_detail} (screenshot: {diagnostic_paths.get('screenshot')})"
+
+                raise HTTPException(status_code=400, detail=error_detail)
+
+            # Get button text and disabled state
+            button_text = await any_download_button.text_content()
+            is_disabled = await any_download_button.get_attribute("disabled")
+
+            logging.info(
+                f"Download button found for {request.session_id}. Text: '{button_text}', Disabled: {is_disabled}"
+            )
+
+            # Check if button is disabled (disabled attribute is present, even if empty string)
+            if is_disabled is not None:
+                error_msg = f"Download button is disabled. Make sure a query has completed successfully first. Button shows: '{button_text}'"
+                logging.warning(f"{error_msg} for {request.session_id}")
+
+                # Take screenshot but keep session alive (user might run query and retry)
+                diagnostic_paths = await capture_error_screenshot(
+                    sessions, request.session_id, "download_button_disabled"
+                )
+
+                error_detail = error_msg
+                if diagnostic_paths:
+                    error_detail = f"{error_detail} (screenshot: {diagnostic_paths.get('screenshot')})"
+
+                raise HTTPException(status_code=400, detail=error_detail)
+
+            logging.info(
+                f"Download button is available and enabled for {request.session_id}. Text: '{button_text}'"
+            )
+        except HTTPException:
+            # Re-raise HTTPException as-is
+            raise
+        except Exception as e:
+            logging.error(f"Download button not ready: {e}")
+
+            # Take screenshot but keep session alive (might be transient issue)
+            diagnostic_paths = await capture_error_screenshot(
+                sessions, request.session_id, "download_button_error"
+            )
+
+            error_detail = f"Download button not available. Make sure a query has completed successfully first. Error: {str(e)}"
+            if diagnostic_paths:
+                error_detail = (
+                    f"{error_detail} (screenshot: {diagnostic_paths.get('screenshot')})"
+                )
+
+            raise HTTPException(status_code=400, detail=error_detail)
+
         # Wait a moment to ensure download is ready
         await asyncio.sleep(1)
 
         # Set up download handling
-        async with page.expect_download() as download_info:
-            # Click download button
-            @page_retry
-            async def download_button_click():
-                await page.click('button:has-text("Download Result")')
+        try:
+            async with page.expect_download() as download_info:
+                # Click the enabled download button
+                # Note: We use "Download Result" to distinguish from "Download Snapshot" button
+                @page_retry
+                async def download_button_click():
+                    try:
+                        # The button text includes filename like "Download Result: tmp.xlsx"
+                        # We match on "Download Result" prefix and ensure it's not disabled
+                        await page.click(
+                            'button:has-text("Download Result"):not([disabled])',
+                            force=False,
+                        )
+                        logging.info(
+                            f"Successfully clicked download button for {request.session_id}"
+                        )
+                    except Exception as e:
+                        logging.error(f"Failed to click download button: {e}")
+                        raise
 
-            await download_button_click()
+                await download_button_click()
 
-        download = await download_info.value
+            download = await download_info.value
+        except Exception as e:
+            # Debug: Print all available buttons before cleanup
+            logging.error(f"Failed to download after clicking button: {e}")
+
+            # Re-raise the original exception
+            raise HTTPException(status_code=400, detail=f"Failed to download: {str(e)}")
 
         # Save to temporary file first (similar to spreadjs_env_runner.py approach)
         import tempfile
@@ -388,9 +517,24 @@ async def download_checkpoint(request: SessionIdRequest):
             if os.path.exists(temp_dir):
                 shutil.rmtree(temp_dir)
 
+    except HTTPException:
+        # Re-raise HTTPException as-is (400, 410, etc.)
+        raise
     except Exception as e:
         logging.error(f"Error downloading checkpoint for {request.session_id}: {e}")
-        raise HTTPException(status_code=500, detail=str(e))
+
+        # Take screenshot but keep session alive (download might work on retry)
+        diagnostic_paths = await capture_error_screenshot(
+            sessions, request.session_id, "download_general_error"
+        )
+
+        error_detail = str(e)
+        if diagnostic_paths:
+            error_detail = (
+                f"{error_detail} (screenshot: {diagnostic_paths.get('screenshot')})"
+            )
+
+        raise HTTPException(status_code=500, detail=error_detail)
 
 
 @app.post("/user_input")
@@ -514,70 +658,16 @@ async def user_input(request: UserInputRequest):
         raise HTTPException(status_code=500, detail=str(e))
 
 
-async def _save_video_after_context_close(
-    video_path: str, session_id: str, video_dir: str
-) -> Optional[str]:
-    """Save the recorded video with a meaningful filename after context closure"""
-    try:
-        if not video_path:
-            logging.warning("No video path provided")
-            return None
-
-        # Create a meaningful filename with timestamp
-        timestamp = time.strftime("%Y%m%d_%H%M%S")
-        video_filename = f"{session_id}_{timestamp}.webm"
-        final_video_path = os.path.join(video_dir, video_filename)
-
-        # Wait for video file to exist and be stable (context closure should have finalized it)
-        await _wait_for_video_stability(video_path, session_id)
-
-        # Move/rename the video file
-        if os.path.exists(video_path):
-            logging.info(f"Copying video file from {video_path} to {final_video_path}")
-            # do not use copy2, it will fail on cross-device moves when it tries to copy file metadata
-            shutil.copy(video_path, final_video_path)
-            logging.info(f"Video recording saved to {final_video_path}")
-            os.remove(video_path)
-            return final_video_path
-        else:
-            logging.warning(f"Video file not found at {video_path}")
-            return None
-
-    except Exception as e:
-        logging.error(f"Error saving video for {session_id}: {e}")
-        return None
-
-
-async def _wait_for_video_stability(video_path: str, session_id: str) -> None:
-    """Wait for video file to exist and be stable"""
-    last_size = 0
-    for _ in range(20):  # 20 attempts, 2 seconds each = 40 seconds max
-        if os.path.exists(video_path):
-            try:
-                # Check if file is accessible and has content
-                size = os.path.getsize(video_path)
-                logging.info(f"Video file size: {size} bytes, last size: {last_size}")
-                if size > 0 and size == last_size:
-                    logging.info(f"Video file ready ({size} bytes) for {session_id}")
-                    return
-                last_size = size
-            except OSError:
-                pass  # File might still be locked
-        else:
-            logging.warning(
-                f"Video file not found at {video_path} during the video stability check"
-            )
-            break
-
-        await asyncio.sleep(2)
-
-    logging.warning(f"Video file timeout after 40s for {session_id}")
-
-
 @app.get("/health")
 async def health():
-    """Health check endpoint"""
-    return {"status": "healthy", "active_sessions": len(sessions)}
+    """Health check endpoint - verifies browser is ready"""
+    global browser
+
+    return {
+        "status": "healthy",
+        "active_sessions": len(sessions),
+        "browser_connected": browser and browser.is_connected(),
+    }
 
 
 @app.get("/sessions")

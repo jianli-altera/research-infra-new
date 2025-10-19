@@ -35,64 +35,120 @@ def create(
         ),
     ] = None,
     port: Annotated[
-        int, typer.Option("--port", help="Service port for the sandbox")
+        int, typer.Option("--port", help="Service port for the VM")
     ] = 8000,
     timeout: Annotated[
-        int, typer.Option("--timeout", help="Timeout for the sandbox in seconds")
+        int, typer.Option("--timeout", help="Timeout for the VM in seconds")
     ] = 600,
-    cpu: Annotated[int, typer.Option("--cpu", help="CPU for the sandbox")] = 1,
+    cpu: Annotated[int, typer.Option("--cpu", help="CPU for the VM")] = 1,
     memory: Annotated[
-        int, typer.Option("--memory", help="Memory for the sandbox in MB")
+        int, typer.Option("--memory", help="Memory for the VM in MB")
     ] = 1024,
-    api_url: Annotated[
-        str, typer.Option("--api-url", help="Spreadsheet API URL")
-    ] = "https://pr-403.shortcut.ai",
-    agent_url: Annotated[
-        str, typer.Option("--agent-url", help="Agent server/proxy API URL")
-    ] = "https://longcut-xkfx.onrender.com/",
 ):
     """
-    Create a new session via Session API.
+    Create a Modal VM (infrastructure only).
 
-    Returns tunnel URL, sandbox ID, sandbox name, and session details.
+    This creates the VM and waits for it to be healthy,
+    but does NOT start a browser session inside.
+
+    Use 'start' command to initialize a browser session after creation.
     """
     # Generate session ID if not provided
     if not session_id:
         session_id = f"session-{uuid.uuid4().hex[:8]}"
 
-    typer.echo(f"[INFO] Creating session via API: {SESSION_API_URL}")
+    typer.echo(f"[INFO] Creating VM via API: {SESSION_API_URL}")
     typer.echo(f"[INFO] Session ID: {session_id}")
 
     try:
         with httpx.Client(timeout=120.0) as client:
-            # Create session
+            # Create VM
             response = client.post(
-                f"{SESSION_API_URL}/sessions",
+                f"{SESSION_API_URL}/vms",
                 json={
                     "session_id": session_id,
                     "port": port,
                     "timeout": timeout,
                     "cpu": cpu,
                     "memory": memory,
-                    "api_url": api_url,
-                    "agent_url": agent_url,
                 },
             )
             response.raise_for_status()
             result = response.json()
 
         typer.echo("\n" + "=" * 60)
-        typer.echo("✓ Session created successfully!")
+        typer.echo("✓ VM created successfully!")
         typer.echo("=" * 60)
-        typer.echo(f"Session ID:    {result['session_id']}")
-        typer.echo(f"Sandbox ID:    {result['sandbox_id']}")
-        typer.echo(f"Sandbox Name:  {result['sandbox_name']}")
+        typer.echo(f"VM ID:         {result['vm_id']}")
+        typer.echo(f"VM Name:       {result['vm_name']}")
         typer.echo(f"Tunnel URL:    {result['tunnel_url']}")
-        typer.echo(f"Status:        {result['status']}")
         typer.echo(f"Port:          {result['port']}")
         if result.get("is_healthy") is not None:
             health = "✓ Healthy" if result["is_healthy"] else "✗ Not Healthy"
             typer.echo(f"Health:        {health}")
+        typer.echo(f"Created At:    {result['created_at']}")
+        typer.echo("=" * 60)
+        typer.echo(f"\nNext: Use 'start {session_id}' to initialize a browser session")
+
+        return result
+
+    except httpx.HTTPStatusError as e:
+        typer.echo(f"[ERROR] HTTP error: {e}", err=True)
+        typer.echo(f"Response: {e.response.text}", err=True)
+        raise typer.Exit(code=1)
+    except Exception as e:
+        typer.echo(f"[ERROR] Failed to create VM: {e}", err=True)
+        raise typer.Exit(code=1)
+
+
+@app.command()
+def start(
+    session_id: Annotated[str, typer.Argument(help="Session ID to start")],
+    tunnel_url: Annotated[str, typer.Argument(help="VM tunnel URL")],
+    input_file_uri: Annotated[
+        str,
+        typer.Option("--input-file", help="Initial file URI to load"),
+    ] = "",
+    api_url: Annotated[
+        str, typer.Option("--api-url", help="Spreadsheet API URL")
+    ] = "https://pr-403.shortcut.ai",
+    agent_url: Annotated[
+        str, typer.Option("--agent-url", help="Agent server/proxy API URL")
+    ] = "https://longcut-xkfx.onrender.com/",
+    record_video: Annotated[
+        bool, typer.Option("--record-video", help="Record video of the session")
+    ] = False,
+):
+    """
+    Start a browser session in an existing VM.
+
+    Calls the VM's /start_session endpoint to initialize the browser.
+    """
+    typer.echo(f"[INFO] Starting session: {session_id}")
+    typer.echo(f"[INFO] VM URL: {tunnel_url}")
+
+    try:
+        with httpx.Client(timeout=120.0) as client:
+            # Call VM's /start_session endpoint
+            response = client.post(
+                f"{tunnel_url}/start_session",
+                json={
+                    "session_id": session_id,
+                    "input_file_uri": input_file_uri,
+                    "frontend_url": api_url,
+                    "agent_url": agent_url,
+                    "record_video": record_video,
+                    "video_dir": "session_videos",
+                },
+            )
+            response.raise_for_status()
+            result = response.json()
+
+        typer.echo("\n" + "=" * 60)
+        typer.echo("✓ Session started successfully!")
+        typer.echo("=" * 60)
+        typer.echo(f"Status:        {result.get('status', 'N/A')}")
+        typer.echo(f"Message:       {result.get('message', 'N/A')}")
         typer.echo("=" * 60)
 
         return result
@@ -102,7 +158,7 @@ def create(
         typer.echo(f"Response: {e.response.text}", err=True)
         raise typer.Exit(code=1)
     except Exception as e:
-        typer.echo(f"[ERROR] Failed to create session: {e}", err=True)
+        typer.echo(f"[ERROR] Failed to start session: {e}", err=True)
         raise typer.Exit(code=1)
 
 
@@ -128,8 +184,7 @@ def check(
         typer.echo("Session Status")
         typer.echo("=" * 60)
         typer.echo(f"Session ID:    {result['session_id']}")
-        typer.echo(f"Sandbox ID:    {result['sandbox_id']}")
-        typer.echo(f"Sandbox Name:  {result.get('sandbox_name', 'N/A')}")
+        typer.echo(f"VM ID:         {result.get('vm_id', 'N/A')}")
         typer.echo(f"Status:        {result['status']}")
         typer.echo(f"Tunnel URL:    {result.get('tunnel_url', 'N/A')}")
         typer.echo(f"Port:          {result.get('port', 'N/A')}")
@@ -190,7 +245,7 @@ def list():
 
                 typer.echo(f"\n{status_icon} {session['session_id']}")
                 typer.echo(f"  Status: {session['status']}{health}")
-                typer.echo(f"  Sandbox ID: {session.get('sandbox_id', 'N/A')}")
+                typer.echo(f"  VM ID: {session.get('vm_id', 'N/A')}")
                 typer.echo(f"  Tunnel: {session.get('tunnel_url', 'N/A')}")
 
         typer.echo("=" * 60)
