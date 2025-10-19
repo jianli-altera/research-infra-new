@@ -211,7 +211,7 @@ async def list_benchmark_runs_light(hours: int = 48):
                 # Only runs that are not completed or failed are considered cancelled if there are any cancelled functions
                 total_tasks = db_run.get("total_tasks", 0)
                 completed_tasks = db_run.get("completed_programmatic", 0)
-                verifying_tasks = db_run.get("completed_stage1", 0)
+                verifying_tasks = db_run.get("completed_stage1", 0) - completed_tasks
                 failed_tasks = db_run.get("failed_stage1", 0)
 
                 # Base running count is total minus completed and failed
@@ -275,9 +275,11 @@ async def list_benchmark_runs_light(hours: int = 48):
                 completed_runs = db_run.get("completed_programmatic", 0)
                 failed_runs = db_run.get("failed_stage1", 0)
 
+                # Calculate verifying runs as those that completed stage1 but not programmatic
+                completed_stage1 = db_run.get("completed_stage1", 0)
+                verifying_runs = completed_stage1 - completed_runs
+
                 # Base running count is total minus completed, failed, and verifying
-                # Match individual run endpoint logic exactly
-                verifying_runs = db_run.get("completed_stage1", 0)
                 base_running = max(
                     0, total_runs - completed_runs - failed_runs - verifying_runs
                 )
@@ -299,11 +301,11 @@ async def list_benchmark_runs_light(hours: int = 48):
                     "total_runs": total_runs,
                     "total_vals": completed_runs
                     * db_run.get("expected_verifications_per_task", 0),
-                    "completed_runs": verifying_runs,
+                    "completed_runs": completed_runs,
                     "failed_runs": failed_runs,
                     "running_runs": running_runs,
                     "cancelled_runs": cancelled_count,
-                    "verifying_runs": 0,
+                    "verifying_runs": verifying_runs,
                     "status_counts": {
                         "SUCCESS": completed_runs,
                         "FAILED": failed_runs,
@@ -853,7 +855,7 @@ async def get_benchmark_run(
 
             total_tasks = status.get("total_tasks", 0)
             completed_tasks = status.get("completed_programmatic", 0)
-            verifying_tasks = status.get("completed_stage1", 0)
+            verifying_tasks = status.get("completed_stage1", 0) - completed_tasks
             failed_tasks = status.get("failed_stage1", 0)
 
             # Base running count is total minus completed and failed
