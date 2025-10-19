@@ -9,7 +9,9 @@ web_app.add_middleware(
     CORSMiddleware,
     allow_origins=[
         "http://localhost:3000",
+        "https://localhost:3000",  # SpreadJS frontend use https locally
         "http://localhost:8000",
+        "https://localhost:8000",
         "https://tryshortcut.ai",
         "https://staging.tryshortcut.ai",
         "https://www.tryshortcut.ai",
