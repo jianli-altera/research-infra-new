@@ -1221,36 +1221,52 @@ export const BenchmarkRunsList = memo(function BenchmarkRunsList({
   };
 
   // Filter runs based on search, username, and type
-  const filteredRuns = runs.filter((run) => {
-    // Search filter
-    if (searchFilter) {
-      const searchLower = searchFilter.toLowerCase();
-      const runId = run.id || (run as any).run_id || (run as any).benchmark_id || '';
+  // Use useMemo to recompute when runs data or filters change
+  const filteredRuns = useMemo(() => {
+    return runs.filter((run) => {
+      // Search filter
+      if (searchFilter) {
+        const searchLower = searchFilter.toLowerCase();
+        const runId = run.id || (run as any).run_id || (run as any).benchmark_id || '';
 
-      const matchesSearch =
-        runId.toLowerCase().includes(searchLower) ||
-        run.groups?.some(
-          (group) =>
-            group.id?.toLowerCase().includes(searchLower) ||
-            group.items?.some((item) => item.id?.toLowerCase().includes(searchLower))
-        );
+        // Check if run ID matches
+        const runIdMatches = runId.toLowerCase().includes(searchLower);
 
-      if (!matchesSearch) return false;
-    }
+        // Check if any group or item IDs match (only if full data is loaded)
+        // If groups are empty or only have summary data, skip this check to allow the run to show
+        const hasFullData =
+          run.groups &&
+          run.groups.length > 0 &&
+          run.groups.some((g) => g.items && g.items.length > 0);
+        const groupsMatch = hasFullData
+          ? run.groups?.some(
+              (group) =>
+                group.id?.toLowerCase().includes(searchLower) ||
+                group.items?.some((item) => item.id?.toLowerCase().includes(searchLower))
+            )
+          : false;
 
-    // Username filter
-    if (usernameFilter) {
-      const runUsername = run.meta?.username || '';
-      if (runUsername !== usernameFilter) return false;
-    }
+        // Match if run ID matches OR if groups match (when full data is available)
+        // If no full data is loaded yet, only match on run ID
+        const matchesSearch = runIdMatches || groupsMatch;
 
-    // Type filter
-    if (typeFilter) {
-      if (run.kind !== typeFilter) return false;
-    }
+        if (!matchesSearch) return false;
+      }
 
-    return true;
-  });
+      // Username filter
+      if (usernameFilter) {
+        const runUsername = run.meta?.username || '';
+        if (runUsername !== usernameFilter) return false;
+      }
+
+      // Type filter
+      if (typeFilter) {
+        if (run.kind !== typeFilter) return false;
+      }
+
+      return true;
+    });
+  }, [runs, searchFilter, usernameFilter, typeFilter]);
 
   return (
     <Card className="mt-6">

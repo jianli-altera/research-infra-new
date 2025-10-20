@@ -776,9 +776,10 @@ const ConsistentUnifiedCard = memo(function ConsistentUnifiedCard({
                       await fetchBenchmarkGradings(run.id);
                     } catch (error) {
                       console.error('Failed to load additional details:', error);
-                      // Set error state for user feedback
+                      // Set error state for user feedback with more specific message
+                      const errorMessage = error instanceof Error ? error.message : 'Unknown error';
                       setLoadError(
-                        `Failed to load details for run ${run.id}. This may be because the run has no successful items or the run data is not available.`
+                        `Failed to load details for run ${run.id}. Error: ${errorMessage}. This may be because the run has no successful items or the run data is not available.`
                       );
                     } finally {
                       setIsLoadingFullData(false);
@@ -878,7 +879,8 @@ const ConsistentUnifiedCard = memo(function ConsistentUnifiedCard({
           {/* Consistent task groups display */}
           {run.groups.length === 0 ? (
             <div className="p-1 text-xs text-gray-500 italic">
-              No task data available yet. The benchmark may still be initializing.
+              No task data available yet. The benchmark may still be initializing, or you may need
+              to click "View Details" again to load the full data.
             </div>
           ) : null}
           {run.groups.map((taskGroup) => {
