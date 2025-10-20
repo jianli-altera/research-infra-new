@@ -45,10 +45,10 @@ queue_list=$(modal queue list --env "$MODAL_ENV" --json 2>/dev/null || echo "[]"
 
 if command -v jq &> /dev/null; then
     # If jq is available, use it to parse JSON
-    matching_queues=$(echo "$queue_list" | jq -r ".[] | select(.name | contains(\"$queue_pattern\")) | .name" 2>/dev/null)
+    matching_queues=$(echo "$queue_list" | jq -r ".[] | select(.Name | contains(\"$queue_pattern\")) | .Name" 2>/dev/null)
 else
     # Fallback: use grep to find queue names (less reliable but works without jq)
-    matching_queues=$(echo "$queue_list" | grep -o "\"name\":[[:space:]]*\"[^\"]*$queue_pattern[^\"]*\"" | grep -o "\"$queue_pattern[^\"]*\"" | tr -d '"' || echo "")
+    matching_queues=$(echo "$queue_list" | grep -o "\"Name\":[[:space:]]*\"[^\"]*$queue_pattern[^\"]*\"" | grep -o "\"$queue_pattern[^\"]*\"" | tr -d '"' || echo "")
 fi
 
 if [ -z "$matching_queues" ]; then
