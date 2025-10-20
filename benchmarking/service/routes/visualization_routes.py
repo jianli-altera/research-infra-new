@@ -275,3 +275,17 @@ async def stream_modal_function_details():
             "X-Accel-Buffering": "no",  # Disable buffering in nginx
         },
     )
+
+
+@visualization_router.get("/modal-url")
+async def get_modal_url_endpoint():
+    """
+    Return the URL of the Modal app.
+
+    Returns:
+        JSON dict with the Modal app URL
+    """
+    from benchmarking.service.main import get_modal_url
+
+    url = get_modal_url()
+    return JSONResponse(content={"modal_url": url})

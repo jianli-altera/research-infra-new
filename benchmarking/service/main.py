@@ -12,10 +12,6 @@ from urllib.parse import urlparse
 
 import boto3
 import modal
-
-# Ocean SDK imports for writing executions and verifications
-from fundamental_ocean import Ocean
-from fundamental_ocean.models import AgentTrace, BenchmarkExecution
 from modal import current_function_call_id
 
 from benchmarking.service.constants import (
@@ -24,6 +20,10 @@ from benchmarking.service.constants import (
 )
 from benchmarking.service.database import BenchmarkDatabase, safe_track_benchmark
 from benchmarking.type.event import LongcutRunDefinition, TaskDefinition
+
+# Ocean SDK imports for writing executions and verifications
+from fundamental_ocean import Ocean
+from fundamental_ocean.models import AgentTrace, BenchmarkExecution
 
 logging.basicConfig(
     level=logging.INFO,
@@ -247,10 +247,44 @@ async def process_golden_diff_for_task_impl(task_id: str) -> dict:
 
 
 def get_modal_url():
-    return (
-        f"https://modal.com/apps/shortcut/longdev/deployed/benchmark-service"
-        f"?fcId={current_function_call_id()}&activeTab=logs"
-    )
+    """Get the Modal URL for the current function call.
+
+    Uses Modal environment variables to dynamically construct the URL.
+    The URL format is: https://modal.com/apps/{workspace}/{environment}/{app_id}
+    """
+    # https://modal.com/docs/guide/environment_variables#function-runtime-environment-variables
+    environment = os.getenv("MODAL_ENVIRONMENT", "longdev")
+    workspace = "shortcut"
+    app_id = None
+
+    # Try to get the actual app ID by looking up the deployed app
+    # https://modal.com/docs/reference/modal.App#lookup
+    try:
+        deployed_app = modal.App.lookup(
+            SHORTCUT_RUNNER_APP_NAME,
+            environment_name=environment
+        )
+        app_id = deployed_app.app_id
+        logger.info(f"Successfully looked up app_id: {app_id}")
+    except Exception as e:
+        logger.warning(f"Could not lookup app by name: {e}")
+
+    logger.info(f"current_function_call_id: {current_function_call_id()}")
+    logger.info(f"app_id: {app_id}")
+
+    if app_id:
+        # Use the app ID in the URL (persistent even if app is deleted)
+        return (
+            f"https://modal.com/apps/{workspace}/{environment}/{app_id}"
+            f"?fcId={current_function_call_id()}&activeTab=logs"
+        )
+    else:
+        # Fallback to app name if app ID is not available
+        logger.debug("Using app name fallback URL")
+        return (
+            f"https://modal.com/apps/{workspace}/{environment}/deployed/{SHORTCUT_RUNNER_APP_NAME}"
+            f"?fcId={current_function_call_id()}&activeTab=logs"
+        )
 
 
 async def run_shortcut_impl(
