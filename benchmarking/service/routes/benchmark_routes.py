@@ -211,8 +211,9 @@ async def list_benchmark_runs_light(hours: int = 48):
                 # Only runs that are not completed or failed are considered cancelled if there are any cancelled functions
                 total_tasks = db_run.get("total_tasks", 0)
                 completed_tasks = db_run.get("completed_programmatic", 0)
-                verifying_tasks = db_run.get("completed_stage1", 0) - completed_tasks
+                completed_stage1 = db_run.get("completed_stage1", 0)
                 failed_tasks = db_run.get("failed_stage1", 0)
+                verifying_tasks = total_tasks - completed_stage1 - failed_tasks
 
                 # Base running count is total minus completed and failed
                 base_running = max(
@@ -221,7 +222,8 @@ async def list_benchmark_runs_light(hours: int = 48):
 
                 if cancelled_count > 0:
                     running_tasks = 0
-                    cancelled_count = base_running
+                    cancelled_count = max(base_running, verifying_tasks)
+                    verifying_tasks = 0
                 else:
                     running_tasks = base_running
                     cancelled_count = 0
@@ -234,7 +236,7 @@ async def list_benchmark_runs_light(hours: int = 48):
                     "pr_link": "",  # Not stored in database
                     "agent_commit_id": db_run.get("agent_commit_id", ""),
                     "total_tasks": total_tasks,
-                    "completed_tasks": completed_tasks,
+                    "completed_tasks": completed_stage1,
                     "failed_tasks": failed_tasks,
                     "running_tasks": running_tasks,
                     "cancelled_tasks": cancelled_count,
@@ -277,17 +279,18 @@ async def list_benchmark_runs_light(hours: int = 48):
 
                 # Calculate verifying runs as those that completed stage1 but not programmatic
                 completed_stage1 = db_run.get("completed_stage1", 0)
-                verifying_runs = completed_stage1 - completed_runs
+                verifying_runs = total_runs - completed_stage1 - failed_runs
 
                 # Base running count is total minus completed, failed, and verifying
                 base_running = max(
-                    0, total_runs - completed_runs - failed_runs - verifying_runs
+                    0, total_runs - completed_stage1 - failed_runs - verifying_runs
                 )
 
                 # Match individual run endpoint logic for cancelled count
                 if cancelled_count > 0:
                     running_runs = 0
-                    cancelled_count = base_running
+                    cancelled_count = max(base_running, verifying_runs)
+                    verifying_runs = 0
                 else:
                     running_runs = base_running
                     cancelled_count = 0
@@ -301,7 +304,7 @@ async def list_benchmark_runs_light(hours: int = 48):
                     "total_runs": total_runs,
                     "total_vals": completed_runs
                     * db_run.get("expected_verifications_per_task", 0),
-                    "completed_runs": completed_runs,
+                    "completed_runs": completed_stage1,
                     "failed_runs": failed_runs,
                     "running_runs": running_runs,
                     "cancelled_runs": cancelled_count,
