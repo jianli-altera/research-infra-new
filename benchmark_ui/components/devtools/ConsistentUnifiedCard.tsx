@@ -253,8 +253,8 @@ const ConsistentUnifiedCard = memo(function ConsistentUnifiedCard({
   availableTests: TestCase[];
   gradingData: Map<string, any>;
   setGradingData: React.Dispatch<React.SetStateAction<Map<string, any>>>;
-  onLoadFullData?: (runId: string) => Promise<void>;
-  onLoadProgrammaticScores?: (runId: string) => Promise<void>;
+  onLoadFullData?: (runId: string) => Promise<UnifiedRun | null>;
+  onLoadProgrammaticScores?: (runId: string, updatedRun?: UnifiedRun | null) => Promise<void>;
   loadingProgrammaticScores?: Set<string>;
   userEmail?: string;
   onReverifyRun?: (runId: string) => void;
@@ -760,13 +760,14 @@ const ConsistentUnifiedCard = memo(function ConsistentUnifiedCard({
                     setIsLoadingFullData(true);
                     try {
                       // Load full data if needed
+                      let updatedRun: UnifiedRun | null = null;
                       if (onLoadFullData) {
-                        await onLoadFullData(run.id);
+                        updatedRun = await onLoadFullData(run.id);
                       }
 
                       // Load programmatic scores on demand
                       if (onLoadProgrammaticScores) {
-                        await onLoadProgrammaticScores(run.id);
+                        await onLoadProgrammaticScores(run.id, updatedRun);
                       }
 
                       // Load agentic analyses on demand

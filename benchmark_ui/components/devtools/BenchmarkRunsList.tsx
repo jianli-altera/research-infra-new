@@ -1108,8 +1108,8 @@ interface BenchmarkRunsListProps {
   searchFilter: string;
   onSearchChange: (value: string) => void;
   availableTests: TestCase[];
-  onLoadFullData?: (runId: string) => Promise<void>;
-  onLoadProgrammaticScores?: (runId: string) => Promise<void>;
+  onLoadFullData?: (runId: string) => Promise<UnifiedRun | null>;
+  onLoadProgrammaticScores?: (runId: string, updatedRun?: UnifiedRun | null) => Promise<void>;
   loadingProgrammaticScores?: Set<string>;
   userEmail?: string;
   onReverifyRun?: (runId: string, targetUrl?: string) => Promise<void>;

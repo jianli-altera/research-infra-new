@@ -134,7 +134,7 @@ export const BenchmarkDashboard = memo(function BenchmarkDashboard({
 
       if (response.ok) {
         const data = await response.json();
-        return data.task_groups || [];
+        return data;
       } else if (response.status === 404) {
         console.warn(`Longcut benchmark ${benchmarkId} not found (404)`);
       } else {
@@ -145,7 +145,7 @@ export const BenchmarkDashboard = memo(function BenchmarkDashboard({
     } catch (e) {
       console.error('Failed to fetch Longcut details:', e);
     }
-    return [];
+    return null;
   };
 
   // Helper to fetch programmatic scores for Longcut
@@ -171,7 +171,7 @@ export const BenchmarkDashboard = memo(function BenchmarkDashboard({
   };
 
   // Function to handle on-demand loading of additional details
-  const loadFullDataIfNeeded = async (runId: string) => {
+  const loadFullDataIfNeeded = async (runId: string): Promise<UnifiedRun | null> => {
     const run = initialRuns.find((r) => {
       // Check both Shortcut (run_id) and Longcut (benchmark_id) runs
       return (
@@ -184,34 +184,65 @@ export const BenchmarkDashboard = memo(function BenchmarkDashboard({
         ('tasks' in run && run.tasks && run.tasks.length > 0) ||
         ('task_groups' in run && run.task_groups && run.task_groups.length > 0);
       if (!hasFullData) {
-        const updatedRun = await onFetchSpecificRun(runId);
-        if (updatedRun) {
-          // Update the runs state with the new data
-          setRuns((prevRuns) => prevRuns.map((r) => (r.id === runId ? adaptRun(updatedRun) : r)));
+        if ('benchmark_id' in run) {
+          // For longcut runs, use fetchLongcutDetails
+          const longcutData = await fetchLongcutDetails(run.benchmark_id);
+          if (longcutData && longcutData.task_groups && longcutData.task_groups.length > 0) {
+            // Create updated run with task groups
+            const updatedRun = {
+              ...run,
+              task_groups: longcutData.task_groups,
+              average_programmatic_score: longcutData.average_programmatic_score
+            };
+            const adaptedRun = adaptRun(updatedRun);
+            setRuns((prevRuns) => {
+              const newRuns = prevRuns.map((r) => (r.id === runId ? adaptedRun : r));
+              return newRuns;
+            });
+            return adaptedRun;
+          } else {
+            return null;
+          }
+        } else {
+          // For shortcut runs, use the original method
+          const updatedRun = await onFetchSpecificRun(runId);
+          if (updatedRun) {
+            const adaptedRun = adaptRun(updatedRun);
+            setRuns((prevRuns) => prevRuns.map((r) => (r.id === runId ? adaptedRun : r)));
+            return adaptedRun;
+          }
+          return null;
         }
       } else {
-        // Run already has full data, no need to fetch
+        return runs.find((r) => r.id === runId) || null;
       }
     } else {
       const updatedRun = await onFetchSpecificRun(runId);
       if (updatedRun) {
+        const adaptedRun = adaptRun(updatedRun);
         // Add the new run to the runs state
         setRuns((prevRuns) => {
-          const newUnifiedRun = adaptRun(updatedRun);
           // Check if it already exists
-          const exists = prevRuns.some((r) => r.id === newUnifiedRun.id);
+          const exists = prevRuns.some((r) => r.id === adaptedRun.id);
           if (exists) {
-            return prevRuns.map((r) => (r.id === newUnifiedRun.id ? newUnifiedRun : r));
+            return prevRuns.map((r) => (r.id === adaptedRun.id ? adaptedRun : r));
           } else {
-            return [...prevRuns, newUnifiedRun];
+            return [...prevRuns, adaptedRun];
           }
         });
+        return adaptedRun;
       }
+      return null;
     }
   };
 
   // Function to load programmatic scores on demand when user clicks "View Details"
-  const loadProgrammaticScoresForRun = async (runId: string) => {
+  // IMPORTANT: For longcut runs, this function depends on loadFullDataIfNeeded having already
+  // been called to fetch task_groups via the longcut-details API.
+  const loadProgrammaticScoresForRun = async (
+    runId: string,
+    updatedRun?: UnifiedRun | null
+  ): Promise<void> => {
     // Check if already loading or already loaded
     if (loadingProgrammaticScores.has(runId)) {
       return;
@@ -234,7 +265,7 @@ export const BenchmarkDashboard = memo(function BenchmarkDashboard({
 
     setLoadingProgrammaticScores((prev) => new Set(prev).add(runId));
 
-    // Find the original run to determine if it's a Longcut or Shortcut run
+    let currentRun = updatedRun || runs.find((r) => r.id === runId);
     let originalRun = initialRuns.find(
       (r) =>
         ('run_id' in r && r.run_id === runId) || ('benchmark_id' in r && r.benchmark_id === runId)
@@ -290,40 +321,12 @@ export const BenchmarkDashboard = memo(function BenchmarkDashboard({
         ) {
           return;
         }
+        // For longcut runs, we should ONLY use currentRun.groups (from loadFullDataIfNeeded)
+        const hasTaskGroups = currentRun && currentRun.groups && currentRun.groups.length > 0;
 
-        // Ensure we have task groups loaded - fetch if not present
-        if (!longcutRun.task_groups || longcutRun.task_groups.length === 0) {
-          const taskGroups = await fetchLongcutDetails(longcutRun.benchmark_id);
-          if (taskGroups.length === 0) {
-            console.error(`No task groups found for Longcut benchmark: ${longcutRun.benchmark_id}`);
-            return;
-          }
-          longcutRun.task_groups = taskGroups;
-        }
-
-        // Get all individual run IDs from the task groups
-        const individualRunIds: string[] = [];
-        if (longcutRun.task_groups) {
-          longcutRun.task_groups.forEach((taskGroup, groupIndex) => {
-            if (taskGroup.runs) {
-              taskGroup.runs.forEach((run, runIndex) => {
-                if (run.run_id) {
-                  individualRunIds.push(run.run_id);
-                } else {
-                  console.warn(`Run ${runIndex} in group ${groupIndex} missing run_id:`, run);
-                }
-              });
-            } else {
-              console.warn(`Task group ${groupIndex} has no runs property:`, taskGroup);
-            }
-          });
-        } else {
-          console.warn(`Longcut run has no task_groups:`, longcutRun);
-        }
-
-        if (individualRunIds.length === 0) {
-          console.warn(
-            `No individual runs found for Longcut benchmark: ${longcutRun.benchmark_id}`
+        if (!hasTaskGroups) {
+          console.error(
+            `No task groups found for Longcut benchmark: ${longcutRun.benchmark_id}. This should have been loaded by loadFullDataIfNeeded.`
           );
           return;
         }
