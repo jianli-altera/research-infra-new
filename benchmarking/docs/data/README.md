@@ -7,10 +7,10 @@ The benchmarking system uses a **three-tier storage architecture** for different
 ### 1. PostgreSQL (`service/database.py`)
 **Purpose**: Operational data, fast queries, task management
 
-**Tables**:
-- `test_cases` - Task definitions, golden files, verification scripts
-- `programmatic_scores` - Verification results (0-10 scores)
-- `benchmark_runs` - Progress tracking with atomic counters
+**Tables** (see [schemas.md](schemas.md) for full definitions):
+- [`benchmark_test_cases`](schemas.md#benchmark_test_cases) - Task definitions, golden files, verification scripts
+- [`benchmark_programmatic_scores`](schemas.md#benchmark_programmatic_scores) - Verification results (0-10 scores)
+- [`benchmark_runs`](schemas.md#benchmark_runs) - Progress tracking with atomic counters
 
 **Access**: Via `BenchmarkDatabase()` class using Modal RPC
 
@@ -142,6 +142,7 @@ is_complete = os.path.exists(f"/data/task/{request_id}/task_{task_id}/done")
 
 ## Important Files
 
+**Database schemas**: [schemas.md](schemas.md) - PostgreSQL table definitions
 **Core models**: `type/event.py` - `TaskDefinition`, `ScoreDataPoint`, `ShortcutRunnerResult`
 **Database client**: `service/database.py` - `BenchmarkDatabase` class
 **Execution**: `service/main.py` - `run_shortcut_impl()`, `run_verification_impl()`

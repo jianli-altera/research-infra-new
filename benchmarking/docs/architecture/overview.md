@@ -46,7 +46,9 @@ PostgreSQL (test cases, runs, scores, grading)
 
 ## Data Storage
 
-**PostgreSQL**: test_cases, benchmark_runs, programmatic_scores (backend); benchmark_grading (frontend via Next.js)
+**PostgreSQL**: benchmark_test_cases, benchmark_runs, benchmark_programmatic_scores (backend); benchmark_grading (frontend via Next.js)
+
+See [../data/schemas.md](../data/schemas.md) for complete database schema definitions.
 
 **GCS** (`/data` mount):
 - `/data/task/{request_id}/task_{task_id}/` - Shortcut outputs, videos, verifications

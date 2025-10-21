@@ -27,19 +27,12 @@ How benchmark tasks are defined, stored, and accessed.
 
 ## Storage Locations
 
-### PostgreSQL (`test_cases` table)
+### PostgreSQL ([`benchmark_test_cases`](schemas.md#benchmark_test_cases) table)
 **Purpose**: Operational storage, fast queries
 
-**Schema**:
-- `task_id` (primary key)
-- `user_query` (task description)
-- `tags` (array)
-- `input_file`, `golden_file` (file paths)
-- `golden_query`, `golden_diff`
-- `verification_script_path`
-- `extracted_ranges` (cached cell ranges)
-- `golden_query_hash` (cache invalidation)
-- `metadata` (JSON)
+**Schema**: See [schemas.md](schemas.md#benchmark_test_cases) for the complete table definition with all fields and indices.
+
+**Key fields**: task_id, user_query, golden_query, golden_diff, tags, verification_script_path, initial_file, reference_file, golden_query_hash, extracted_ranges, metadata
 
 **Access**:
 - `database.py::create_test_case()`

@@ -42,11 +42,10 @@ Defined in `programmatic_verification/verifier_models.py`:
 
 ## Score Storage
 
-### PostgreSQL (`programmatic_scores` table)
-```
-score_id, task_id, request_id, trial_number, score, verification_type,
-timestamp, model, execution_time_ms, annotated_output_file, metadata
-```
+### PostgreSQL ([`benchmark_programmatic_scores`](schemas.md#benchmark_programmatic_scores) table)
+See [schemas.md](schemas.md#benchmark_programmatic_scores) for the complete table definition.
+
+**Key fields**: score, original_task_id, run_id, trial_number, verification_type, timestamp, model, execution_time_ms, annotated_output_file, metadata
 
 **Write**: `database.py::save_programmatic_score()`
 **Read**: `database.py::get_programmatic_scores(run_id=...)`
@@ -130,7 +129,7 @@ verifications/
 
 ## Progress Tracking
 
-**Atomic counters** in `benchmark_runs` table:
+**Atomic counters** in [`benchmark_runs`](schemas.md#benchmark_runs) table (see [schemas.md](schemas.md#benchmark_runs) for full definition):
 - `completed_stage1` - Executions finished
 - `failed_stage1` - Executions failed
 - `completed_verifications` - AI verifications finished
