@@ -6,6 +6,7 @@ from typing import Any, Dict, Optional
 
 from fundamental_ocean.core.config import OceanConfig
 from fundamental_ocean.db.analyses import ExecutionAnalysisQueries
+from fundamental_ocean.db.benchmark_runs import BenchmarkRunQueries
 from fundamental_ocean.db.database import Database
 from fundamental_ocean.db.executions import ExecutionQueries
 from fundamental_ocean.db.repodata import RepoDataQueries
@@ -42,6 +43,7 @@ class Ocean:
         self._tasks = None
         self._verifications = None
         self._analyses = None
+        self._benchmark_runs = None
         self._process = None
         self._manifests = None
         self._repodata = None
@@ -145,6 +147,23 @@ class Ocean:
         if self._repodata is None:
             self._repodata = RepoDataQueries(self.db)
         return self._repodata
+
+    @property
+    def benchmark_runs(self) -> BenchmarkRunQueries:
+        """Get benchmark run query interface (Layer 2).
+
+        Returns:
+            BenchmarkRunQueries instance for querying benchmark runs
+
+        Example:
+            runs = ocean.benchmark_runs.list(
+                benchmark_type="shortcut",
+                status="running"
+            )
+        """
+        if self._benchmark_runs is None:
+            self._benchmark_runs = BenchmarkRunQueries(self.db)
+        return self._benchmark_runs
 
     @property
     def manifests(self) -> ManifestInterface:

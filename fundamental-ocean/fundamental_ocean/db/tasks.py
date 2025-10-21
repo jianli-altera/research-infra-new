@@ -155,6 +155,214 @@ class TaskQueries:
         results = self.query(task_id=task_id, limit=1)
         return results[0] if results else None
 
+    def query_by_tags(
+        self,
+        *,
+        tags: List[str],
+        require_all: bool = False,
+        task_id: Optional[str] = None,
+        source: Optional[str] = None,
+        split: Optional[str] = None,
+        limit: Optional[int] = None,
+        download_files: bool = False,
+        output_dir: Optional[str] = None,
+    ) -> List[TaskResponse]:
+        """Query benchmark tasks by tags.
+
+        Args:
+            tags: List of tags to filter by
+            require_all: If True, task must have ALL tags (AND logic).
+                        If False, task must have ANY tag (OR logic).
+            task_id: Filter by specific task ID
+            source: Filter by source (e.g., "longcut", "shortcut")
+            split: Filter by data split ("train", "test", "val")
+            limit: Maximum number of results
+            download_files: If True, download initial and reference files
+            output_dir: Directory to save downloaded files (default: ./task_files/)
+
+        Returns:
+            List of TaskResponse models
+
+        Example:
+            # Find tasks with ANY of the specified tags (OR logic)
+            tasks = ocean.tasks.query_by_tags(
+                tags=["spreadsheet", "difficult"],
+                limit=100
+            )
+
+            # Find tasks with ALL specified tags (AND logic)
+            tasks = ocean.tasks.query_by_tags(
+                tags=["spreadsheet", "difficult"],
+                require_all=True,
+                limit=100
+            )
+
+            # Combine with other filters
+            tasks = ocean.tasks.query_by_tags(
+                tags=["spreadsheet"],
+                split="train",
+                limit=50
+            )
+        """
+        if not tags:
+            return []
+
+        where_clauses = []
+
+        # Build tag filter
+        if require_all:
+            # AND logic: task must have ALL tags
+            tag_conditions = []
+            for tag in tags:
+                tag_conditions.append(
+                    f"EXISTS (SELECT 1 FROM jsonb_array_elements_text(tags) AS tag WHERE tag = '{tag}')"
+                )
+            where_clauses.append("(" + " AND ".join(tag_conditions) + ")")
+        else:
+            # OR logic: task must have ANY tag
+            tag_list = "', '".join(tags)
+            where_clauses.append(
+                f"EXISTS (SELECT 1 FROM jsonb_array_elements_text(tags) AS tag WHERE tag = ANY(ARRAY['{tag_list}']))"
+            )
+
+        # Add other filters
+        if task_id:
+            where_clauses.append(f"task_id = '{task_id}'")
+        if source:
+            where_clauses.append(f"source = '{source}'")
+        if split and split != "train":
+            where_clauses.append(f"split = '{split}'")
+
+        # Build query
+        query = """
+        SELECT *
+        FROM benchmark_test_cases
+        """
+
+        if where_clauses:
+            query += " WHERE " + " AND ".join(where_clauses)
+
+        query += " ORDER BY created_at DESC"
+
+        if limit:
+            query += f" LIMIT {limit}"
+
+        results = self.db.execute(query)
+
+        # Convert datetime objects to strings for Pydantic validation
+        processed_results = []
+        for result in results:
+            processed_results.append(dict(result))
+
+        task_responses = [
+            TaskResponse.model_validate(result) for result in processed_results
+        ]
+
+        # Download files if requested
+        if download_files:
+            base_output_dir = Path(output_dir) if output_dir else Path("./task_files")
+            base_output_dir.mkdir(parents=True, exist_ok=True)
+
+            print(
+                f"\n📥 Downloading files for {len(task_responses)} task(s) to {base_output_dir.absolute()}"
+            )
+
+            for i, task in enumerate(task_responses, 1):
+                print(f"\n[{i}/{len(task_responses)}] Task: {task.task_id}")
+
+                # Get initial_files and reference_files from raw results
+                # (These are the actual column names in the database)
+                raw_result = processed_results[i - 1]
+                initial_files = raw_result.get("initial_files") or []
+                reference_files = raw_result.get("reference_files") or []
+
+                if not initial_files and not reference_files:
+                    print("  ⚠️  No files to download for this task")
+                    continue
+
+                download_task_files(
+                    task_id=task.task_id,
+                    initial_files=initial_files,
+                    reference_files=reference_files,
+                    output_dir=base_output_dir,
+                    verbose=True,
+                )
+
+            print(
+                f"\n✅ Download complete! Files saved to {base_output_dir.absolute()}"
+            )
+
+        return task_responses
+
+    def count_by_tags(
+        self,
+        *,
+        tags: List[str],
+        require_all: bool = False,
+        task_id: Optional[str] = None,
+        source: Optional[str] = None,
+        split: Optional[str] = None,
+    ) -> int:
+        """Count tasks matching tag filters.
+
+        Args:
+            tags: List of tags to filter by
+            require_all: If True, task must have ALL tags (AND logic).
+                        If False, task must have ANY tag (OR logic).
+            task_id: Filter by specific task ID
+            source: Filter by source (e.g., "longcut", "shortcut")
+            split: Filter by data split ("train", "test", "val")
+
+        Returns:
+            Integer count
+
+        Example:
+            # Count tasks with ANY of the specified tags
+            count = ocean.tasks.count_by_tags(tags=["spreadsheet", "difficult"])
+
+            # Count tasks with ALL specified tags
+            count = ocean.tasks.count_by_tags(
+                tags=["spreadsheet", "difficult"],
+                require_all=True
+            )
+        """
+        if not tags:
+            return 0
+
+        where_clauses = []
+
+        # Build tag filter
+        if require_all:
+            # AND logic: task must have ALL tags
+            tag_conditions = []
+            for tag in tags:
+                tag_conditions.append(
+                    f"EXISTS (SELECT 1 FROM jsonb_array_elements_text(tags) AS tag WHERE tag = '{tag}')"
+                )
+            where_clauses.append("(" + " AND ".join(tag_conditions) + ")")
+        else:
+            # OR logic: task must have ANY tag
+            tag_list = "', '".join(tags)
+            where_clauses.append(
+                f"EXISTS (SELECT 1 FROM jsonb_array_elements_text(tags) AS tag WHERE tag = ANY(ARRAY['{tag_list}']))"
+            )
+
+        # Add other filters
+        if task_id:
+            where_clauses.append(f"task_id = '{task_id}'")
+        if source:
+            where_clauses.append(f"source = '{source}'")
+        if split and split != "train":
+            where_clauses.append(f"split = '{split}'")
+
+        query = "SELECT COUNT(*) as count FROM benchmark_test_cases"
+
+        if where_clauses:
+            query += " WHERE " + " AND ".join(where_clauses)
+
+        result = self.db.execute(query)
+        return result[0]["count"] if result else 0
+
     def count(self, **kwargs) -> int:
         """Count tasks matching filters.
 

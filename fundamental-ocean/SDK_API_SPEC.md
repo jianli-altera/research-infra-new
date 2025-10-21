@@ -11,7 +11,8 @@ Ocean
 ├── db                    # Layer 1: Raw SQL (returns List[Dict])
 ├── executions           # Layer 2: Domain queries (returns Pydantic models)
 ├── tasks                # Layer 2: Domain queries (returns Pydantic models)
-└── verifications        # Layer 2: Domain queries (returns Pydantic models)
+├── verifications        # Layer 2: Domain queries (returns Pydantic models)
+└── benchmark_runs       # Layer 2: Domain queries (returns Pydantic models)
 ```
 
 **Note:** A Layer 3 (workflow aliases) could be added in the future for complex, repeated queries with custom business logic.
@@ -29,6 +30,9 @@ from fundamental_ocean.models import (
     TaskResponse,
     BenchmarkExecutionResponse,
     UserExecutionResponse,
+    BenchmarkRun,
+    BenchmarkRunStatusType,
+    ExecutionStatusType,
 )
 ```
 
@@ -39,6 +43,9 @@ from fundamental_ocean.models import (
 - **TaskResponse**: API response model for tasks (inherits from Task)
 - **BenchmarkExecutionResponse**: API response model for benchmark executions (inherits from BenchmarkExecution)
 - **UserExecutionResponse**: API response model for user executions (inherits from UserExecution)
+- **BenchmarkRun**: Benchmark run metadata and status tracking (run_id, benchmark_type, task_runs, status, status_by_execution_id)
+- **BenchmarkRunStatusType**: Enum for overall benchmark run status (pending, running, completed, failed, cancelled, timeout, partial)
+- **ExecutionStatusType**: Enum for individual execution status (running, completed, failed, cancelled, timeout, partial)
 
 ---
 
@@ -256,11 +263,135 @@ verification = ocean.verifications.get("verification_0")
 
 ---
 
+### `ocean.benchmark_runs`
+
+**Scope**: Query, monitor, and update benchmark run statuses. The Ocean SDK does not start or cancel benchmark runs - use the external benchmarking service API for orchestration.
+
+#### Query Methods
+
+```python
+def get_by_id(benchmark_run_id: str) -> Optional[BenchmarkRun]
+```
+
+Get a benchmark run by ID. Returns `BenchmarkRun` model with status information.
+
+**Example:**
+```python
+# Get benchmark run with status
+benchmark_run = ocean.benchmark_runs.get_by_id("run_abc123")
+
+if benchmark_run:
+    print(f"Run ID: {benchmark_run.benchmark_run_id}")
+    print(f"Type: {benchmark_run.benchmark_type}")
+    print(f"Status: {benchmark_run.status}")
+    print(f"Task runs: {len(benchmark_run.task_runs)}")
+    
+    # Check per-execution statuses
+    if benchmark_run.status_by_execution_id:
+        for exec_id, status in benchmark_run.status_by_execution_id.items():
+            print(f"  Execution {exec_id}: {status}")
+    
+    # Access metadata
+    print(f"Agent commit: {benchmark_run.agent_commit_id}")
+    print(f"Created: {benchmark_run.created_at}")
+```
+
+---
+
+```python
+def get_status(benchmark_run_id: str) -> Optional[BenchmarkRun]
+```
+
+Get benchmark run status information. Returns `BenchmarkRun` model with derived status from executions.
+
+**Example:**
+```python
+# Get status information
+status_info = ocean.benchmark_runs.get_status("run_abc123")
+
+if status_info:
+    print(f"Overall status: {status_info.status}")
+    
+    # Check individual execution statuses
+    if status_info.status_by_execution_id:
+        completed = sum(1 for s in status_info.status_by_execution_id.values() 
+                       if s == "completed")
+        total = len(status_info.status_by_execution_id)
+        print(f"Progress: {completed}/{total} executions completed")
+```
+
+#### Create and Update Methods
+
+```python
+def create(benchmark_run: BenchmarkRun) -> Optional[BenchmarkRun]
+```
+
+Create a new benchmark run record and return the created object.
+
+**Example:**
+```python
+from fundamental_ocean.models import BenchmarkRun, TaskRun
+
+# Create a new benchmark run
+task_runs = [
+    TaskRun(task_id="task_1", task_repeat_count=1),
+    TaskRun(task_id="task_2", task_repeat_count=2)
+]
+
+benchmark_run = BenchmarkRun(
+    benchmark_run_id="run_abc123",
+    benchmark_type="shortcut",
+    task_runs=task_runs,
+    agent_commit_id="abc123def",
+    metadata={"environment": "test"}
+    # created_at and updated_at are set automatically by the database
+)
+
+created_run = ocean.benchmark_runs.create(benchmark_run)
+if created_run:
+    print(f"Benchmark run created: {created_run.benchmark_run_id}")
+    print(f"Status: {created_run.status}")
+    print(f"Created at: {created_run.created_at}")
+else:
+    print("Failed to create benchmark run")
+```
+
+---
+
+```python
+def update_status(benchmark_run_id: str, overall_status: Optional[str] = None, execution_statuses: Optional[dict[str, str]] = None) -> bool
+```
+
+Update benchmark run status(es). Can update overall status, execution statuses, or both.
+
+**Examples:**
+```python
+# Update overall status only
+success = ocean.benchmark_runs.update_status("run_abc123", overall_status="running")
+
+# Update execution statuses only
+execution_statuses = {
+    "exec_1": "completed",
+    "exec_2": "running",
+    "exec_3": "pending"
+}
+success = ocean.benchmark_runs.update_status("run_abc123", execution_statuses=execution_statuses)
+
+# Update both overall and execution statuses
+success = ocean.benchmark_runs.update_status(
+    "run_abc123",
+    overall_status="running",
+    execution_statuses=execution_statuses
+)
+```
+
+---
+
 ## Complete Usage Example
 
 ```python
 from fundamental_ocean import Ocean
-from fundamental_ocean.models import BenchmarkExecutionResponse
+from fundamental_ocean.models import BenchmarkExecutionResponse, BenchmarkRun
 
 with ocean as Ocean():
     # Layer 2: Most common - domain queries with typed models
@@ -284,6 +415,22 @@ for exec in executions:
         # Convert to dict/JSON when needed
         exec_dict = exec.model_dump(exclude_none=True)
         exec_json = exec.model_dump_json()
+
+# Benchmark run monitoring and updates
+benchmark_run = ocean.benchmark_runs.get_by_id("abc123")
+if benchmark_run:
+    print(f"Benchmark run status: {benchmark_run.status}")
+    
+    # Check execution progress
+    if benchmark_run.status_by_execution_id:
+        completed = sum(1 for s in benchmark_run.status_by_execution_id.values() 
+                       if s == "completed")
+        total = len(benchmark_run.status_by_execution_id)
+        print(f"Progress: {completed}/{total} executions completed")
+        
+        # Update statuses
+        ocean.benchmark_runs.update_status("abc123", overall_status="running")
+        ocean.benchmark_runs.update_status("abc123", execution_statuses={"exec_1": "completed"})
 
 # Layer 1: Raw SQL when you need full control (returns dicts)
 custom_results = ocean.db.execute("""

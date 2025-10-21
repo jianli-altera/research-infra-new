@@ -2,7 +2,7 @@ from datetime import datetime
 from enum import Enum
 from typing import Any
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, field_serializer, field_validator
 
 # ============================================================================
 # DAO Models
@@ -34,6 +34,27 @@ class TaskRunStatusType(Enum):
     VERIFICATION_FAILED = "verification_failed"
     VERIFICATION_CANCELLED = "verification_cancelled"
     COMPLETED = "completed"
+
+
+class ExecutionStatusType(Enum):
+    RUNNING = "running"
+    COMPLETED = "completed"
+    FAILED = "failed"
+    CANCELLED = "cancelled"
+    TIMEOUT = "timeout"
+    PARTIAL = "partial"
+
+
+class BenchmarkRunStatusType(Enum):
+    """Status types for benchmark runs"""
+
+    PENDING = "pending"  # Run created but not started
+    RUNNING = "running"  # Run is actively executing tasks
+    COMPLETED = "completed"  # All tasks completed successfully
+    FAILED = "failed"  # Run failed due to errors
+    CANCELLED = "cancelled"  # Run was cancelled by user
+    TIMEOUT = "timeout"  # Run timed out
+    PARTIAL = "partial"  # Some tasks completed, some failed
 
 
 class AgentTrace(OceanModel):
@@ -144,15 +165,30 @@ class TaskRun(OceanModel):
     task_repeat_count: int
     verifier_repeat_counts_per_task_repeat: dict[VerificationType, int]
 
+    @field_serializer("verifier_repeat_counts_per_task_repeat")
+    def serialize_verifier_counts(
+        self, value: dict[VerificationType, int]
+    ) -> dict[str, int]:
+        """Serialize VerificationType enum keys to their string values."""
+        return {verif_type.value: count for verif_type, count in value.items()}
+
 
 class BenchmarkRun(OceanModel):
     benchmark_run_id: str
     benchmark_type: str
-    task_runs: list[TaskRun]
+    task_runs: dict[str, TaskRun]  # task_id -> TaskRun
     agent_commit_id: str | None = None
-    created_at: str
-    updated_at: str
-    metadata: dict[str, Any]
+    api_url: str | None = None
+    created_at: str | None = None  # Set automatically by database
+    updated_at: str | None = None  # Set automatically by database
+    metadata: dict[str, Any] | None = None
+    status: BenchmarkRunStatusType | None = None
+    status_by_execution_id: dict[str, ExecutionStatusType] | None = None
+
+    @field_serializer("task_runs")
+    def serialize_task_runs(self, value: dict[str, TaskRun]) -> dict[str, dict]:
+        """Serialize TaskRun objects to dictionaries."""
+        return {task_id: task_run.model_dump() for task_id, task_run in value.items()}
 
 
 class RepoData(OceanModel):
@@ -203,3 +239,16 @@ class UserExecutionResponse(UserExecution):
 
 class ExecutionAnalysisResponse(ExecutionAnalysis):
     pass
+
+
+# ============================================================================
+# Benchmark Run Models
+# ============================================================================
+
+
+class BenchmarkRunResponse(BenchmarkRun):
+    """Response model for benchmark run with additional computed fields"""
+
+    completion_percentage: float | None = None
+    estimated_completion_time: str | None = None
+    execution_summary: dict[str, Any] | None = None
