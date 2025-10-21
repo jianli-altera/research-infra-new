@@ -1154,19 +1154,19 @@ const ConsistentUnifiedCard = memo(function ConsistentUnifiedCard({
                                 })()}
 
                               {/* For Shortcut: Dropdown menu with other links (excluding Modal Logs which is now a separate button) */}
-                              {run.kind === 'shortcut' && (item.output_file || item.video_file) && (
-                                <DropdownMenu>
-                                  <DropdownMenuTrigger asChild>
-                                    <button className="rounded border px-2 py-1 text-xs hover:bg-gray-50">
-                                      <MoreHorizontal className="h-4 w-4" />
-                                    </button>
-                                  </DropdownMenuTrigger>
-                                  <DropdownMenuContent align="end">
-                                    {item.output_file && (
-                                      <>
+                              {run.kind === 'shortcut' &&
+                                (item.result_json_path || item.output_file || item.video_file) && (
+                                  <DropdownMenu>
+                                    <DropdownMenuTrigger asChild>
+                                      <button className="rounded border px-2 py-1 text-xs hover:bg-gray-50">
+                                        <MoreHorizontal className="h-4 w-4" />
+                                      </button>
+                                    </DropdownMenuTrigger>
+                                    <DropdownMenuContent align="end">
+                                      {item.result_json_path && (
                                         <DropdownMenuItem asChild>
                                           <a
-                                            href={`${MODAL_API_BASE_URL}/files${item.output_file.replace('/data/', '/')}`}
+                                            href={`${MODAL_API_BASE_URL}/files${item.result_json_path.replace('/data/', '/')}`}
                                             target="_blank"
                                             rel="noopener noreferrer"
                                           >
@@ -1174,6 +1174,8 @@ const ConsistentUnifiedCard = memo(function ConsistentUnifiedCard({
                                             result.json
                                           </a>
                                         </DropdownMenuItem>
+                                      )}
+                                      {item.output_file && (
                                         <DropdownMenuItem asChild>
                                           <a
                                             href={`${MODAL_API_BASE_URL}/files${item.output_file.replace('/data/', '/')}`}
@@ -1184,23 +1186,22 @@ const ConsistentUnifiedCard = memo(function ConsistentUnifiedCard({
                                             Excel Output
                                           </a>
                                         </DropdownMenuItem>
-                                      </>
-                                    )}
-                                    {item.video_file && (
-                                      <DropdownMenuItem asChild>
-                                        <a
-                                          href={`${MODAL_API_BASE_URL}/files${item.video_file.replace('/data/', '/')}`}
-                                          target="_blank"
-                                          rel="noopener noreferrer"
-                                        >
-                                          <Video className="mr-2 h-4 w-4" />
-                                          Video
-                                        </a>
-                                      </DropdownMenuItem>
-                                    )}
-                                  </DropdownMenuContent>
-                                </DropdownMenu>
-                              )}
+                                      )}
+                                      {item.video_file && (
+                                        <DropdownMenuItem asChild>
+                                          <a
+                                            href={`${MODAL_API_BASE_URL}/files${item.video_file.replace('/data/', '/')}`}
+                                            target="_blank"
+                                            rel="noopener noreferrer"
+                                          >
+                                            <Video className="mr-2 h-4 w-4" />
+                                            Video
+                                          </a>
+                                        </DropdownMenuItem>
+                                      )}
+                                    </DropdownMenuContent>
+                                  </DropdownMenu>
+                                )}
                             </div>
                           </div>
 
