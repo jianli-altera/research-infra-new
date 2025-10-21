@@ -532,7 +532,7 @@ class ShortcutRunner(PlaywrightHandlers):
         # Wait for files to appear in the UI
         try:
             await page.wait_for_selector(
-                "text=/[1-9][0-9]* supplementary files? attached/", timeout=30000
+                "text=/[1-9][0-9]* supplementary files? attached/", timeout=120000
             )
             logging.info(
                 f"Confirmed supplementary files are visible in UI for {task_name}"
