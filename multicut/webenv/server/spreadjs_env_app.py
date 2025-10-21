@@ -6,6 +6,7 @@ import os
 import shutil
 import time
 from contextlib import asynccontextmanager
+from datetime import datetime
 from pathlib import Path
 from typing import Dict, Optional
 from urllib.parse import urlencode
@@ -22,6 +23,7 @@ from multicut.webenv.server.browser_utils import (
     page_retry,
     wait_for_loading,
 )
+from multicut.webenv.server.download_utils import download_and_save_xlsx
 from multicut.webenv.server.error_utils import (
     capture_error_screenshot,
     handle_error_and_cleanup,
@@ -156,8 +158,16 @@ async def _close_session(session_id: str):
 
     session = sessions[session_id]
     try:
+        # Try to download xlsx before closing
         if "page" in session:
-            await session["page"].close()
+            page = session["page"]
+            logging.info(f"Closing session {session_id} and downloading xlsx")
+            if not page.is_closed():
+                data_dir = session.get("data_dir", f"/data/{session_id}")
+                logging.info(f"Downloading xlsx to {data_dir}")
+                await download_and_save_xlsx(session_id, page, data_dir, sessions)
+            await page.close()
+
         if "context" in session:
             await session["context"].close()
     except Exception as e:
@@ -197,12 +207,19 @@ async def start_session(request: StartSessionRequest):
         raise HTTPException(status_code=503, detail="Browser not connected")
 
     try:
-        # Ensure video directory exists if recording is enabled
+        # Create date-based directory for this session
+        now = datetime.now()
+        data_dir = (
+            f"/data/{now.year:04d}/{now.month:02d}/{now.day:02d}/{request.session_id}"
+        )
+
+        # Ensure data directory exists if recording is enabled
         if request.record_video:
-            Path(request.video_dir).mkdir(parents=True, exist_ok=True, mode=0o755)
+            Path(data_dir).mkdir(parents=True, exist_ok=True, mode=0o755)
 
         # Create new context and page with video recording if enabled
-        video_dir = request.video_dir if request.record_video else "/tmp"
+        # Use data_dir for video recording so temporary videos are in the same location
+        video_dir = data_dir if request.record_video else "/tmp"
         context_options = await build_browser_context(video_dir=video_dir)
         context = await browser.new_context(**context_options)
         await context.set_extra_http_headers(
@@ -224,8 +241,8 @@ async def start_session(request: StartSessionRequest):
             "agent_url": request.agent_url,
             "created_at": time.time(),
             "record_video": request.record_video,
-            "video_dir": request.video_dir,
             "status": "starting",
+            "data_dir": data_dir,
         }
 
         # Build URL with query params
@@ -303,6 +320,20 @@ async def stop_session(request: StopSessionRequest):
     session = sessions[request.session_id]
 
     try:
+        # Get session's data directory
+        data_dir = session.get("data_dir", f"/data/{request.session_id}")
+
+        # Download and save xlsx file before closing (always attempt)
+        xlsx_path = None
+        if "page" in session:
+            page = session["page"]
+            logging.info(f"Downloading xlsx from page for {request.session_id}")
+            if not page.is_closed():
+                logging.info(f"Downloading xlsx to {data_dir}")
+                xlsx_path = await download_and_save_xlsx(
+                    request.session_id, page, data_dir, sessions
+                )
+
         # Get video path before closing context (if recording is enabled)
         video_path = None
         if session.get("record_video") and request.save_video:
@@ -325,13 +356,11 @@ async def stop_session(request: StopSessionRequest):
         final_video_path = None
         if video_path and os.path.exists(video_path):
             try:
-                video_dir = session.get("video_dir", "session_videos")
-                os.makedirs(video_dir, exist_ok=True)
+                # Use session's data directory
+                os.makedirs(data_dir, exist_ok=True)
 
                 timestamp = int(time.time())
-                final_video_path = os.path.join(
-                    video_dir, f"{request.session_id}_{timestamp}.webm"
-                )
+                final_video_path = os.path.join(data_dir, f"session_{timestamp}.webm")
                 shutil.move(video_path, final_video_path)
                 logging.info(f"Video saved: {final_video_path}")
             except Exception as video_error:
@@ -350,6 +379,9 @@ async def stop_session(request: StopSessionRequest):
 
         if final_video_path:
             result["video_path"] = final_video_path
+
+        if xlsx_path:
+            result["xlsx_path"] = xlsx_path
 
         return result
 
@@ -376,146 +408,32 @@ async def download_checkpoint(request: SessionIdRequest):
 
     session = sessions[request.session_id]
     page: Page = session["page"]
+    data_dir = session.get("data_dir", f"/data/{request.session_id}")
 
     try:
-        # First, check if download button is available and enabled
         logging.info(
             f"Checking for download button availability for {request.session_id}..."
         )
-        try:
-            # Check if button exists at all (even if disabled)
-            # Note: Button text includes filename like "Download Result: tmp7h7351tn.xlsx"
-            any_download_button = await page.query_selector(
-                'button:has-text("Download Result")'
-            )
+        logging.info(f"Downloading xlsx to {data_dir}")
 
-            if not any_download_button:
-                error_msg = "Download button not found on page. The session may not be properly initialized."
-                logging.error(f"{error_msg} for {request.session_id}")
-
-                # Take screenshot but keep session alive (user might fix the issue)
-                diagnostic_paths = await capture_error_screenshot(
-                    sessions, request.session_id, "download_button_not_found"
-                )
-
-                error_detail = error_msg
-                if diagnostic_paths:
-                    error_detail = f"{error_detail} (screenshot: {diagnostic_paths.get('screenshot')})"
-
-                raise HTTPException(status_code=400, detail=error_detail)
-
-            # Get button text and disabled state
-            button_text = await any_download_button.text_content()
-            is_disabled = await any_download_button.get_attribute("disabled")
-
-            logging.info(
-                f"Download button found for {request.session_id}. Text: '{button_text}', Disabled: {is_disabled}"
-            )
-
-            # Check if button is disabled (disabled attribute is present, even if empty string)
-            if is_disabled is not None:
-                error_msg = f"Download button is disabled. Make sure a query has completed successfully first. Button shows: '{button_text}'"
-                logging.warning(f"{error_msg} for {request.session_id}")
-
-                # Take screenshot but keep session alive (user might run query and retry)
-                diagnostic_paths = await capture_error_screenshot(
-                    sessions, request.session_id, "download_button_disabled"
-                )
-
-                error_detail = error_msg
-                if diagnostic_paths:
-                    error_detail = f"{error_detail} (screenshot: {diagnostic_paths.get('screenshot')})"
-
-                raise HTTPException(status_code=400, detail=error_detail)
-
-            logging.info(
-                f"Download button is available and enabled for {request.session_id}. Text: '{button_text}'"
-            )
-        except HTTPException:
-            # Re-raise HTTPException as-is
-            raise
-        except Exception as e:
-            logging.error(f"Download button not ready: {e}")
-
-            # Take screenshot but keep session alive (might be transient issue)
-            diagnostic_paths = await capture_error_screenshot(
-                sessions, request.session_id, "download_button_error"
-            )
-
-            error_detail = f"Download button not available. Make sure a query has completed successfully first. Error: {str(e)}"
-            if diagnostic_paths:
-                error_detail = (
-                    f"{error_detail} (screenshot: {diagnostic_paths.get('screenshot')})"
-                )
-
-            raise HTTPException(status_code=400, detail=error_detail)
-
-        # Wait a moment to ensure download is ready
-        await asyncio.sleep(1)
-
-        # Set up download handling
-        try:
-            async with page.expect_download() as download_info:
-                # Click the enabled download button
-                # Note: We use "Download Result" to distinguish from "Download Snapshot" button
-                @page_retry
-                async def download_button_click():
-                    try:
-                        # The button text includes filename like "Download Result: tmp.xlsx"
-                        # We match on "Download Result" prefix and ensure it's not disabled
-                        await page.click(
-                            'button:has-text("Download Result"):not([disabled])',
-                            force=False,
-                        )
-                        logging.info(
-                            f"Successfully clicked download button for {request.session_id}"
-                        )
-                    except Exception as e:
-                        logging.error(f"Failed to click download button: {e}")
-                        raise
-
-                await download_button_click()
-
-            download = await download_info.value
-        except Exception as e:
-            # Debug: Print all available buttons before cleanup
-            logging.error(f"Failed to download after clicking button: {e}")
-
-            # Re-raise the original exception
-            raise HTTPException(status_code=400, detail=f"Failed to download: {str(e)}")
-
-        # Save to temporary file first (similar to spreadjs_env_runner.py approach)
-        import tempfile
-        import time
-
-        timestamp = time.strftime("%Y%m%d_%H%M%S")
-        temp_dir = tempfile.mkdtemp()
-        temp_file_path = os.path.join(
-            temp_dir, f"checkpoint_{request.session_id}_{timestamp}.xlsx"
+        # Download and save to data_dir (raises HTTPException on error)
+        xlsx_path = await download_and_save_xlsx(
+            request.session_id, page, data_dir, sessions, validate_strict=True
         )
 
-        try:
-            # Save the downloaded file to temp location
-            await download.save_as(temp_file_path)
+        # Read the saved file and return as bytes
+        with open(xlsx_path, "rb") as f:
+            file_bytes = f.read()
 
-            # Read the bytes from the saved file
-            with open(temp_file_path, "rb") as f:
-                file_bytes = f.read()
+        logging.info(f"Checkpoint downloaded and saved to {xlsx_path}")
 
-            # Return as response with proper mimetype
-            return Response(
-                content=file_bytes,
-                media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-                headers={
-                    "Content-Disposition": f"attachment; filename=checkpoint_{request.session_id}.xlsx"
-                },
-            )
-        finally:
-            # Clean up temp file and directory
-            import shutil
-
-            if os.path.exists(temp_dir):
-                shutil.rmtree(temp_dir)
+        return Response(
+            content=file_bytes,
+            media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            headers={
+                "Content-Disposition": f"attachment; filename=checkpoint_{request.session_id}.xlsx"
+            },
+        )
 
     except HTTPException:
         # Re-raise HTTPException as-is (400, 410, etc.)

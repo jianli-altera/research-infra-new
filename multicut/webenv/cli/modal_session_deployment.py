@@ -5,6 +5,10 @@ The session API is the api server that allow users to create and manage spreadsh
 Each SpreadJS session is a Modal sandbox that runs the spreadjs_env_app.py service.
 
 Deploys the session management FastAPI app to Modal
+
+```
+modal deploy multicut/webenv/cli/modal_session_deployment.py
+```
 """
 
 import logging

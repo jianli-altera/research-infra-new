@@ -60,6 +60,7 @@ async def _capture_screenshot(
     page,
     session_id: str,
     error_type: str,
+    data_dir: str,
 ) -> Optional[str]:
     """
     Internal helper to capture a screenshot.
@@ -68,6 +69,7 @@ async def _capture_screenshot(
         page: The Playwright page object
         session_id: The session ID (for filename)
         error_type: Type label for the error (used in filename)
+        data_dir: The data directory path for this session
 
     Returns:
         Screenshot path if successful, None otherwise
@@ -76,8 +78,10 @@ async def _capture_screenshot(
         return None
 
     try:
-        screenshot_path = f"/data/error_{session_id}_{error_type}.png"
-        os.makedirs("/data", exist_ok=True)
+        # Use session's data directory
+        os.makedirs(data_dir, exist_ok=True)
+
+        screenshot_path = os.path.join(data_dir, f"error_{error_type}.png")
         await page.screenshot(path=screenshot_path)
         logging.info(f"Screenshot saved: {screenshot_path}")
         return screenshot_path
@@ -113,8 +117,9 @@ async def capture_error_screenshot(
 
     session = sessions[session_id]
     page = session.get("page")
+    data_dir = session.get("data_dir", f"/data/{session_id}")
 
-    screenshot_path = await _capture_screenshot(page, session_id, error_type)
+    screenshot_path = await _capture_screenshot(page, session_id, error_type, data_dir)
     if screenshot_path:
         diagnostic_paths["screenshot"] = screenshot_path
 
@@ -159,9 +164,12 @@ async def handle_error_and_cleanup(
     logging.info(f"Handling error for session {session_id}: {error}")
 
     try:
+        # Get session's data directory
+        data_dir = session.get("data_dir", f"/data/{session_id}")
+
         # 1. Take screenshot first (before closing anything)
         page = session.get("page")
-        screenshot_path = await _capture_screenshot(page, session_id, error_type)
+        screenshot_path = await _capture_screenshot(page, session_id, error_type, data_dir)
         if screenshot_path:
             diagnostic_paths["screenshot"] = screenshot_path
 
@@ -200,12 +208,12 @@ async def handle_error_and_cleanup(
                             f"Video file at {video_path} is empty (0 bytes), not saving"
                         )
                     else:
-                        video_dir = session.get("video_dir", "/data/session_videos")
-                        os.makedirs(video_dir, exist_ok=True)
+                        # Use session's data directory
+                        os.makedirs(data_dir, exist_ok=True)
 
                         timestamp = int(time.time())
                         final_video_path = os.path.join(
-                            video_dir, f"error_{session_id}_{error_type}_{timestamp}.webm"
+                            data_dir, f"error_{error_type}_{timestamp}.webm"
                         )
 
                         # Move the finalized video file
