@@ -552,7 +552,7 @@ async def run_shortcut_impl(
             execution = BenchmarkExecution(
                 agent_trace=agent_trace,
                 benchmark_run_id=task_definition.request_id,
-                task_id=task_definition.task_id,
+                task_id=task_definition.original_task_id,
                 output_files=[result.output_file],
                 code_execution_environment="spreadjs",
                 started_at=execution_start_time,
@@ -687,7 +687,7 @@ async def run_longcut_impl(
     if cookie_file is None:
         cookie_file = COOKIE_FILE
 
-    run_info = run_definition.model_dump()
+    run_info = run_definition.model_dump(mode="json")
     run_info["modal_url"] = get_modal_url()
 
     """Shallow run a longcut task through AWS."""
@@ -818,7 +818,7 @@ async def run_longcut_impl(
             except Exception as e:
                 print(f"Error loading run info: {e}")
 
-            # Safe failed longcut run to Ocean
+            # Save failed longcut run to Ocean
             with Ocean() as ocean:
                 benchmark_execution = BenchmarkExecution(
                     benchmark_run_id=run_definition.benchmark_id,
@@ -859,6 +859,39 @@ async def run_longcut_impl(
     db = BenchmarkDatabase()
     await safe_track_benchmark(db, "stage1", run_definition.benchmark_id, success=True)
 
+    # Write execution to Ocean (save regardless of golden file)
+    print("🔵 Writing execution to Ocean...")
+    ocean_execution_id = None
+    try:
+        with Ocean() as ocean:
+            # Create BenchmarkExecution model for the ocean write
+            execution = BenchmarkExecution(
+                benchmark_run_id=run_definition.benchmark_id,
+                task_id=run_definition.task_id,
+                code_execution_environment="excel",
+                started_at=run_definition.timestamp.isoformat(),
+                ended_at=datetime.now(timezone.utc).isoformat(),
+                metadata={
+                    "trial_number": run_definition.run_index,
+                    "run_id": run_definition.run_id,
+                },
+                execution_context={
+                    **run_info,
+                    "api_url": run_definition.api_url,
+                },
+            )
+
+            # Write to Ocean
+            created = ocean.executions.create(execution)
+            ocean_execution_id = created.id
+            print(
+                f"🔵 Successfully wrote to Ocean: execution ID {ocean_execution_id}, no verifications yet"
+            )
+
+    except Exception as e:
+        print(f"⚠️ Failed to write to Ocean: {e}")
+        logging.error(f"Ocean write failed: {traceback.format_exc()}", exc_info=True)
+
     # step 4: wrap up the test and check for golden validation; output is at
     #         located at gs://shortcut_bg_task/benchmark_runs/{BENCHMARK_ID}/{TASK_ID}/{RUN_ID}/output.xlsx
     if not run_definition.golden_file:
@@ -870,25 +903,10 @@ async def run_longcut_impl(
 
     verification_results = []
 
-    execution_id = None
+    # Get task definition for verification
+    task_def = None
     with Ocean() as ocean:
-        task_definition = ocean.tasks.get(task_id=run_definition.task_id)
-        benchmark_execution = BenchmarkExecution(
-            benchmark_run_id=run_definition.benchmark_id,
-            task_id=run_definition.task_id,
-            code_execution_environment="excel",
-            started_at=str(run_definition.timestamp),
-            ended_at=str(datetime.now(timezone.utc).isoformat()),
-            metadata={
-                "trial_number": run_definition.run_index,
-                "run_id": run_definition.run_id,
-            },
-            execution_context={
-                **run_info,
-                "api_url": run_definition.api_url,
-            },
-        )
-        execution_id = ocean.executions.create(execution=benchmark_execution)
+        task_def = ocean.tasks.get(task_id=run_definition.task_id)
 
     for v in range(run_definition.num_verification_runs):
         verification_results.append(
@@ -896,8 +914,8 @@ async def run_longcut_impl(
                 SHORTCUT_RUNNER_APP_NAME, "run_verification"
             ).spawn(
                 agent_output_files=[f"{outdir}/output.xlsx"],
-                task_definition=task_definition,
-                execution_id=execution_id,
+                task_definition=task_def,
+                execution_id=ocean_execution_id,
             )
         )
 
