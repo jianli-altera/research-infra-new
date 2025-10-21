@@ -251,28 +251,7 @@ function DevToolsPageContent() {
   }
 
   return (
-    <div className="flex h-screen flex-col">
-      {/* Header - Full Width */}
-      <div className="border-b bg-white px-6">
-        <div className="flex items-center justify-between">
-          <h1 className="py-3 text-xl font-semibold text-gray-900">Benchmark Dashboard</h1>
-          <div className="flex items-center gap-4">
-            {user?.email && <span className="text-sm text-gray-600">{user.email}</span>}
-            {canEdit && (
-              <span className="rounded bg-green-100 px-2 py-0.5 text-xs text-green-700">
-                Can Edit
-              </span>
-            )}
-            <button
-              onClick={logout}
-              className="rounded-lg bg-gray-200 px-4 py-1.5 text-sm font-medium text-gray-700 transition-colors hover:bg-gray-300"
-            >
-              Sign Out
-            </button>
-          </div>
-        </div>
-      </div>
-
+    <div className="flex h-full flex-col">
       {/* Content Area with Resizable Panels */}
       <ResizablePanelGroup direction="horizontal" className="flex-1">
         {/* Left Panel - Debug Sidebar */}

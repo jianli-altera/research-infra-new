@@ -35,6 +35,10 @@ export function BatchImportDialog({
   });
   const [requireGoldenQuery, setRequireGoldenQuery] = useState(true);
   const [totalSubdirectories, setTotalSubdirectories] = useState(0);
+  const [validationErrors, setValidationErrors] = useState<string[]>([]);
+  const [rejectedFolders, setRejectedFolders] = useState<Array<{ name: string; reason: string }>>(
+    []
+  );
 
   // Process dropped folder containing multiple test folders
   const processBatchDrop = useCallback(
@@ -122,8 +126,39 @@ export function BatchImportDialog({
       setTotalSubdirectories(filesByFolder.size);
 
       const cases: TestCaseData[] = [];
+      const rejected: Array<{ name: string; reason: string }> = [];
+      const errors: string[] = [];
+
       for (const [folderName, folderFiles] of filesByFolder.entries()) {
         console.log(`Processing test folder: ${folderName} (${folderFiles.length} files)`);
+
+        // Check for required files first
+        const hasPrompt = folderFiles.some(
+          (f) => f.name.toLowerCase().includes('prompt') && f.name.endsWith('.txt')
+        );
+        const hasGolden = folderFiles.some(
+          (f) =>
+            (f.name.toLowerCase().includes('golden') ||
+              f.name.toLowerCase().includes('complete')) &&
+            (f.name.endsWith('.xlsx') || f.name.endsWith('.xls'))
+        );
+        const hasTags = folderFiles.some(
+          (f) => f.name.toLowerCase().includes('tags') && f.name.endsWith('.txt')
+        );
+
+        if (!hasPrompt) {
+          rejected.push({ name: folderName, reason: 'Missing prompt.txt file' });
+          continue;
+        }
+        if (!hasGolden) {
+          rejected.push({ name: folderName, reason: 'Missing golden file (.xlsx/.xls)' });
+          continue;
+        }
+        if (!hasTags) {
+          rejected.push({ name: folderName, reason: 'Missing tags.txt file' });
+          continue;
+        }
+
         const testCase = await processTestFiles(folderFiles, folderName);
         if (testCase) {
           // Check if golden query is required
@@ -131,12 +166,24 @@ export function BatchImportDialog({
             console.log(`  ✓ Valid test case: ${testCase.taskId}`, testCase);
             cases.push(testCase);
           } else {
-            console.log(`  ✗ Skipped test case (no golden query): ${testCase.taskId}`, testCase);
+            rejected.push({ name: folderName, reason: 'Missing golden_query.txt file' });
           }
         } else {
-          console.log(`  ✗ Invalid test case (no prompt file found)`, testCase);
+          rejected.push({ name: folderName, reason: 'Failed to process files' });
         }
       }
+
+      // Set validation results
+      setRejectedFolders(rejected);
+      if (rejected.length > 0) {
+        errors.push(`${rejected.length} folder(s) were rejected due to missing required files`);
+      }
+      if (cases.length === 0) {
+        errors.push(
+          'No valid test cases found. Each folder must contain: prompt.txt, golden file, and tags.txt'
+        );
+      }
+      setValidationErrors(errors);
 
       console.log(`Successfully processed ${cases.length} test cases`);
       setTestCases(cases);
@@ -248,6 +295,8 @@ export function BatchImportDialog({
     setCommonTags([]);
     setTagInput('');
     setTotalSubdirectories(0);
+    setValidationErrors([]);
+    setRejectedFolders([]);
   };
 
   return (
@@ -281,7 +330,8 @@ export function BatchImportDialog({
             </div>
             <p className="text-sm text-gray-600">Drop a folder containing multiple test folders</p>
             <p className="mt-2 text-xs text-gray-400">
-              Each subfolder should contain: prompt.txt, init/blank Excel, golden Excel, etc.
+              Each subfolder must contain: <strong>prompt.txt</strong>,{' '}
+              <strong>golden file (.xlsx/.xls)</strong>, and <strong>tags.txt</strong>
             </p>
           </div>
 
@@ -290,6 +340,32 @@ export function BatchImportDialog({
             <div className="py-4 text-center">
               <RefreshCw className="mx-auto mb-2 h-6 w-6 animate-spin" />
               <p className="text-sm text-gray-600">Processing folders...</p>
+            </div>
+          )}
+
+          {/* Validation errors */}
+          {validationErrors.length > 0 && (
+            <div className="rounded-md border border-red-200 bg-red-50 p-3">
+              <h4 className="mb-2 text-sm font-medium text-red-800">Validation Issues:</h4>
+              <ul className="space-y-1 text-sm text-red-700">
+                {validationErrors.map((error, index) => (
+                  <li key={index}>• {error}</li>
+                ))}
+              </ul>
+            </div>
+          )}
+
+          {/* Rejected folders */}
+          {rejectedFolders.length > 0 && (
+            <div className="rounded-md border border-orange-200 bg-orange-50 p-3">
+              <h4 className="mb-2 text-sm font-medium text-orange-800">Rejected Folders:</h4>
+              <div className="space-y-1">
+                {rejectedFolders.map((folder, index) => (
+                  <div key={index} className="text-sm text-orange-700">
+                    <span className="font-medium">{folder.name}:</span> {folder.reason}
+                  </div>
+                ))}
+              </div>
             </div>
           )}
 
@@ -424,7 +500,7 @@ export function BatchImportDialog({
               </div>
               <div className="h-2.5 w-full rounded-full bg-gray-200">
                 <div
-                  className="h-2.5 rounded-full bg-blue-600 transition-all duration-300"
+                  className="bg-excelgreen h-2.5 rounded-full transition-all duration-300"
                   style={{
                     width: `${(uploadProgress.current / uploadProgress.total) * 100}%`
                   }}
