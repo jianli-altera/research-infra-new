@@ -112,7 +112,7 @@ class SessionCreateRequest(BaseModel):
     agent_url: str = "https://longcut-xkfx.onrender.com/"
     # Infrastructure params (optional, for advanced use)
     port: int = 8000
-    timeout: int = 600
+    timeout: int = 12 * 60 * 60  # 12 hours
     cpu: int = 3  # 3 CPU cores because we need browser
     memory: int = 2048
 
@@ -121,7 +121,7 @@ class VMCreateRequest(BaseModel):
     session_id: str
     # Infrastructure params
     port: int = 8000
-    timeout: int = 600
+    timeout: int = 12 * 60 * 60  # 12 hours
     cpu: int = 1
     memory: int = 1024
 
@@ -146,7 +146,7 @@ class SessionResponse(BaseModel):
 async def _create_vm_internal(
     session_id: str,
     port: int = 8000,
-    timeout: int = 600,
+    timeout: int = 12 * 60 * 60,  # 12 hours
     cpu: int = 1,
     memory: int = 1024,
 ) -> dict:
