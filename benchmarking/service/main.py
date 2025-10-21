@@ -12,6 +12,10 @@ from urllib.parse import urlparse
 
 import boto3
 import modal
+
+# Ocean SDK imports for writing executions and verifications
+from fundamental_ocean import Ocean
+from fundamental_ocean.models import AgentTrace, BenchmarkExecution
 from modal import current_function_call_id
 
 from benchmarking.service.constants import (
@@ -19,11 +23,8 @@ from benchmarking.service.constants import (
     SHORTCUT_RUNNER_APP_NAME,
 )
 from benchmarking.service.database import BenchmarkDatabase, safe_track_benchmark
+from benchmarking.service.utils import compute_average_programmatic_score
 from benchmarking.type.event import LongcutRunDefinition, TaskDefinition
-
-# Ocean SDK imports for writing executions and verifications
-from fundamental_ocean import Ocean
-from fundamental_ocean.models import AgentTrace, BenchmarkExecution
 
 logging.basicConfig(
     level=logging.INFO,
@@ -261,8 +262,7 @@ def get_modal_url():
     # https://modal.com/docs/reference/modal.App#lookup
     try:
         deployed_app = modal.App.lookup(
-            SHORTCUT_RUNNER_APP_NAME,
-            environment_name=environment
+            SHORTCUT_RUNNER_APP_NAME, environment_name=environment
         )
         app_id = deployed_app.app_id
         logger.info(f"Successfully looked up app_id: {app_id}")
@@ -430,9 +430,11 @@ async def run_shortcut_impl(
 
             result = ShortcutRunnerResult(
                 success=True,
-                output_file=f"{TASK_DIR}/outputs/result.xlsx"
-                if os.path.exists(f"{TASK_DIR}/outputs")
-                else None,
+                output_file=(
+                    f"{TASK_DIR}/outputs/result.xlsx"
+                    if os.path.exists(f"{TASK_DIR}/outputs")
+                    else None
+                ),
                 total_time_ms=0,
                 error=None,
                 conversation_parts=[],
@@ -531,9 +533,9 @@ async def run_shortcut_impl(
     execution_context = {
         "url": url,
         "tags": task_definition.tags if task_definition.tags else [],
-        "agent_commit_id": task_definition.agent_commit_id
-        if task_definition.agent_commit_id
-        else None,
+        "agent_commit_id": (
+            task_definition.agent_commit_id if task_definition.agent_commit_id else None
+        ),
     }
 
     ocean_execution_id = None
@@ -637,18 +639,22 @@ async def run_shortcut_impl(
             print(f"🔵 Verification {i + 1} score: {golden_result.get('score', 'N/A')}")
 
         # Save summary of all verification results
+        # Extract all non-None scores (includes -1 for errors)
+        all_scores = [
+            r.get("score") for r in golden_results if r.get("score") is not None
+        ]
+
+        # Use centralized average computation (excludes -1 error scores)
+        verification_metadata = {
+            "programmatic_scores": [{"score": s} for s in all_scores]
+        }
+        average_score = compute_average_programmatic_score(verification_metadata) or 0
+
         verification_summary = {
             "num_verification_runs": task_definition.num_verification_runs,
             "results": golden_results,
-            "scores": [
-                r.get("score") for r in golden_results if r.get("score") is not None
-            ],
-            "average_score": sum(
-                r.get("score", 0) for r in golden_results if r.get("score") is not None
-            )
-            / len(golden_results)
-            if golden_results
-            else 0,
+            "scores": all_scores,
+            "average_score": average_score,
         }
 
         os.makedirs(f"{TASK_DIR}/verifications", exist_ok=True)

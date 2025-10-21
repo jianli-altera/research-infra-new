@@ -34,6 +34,10 @@ def compute_average_programmatic_score(metadata: dict) -> float | None:
 
     Returns:
         Average score rounded to 2 decimal places, or None if no valid scores
+
+    Note:
+        Negative scores (typically -1.0) indicate verification failures/errors
+        and are excluded from the average calculation.
     """
     programmatic_scores = metadata.get("programmatic_scores", [])
     if not programmatic_scores:
@@ -42,7 +46,7 @@ def compute_average_programmatic_score(metadata: dict) -> float | None:
     valid_scores = [
         score["score"]
         for score in programmatic_scores
-        if score.get("score") is not None
+        if score.get("score") is not None and score.get("score") >= 0
     ]
 
     if not valid_scores:
