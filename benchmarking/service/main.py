@@ -461,6 +461,7 @@ async def run_shortcut_impl(
             downloads_path="downloads",
             query_params={
                 "model": task_definition.model,
+                "clientId": f"{task_definition.request_id}:{task_definition.task_id}",
                 **(
                     {"agentMode": task_definition.agent_mode}
                     if task_definition.agent_mode
