@@ -597,6 +597,7 @@ async def save_programmatic_verification(
             agent_trace_id, agent_trace = traces[0]
             if not agent_trace_id:
                 print(f"No agent trace id found for {client_id}")
+                return False
 
             with Ocean() as ocean:
                 updated_execution = ocean.executions.update(
