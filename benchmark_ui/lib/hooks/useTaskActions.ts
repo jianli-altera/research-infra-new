@@ -162,7 +162,7 @@ export function useTaskActions({
   };
 
   const handleDownloadTask = async (task: TestCase) => {
-    window.open(`${process.env.NEXT_PUBLIC_API_URL || ''}/export-test/${task.task_id}`, '_blank');
+    window.open(`${MODAL_API_BASE_URL}/export-test/${task.task_id}`, '_blank');
   };
 
   return {
