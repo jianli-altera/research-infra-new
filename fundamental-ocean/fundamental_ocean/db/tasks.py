@@ -119,17 +119,17 @@ class TaskQueries:
                 # Get initial_files and reference_files from raw results
                 # (These are the actual column names in the database)
                 raw_result = processed_results[i - 1]
-                initial_files = raw_result.get("initial_files") or []
-                reference_files = raw_result.get("reference_files") or []
+                initial_file = raw_result.get("initial_file") or []
+                reference_file = raw_result.get("reference_file") or []
 
-                if not initial_files and not reference_files:
+                if not initial_file and not reference_file:
                     print("  ⚠️  No files to download for this task")
                     continue
 
                 download_task_files(
                     task_id=task.task_id,
-                    initial_files=initial_files,
-                    reference_files=reference_files,
+                    initial_file=initial_file,
+                    reference_file=reference_file,
                     output_dir=base_output_dir,
                     verbose=True,
                 )
@@ -273,8 +273,8 @@ class TaskQueries:
                 # Get initial_files and reference_files from raw results
                 # (These are the actual column names in the database)
                 raw_result = processed_results[i - 1]
-                initial_files = raw_result.get("initial_files") or []
-                reference_files = raw_result.get("reference_files") or []
+                initial_files = raw_result.get("initial_file") or []
+                reference_files = raw_result.get("reference_file") or []
 
                 if not initial_files and not reference_files:
                     print("  ⚠️  No files to download for this task")

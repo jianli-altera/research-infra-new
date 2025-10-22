@@ -98,59 +98,47 @@ def download_file(
 
 def download_task_files(
     task_id: str,
-    initial_files: Optional[list[str]],
-    reference_files: Optional[list[str]],
+    initial_file: Optional[str],
+    reference_file: Optional[str],
     output_dir: Path,
     bucket_name: Optional[str] = None,
     verbose: bool = True,
-) -> dict[str, list[str]]:
+) -> dict[str, Optional[str]]:
     """
     Download initial and reference files for a task.
 
     Args:
         task_id: Task ID for organizing files
-        initial_files: List of paths to initial files
-        reference_files: List of paths to reference/golden files
+        initial_file: Path to initial file
+        reference_file: Path to reference/golden file
         output_dir: Base output directory
         bucket_name: GCS bucket name (optional)
         verbose: Whether to print download progress
 
     Returns:
-        Dictionary with 'initial' and 'golden' keys containing lists of downloaded file paths
+        Dictionary with 'initial' and 'golden' keys containing downloaded file paths
     """
     task_dir = output_dir / task_id
     task_dir.mkdir(parents=True, exist_ok=True)
 
-    downloaded_files = {"initial": [], "golden": []}
+    downloaded_files = {"initial": None, "golden": None}
 
-    # Download initial files
-    if initial_files:
+    # Download initial file
+    if initial_file:
         if verbose:
-            plural = "s" if len(initial_files) > 1 else ""
-            print(
-                f"\nDownloading {len(initial_files)} initial file{plural} for {task_id}:"
-            )
+            print(f"\nDownloading initial file for {task_id}:")
         initial_dir = task_dir / "initial"
         initial_dir.mkdir(exist_ok=True)
-        for initial_file in initial_files:
-            if download_file(initial_file, initial_dir, bucket_name, verbose):
-                downloaded_files["initial"].append(
-                    str(initial_dir / Path(initial_file).name)
-                )
+        if download_file(initial_file, initial_dir, bucket_name, verbose):
+            downloaded_files["initial"] = str(initial_dir / Path(initial_file).name)
 
-    # Download reference files (golden)
-    if reference_files:
+    # Download reference file (golden)
+    if reference_file:
         if verbose:
-            plural = "s" if len(reference_files) > 1 else ""
-            print(
-                f"\nDownloading {len(reference_files)} reference file{plural} for {task_id}:"
-            )
+            print(f"\nDownloading reference file for {task_id}:")
         golden_dir = task_dir / "golden"
         golden_dir.mkdir(exist_ok=True)
-        for reference_file in reference_files:
-            if download_file(reference_file, golden_dir, bucket_name, verbose):
-                downloaded_files["golden"].append(
-                    str(golden_dir / Path(reference_file).name)
-                )
+        if download_file(reference_file, golden_dir, bucket_name, verbose):
+            downloaded_files["golden"] = str(golden_dir / Path(reference_file).name)
 
     return downloaded_files
