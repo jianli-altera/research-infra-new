@@ -2,10 +2,10 @@
 End-to-end integration test for benchmark execution and verification.
 
 This test verifies the complete benchmark workflow:
-1. Start a benchmark with a simple task (say_hi)
+1. Start a benchmark with type_1 task
 2. Wait for benchmark completion
-3. Verify programmatic score is saved to database
-4. Validate the score is correct
+3. Retrieve benchmark details from database
+4. Verify programmatic score is saved and equals 10.0
 """
 
 import time
@@ -32,9 +32,8 @@ def test_benchmark_end_to_end_with_programmatic_verification(benchmark_base_url)
     This test:
     1. Starts a benchmark with type_1 task
     2. Polls status until completion (max 5 minutes)
-    3. Retrieves execution from Ocean database
-    4. Validates programmatic verification was saved
-    5. Checks that score is reasonable for type_1 task
+    3. Retrieves execution details from database
+    4. Validates programmatic score is saved and equals 10.0 (perfect match)
     """
     print("\n🚀 Starting end-to-end benchmark test with type_1 task")
 
@@ -49,7 +48,7 @@ def test_benchmark_end_to_end_with_programmatic_verification(benchmark_base_url)
         "repeat_count": 1,
     }
 
-    headers = {"Authorization": "Bearer automated_test"}
+    headers = {"Authorization": "Bearer PR e2e check"}
 
     response = requests.post(
         f"{benchmark_base_url}/start-benchmark",
@@ -87,7 +86,11 @@ def test_benchmark_end_to_end_with_programmatic_verification(benchmark_base_url)
                 status = status_response.json()
                 last_status = status
 
-                total = status.get("total_tasks", 0)
+                # Assert we have exactly 1 task as expected
+                total_tasks = status.get("total_tasks", 0)
+                assert total_tasks == 1, f"Expected 1 task, but got {total_tasks}"
+
+                total = 1  # Hard-coded since we're testing exactly 1 task
                 completed_stage1 = status.get("completed_stage1", 0)
                 completed_programmatic = status.get("completed_programmatic", 0)
 
@@ -98,11 +101,7 @@ def test_benchmark_end_to_end_with_programmatic_verification(benchmark_base_url)
                 )
 
                 # Check if everything is done
-                if (
-                    completed_stage1 >= total
-                    and completed_programmatic >= total
-                    and total > 0
-                ):
+                if completed_stage1 >= total and completed_programmatic >= total:
                     completed = True
                     print(f"   ✅ Benchmark completed! (took {elapsed}s)")
                     break
@@ -143,9 +142,61 @@ def test_benchmark_end_to_end_with_programmatic_verification(benchmark_base_url)
     # Note: completed_tasks counter may lag, but we already validated completion in Step 2
     # Just check that we have the task in the tasks list
     task_ids = [t.get("task_id") for t in details.get("tasks", [])]
-    assert "type_1_run_1" in task_ids or "type_1" in task_ids, (
-        f"Expected type_1 task in tasks list, got: {task_ids}"
+    assert "type_1_run_1" in task_ids, (
+        f"Expected 'type_1_run_1' task in tasks list, got: {task_ids}"
     )
+
+    # Step 4: Verify programmatic score is saved and equals 10 for type_1
+    print("\n🔍 Step 4: Verifying programmatic score...")
+
+    # Find the type_1_run_1 task in the tasks list
+    type_1_task = None
+    for task in details.get("tasks", []):
+        if task.get("task_id") == "type_1_run_1":
+            type_1_task = task
+            break
+
+    assert type_1_task is not None, "type_1_run_1 task not found in tasks list"
+
+    # Check that programmatic_scores exists and has at least one score
+    programmatic_scores = type_1_task.get("programmatic_scores", [])
+    assert len(programmatic_scores) > 0, (
+        f"No programmatic scores found for type_1_run_1. Task data: {type_1_task}"
+    )
+
+    print(f"   Found {len(programmatic_scores)} programmatic score(s)")
+
+    # Verify the first programmatic score is 10 (perfect score for type_1)
+    first_score = programmatic_scores[0]
+    score_value = first_score.get("score")
+
+    print(f"   Programmatic score: {score_value}")
+    print(f"   Score metadata: {first_score.get('metadata', {})}")
+
+    # Assert that the score is 10.0 (perfect match for type_1 task)
+    assert score_value == 10.0, (
+        f"Expected programmatic score of 10.0 for type_1, but got {score_value}"
+    )
+
+    print("   ✅ Programmatic score verified: 10.0 (perfect match)")
+
+    # Additional validation: Check that the score was properly saved to database
+    assert first_score.get("task_id") == "type_1", (
+        f"Score task_id mismatch: expected 'type_1', got {first_score.get('task_id')}"
+    )
+    assert first_score.get("run_id") == benchmark_run_id, (
+        f"Score run_id mismatch: expected '{benchmark_run_id}', "
+        f"got {first_score.get('run_id')}"
+    )
+
+    # Verify average programmatic score is correct (should be 10.0 for single perfect score)
+    avg_score = details.get("average_programmatic_score")
+    assert avg_score == 10.0, (
+        f"Expected average programmatic score of 10.0, but got {avg_score}"
+    )
+    print(f"   ✅ Average programmatic score verified: {avg_score}")
+
+    print("\n🎉 All tests passed! Benchmark e2e workflow verified successfully.")
 
 
 if __name__ == "__main__":
