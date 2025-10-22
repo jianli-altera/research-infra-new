@@ -7,7 +7,8 @@ import traceback
 import uuid
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone
-from typing import Dict, List, Literal, Optional
+from pathlib import Path
+from typing import List, Optional
 
 import modal
 from fundamental_ocean import Ocean
@@ -15,14 +16,43 @@ from fundamental_ocean.migration.retrieve_benchmark_run import (
     retrieve_longcut_benchmark,
 )
 from fundamental_ocean.models import Task, VerificationResult
-from pydantic import BaseModel, Field, model_validator
 
 from benchmarking.programmatic_verification.verification_core import (
     VerificationResponse,
 )
+from benchmarking.service.request_models import StartBenchmarkRequest
 from benchmarking.type.event import ScoreDataPoint, ShortcutRunnerResult
 
 from .database import BenchmarkDatabase
+
+db = BenchmarkDatabase()
+
+
+def extract_user_from_auth_header(authorization: Optional[str]) -> Optional[str]:
+    """
+    Extract username from authorization header.
+
+    Expected header: Authorization: Bearer <jwt_token>
+    The JWT token contains user information including email.
+    For now, we'll extract a simple identifier from the token.
+    """
+    print(f"Extracting user from authorization header: {authorization}")
+    if not authorization:
+        return None
+
+    if not authorization.startswith("Bearer "):
+        return None
+
+    token = authorization[7:]  # Remove "Bearer " prefix
+
+    if not token:
+        return None
+
+    try:
+        # Simple extraction - take first 8 characters as identifier
+        return token[:8] if len(token) >= 8 else token
+    except Exception:
+        return None
 
 
 def compute_average_programmatic_score(metadata: dict) -> float | None:
@@ -53,69 +83,6 @@ def compute_average_programmatic_score(metadata: dict) -> float | None:
         return None
 
     return round(sum(valid_scores) / len(valid_scores), 2)
-
-
-# Pydantic types for the API
-class StartBenchmarkRequest(BaseModel):
-    tests: Optional[Dict[str, int]] = Field(
-        default=None
-    )  # Now optional - either tests or tags must be provided
-
-    tags: Optional[List[str]] = Field(default=None)  # Tags to filter tests
-    require_all_tags: bool = False  # If True, match ALL tags; if False, match ANY
-    repeat_count: int = 1  # Default repeat count when using tags
-
-    target_url: str
-    pr_link: str = ""  # Optional PR link for tracking
-    agent_commit_id: str = ""  # Optional git commit ID to checkout before running
-    model: str = "claude-sonnet-4-20250514"
-    agent_mode: Optional[str] = None  # Agent mode for benchmark testing
-    large: bool = False  # Optional override for large N tasks
-    num_verification_runs: int = 1
-    programmatic_only: bool = (
-        False  # If True, run only programmatic verification (skip agentic)
-    )
-    created_at: datetime | None = None
-    existing_run_id: Optional[str] = None  # For reverification
-
-    @model_validator(mode="after")
-    def validate_tests_or_tags(self):
-        """Ensure either tests or tags is provided, but not both (unless reverifying)"""
-        # If existing_run_id is provided, we don't need tests or tags
-        if self.existing_run_id:
-            return self
-
-        if self.tests is None and self.tags is None:
-            raise ValueError("Either 'tests' or 'tags' must be provided")
-        if self.tests is not None and self.tags is not None:
-            raise ValueError(
-                "Cannot provide both 'tests' and 'tags' - use one or the other"
-            )
-        return self
-
-
-class StartLongcutBenchmarkRequest(BaseModel):
-    # obviously we need a timestamp
-    timestamp: datetime
-
-    # task dict either uses name or tags
-    task_type: Literal["name", "tag"]
-
-    # if tag: { comma_separated_tags: repeat_count }
-    # comma_separated_tags is treated as an AND condition
-    # this allows our system to be boolean complete for both AND and OR conditions
-    tasks: Dict[str, int]
-    vals: Dict[str, int]
-    api_url: str = "https://automation.shortcut.ai"
-
-    # if this is true, we assume the benchmark is already finished
-    verify_only: Optional[bool] = False
-
-    # if this is true, we increase the job size
-    large: Optional[bool] = False
-
-    # if true, run only programmatic verification (skip agentic)
-    programmatic_only: Optional[bool] = False
 
 
 # Initialize Modal Dict for caching completed runs
@@ -567,7 +534,7 @@ async def save_programmatic_verification(
     try:
         if not ocean_execution_id:
             print(
-                f"No ocean execution id provided, cannot save programmatic verification to Oceanfor {benchmark_run_id}"
+                f"No ocean execution id provided, cannot save programmatic verification to Ocean for {benchmark_run_id}"
             )
             return False
         # Write to Ocean if execution_id provided
@@ -679,3 +646,24 @@ async def write_programmatic_verification_to_ocean(
             f"Failed to write programmatic verification to Ocean: {traceback.format_exc()}"
         )
         return False
+
+
+# Helper function to resolve file paths
+def resolve_path(path: str) -> str:
+    """Resolve path to absolute, checking multiple possible locations"""
+    p = Path(path)
+    if p.is_absolute() and p.exists():
+        return str(p)
+
+    # Try with /data/benchmarks prefix
+    benchmarks_path = Path("/data/benchmarks") / path.lstrip("/")
+    if benchmarks_path.exists():
+        return str(benchmarks_path)
+
+    # Try with /data prefix
+    data_path = Path("/data") / path.lstrip("/")
+    if data_path.exists():
+        return str(data_path)
+
+    # Return original path
+    return path

@@ -6,8 +6,8 @@ Converts single file fields to array fields to support multiple files:
 
 Existing data is migrated by wrapping single values in arrays.
 
-Revision ID: 005
-Revises: 003
+Revision ID: 006
+Revises: 005
 Create Date: 2025-10-15 15:14:35.413177
 
 """
@@ -17,8 +17,8 @@ from typing import Sequence, Union
 from alembic import op
 
 # revision identifiers, used by Alembic.
-revision: str = "005"
-down_revision: Union[str, None] = "003"
+revision: str = "006"
+down_revision: Union[str, None] = "005"
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 

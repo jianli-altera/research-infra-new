@@ -11,53 +11,31 @@ from typing import Optional, Tuple
 import modal
 from fastapi import APIRouter, Header
 from fastapi.responses import JSONResponse
+from fundamental_ocean import Ocean
 from google.cloud import storage
 
 from benchmarking.service.constants import SHORTCUT_RUNNER_APP_NAME
 from benchmarking.service.database import BenchmarkDatabase
-from benchmarking.service.utils import (
+from benchmarking.service.request_models import (
     StartBenchmarkRequest,
     StartLongcutBenchmarkRequest,
+)
+from benchmarking.service.utils import (
     compute_average_programmatic_score,
+    extract_user_from_auth_header,
     load_run_metadata,
     load_run_tasks,
     runs_cache,
 )
-from benchmarking.type.event import LongcutPrompt, LongcutRunDefinition, TaskDefinition
-from fundamental_ocean import Ocean
+from benchmarking.type.event import (
+    LongcutPrompt,
+    LongcutRunDefinition,
+    TaskDefinition,
+)
 
 # Create router instance
 benchmark_router = APIRouter()
 db = BenchmarkDatabase()  # Add database instance
-
-
-def extract_user_from_auth_header(
-    authorization: Optional[str] = Header(None),
-) -> Optional[str]:
-    """
-    Extract username from authorization header.
-
-    Expected header: Authorization: Bearer <jwt_token>
-    The JWT token contains user information including email.
-    For now, we'll extract a simple identifier from the token.
-    """
-    print(f"Extracting user from authorization header: {authorization}")
-    if not authorization:
-        return None
-
-    if not authorization.startswith("Bearer "):
-        return None
-
-    token = authorization[7:]  # Remove "Bearer " prefix
-
-    if not token:
-        return None
-
-    try:
-        # Simple extraction - take first 8 characters as identifier
-        return token[:8] if len(token) >= 8 else token
-    except Exception:
-        return None
 
 
 def parse_longcut_folder_name(

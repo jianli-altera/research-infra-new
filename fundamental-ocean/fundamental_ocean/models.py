@@ -175,8 +175,9 @@ class TaskRun(OceanModel):
 
 class BenchmarkRun(OceanModel):
     benchmark_run_id: str
-    benchmark_type: str
     task_runs: dict[str, TaskRun]  # task_id -> TaskRun
+    agent_server_url: str | None = None
+    description: str | None = None
     agent_commit_id: str | None = None
     api_url: str | None = None
     created_at: str | None = None  # Set automatically by database

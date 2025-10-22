@@ -8,14 +8,15 @@ from typing import Optional
 
 from fastapi import APIRouter, File, Form, UploadFile
 from fastapi.responses import JSONResponse
+from fundamental_ocean import Ocean
 from pydantic import BaseModel
 
 from benchmarking.programmatic_verification.verification_core import (
     VerificationResponse,
 )
 from benchmarking.service.database import BenchmarkDatabase
+from benchmarking.service.utils import resolve_path
 from benchmarking.service.verifier import run_verification_impl
-from fundamental_ocean import Ocean
 
 # Setup logging
 logging.basicConfig(
@@ -27,27 +28,6 @@ logger = logging.getLogger(__name__)
 # Create router instance
 learning_router = APIRouter(prefix="/learning", tags=["learning"])
 db = BenchmarkDatabase()
-
-
-# Helper function to resolve file paths
-def resolve_path(path: str) -> str:
-    """Resolve path to absolute, checking multiple possible locations"""
-    p = Path(path)
-    if p.is_absolute() and p.exists():
-        return str(p)
-
-    # Try with /data/benchmarks prefix
-    benchmarks_path = Path("/data/benchmarks") / path.lstrip("/")
-    if benchmarks_path.exists():
-        return str(benchmarks_path)
-
-    # Try with /data prefix
-    data_path = Path("/data") / path.lstrip("/")
-    if data_path.exists():
-        return str(data_path)
-
-    # Return original path
-    return path
 
 
 async def get_and_validate_test_case(task_id: str) -> tuple[dict, str, str]:

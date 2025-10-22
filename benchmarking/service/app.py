@@ -1,6 +1,7 @@
-from typing import Optional
+from typing import Dict, Optional, Union
 
 import modal
+from fundamental_ocean.models import Task, VerificationType
 
 from benchmarking.deployment.image import image, image_with_playwright
 from benchmarking.deployment.secret import (
@@ -22,8 +23,14 @@ from benchmarking.service.main import (
     run_shortcut_impl,
     summarize_programmatic_score_impl,
 )
+from benchmarking.service.request_models import (
+    StartBenchmarkRunByTagsRequest,
+    StartBenchmarkRunByTaskIdsRequest,
+)
+from benchmarking.service.run_benchmark_task import (
+    run_benchmark_task_impl,
+)
 from benchmarking.service.verifier import run_verification_impl
-from fundamental_ocean.models import Task, VerificationType
 
 app = modal.App(name=SHORTCUT_RUNNER_APP_NAME)
 # Create a separate app for verification endpoints
@@ -174,6 +181,37 @@ async def run_shortcut(
 
     return await run_shortcut_impl(
         task_definition, url, cookie_file, report_task_function, existing_run_id
+    )
+
+
+# Run Shortcut
+@app.function(
+    image=image_with_playwright,
+    secrets=[
+        anthropic_secret,
+        vercel_secret,
+        better_auth_secret,
+        shortcut_secret,
+        gcs_secret,
+    ],
+    volumes={"/data": gcp_test_bucket},
+    env={"SHORTCUT_RUNNER_APP_NAME": SHORTCUT_RUNNER_APP_NAME},
+    timeout=6000,
+    min_containers=1,
+    max_containers=1500,
+    proxy=proxy,
+)
+async def run_benchmark_task(
+    benchmark_run_id: str,
+    task: Task,
+    verifier_frequencies: Dict[VerificationType, int],
+    request: Union[StartBenchmarkRunByTagsRequest, StartBenchmarkRunByTaskIdsRequest],
+    trial_number: int,
+):
+    """Start benchmark run. Implementation in main.py"""
+
+    return await run_benchmark_task_impl(
+        benchmark_run_id, task, verifier_frequencies, request, trial_number
     )
 
 

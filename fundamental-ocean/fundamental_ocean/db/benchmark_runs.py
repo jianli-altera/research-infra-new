@@ -23,8 +23,9 @@ class BenchmarkRunQueries:
         query = """
         SELECT 
             run_id,
-            benchmark_type,
             task_runs,
+            agent_server_url,
+            description,
             agent_commit_id,
             api_url,
             created_at,
@@ -43,12 +44,13 @@ class BenchmarkRunQueries:
         row = result[0]
         return BenchmarkRun(
             benchmark_run_id=row["run_id"],
-            benchmark_type=row["benchmark_type"],
             task_runs=row["task_runs"]
             if isinstance(row["task_runs"], dict)
             else json.loads(row["task_runs"])
             if row["task_runs"]
             else {},
+            agent_server_url=row.get("agent_server_url"),
+            description=row.get("description"),
             agent_commit_id=row["agent_commit_id"],
             api_url=row["api_url"],
             created_at=row["created_at"].isoformat() if row["created_at"] else None,
@@ -71,21 +73,16 @@ class BenchmarkRunQueries:
         query = """
         SELECT 
             run_id,
-            benchmark_type,
-            total_tasks,
-            completed_stage1,
-            failed_stage1,
-            completed_verifications,
-            completed_programmatic,
-            expected_verifications_per_task,
-            expected_programmatic_per_task,
-            fully_complete,
-            created_at,
-            completed_at,
+            task_runs,
+            agent_server_url,
+            description,
             agent_commit_id,
-            target_url,
             api_url,
-            metadata
+            created_at,
+            updated_at,
+            metadata,
+            status,
+            status_by_execution_id
         FROM ocean_benchmark_runs 
         WHERE run_id = %s
         """
@@ -96,36 +93,34 @@ class BenchmarkRunQueries:
 
         row = result[0]
 
-        # Determine status based on completion
-        if row["fully_complete"]:  # fully_complete
-            status = BenchmarkRunStatusType.COMPLETED
-        elif row["completed_stage1"] > 0:  # completed_stage1 > 0
-            status = BenchmarkRunStatusType.RUNNING
-        else:
-            status = BenchmarkRunStatusType.PENDING
-
         return BenchmarkRun(
             benchmark_run_id=row["run_id"],
-            benchmark_type=row["benchmark_type"],
-            task_runs=[],  # We'll need to get this from a separate query if needed
+            task_runs=row["task_runs"]
+            if isinstance(row["task_runs"], dict)
+            else json.loads(row["task_runs"])
+            if row["task_runs"]
+            else {},
+            agent_server_url=row.get("agent_server_url"),
+            description=row.get("description"),
             agent_commit_id=row["agent_commit_id"],
             api_url=row["api_url"],
             created_at=row["created_at"].isoformat() if row["created_at"] else None,
-            updated_at=row["created_at"].isoformat()
-            if row["created_at"]
-            else None,  # Using created_at as updated_at fallback
+            updated_at=row["updated_at"].isoformat() if row["updated_at"] else None,
             metadata=row["metadata"]
             if isinstance(row["metadata"], dict)
             else json.loads(row["metadata"])
             if row["metadata"]
             else {},
-            status=status,
-            status_by_execution_id=None,  # We'll need to populate this separately if needed
+            status=BenchmarkRunStatusType(row["status"]) if row["status"] else None,
+            status_by_execution_id=row["status_by_execution_id"]
+            if isinstance(row["status_by_execution_id"], dict)
+            else json.loads(row["status_by_execution_id"])
+            if row["status_by_execution_id"]
+            else None,
         )
 
     def list(
         self,
-        benchmark_type: Optional[str] = None,
         status: Optional[str] = None,
         limit: int = 20,
         offset: int = 0,
@@ -134,21 +129,9 @@ class BenchmarkRunQueries:
         where_conditions = []
         params = []
 
-        if benchmark_type:
-            where_conditions.append("benchmark_type = %s")
-            params.append(benchmark_type)
-
         if status:
-            if status == BenchmarkRunStatusType.COMPLETED.value:
-                where_conditions.append("fully_complete = true")
-            elif status == BenchmarkRunStatusType.RUNNING.value:
-                where_conditions.append(
-                    "fully_complete = false AND completed_stage1 > 0"
-                )
-            elif status == BenchmarkRunStatusType.PENDING.value:
-                where_conditions.append(
-                    "fully_complete = false AND completed_stage1 = 0"
-                )
+            where_conditions.append("status = %s")
+            params.append(status)
 
         where_clause = ""
         if where_conditions:
@@ -157,23 +140,16 @@ class BenchmarkRunQueries:
         query = f"""
         SELECT 
             run_id,
-            benchmark_type,
             task_runs,
+            agent_server_url,
+            description,
             agent_commit_id,
             api_url,
             created_at,
             updated_at,
             metadata,
-            total_tasks,
-            completed_stage1,
-            failed_stage1,
-            completed_verifications,
-            completed_programmatic,
-            expected_verifications_per_task,
-            expected_programmatic_per_task,
-            fully_complete,
-            completed_at,
-            target_url
+            status,
+            status_by_execution_id
         FROM ocean_benchmark_runs 
         {where_clause}
         ORDER BY created_at DESC
@@ -185,30 +161,45 @@ class BenchmarkRunQueries:
 
         runs = []
         for row in result:
-            # Determine status
-            if row["fully_complete"]:  # fully_complete
-                status_enum = BenchmarkRunStatusType.COMPLETED
-            elif row["completed_stage1"] > 0:  # completed_stage1 > 0
-                status_enum = BenchmarkRunStatusType.RUNNING
-            else:
-                status_enum = BenchmarkRunStatusType.PENDING
+            # Get status from the status column
+            status_enum = (
+                BenchmarkRunStatusType(row["status"])
+                if row["status"]
+                else BenchmarkRunStatusType.PENDING
+            )
 
-            # Calculate completion percentage
+            # Parse task_runs to calculate metrics
+            task_runs = (
+                row["task_runs"]
+                if isinstance(row["task_runs"], dict)
+                else json.loads(row["task_runs"])
+                if row["task_runs"]
+                else {}
+            )
+
+            # Calculate completion percentage and summary from task_runs
+            total_tasks = len(task_runs)
+            completed_tasks = 0
+            failed_tasks = 0
+
+            for task_id, task_data in task_runs.items():
+                if isinstance(task_data, dict):
+                    task_status = task_data.get("status")
+                    if task_status == "completed":
+                        completed_tasks += 1
+                    elif task_status == "failed":
+                        failed_tasks += 1
+
             completion_pct = None
-            if row["total_tasks"] > 0:  # total_tasks > 0
-                completion_pct = (
-                    row["completed_stage1"] / row["total_tasks"]
-                ) * 100  # completed_stage1 / total_tasks
+            if total_tasks > 0:
+                completion_pct = (completed_tasks / total_tasks) * 100
 
             runs.append(
                 BenchmarkRunResponse(
                     benchmark_run_id=row["run_id"],
-                    benchmark_type=row["benchmark_type"],
-                    task_runs=row["task_runs"]
-                    if isinstance(row["task_runs"], dict)
-                    else json.loads(row["task_runs"])
-                    if row["task_runs"]
-                    else {},
+                    task_runs=task_runs,
+                    agent_server_url=row.get("agent_server_url"),
+                    description=row.get("description"),
                     agent_commit_id=row["agent_commit_id"],
                     api_url=row["api_url"],
                     created_at=row["created_at"].isoformat()
@@ -225,11 +216,9 @@ class BenchmarkRunQueries:
                     status=status_enum,
                     completion_percentage=completion_pct,
                     execution_summary={
-                        "total_tasks": row["total_tasks"],
-                        "completed_tasks": row["completed_stage1"],
-                        "failed_tasks": row["failed_stage1"],
-                        "completed_verifications": row["completed_verifications"],
-                        "completed_programmatic": row["completed_programmatic"],
+                        "total_tasks": total_tasks,
+                        "completed_tasks": completed_tasks,
+                        "failed_tasks": failed_tasks,
                     },
                 )
             )
@@ -241,8 +230,9 @@ class BenchmarkRunQueries:
         query = """
         INSERT INTO ocean_benchmark_runs (
             run_id,
-            benchmark_type,
             task_runs,
+            agent_server_url,
+            description,
             agent_commit_id,
             api_url,
             created_at,
@@ -250,21 +240,29 @@ class BenchmarkRunQueries:
             metadata,
             status,
             status_by_execution_id
-        ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+        ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
         ON CONFLICT (run_id) DO NOTHING
         RETURNING *
         """
 
+        # Default status to PENDING if not provided
+        status = (
+            benchmark_run.status
+            if benchmark_run.status
+            else BenchmarkRunStatusType.PENDING
+        )
+
         params = (
             benchmark_run.benchmark_run_id,
-            benchmark_run.benchmark_type,
             json.dumps(benchmark_run.model_dump()["task_runs"]),
+            benchmark_run.agent_server_url,
+            benchmark_run.description,
             benchmark_run.agent_commit_id,
             benchmark_run.api_url,
             datetime.now(),  # created_at - set automatically
             datetime.now(),  # updated_at - set automatically
             json.dumps(benchmark_run.metadata) if benchmark_run.metadata else None,
-            benchmark_run.status,
+            status.value if isinstance(status, BenchmarkRunStatusType) else status,
             json.dumps(benchmark_run.status_by_execution_id)
             if benchmark_run.status_by_execution_id
             else None,
@@ -278,12 +276,13 @@ class BenchmarkRunQueries:
             row = result[0]
             return BenchmarkRun(
                 benchmark_run_id=row["run_id"],
-                benchmark_type=row["benchmark_type"],
                 task_runs=row["task_runs"]
                 if isinstance(row["task_runs"], dict)
                 else json.loads(row["task_runs"])
                 if row["task_runs"]
                 else {},
+                agent_server_url=row.get("agent_server_url"),
+                description=row.get("description"),
                 agent_commit_id=row["agent_commit_id"],
                 api_url=row["api_url"],
                 created_at=row["created_at"].isoformat() if row["created_at"] else None,
@@ -303,7 +302,6 @@ class BenchmarkRunQueries:
         except Exception as e:
             print(f"Error creating benchmark run: {e}")
             print(f"Benchmark run ID: {benchmark_run.benchmark_run_id}")
-            print(f"Benchmark type: {benchmark_run.benchmark_type}")
             print(
                 f"Task runs count: {len(benchmark_run.task_runs) if benchmark_run.task_runs else 0}"
             )
@@ -373,12 +371,6 @@ class BenchmarkRunQueries:
     def get_recent_runs(self, limit: int = 10) -> List[BenchmarkRunResponse]:
         """Get recent benchmark runs."""
         return self.list(limit=limit)
-
-    def get_runs_by_type(
-        self, benchmark_type: str, limit: int = 20
-    ) -> List[BenchmarkRunResponse]:
-        """Get benchmark runs by type."""
-        return self.list(benchmark_type=benchmark_type, limit=limit)
 
     def get_running_runs(self) -> List[BenchmarkRunResponse]:
         """Get all currently running benchmark runs."""
