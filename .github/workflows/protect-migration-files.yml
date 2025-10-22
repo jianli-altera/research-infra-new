@@ -1,0 +1,172 @@
+name: Protect Migration Files
+
+on:
+  pull_request:
+    paths:
+      - 'fundamental-ocean/fundamental_ocean/alembic/versions/**'
+
+jobs:
+  check-migration-deletions:
+    name: Check for Deleted Migration Files
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: write
+      issues: write
+    
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0  # Need full history to compare
+      
+      - name: Fetch base branch
+        run: |
+          git fetch origin ${{ github.base_ref }}
+      
+      - name: Check for deleted migration files
+        id: check_deletions
+        run: |
+          echo "Checking for deleted migration files..."
+          
+          # Get list of deleted files in migration directories
+          DELETED_FILES=$(git diff --name-status origin/${{ github.base_ref }}...HEAD | \
+            grep '^D' | \
+            grep -E 'fundamental-ocean/fundamental_ocean/alembic/versions/.*\.py$' || true)
+          
+          if [ -n "$DELETED_FILES" ]; then
+            echo "❌ MIGRATION FILES DELETED - THIS IS NOT ALLOWED!"
+            echo ""
+            echo "The following migration files were deleted:"
+            echo "$DELETED_FILES"
+            echo ""
+            echo "Migration files should NEVER be deleted as this breaks the migration history."
+            echo "If you need to undo a migration, create a new migration that reverts the changes."
+            echo ""
+            echo "deleted=true" >> $GITHUB_OUTPUT
+            echo "files<<EOF" >> $GITHUB_OUTPUT
+            echo "$DELETED_FILES" >> $GITHUB_OUTPUT
+            echo "EOF" >> $GITHUB_OUTPUT
+            exit 1
+          else
+            echo "✅ No migration files deleted"
+            echo "deleted=false" >> $GITHUB_OUTPUT
+          fi
+      
+      - name: Comment on PR if migrations deleted
+        if: failure() && steps.check_deletions.outputs.deleted == 'true'
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const deletedFiles = `${{ steps.check_deletions.outputs.files }}`;
+            
+            const comment = `## 🚨 Migration Files Deleted - Action Required
+            
+            This PR attempts to delete migration files, which is **not allowed**.
+            
+            ### Deleted Files:
+            \`\`\`
+            ${deletedFiles}
+            \`\`\`
+            
+            ### Why This Is Blocked:
+            - Migration files create a permanent history of database changes
+            - Deleting migrations breaks the migration chain for existing databases
+            - Other developers and environments may have already applied these migrations
+            
+            ### What To Do Instead:
+            1. **To undo a migration**: Create a new migration that reverts the changes
+               \`\`\`bash
+               alembic revision -m "revert: undo changes from migration XXX"
+               \`\`\`
+            
+            2. **If migration was never deployed**: 
+               - Check if it exists in production
+               - If not, you may downgrade locally, delete, then recreate
+               - Document this carefully
+            
+            3. **For schema cleanup**: Create forward-only migrations that clean up
+            
+            ### Next Steps:
+            - Restore the deleted migration files
+            - Create a new migration to make your intended changes
+            - Update this PR
+            
+            ❌ **This PR cannot be merged until migration files are restored.**`;
+            
+            github.rest.issues.createComment({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              issue_number: context.issue.number,
+              body: comment
+            });
+      
+      - name: Check for modified migration files
+        id: check_modifications
+        run: |
+          echo "Checking for modified existing migration files..."
+          
+          # Get list of modified files in migration directories
+          MODIFIED_FILES=$(git diff --name-status origin/${{ github.base_ref }}...HEAD | \
+            grep '^M' | \
+            grep -E 'fundamental-ocean/fundamental_ocean/alembic/versions/.*\.py$' || true)
+          
+          if [ -n "$MODIFIED_FILES" ]; then
+            echo "⚠️  WARNING: Existing migration files were modified!"
+            echo ""
+            echo "The following migration files were modified:"
+            echo "$MODIFIED_FILES"
+            echo ""
+            echo "Modifying existing migrations is risky if they've already been applied."
+            echo ""
+            echo "modified=true" >> $GITHUB_OUTPUT
+            echo "files<<EOF" >> $GITHUB_OUTPUT
+            echo "$MODIFIED_FILES" >> $GITHUB_OUTPUT
+            echo "EOF" >> $GITHUB_OUTPUT
+          else
+            echo "✅ No existing migration files modified"
+            echo "modified=false" >> $GITHUB_OUTPUT
+          fi
+      
+      - name: Comment warning if migrations modified
+        if: steps.check_modifications.outputs.modified == 'true'
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const modifiedFiles = `${{ steps.check_modifications.outputs.files }}`;
+            
+            const comment = `## ⚠️  Warning: Existing Migration Files Modified
+            
+            This PR modifies existing migration files:
+            
+            \`\`\`
+            ${modifiedFiles}
+            \`\`\`
+            
+            ### ⚠️  Risks:
+            - If these migrations have already been applied in any environment, modifying them can cause issues
+            - Other developers may have already applied these migrations locally
+            - Production database may already have these migrations applied
+            
+            ### ✅ This is OK if:
+            - These are new migrations that haven't been merged to main yet
+            - No one else has applied these migrations
+            - This is just fixing a typo or bug in a brand new migration
+            
+            ### 🚨 This is NOT OK if:
+            - These migrations have been merged to main
+            - These migrations have been applied in production
+            - Other developers have already applied these migrations
+            
+            ### Recommended Action:
+            If these migrations have already been applied anywhere, **create a new migration** instead of modifying existing ones.
+            
+            Please confirm that modifying these migrations is safe before merging.`;
+            
+            github.rest.issues.createComment({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              issue_number: context.issue.number,
+              body: comment
+            });
+
