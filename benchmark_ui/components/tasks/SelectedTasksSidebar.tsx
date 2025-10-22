@@ -1,10 +1,7 @@
 'use client';
 
 import type { TestCase } from '@/components/devtools/benchmark-types';
-import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
-import { getTagColor } from '@/lib/utils/tagColors';
 import { CheckSquare, Tag, Trash2, Wand2, X } from 'lucide-react';
 
 interface SelectedTasksSidebarProps {
@@ -91,46 +88,8 @@ export function SelectedTasksSidebar({
                           {currentTask.task_id}
                         </span>
                         {currentTask.tags && currentTask.tags.length > 0 ? (
-                          <div className="flex flex-wrap gap-1">
-                            {currentTask.tags.slice(0, 2).map((tag) => (
-                              <Badge
-                                key={tag}
-                                variant="outline"
-                                className={`rounded-md px-1.5 py-0.5 text-xs font-medium ${getTagColor(tag)}`}
-                              >
-                                {tag}
-                              </Badge>
-                            ))}
-                            {currentTask.tags.length > 2 && (
-                              <TooltipProvider>
-                                <Tooltip>
-                                  <TooltipTrigger asChild>
-                                    <Badge
-                                      variant="outline"
-                                      className="cursor-pointer rounded-md border-gray-200 bg-gray-100 px-1.5 py-0.5 text-xs font-medium text-gray-600 hover:bg-gray-200"
-                                    >
-                                      +{currentTask.tags.length - 2}
-                                    </Badge>
-                                  </TooltipTrigger>
-                                  <TooltipContent className="max-w-90 min-w-20 p-2" align="start">
-                                    <div className="space-y-1">
-                                      <p className="text-xs font-medium text-gray-700">All tags:</p>
-                                      <div className="flex flex-wrap gap-1">
-                                        {currentTask.tags.map((tag) => (
-                                          <Badge
-                                            key={tag}
-                                            variant="outline"
-                                            className={`px-2 py-0.5 text-xs ${getTagColor(tag)}`}
-                                          >
-                                            {tag}
-                                          </Badge>
-                                        ))}
-                                      </div>
-                                    </div>
-                                  </TooltipContent>
-                                </Tooltip>
-                              </TooltipProvider>
-                            )}
+                          <div className="text-[10px] text-gray-500">
+                            Tags: {currentTask.tags.join(', ')}
                           </div>
                         ) : null}
                       </div>

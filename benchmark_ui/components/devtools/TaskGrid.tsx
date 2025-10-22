@@ -3,7 +3,6 @@
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import { getTagColor } from '@/lib/utils/tagColors';
 import { CheckSquare, Download, Edit, FileText, Square, Trash2 } from 'lucide-react';
 import { memo } from 'react';
@@ -127,45 +126,15 @@ function TaskCell({
 
         {task.tags && task.tags.length > 0 && (
           <div className="flex flex-wrap gap-1">
-            {task.tags.slice(0, 2).map((tag) => (
+            {task.tags.map((tag) => (
               <Badge
                 key={tag}
                 variant="outline"
-                className={`px-2 py-0.5 text-xs ${getTagColor(tag)}`}
+                className={`py-0.3 px-1.5 text-xs ${getTagColor(tag)}`}
               >
                 {tag}
               </Badge>
             ))}
-            {task.tags.length > 2 && (
-              <TooltipProvider>
-                <Tooltip>
-                  <TooltipTrigger asChild>
-                    <Badge
-                      variant="outline"
-                      className="cursor-pointer border-gray-200 bg-gray-100 px-2 py-0.5 text-xs text-gray-600 hover:bg-gray-200"
-                    >
-                      +{task.tags.length - 2}
-                    </Badge>
-                  </TooltipTrigger>
-                  <TooltipContent className="max-w-90 min-w-20 p-2" align="start">
-                    <div className="space-y-1">
-                      <p className="text-xs font-medium text-gray-700">All tags:</p>
-                      <div className="flex flex-wrap gap-1">
-                        {task.tags.map((tag) => (
-                          <Badge
-                            key={tag}
-                            variant="outline"
-                            className={`px-2 py-0.5 text-xs ${getTagColor(tag)}`}
-                          >
-                            {tag}
-                          </Badge>
-                        ))}
-                      </div>
-                    </div>
-                  </TooltipContent>
-                </Tooltip>
-              </TooltipProvider>
-            )}
           </div>
         )}
       </CardContent>
