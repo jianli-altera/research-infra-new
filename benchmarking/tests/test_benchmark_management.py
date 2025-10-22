@@ -13,13 +13,157 @@ Both benchmarks are 5 tasks.
 - start benchmark by tag list
 - check intermediate status (at least 1 run starts after 2 mins)
 - check final status (at least 50% runs completed after 15 mins)
+
+3. Dual-write validation (NEW)
+- Query both benchmark backend APIs and Ocean SDK
+- Validate consistency at start, during polling, and after completion
 """
 
 import requests
+import time
+from typing import Dict, Any, List, Optional
+from fundamental_ocean import Ocean
 
 task_list = ["say_hi", "type_1", "Underwriting_Inputs", "10k_fetch", "test_pdf_upload"]
 easy_task_list = ["type_1"]
 tag_list = ["infra_simple_batch1", "infra_simple_batch2"]
+
+
+def query_ocean_for_run(run_id: str) -> Optional[Dict[str, Any]]:
+    """Query Ocean SDK for benchmark run data.
+
+    Args:
+        run_id: The benchmark run ID
+
+    Returns:
+        Dictionary with Ocean data or None if not found
+    """
+    try:
+        with Ocean() as ocean:
+            # Query benchmark runs by run_id
+            runs = ocean.executions.list_benchmark_runs(
+                benchmark_run_id=run_id,
+                hours=24  # Look back 24 hours
+            )
+
+            if not runs:
+                return None
+
+            # Get the first (should be only) matching run
+            ocean_run = runs[0]
+
+            # Also get individual executions for this run
+            executions = ocean.executions.query(
+                benchmark_run_id=run_id,
+                limit=1000
+            )
+
+            return {
+                "benchmark_run": ocean_run,
+                "executions": executions,
+                "execution_count": len(executions)
+            }
+    except Exception as e:
+        print(f"Error querying Ocean for run {run_id}: {e}")
+        return None
+
+
+def validate_dual_write_consistency(
+    run_id: str,
+    api_runs_light_data: List[Dict[str, Any]],
+    api_run_details: Dict[str, Any],
+    ocean_data: Optional[Dict[str, Any]],
+    phase: str
+) -> Dict[str, Any]:
+    """Validate consistency between benchmark backend APIs and Ocean SDK.
+
+    Args:
+        run_id: The benchmark run ID
+        api_runs_light_data: Data from /runs-light endpoint
+        api_run_details: Data from /runs/{run_id} endpoint
+        ocean_data: Data from Ocean SDK
+        phase: Phase of the test (start/polling/completed)
+
+    Returns:
+        Dictionary with validation results
+    """
+    validation_results = {
+        "phase": phase,
+        "run_id": run_id,
+        "timestamp": time.time(),
+        "checks": {},
+        "errors": [],
+        "warnings": []
+    }
+
+    # Check 1: Run exists in runs-light
+    run_in_light = any(
+        r.get("run_id") == run_id or r.get("run_benchmark_id") == run_id
+        for r in api_runs_light_data
+    )
+    validation_results["checks"]["run_in_light"] = run_in_light
+    if not run_in_light:
+        validation_results["errors"].append(f"Run {run_id} not found in /runs-light")
+
+    # Check 2: Run details endpoint returns data
+    has_run_details = bool(api_run_details and api_run_details.get("run_id") == run_id)
+    validation_results["checks"]["has_run_details"] = has_run_details
+    if not has_run_details:
+        validation_results["errors"].append(f"Run {run_id} details not found in /runs/{{run_id}}")
+
+    # Check 3: Ocean has data for this run
+    has_ocean_data = ocean_data is not None
+    validation_results["checks"]["has_ocean_data"] = has_ocean_data
+
+    if not has_ocean_data:
+        # Ocean might not have data yet during early phases
+        if phase == "completed":
+            validation_results["errors"].append(f"Ocean has no data for run {run_id}")
+        else:
+            validation_results["warnings"].append(f"Ocean has no data for run {run_id} yet (phase: {phase})")
+
+    # Check 4: If both have data, validate consistency
+    if has_run_details and has_ocean_data:
+        api_total_tasks = api_run_details.get("total_tasks", 0)
+        ocean_task_count = ocean_data["benchmark_run"].get("task_count", 0)
+
+        # Task count consistency
+        if api_total_tasks != ocean_task_count:
+            validation_results["warnings"].append(
+                f"Task count mismatch: API={api_total_tasks}, Ocean={ocean_task_count}"
+            )
+        validation_results["checks"]["task_count_match"] = (api_total_tasks == ocean_task_count)
+
+        # Store counts for analysis
+        validation_results["api_total_tasks"] = api_total_tasks
+        validation_results["api_completed_tasks"] = api_run_details.get("completed_tasks", 0)
+        validation_results["api_running_tasks"] = api_run_details.get("running_tasks", 0)
+        validation_results["ocean_task_count"] = ocean_task_count
+        validation_results["ocean_execution_count"] = ocean_data.get("execution_count", 0)
+
+        # Execution count consistency
+        # Note: Ocean execution count might lag behind API during polling
+        api_completed = api_run_details.get("completed_tasks", 0)
+        ocean_executions = ocean_data.get("execution_count", 0)
+
+        if phase == "completed":
+            # At completion, Ocean should have all executions
+            if api_completed != ocean_executions:
+                validation_results["warnings"].append(
+                    f"Execution count mismatch at completion: API completed={api_completed}, Ocean executions={ocean_executions}"
+                )
+            validation_results["checks"]["execution_count_match"] = (api_completed == ocean_executions)
+        else:
+            # During polling, Ocean might lag
+            if ocean_executions > api_completed:
+                validation_results["warnings"].append(
+                    f"Ocean has more executions than API completed: Ocean={ocean_executions}, API={api_completed}"
+                )
+
+    # Overall status
+    validation_results["passed"] = len(validation_results["errors"]) == 0
+
+    return validation_results
 
 
 def start_benchmark_with_tasks(base_url, task_list, repeat_count=1):
@@ -54,26 +198,74 @@ def start_benchmark_with_tags(base_url, tag_list, repeat_count=1):
 
 
 def poll_benchmark_status(base_url, run_id, expected_total):
-    """Poll benchmark status."""
-    import time
+    """Poll benchmark status with dual-write validation.
+
+    Args:
+        base_url: Base URL of the benchmark API
+        run_id: Benchmark run ID
+        expected_total: Expected number of tasks
+
+    Returns:
+        Tuple of (run_id, total, completed, avg_scores, validation_results)
+    """
+    validation_results = []
+
+    # === PHASE 1: START - Check immediately after benchmark start ===
+    print(f"\n{'='*80}")
+    print(f"PHASE 1: START - Validating dual write immediately after benchmark start")
+    print(f"{'='*80}")
 
     # Check runs-light endpoint with retry logic (handles race condition with DB write)
     print(f"Checking runs-light endpoint for run_id: {run_id}")
     resp = requests.get(f"{base_url}/runs-light")
     resp.raise_for_status()
-    runs = resp.json()
-    print(f"Found {len(runs)} runs in runs-light")
-    run_ids = [r.get("run_id") or r.get("benchmark_id") for r in runs]
+    runs_light_data = resp.json()
+    print(f"Found {len(runs_light_data)} runs in runs-light")
+    run_ids = [r.get("run_id") or r.get("benchmark_id") for r in runs_light_data]
     print(f"Run IDs: {run_ids}")
     print(f"Looking for: {run_id}")
     assert run_id in run_ids, (
-        f"Run {run_id} not found in runs-light. Found {len(runs)} runs with IDs: {run_ids}"
+        f"Run {run_id} not found in runs-light. Found {len(runs_light_data)} runs with IDs: {run_ids}"
     )
+
+    # Get run details
+    details_resp = requests.get(f"{base_url}/runs/{run_id}")
+    details_resp.raise_for_status()
+    run_details = details_resp.json()
+
+    # Validate dual write at START
+    print(f"\nQuerying Ocean SDK for run {run_id}...")
+    ocean_data = query_ocean_for_run(run_id)
+
+    print(f"Validating consistency at START...")
+    validation = validate_dual_write_consistency(
+        run_id=run_id,
+        api_runs_light_data=runs_light_data,
+        api_run_details=run_details,
+        ocean_data=ocean_data,
+        phase="start"
+    )
+    validation_results.append(validation)
+
+    print(f"\nDual-write validation at START:")
+    print(f"  Passed: {validation['passed']}")
+    print(f"  Checks: {validation['checks']}")
+    if validation['errors']:
+        print(f"  Errors: {validation['errors']}")
+    if validation['warnings']:
+        print(f"  Warnings: {validation['warnings']}")
+
+    # === PHASE 2: POLLING - Check periodically while benchmark runs ===
+    print(f"\n{'='*80}")
+    print(f"PHASE 2: POLLING - Monitoring benchmark progress")
+    print(f"{'='*80}")
 
     print(f"Checking status endpoint for run_id: {run_id}")
     # Poll status endpoint until done or timeout
     start_time = time.time()
     timeout = 15 * 60  # 15 minutes
+    poll_count = 0
+
     while time.time() - start_time < timeout:
         resp = requests.get(f"{base_url}/runs/{run_id}/status")
         resp.raise_for_status()
@@ -83,15 +275,51 @@ def poll_benchmark_status(base_url, run_id, expected_total):
         assert total == expected_total, f"Expected {expected_total} tasks, got {total}"
         print(f"Status: completed: {completed} out of {total}")
 
+        # Validate dual write during polling (every 3rd poll, ~30 seconds)
+        if poll_count % 3 == 0:
+            print(f"\nValidating dual write during polling (poll #{poll_count})...")
+
+            # Re-fetch current data
+            runs_light_resp = requests.get(f"{base_url}/runs-light")
+            runs_light_resp.raise_for_status()
+            runs_light_data = runs_light_resp.json()
+
+            details_resp = requests.get(f"{base_url}/runs/{run_id}")
+            details_resp.raise_for_status()
+            run_details = details_resp.json()
+
+            ocean_data = query_ocean_for_run(run_id)
+
+            validation = validate_dual_write_consistency(
+                run_id=run_id,
+                api_runs_light_data=runs_light_data,
+                api_run_details=run_details,
+                ocean_data=ocean_data,
+                phase="polling"
+            )
+            validation_results.append(validation)
+
+            print(f"  Dual-write status: {'✓ PASS' if validation['passed'] else '✗ FAIL'}")
+            if validation['errors']:
+                print(f"  Errors: {validation['errors']}")
+            if validation['warnings']:
+                print(f"  Warnings: {validation['warnings']}")
+
         if completed >= total and total > 0:
             break
 
         time.sleep(10)  # Poll every 10 seconds
+        poll_count += 1
 
     # Assert completion
     assert completed == total == expected_total, (
         f"Expected {expected_total} completed, got {completed}/{total}"
     )
+
+    # === PHASE 3: COMPLETED - Final validation after benchmark completes ===
+    print(f"\n{'='*80}")
+    print(f"PHASE 3: COMPLETED - Final validation after benchmark completion")
+    print(f"{'='*80}")
 
     print(f"Checking details endpoint for run_id: {run_id}")
     # Check details endpoint after completion with meaningful assertions
@@ -112,6 +340,56 @@ def poll_benchmark_status(base_url, run_id, expected_total):
     )
     assert len(details.get("tasks", [])) == expected_total, (
         f"Task details count mismatch: {len(details.get('tasks', []))} != {expected_total} {details}"
+    )
+
+    # Final dual-write validation
+    print(f"\nPerforming final dual-write validation...")
+
+    # Re-fetch final data
+    runs_light_resp = requests.get(f"{base_url}/runs-light")
+    runs_light_resp.raise_for_status()
+    runs_light_data = runs_light_resp.json()
+
+    ocean_data = query_ocean_for_run(run_id)
+
+    validation = validate_dual_write_consistency(
+        run_id=run_id,
+        api_runs_light_data=runs_light_data,
+        api_run_details=details,
+        ocean_data=ocean_data,
+        phase="completed"
+    )
+    validation_results.append(validation)
+
+    print(f"\nFinal dual-write validation:")
+    print(f"  Passed: {validation['passed']}")
+    print(f"  Checks: {validation['checks']}")
+    if validation['errors']:
+        print(f"  Errors: {validation['errors']}")
+    if validation['warnings']:
+        print(f"  Warnings: {validation['warnings']}")
+
+    # Print summary of all validations
+    print(f"\n{'='*80}")
+    print(f"DUAL-WRITE VALIDATION SUMMARY")
+    print(f"{'='*80}")
+    print(f"Total validations performed: {len(validation_results)}")
+    passed = sum(1 for v in validation_results if v['passed'])
+    print(f"Passed: {passed}/{len(validation_results)}")
+
+    if validation_results:
+        print(f"\nValidation details:")
+        for i, v in enumerate(validation_results, 1):
+            status = "✓ PASS" if v['passed'] else "✗ FAIL"
+            print(f"  {i}. Phase '{v['phase']}': {status}")
+            if v['errors']:
+                print(f"     Errors: {v['errors']}")
+            if v['warnings']:
+                print(f"     Warnings: {v['warnings']}")
+
+    # Assert that the final validation passed
+    assert validation_results[-1]['passed'], (
+        f"Final dual-write validation failed: {validation_results[-1]['errors']}"
     )
 
     # poll until all completed_stage1 complete programmatic or timeout
@@ -153,22 +431,40 @@ def poll_benchmark_status(base_url, run_id, expected_total):
     # print(f"Average scores: {avg_scores}")
     avg_scores = None
 
-    return run_id, total, completed, avg_scores
+    return run_id, total, completed, avg_scores, validation_results
 
 
 def test_small_benchmark(base_url):
-    """Test small benchmark."""
+    """Test small benchmark with dual-write validation.
+
+    Args:
+        base_url: Base URL of the benchmark API
+    """
     print(f"Testing against base_url: {base_url}")
+
     task_run_id = start_benchmark_with_tasks(base_url, easy_task_list, repeat_count=1)
     print(f"Started task benchmark with run_id: {task_run_id}, polling for status...")
     expected_total = len(easy_task_list) * 1  # num_tasks * repeat_count
-    run_id, total, completed, avg_scores = poll_benchmark_status(
+
+    run_id, total, completed, avg_scores, validation_results = poll_benchmark_status(
         base_url, task_run_id, expected_total
     )
 
     assert run_id == task_run_id
     assert total == expected_total
     assert completed >= expected_total // 2
+
+    print(f"\n{'='*80}")
+    print(f"TEST COMPLETED SUCCESSFULLY")
+    print(f"{'='*80}")
+    print(f"Run ID: {run_id}")
+    print(f"Total tasks: {total}")
+    print(f"Completed tasks: {completed}")
+    print(f"Dual-write validations: {len(validation_results)}")
+    passed = sum(1 for v in validation_results if v['passed'])
+    print(f"Validations passed: {passed}/{len(validation_results)}")
+
+    return run_id, validation_results
 
 
 if __name__ == "__main__":
