@@ -4,9 +4,10 @@ LangSmith data fetching with time-based pagination and duplicate tracking.
 """
 
 import time
-from datetime import datetime, timezone, timedelta
-from typing import Dict, Any
+from datetime import datetime, timedelta, timezone
+from typing import Any, Dict
 from uuid import UUID
+
 from langsmith import Client  # type: ignore
 
 
@@ -67,7 +68,12 @@ def fetch_runs_generator(
     if metadata_filter:
         filter_parts = []
         for key, value in metadata_filter.items():
-            if isinstance(value, str) and value.startswith("contains:"):
+            # Handle list of patterns (OR logic) - must be done client-side
+            if isinstance(value, list):
+                print(f"⚠️  Note: OR filtering for {key} will be done client-side")
+                # Don't add to filter_query - LangSmith doesn't support OR
+                continue
+            elif isinstance(value, str) and value.startswith("contains:"):
                 # For substring matching, we need to fetch all and filter client-side
                 # LangSmith doesn't support substring matching in metadata filters
                 # So we'll fetch with a broader time window and filter in Python
@@ -248,11 +254,30 @@ def _passes_metadata_filter(run_dict: Dict, metadata_filter: Dict) -> bool:
     """Check if a run passes the metadata filter.
 
     Only used for substring matching since LangSmith API handles exact matches.
+    Supports both single patterns and lists of patterns (OR logic).
     """
     metadata = run_dict.get("metadata") or {}
 
     for key, value in metadata_filter.items():
-        if isinstance(value, str) and value.startswith("contains:"):
+        # Handle list of patterns (OR logic)
+        if isinstance(value, list):
+            # Check if ANY of the patterns match
+            matched = False
+            for pattern in value:
+                if isinstance(pattern, str) and pattern.startswith("contains:"):
+                    substring = pattern[9:]  # Remove 'contains:' prefix
+
+                    if key in metadata:
+                        metadata_value = str(metadata[key])
+                        if substring in metadata_value:
+                            matched = True
+                            break
+
+            if not matched:
+                return False
+
+        # Handle single pattern
+        elif isinstance(value, str) and value.startswith("contains:"):
             # Substring match
             substring = value[9:]  # Remove 'contains:' prefix
 

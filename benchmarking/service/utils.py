@@ -6,14 +6,20 @@ import os
 import traceback
 import uuid
 from contextlib import asynccontextmanager
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import List, Optional
 
 import modal
 from fundamental_ocean import Ocean
+from fundamental_ocean.migration.programmatic_migration_utils.db_utils import (
+    find_agent_trace_by_client_id,
+)
 from fundamental_ocean.migration.retrieve_benchmark_run import (
     retrieve_longcut_benchmark,
+)
+from fundamental_ocean.migration.utils.langsmith_utils import (
+    fetch_traces_from_langsmith,
 )
 from fundamental_ocean.models import Task, VerificationResult
 
@@ -437,6 +443,10 @@ async def load_run_tasks(run_dir: str, include_metadata: bool = False) -> List[d
     return sorted(tasks, key=lambda x: x["task_id"])
 
 
+def construct_client_id(benchmark_run_id: str, task_id: str, trial_number: int) -> str:
+    return f"{benchmark_run_id}:{task_id}_run_{trial_number}"
+
+
 async def save_programmatic_verification(
     result: VerificationResponse,
     task_definition: Task,
@@ -477,6 +487,7 @@ async def save_programmatic_verification(
     is_longcut = False
     benchmark_run_id = None
     trial_number = 0  # Default value
+    execution_start_time = None
     try:
         with Ocean() as ocean:
             # Query Ocean to verify execution exists
@@ -491,6 +502,12 @@ async def save_programmatic_verification(
             # Extract trial_number from execution metadata
             if execution.metadata and "trial_number" in execution.metadata:
                 trial_number = execution.metadata["trial_number"]
+
+            # Get execution start time for the LangSmith time window
+            if execution.started_at:
+                execution_start_time = execution.started_at
+                logging.info(f"Using execution start time: {execution_start_time}")
+
     except Exception as e:
         logging.error(f"Failed to retrieve execution from Ocean: {e}", exc_info=True)
         is_longcut = False
@@ -538,12 +555,61 @@ async def save_programmatic_verification(
             )
             return False
         # Write to Ocean if execution_id provided
+
         if not is_longcut:
             await write_programmatic_verification_to_ocean(
                 result=result,
                 score_data=score_data,
                 ocean_execution_id=ocean_execution_id,
             )
+            if not benchmark_run_id:
+                print(
+                    f"No benchmark run id provided, cannot fetch langsmith traces for {ocean_execution_id}"
+                )
+                pass
+
+            # Save all traces for a particular benchmark run
+            # fetch_traces_from_langsmith will automatically calculate end_time as start + 2 hours
+            print(
+                f"Fetching traces for {benchmark_run_id} from {datetime.now(timezone.utc) - timedelta(minutes=30)} to {datetime.now(timezone.utc)}"
+            )
+            fetch_traces_from_langsmith(
+                client_id_pattern=benchmark_run_id,
+                start_time=datetime.now(timezone.utc) - timedelta(minutes=30),
+                project="longcut-benchmark",
+                save_to_db=True,
+                local_save=False,
+                hours_window=2,
+            )
+            client_id = construct_client_id(
+                benchmark_run_id, task_definition.task_id, trial_number
+            )
+            traces = find_agent_trace_by_client_id(client_id)
+            if len(traces) == 0:
+                print(
+                    f"No traces found for benchmark run {benchmark_run_id}, cannot write programmatic verification to Ocean"
+                )
+                return False
+
+            if len(traces) > 1:
+                print(f"Found {len(traces)} agent trace ids for {client_id}")
+
+            agent_trace_id, agent_trace = traces[0]
+            if not agent_trace_id:
+                print(f"No agent trace id found for {client_id}")
+
+            with Ocean() as ocean:
+                updated_execution = ocean.executions.update(
+                    ocean_execution_id, agent_trace_id=agent_trace_id
+                )
+                if not updated_execution:
+                    print(
+                        f"Failed to update execution {ocean_execution_id} with agent trace {agent_trace_id}"
+                    )
+                    return False
+                print(
+                    f"Successfully updated execution {ocean_execution_id} with agent trace {agent_trace_id}"
+                )
 
         else:
             # Write full longcut benchmark run to Ocean

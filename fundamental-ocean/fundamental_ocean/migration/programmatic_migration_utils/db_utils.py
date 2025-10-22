@@ -5,59 +5,66 @@ Database utilities for linking benchmarks to traces.
 import json
 from typing import Dict, List, Optional
 
-from psycopg2.extras import RealDictCursor
-
+from fundamental_ocean import Ocean
 from fundamental_ocean.models import AgentTrace
 
+CLIENT_ID_QUERY = """
+SELECT 
+    t.id as trace_id,
+    t.trace_type,
+    t.agent_trace_id,
+    t.output_files,
+    t.code_execution_environment,
+    t.started_at,
+    t.ended_at,
+    t.duration_ms,
+    t.metadata,
+    t.execution_context,
+    t.source,
+    t.initial_files,
+    t.benchmark_run_id,
+    t.task_id,
+    t.verification_ids,
+    t.created_at,
+    t.updated_at,
+    at.id as agent_trace_table_id,
+    at.trace_id as agent_trace_id,
+    at.message_history,
+    at.tools,
+    at.model,
+    at.agent_name,
+    at.langgraph_trace
+FROM 
+    traces t 
+JOIN 
+    agent_traces at 
+ON 
+    t.agent_trace_id = at.id 
+WHERE 
+    at.langgraph_trace->'runs'->0->'metadata'->>'client_id' = %s
+    AND t.code_execution_environment = 'excel'
+LIMIT 1
+"""
 
-def find_trace_by_client_id(conn, client_id: str) -> Optional[Dict]:
-    """Find trace in PostgreSQL by client_id in langgraph_trace metadata."""
-    with conn.cursor(cursor_factory=RealDictCursor) as cur:
-        cur.execute(
-            """
-            SELECT 
-                t.id as trace_id,
-                t.trace_type,
-                t.agent_trace_id,
-                t.output_files,
-                t.code_execution_environment,
-                t.started_at,
-                t.ended_at,
-                t.duration_ms,
-                t.metadata,
-                t.execution_context,
-                t.source,
-                t.initial_files,
-                t.benchmark_run_id,
-                t.task_id,
-                t.verification_ids,
-                t.created_at,
-                t.updated_at,
-                at.id as agent_trace_table_id,
-                at.trace_id as agent_trace_id,
-                at.message_history,
-                at.tools,
-                at.model,
-                at.agent_name,
-                at.langgraph_trace
-            FROM 
-                traces t 
-            JOIN 
-                agent_traces at 
-            ON 
-                t.agent_trace_id = at.id 
-            WHERE 
-                at.langgraph_trace->'runs'->0->'metadata'->>'client_id' = %s
-              AND t.code_execution_environment = 'excel'
-            LIMIT 1
-        """,
+
+def find_agent_trace_by_client_id(client_id: str) -> Optional[str]:
+    """Find agent trace ID in PostgreSQL by client_id in langgraph_trace metadata.
+
+    Returns:
+        The agent_trace_id (database UUID) if found, None otherwise
+    """
+    with Ocean() as ocean:
+        result = ocean.db.execute(
+            CLIENT_ID_QUERY,
             (client_id,),
         )
-        result = cur.fetchone()
-        if result:
-            # Rename trace_id back to id for compatibility
-            result["id"] = result["trace_id"]
-        return result
+        if result and len(result) > 0:
+            # Return the agent_trace table id (the UUID from agent_traces.id)
+            return [
+                (trace.get("agent_trace_table_id"), AgentTrace.model_validate(trace))
+                for trace in result
+            ]
+        return None, None
 
 
 def insert_verifier_trace(conn, verifier_trace: AgentTrace) -> str:
