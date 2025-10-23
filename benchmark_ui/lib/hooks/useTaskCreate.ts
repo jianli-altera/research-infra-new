@@ -154,7 +154,9 @@ export function useTaskCreate() {
 
   // Submit
   const handleSubmit = useCallback(
-    async (onSave: (formData: FormData) => Promise<void>) => {
+    async (
+      onSave: (formData: FormData) => Promise<{ success: boolean; data?: any; error?: string }>
+    ) => {
       if (!newTask.taskId || !newTask.taskId.trim()) {
         alert('Task ID is required');
         return false;
@@ -189,9 +191,14 @@ export function useTaskCreate() {
         formData.append('tags', tag);
       });
 
-      await onSave(formData);
-      handleClear();
-      return true;
+      const result = await onSave(formData);
+      if (result.success) {
+        handleClear();
+        return true;
+      } else {
+        alert(`Failed to create task: ${result.error || 'Unknown error'}`);
+        return false;
+      }
     },
     [newTask, validateTaskId, handleClear]
   );

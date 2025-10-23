@@ -24,6 +24,9 @@ export function useTaskActions({
   const [isDeleting, setIsDeleting] = useState(false);
   const [isGeneratingDiffs, setIsGeneratingDiffs] = useState(false);
   const [isExportingByTags, setIsExportingByTags] = useState(false);
+  const [isCreatingTask, setIsCreatingTask] = useState(false);
+  const [isUpdatingTask, setIsUpdatingTask] = useState(false);
+  const [operationCompleted, setOperationCompleted] = useState(false);
 
   const handleGenerateGoldenDiffs = async () => {
     const selectedTaskIds = Array.from(selectedTasks);
@@ -42,8 +45,11 @@ export function useTaskActions({
 
     if (result.success) {
       alert(result.message);
+      // Return success to trigger refresh in page.tsx
+      return { success: true };
     } else {
       alert(`Error: ${result.error}`);
+      return { success: false };
     }
   };
 
@@ -63,10 +69,13 @@ export function useTaskActions({
     setIsDeleting(false);
 
     if (result.success) {
-      alert(`Successfully deleted ${result.deleted_count} tasks`);
       setSelectedTasks(new Set());
+      alert(`Successfully deleted ${result.deleted_count} tasks`);
+      // Return success to trigger refresh in page.tsx
+      return { success: true, deleted_count: result.deleted_count };
     } else {
       alert(`Error: ${result.error}`);
+      return { success: false };
     }
   };
 
@@ -134,6 +143,8 @@ export function useTaskActions({
   };
 
   const handleCreateTask = async (formData: FormData) => {
+    setIsCreatingTask(true);
+    setOperationCompleted(false);
     try {
       const response = await fetch(`${MODAL_API_BASE_URL}/create-test`, {
         method: 'POST',
@@ -142,27 +153,49 @@ export function useTaskActions({
 
       if (response.ok) {
         const result = await response.json();
-        // Refresh the task list
-        await taskManagement.fetchTasks(1, false);
-        // Dialog will close itself after successful return
-        return result;
+        setOperationCompleted(true);
+        // Don't reset loading flag here - let the dialog close handler do it
+        return { success: true, data: result };
       } else {
         const error = await response.text();
-        throw new Error(error || 'Failed to create task');
+        setIsCreatingTask(false);
+        return { success: false, error: error || 'Failed to create task' };
       }
     } catch (error) {
       console.error('Error creating task:', error);
-      throw error; // Re-throw so dialog can handle it
+      setIsCreatingTask(false);
+      return {
+        success: false,
+        error: error instanceof Error ? error.message : 'Unknown error occurred'
+      };
     }
   };
 
   const handleUpdateTask = async (taskId: string, formData: FormData) => {
-    const result = await taskManagement.updateTask(taskId, formData);
-    return result;
+    setIsUpdatingTask(true);
+    setOperationCompleted(false);
+    try {
+      const result = await taskManagement.updateTask(taskId, formData);
+      setOperationCompleted(true);
+      // Don't reset loading flag here - let the dialog close handler do it
+      return { success: true, data: result };
+    } catch (error) {
+      setIsUpdatingTask(false);
+      return {
+        success: false,
+        error: error instanceof Error ? error.message : 'Unknown error occurred'
+      };
+    }
   };
 
   const handleDownloadTask = async (task: TestCase) => {
     window.open(`${MODAL_API_BASE_URL}/export-test/${task.task_id}`, '_blank');
+  };
+
+  const resetLoadingFlags = () => {
+    setIsCreatingTask(false);
+    setIsUpdatingTask(false);
+    setOperationCompleted(false);
   };
 
   return {
@@ -170,6 +203,9 @@ export function useTaskActions({
     isDeleting,
     isGeneratingDiffs,
     isExportingByTags,
+    isCreatingTask,
+    isUpdatingTask,
+    operationCompleted,
 
     // Actions
     handleGenerateGoldenDiffs,
@@ -177,6 +213,7 @@ export function useTaskActions({
     handleExportByTags,
     handleCreateTask,
     handleUpdateTask,
-    handleDownloadTask
+    handleDownloadTask,
+    resetLoadingFlags
   };
 }

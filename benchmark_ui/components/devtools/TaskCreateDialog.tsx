@@ -10,8 +10,8 @@ import { File, FileSpreadsheet, FolderOpen, Plus, RefreshCw, X } from 'lucide-re
 
 interface TaskCreateDialogProps {
   open: boolean;
-  onOpenChange: (open: boolean) => void;
-  onSave: (formData: FormData) => Promise<void>;
+  onOpenChange: (open: boolean, wasSuccessful?: boolean) => void;
+  onSave: (formData: FormData) => Promise<{ success: boolean; data?: any; error?: string }>;
   loading?: boolean;
 }
 
@@ -56,7 +56,8 @@ export function TaskCreateDialog({
   const handleSubmitClick = async () => {
     const success = await taskCreate.handleSubmit(onSave);
     if (success) {
-      onOpenChange(false);
+      alert('Task created successfully!');
+      onOpenChange(false, true);
     }
   };
 
@@ -398,7 +399,14 @@ export function TaskCreateDialog({
               disabled={loading || !taskCreate.newTask.taskId.trim()}
               className="bg-excelgreen hover:bg-excelgreen/90"
             >
-              {loading ? 'Creating...' : 'Create Task'}
+              {loading ? (
+                <>
+                  <RefreshCw className="mr-2 h-4 w-4 animate-spin" />
+                  Creating Task...
+                </>
+              ) : (
+                'Create Task'
+              )}
             </Button>
           </div>
         </div>

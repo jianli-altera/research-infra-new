@@ -48,6 +48,7 @@ export function BatchTagEditDialog({
   const handleSubmitClick = async () => {
     const result = await batchTagEdit.handleSubmit();
     if (result.success && result.updatedTasks) {
+      alert(`Successfully updated tags for ${result.updatedTasks.length} task(s)`);
       onSuccess(result.updatedTasks);
       handleClose();
     }

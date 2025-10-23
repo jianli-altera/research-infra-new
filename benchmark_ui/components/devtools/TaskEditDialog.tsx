@@ -12,8 +12,11 @@ import { MODAL_API_BASE_URL } from './benchmark-types';
 interface TaskEditDialogProps {
   task: TestCase | null;
   open: boolean;
-  onOpenChange: (open: boolean) => void;
-  onSave: (taskId: string, formData: FormData) => Promise<void>;
+  onOpenChange: (open: boolean, wasSuccessful?: boolean) => void;
+  onSave: (
+    taskId: string,
+    formData: FormData
+  ) => Promise<{ success: boolean; data?: any; error?: string }>;
   loading?: boolean;
   canEdit?: boolean;
 }
@@ -82,8 +85,13 @@ export function TaskEditDialog({
       formData.append('tags', tag);
     });
 
-    await onSave(task.task_id, formData);
-    onOpenChange(false);
+    const result = await onSave(task.task_id, formData);
+    if (result.success) {
+      alert('Task updated successfully!');
+      onOpenChange(false, true);
+    } else {
+      alert(`Error: ${result.error}`);
+    }
   };
 
   if (!task) return null;
@@ -357,11 +365,16 @@ export function TaskEditDialog({
             className="bg-excelgreen hover:bg-excelgreen/90 text-white shadow-sm transition-all duration-200"
           >
             {loading ? (
-              <RefreshCw className="mr-2 h-4 w-4 animate-spin" />
+              <>
+                <RefreshCw className="mr-2 h-4 w-4 animate-spin" />
+                Saving Changes...
+              </>
             ) : (
-              <Save className="mr-2 h-4 w-4" />
+              <>
+                <Save className="mr-2 h-4 w-4" />
+                Save Changes
+              </>
             )}
-            Save Changes
           </Button>
         </div>
       </DialogContent>

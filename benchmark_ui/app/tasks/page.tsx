@@ -208,13 +208,7 @@ export default function TasksPage() {
   };
 
   const handleUpdateTask = async (taskId: string, formData: FormData) => {
-    const result = await taskActions.handleUpdateTask(taskId, formData);
-    if (result.success) {
-      setEditingTask(null);
-      alert('Task updated successfully!');
-    } else {
-      alert(`Error: ${result.error}`);
-    }
+    return await taskActions.handleUpdateTask(taskId, formData);
   };
 
   // Login screen
@@ -253,8 +247,18 @@ export default function TasksPage() {
             setSelectedTasks(newSelected);
           }}
           onBatchTagEdit={handleBatchTagEdit}
-          onGenerateGoldenDiffs={taskActions.handleGenerateGoldenDiffs}
-          onBatchDelete={taskActions.handleBatchDelete}
+          onGenerateGoldenDiffs={async () => {
+            const result = await taskActions.handleGenerateGoldenDiffs();
+            if (result?.success) {
+              taskManagement.fetchTasks(1, false);
+            }
+          }}
+          onBatchDelete={async () => {
+            const result = await taskActions.handleBatchDelete();
+            if (result?.success) {
+              taskManagement.fetchTasks(1, false);
+            }
+          }}
         />
 
         {/* Main Content */}
@@ -314,12 +318,20 @@ export default function TasksPage() {
 
           {/* Task Grid */}
           <div ref={scrollContainerRef} className="flex-1 overflow-y-auto">
-            <div className="container mx-auto p-4">
-              {taskManagement.loading || isLoading ? (
+            <div className="relative container mx-auto p-4">
+              {/* Loading overlay - only show on initial load when no tasks */}
+              {(taskManagement.loading || isLoading) && taskManagement.tasks.length === 0 ? (
                 <div className="flex h-full min-h-[400px] items-center justify-center">
                   <div className="flex flex-col items-center space-y-4">
                     <div className="border-excelgreen/20 border-t-excelgreen h-12 w-12 animate-spin rounded-full border-4"></div>
                     <span className="text-sm font-medium text-slate-600">Loading tasks...</span>
+                  </div>
+                </div>
+              ) : taskManagement.loading ? (
+                <div className="flex h-full min-h-[400px] items-center justify-center">
+                  <div className="flex flex-col items-center space-y-4">
+                    <div className="border-excelgreen/20 border-t-excelgreen h-12 w-12 animate-spin rounded-full border-4"></div>
+                    <span className="text-sm font-medium text-slate-600">Refreshing tasks...</span>
                   </div>
                 </div>
               ) : taskManagement.tasks.length > 0 ? (
@@ -327,8 +339,11 @@ export default function TasksPage() {
                   <TaskGrid
                     tasks={taskManagement.tasks}
                     onEdit={setEditingTask}
-                    onDelete={(taskId) => {
-                      taskManagement.deleteTask(taskId);
+                    onDelete={async (taskId) => {
+                      const success = await taskManagement.deleteTask(taskId);
+                      if (success) {
+                        alert('Task deleted successfully!');
+                      }
                     }}
                     onDownload={taskActions.handleDownloadTask}
                     selectedTasks={selectedTasks}
@@ -369,24 +384,52 @@ export default function TasksPage() {
         <TaskEditDialog
           task={editingTask}
           open={!!editingTask}
-          onOpenChange={(open: boolean) => !open && setEditingTask(null)}
+          onOpenChange={(open: boolean, wasSuccessful?: boolean) => {
+            if (!open) {
+              setEditingTask(null);
+              // Reset loading flags
+              taskActions.resetLoadingFlags();
+              // Refresh tasks after dialog closes successfully
+              if (wasSuccessful) {
+                taskManagement.fetchTasks(1, false);
+              }
+            }
+          }}
           onSave={handleUpdateTask}
+          loading={taskActions.isUpdatingTask}
         />
       )}
 
       {showCreateDialog && (
         <TaskCreateDialog
           open={showCreateDialog}
-          onOpenChange={setShowCreateDialog}
+          onOpenChange={(open, wasSuccessful?: boolean) => {
+            if (!open) {
+              setShowCreateDialog(open);
+              // Reset loading flags
+              taskActions.resetLoadingFlags();
+              // Refresh tasks after dialog closes successfully
+              if (wasSuccessful) {
+                taskManagement.fetchTasks(1, false);
+              }
+            } else {
+              setShowCreateDialog(open);
+            }
+          }}
           onSave={taskActions.handleCreateTask}
-          loading={taskManagement.loading}
+          loading={taskActions.isCreatingTask}
         />
       )}
 
       <BatchImportDialog
         open={showBatchImportDialog}
         onOpenChange={setShowBatchImportDialog}
-        onSave={taskActions.handleCreateTask}
+        onSave={async (formData: FormData) => {
+          const result = await taskActions.handleCreateTask(formData);
+          if (!result.success) {
+            throw new Error(result.error || 'Failed to create task');
+          }
+        }}
         onSuccess={() => taskManagement.fetchTasks(1, false)}
       />
 
