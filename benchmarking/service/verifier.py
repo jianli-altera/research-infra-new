@@ -5,7 +5,7 @@ from typing import Optional
 
 import modal
 from fundamental_ocean import Ocean
-from fundamental_ocean.models import Task, VerificationType
+from fundamental_ocean.models import ExecutionStatus, Task, VerificationType
 
 from benchmarking.programmatic_verification.verification_core import (
     VerificationResponse,
@@ -17,7 +17,10 @@ from benchmarking.programmatic_verification.verifier_models import (
 )
 from benchmarking.service.constants import SHORTCUT_RUNNER_APP_NAME
 from benchmarking.service.database import BenchmarkDatabase, safe_track_benchmark
-from benchmarking.service.utils import save_programmatic_verification
+from benchmarking.service.utils import (
+    save_programmatic_verification,
+    update_benchmark_status,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -55,13 +58,15 @@ async def run_verification_impl(
         verification_type = determine_verification_type(task_definition.tags)
 
     result = await programmatic_verification(
-        agent_output_files, task_definition, verification_type
+        execution_id=execution_id,
+        agent_output_files=agent_output_files,
+        task_definition=task_definition,
+        verification_type=verification_type,
     )
 
     # Save to database if execution_id is provided
     if execution_id:
-        print(f"🔵 Saving to database for execution ID: {execution_id}")
-        await save_programmatic_verification(result, task_definition, execution_id)
+        # Retrieve execution details to get benchmark_run_id
         benchmark_run_id = None
         with Ocean() as ocean:
             execution = ocean.executions.get(execution_id=execution_id)
@@ -71,6 +76,9 @@ async def run_verification_impl(
                     f"Benchmark run not found for execution_id: {execution_id}"
                 )
 
+        print(f"🔵 Saving to database for execution ID: {execution_id}")
+        await save_programmatic_verification(result, task_definition, execution_id)
+
         await safe_track_benchmark(
             BenchmarkDatabase(), "programmatic", benchmark_run_id
         )
@@ -79,6 +87,12 @@ async def run_verification_impl(
         # during deployment, before fundamental_ocean is installed
         # TODO: Figure out a better way to handle this
         from fundamental_ocean.analyze.kraken_client import KrakenAgentClient
+
+        update_benchmark_status(
+            benchmark_run_id=benchmark_run_id,
+            execution_id=execution_id,
+            status=ExecutionStatus.ANALYSING,
+        )
 
         kraken_client = KrakenAgentClient()
         kraken_client_result = kraken_client.task_process(
@@ -90,6 +104,13 @@ async def run_verification_impl(
             benchmark_run_id=benchmark_run_id,
         )
         print(f"🔵 Kraken Agent result: {kraken_client_result}")
+
+        # Update status to COMPLETED after all verification work is done
+        update_benchmark_status(
+            benchmark_run_id=benchmark_run_id,
+            execution_id=execution_id,
+            status=ExecutionStatus.COMPLETED,
+        )
 
     # Generate AI summary if annotated output exists
     if (
@@ -106,6 +127,11 @@ async def run_verification_impl(
         with Ocean() as ocean:
             execution = ocean.executions.get(execution_id=execution_id)
             if not execution:
+                update_benchmark_status(
+                    benchmark_run_id=benchmark_run_id,
+                    execution_id=execution_id,
+                    status=ExecutionStatus.VERIFICATION_FAILED,
+                )
                 raise ValueError(
                     f"Execution not found for execution_id: {execution_id}"
                 )
@@ -120,14 +146,40 @@ async def run_verification_impl(
 
 
 async def programmatic_verification(
+    execution_id: str,
     agent_output_files: list[str],
-    task_definition: Task | None = None,
-    verification_type: VerificationType | None = None,
+    task_definition: Task,
+    verification_type: VerificationType,
 ) -> VerificationResponse:
+    benchmark_run_id = None
+    if execution_id:
+        with Ocean() as ocean:
+            execution = ocean.executions.get(execution_id=execution_id)
+            benchmark_run_id = execution.benchmark_run_id
+            if not benchmark_run_id:
+                error_message = (
+                    f"Benchmark run not found for execution_id: {execution_id}"
+                )
+                update_benchmark_status(
+                    benchmark_run_id=benchmark_run_id,
+                    execution_id=execution_id,
+                    status=ExecutionStatus.VERIFICATION_FAILED,
+                    error_message=error_message,
+                )
+                raise ValueError(error_message)
+
     if not task_definition.reference_data_files or not agent_output_files:
-        raise ValueError(
+        error_message = (
             "Golden file and output file are required for programmatic verification"
         )
+        if execution_id:
+            update_benchmark_status(
+                benchmark_run_id=benchmark_run_id,
+                execution_id=execution_id,
+                status=ExecutionStatus.VERIFICATION_FAILED,
+                error_message=error_message,
+            )
+        raise ValueError(error_message)
 
     # Helper function to ensure paths are prefixed with /data/benchmark
     def ensure_benchmark_prefix(
@@ -183,12 +235,20 @@ async def programmatic_verification(
             logger.warning(
                 f"Verifier returned None for task {task_definition.task_id} when the agent output file is identical to the initial file"
             )
+            error_message = "Task cannot be verified when the agent output file is identical to the initial file"
             programmatic_verification_result = VerificationResponse(
                 score=-1.0,
                 verification_type=verification_type,
                 success=False,
-                error="Task cannot be verified when the agent output file is identical to the initial file",
+                error=error_message,
             )
+            if execution_id:
+                update_benchmark_status(
+                    benchmark_run_id=benchmark_run_id,
+                    execution_id=execution_id,
+                    status=ExecutionStatus.VERIFICATION_FAILED,
+                    error_message=error_message,
+                )
             return programmatic_verification_result
 
         # Convert score to 0-10 scale (verifiers return 0-1)
@@ -222,11 +282,19 @@ async def programmatic_verification(
 
     except Exception as e:
         logger.error(f"Verification failed: {e}", exc_info=True)
+        error_message = str(e)
+        if execution_id:
+            update_benchmark_status(
+                benchmark_run_id=benchmark_run_id,
+                execution_id=execution_id,
+                status=ExecutionStatus.VERIFICATION_FAILED,
+                error_message=error_message,
+            )
         programmatic_verification_result = VerificationResponse(
             score=-1.0,
             verification_type=verification_type,
             success=False,
-            error=str(e),
+            error=error_message,
         )
         return programmatic_verification_result
 

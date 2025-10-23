@@ -17,7 +17,7 @@ class OceanModel(BaseModel):
         return value
 
 
-class VerificationType(Enum):
+class VerificationType(str, Enum):
     ACCURACY = "accuracy_verification"
     SPREADSHEET_BENCHMARK = "spreadsheet_benchmark_verification"
     ROOT_CAUSE = "root_cause_verification"
@@ -26,35 +26,34 @@ class VerificationType(Enum):
     HARDCODING = "hardcodes_verification"
 
 
-class TaskRunStatusType(Enum):
+class ExecutionStatus(str, Enum):
     AGENT_RUNNING = "agent_running"
+    VERIFYING = "verifying"
+    ANALYSING = "analysing"
+    COMPLETED = "completed"
     AGENT_FAILED = "agent_failed"
-    AGENT_CANCELLED = "agent_cancelled"
-    VERIFICATION_RUNNING = "verification_running"
     VERIFICATION_FAILED = "verification_failed"
-    VERIFICATION_CANCELLED = "verification_cancelled"
-    COMPLETED = "completed"
-
-
-class ExecutionStatusType(Enum):
-    RUNNING = "running"
-    COMPLETED = "completed"
-    FAILED = "failed"
     CANCELLED = "cancelled"
-    TIMEOUT = "timeout"
-    PARTIAL = "partial"
+
+    @property
+    def is_terminal(self) -> bool:
+        """Check if the given status is a terminal state"""
+        return self in {
+            ExecutionStatus.COMPLETED,
+            ExecutionStatus.AGENT_FAILED,
+            ExecutionStatus.VERIFICATION_FAILED,
+            ExecutionStatus.CANCELLED,
+        }
 
 
-class BenchmarkRunStatusType(Enum):
+class BenchmarkRunStatus(str, Enum):
     """Status types for benchmark runs"""
 
-    PENDING = "pending"  # Run created but not started
     RUNNING = "running"  # Run is actively executing tasks
     COMPLETED = "completed"  # All tasks completed successfully
     FAILED = "failed"  # Run failed due to errors
     CANCELLED = "cancelled"  # Run was cancelled by user
     TIMEOUT = "timeout"  # Run timed out
-    PARTIAL = "partial"  # Some tasks completed, some failed
 
 
 class AgentTrace(OceanModel):
@@ -183,8 +182,8 @@ class BenchmarkRun(OceanModel):
     created_at: str | None = None  # Set automatically by database
     updated_at: str | None = None  # Set automatically by database
     metadata: dict[str, Any] | None = None
-    status: BenchmarkRunStatusType | None = None
-    status_by_execution_id: dict[str, ExecutionStatusType] | None = None
+    status: BenchmarkRunStatus | None = None
+    status_by_execution_id: dict[str, ExecutionStatus] | None = None
 
     @field_serializer("task_runs")
     def serialize_task_runs(self, value: dict[str, TaskRun]) -> dict[str, dict]:

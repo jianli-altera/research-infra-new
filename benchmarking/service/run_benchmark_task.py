@@ -8,8 +8,8 @@ from typing import Dict, Union
 import modal
 from fundamental_ocean import Ocean
 from fundamental_ocean.models import (
-    AgentTrace,
     BenchmarkExecution,
+    ExecutionStatus,
     Task,
     VerificationType,
 )
@@ -21,30 +21,30 @@ from benchmarking.service.request_models import (
     StartBenchmarkRunByTagsRequest,
     StartBenchmarkRunByTaskIdsRequest,
 )
-from benchmarking.service.utils import resolve_path
+from benchmarking.service.utils import (
+    link_langsmith_trace_to_benchmark_execution,
+    resolve_path,
+    update_benchmark_status,
+)
 
 COOKIE_FILE = "/data/metadata/cookie/cookie.json"
 
 
-def save_execution_to_ocean(
+def create_execution_in_ocean(
     benchmark_run_id: str,
     task: Task,
-    result,
     execution_start_time: datetime,
-    execution_end_time: datetime,
-    request: Union[StartBenchmarkRunByTagsRequest, StartBenchmarkRunByTaskIdsRequest],
+    request: Union[StartBenchmarkRunByTaskIdsRequest, StartBenchmarkRunByTagsRequest],
     trial_number: int,
     url: str,
 ) -> str | None:
     """
-    Save benchmark execution to Ocean database.
+    Create initial benchmark execution entry in Ocean database before agent starts.
 
     Args:
         benchmark_run_id: ID of the benchmark run
         task: Task being executed
-        result: Execution result from ShortcutRunner
         execution_start_time: When execution started
-        execution_end_time: When execution ended
         request: Request containing configuration
         trial_number: Trial number for this execution
         url: URL where execution was run
@@ -52,7 +52,7 @@ def save_execution_to_ocean(
     Returns:
         Ocean execution ID if successful, None otherwise
     """
-    print("🔵 Writing execution and verifications to Ocean...")
+    print("🔵 Creating execution entry in Ocean...")
 
     # Build execution metadata
     execution_metadata = {
@@ -60,10 +60,8 @@ def save_execution_to_ocean(
         "task_description": task.description,
         "trial_number": trial_number,
     }
-    if hasattr(result, "share_link") and result.share_link:
-        execution_metadata["share_link"] = result.share_link
 
-    # Build execution context (should always be defined, not conditional)
+    # Build execution context
     execution_context = {
         "url": url,
         "tags": task.tags if task.tags else [],
@@ -73,28 +71,12 @@ def save_execution_to_ocean(
     ocean_execution_id = None
     try:
         with Ocean() as ocean:
-            # Add agent trace and model to execution metadata
-            agent_trace = AgentTrace(
-                agent_name="shortcut",
-                model=request.model,
-                message_history=result.conversation_parts,
-            )
-
-            # Create BenchmarkExecution model for the ocean write
-            # Calculate duration in milliseconds
-            duration_ms = (
-                execution_end_time - execution_start_time
-            ).total_seconds() * 1000
-
+            # Create BenchmarkExecution with initial data
             execution = BenchmarkExecution(
-                agent_trace=agent_trace,
                 benchmark_run_id=benchmark_run_id,
                 task_id=task.task_id,
-                output_files=[result.output_file],
                 code_execution_environment="spreadjs",
                 started_at=execution_start_time,
-                ended_at=execution_end_time,
-                duration_ms=duration_ms,
                 metadata=execution_metadata,
                 execution_context=execution_context,
             )
@@ -102,16 +84,66 @@ def save_execution_to_ocean(
             # Write to Ocean
             created = ocean.executions.create(execution)
             ocean_execution_id = created.id
-            print(
-                f"🔵 Successfully wrote to Ocean: execution ID {ocean_execution_id}, no verifications yet"
-            )
+            print(f"🔵 Created execution entry in Ocean: {ocean_execution_id}")
 
     except Exception as e:
-        print(f"⚠️ Failed to write to Ocean: {e}")
-        # Don't fail the entire run if Ocean write fails
-        logging.error(f"Ocean write failed: {traceback.format_exc()}", exc_info=True)
+        print(f"⚠️ Failed to create execution in Ocean: {e}")
+        logging.error(f"Ocean create failed: {traceback.format_exc()}", exc_info=True)
 
     return ocean_execution_id
+
+
+def update_execution_in_ocean(
+    ocean_execution_id: str,
+    benchmark_run_id: str,
+    task_id: str,
+    result,
+    execution_end_time: datetime,
+) -> None:
+    """
+    Update benchmark execution in Ocean database after agent completes.
+
+    Args:
+        ocean_execution_id: Ocean execution ID to update
+        benchmark_run_id: ID of the benchmark run
+        result: Execution result from ShortcutRunner
+        execution_end_time: When execution ended
+        request: Request containing configuration
+    """
+    print(f"🔵 Updating execution {ocean_execution_id} in Ocean with results...")
+
+    try:
+        with Ocean() as ocean:
+            # Get existing execution to merge metadata
+            existing_execution = ocean.executions.get(execution_id=ocean_execution_id)
+            updated_metadata = existing_execution.metadata or {}
+            if hasattr(result, "share_link") and result.share_link:
+                updated_metadata["share_link"] = result.share_link
+
+            # Update execution with results
+            updated_execution = BenchmarkExecution(
+                id=ocean_execution_id,
+                benchmark_run_id=benchmark_run_id,
+                task_id=existing_execution.task_id,
+                output_files=[result.output_file],
+                code_execution_environment="spreadjs",
+                ended_at=execution_end_time,
+                metadata=updated_metadata,
+                execution_context=existing_execution.execution_context,
+            )
+            link_langsmith_trace_to_benchmark_execution(
+                benchmark_run_id=benchmark_run_id,
+                ocean_execution_id=ocean_execution_id,
+                task_id=task_id,
+                trial_number=updated_metadata.get("trial_number", 0),
+            )
+
+            ocean.executions.update(updated_execution)
+            print(f"🔵 Successfully updated execution {ocean_execution_id} in Ocean")
+
+    except Exception as e:
+        print(f"⚠️ Failed to update execution in Ocean: {e}")
+        logging.error(f"Ocean update failed: {traceback.format_exc()}", exc_info=True)
 
 
 async def run_benchmark_task_impl(
@@ -125,23 +157,48 @@ async def run_benchmark_task_impl(
     if request.agent_server_url:
         url += f"/?experimentalAgent=true&apiUrl={request.agent_server_url}"
 
-    print(f"🔵 RUNNING SHORTCUT..., {url}")
+    print(f"🔵 Starting benchmark task for {task.task_id}, trial {trial_number}")
 
+    # Step 1: Create execution entry in Ocean BEFORE running agent
+    execution_start_time = datetime.now(timezone.utc)
+    ocean_execution_id = create_execution_in_ocean(
+        benchmark_run_id=benchmark_run_id,
+        task=task,
+        execution_start_time=execution_start_time,
+        request=request,
+        trial_number=trial_number,
+        url=url,
+    )
+
+    if not ocean_execution_id:
+        error_msg = "Failed to create execution entry in Ocean"
+        update_benchmark_status(
+            benchmark_run_id=benchmark_run_id,
+            execution_id=ocean_execution_id,
+            status=ExecutionStatus.AGENT_FAILED,
+            error_message=error_msg,
+        )
+        raise ValueError(error_msg)
+
+    # Step 2: Update status to AGENT_RUNNING
+    update_benchmark_status(
+        benchmark_run_id=benchmark_run_id,
+        execution_id=ocean_execution_id,
+        status=ExecutionStatus.AGENT_RUNNING,
+    )
+
+    # Step 3: Run the agent
     cookie = get_cookie(COOKIE_FILE, url)
     if not cookie:
         cookie = await renew_cookie_impl(url)
 
-    # Run the shortcut.
     DEFAULT_INPUT_FILE = Path(__file__).parent / "empty_file.xlsx"
     supplementary_file_paths = task.reference_data_files or []
-
     input_file = task.initial_files or DEFAULT_INPUT_FILE
+
     print(f"🔵 SUPPLEMENTARY FILES..., {supplementary_file_paths}")
     print(f"🔵 RUNNING SHORTCUT..., {task}")
-    # Construct the Modal URL
-    execution_start_time = datetime.now(timezone.utc)
 
-    # Normal execution path
     # Initialize runner with existing session
     runner = ShortcutRunner(
         test_url=url,
@@ -167,34 +224,50 @@ async def run_benchmark_task_impl(
     )
     execution_end_time = datetime.now(timezone.utc)
 
-    # Create BenchmarkExecution model
-    # Collect all output files created during execution
+    # Validate output file
     if not result.output_file:
-        raise ValueError(f"🔵 No agent output file found for task {task.task_id}")
+        error_msg = f"🔵 No agent output file found for task {task.task_id}"
+        update_benchmark_status(
+            benchmark_run_id=benchmark_run_id,
+            execution_id=ocean_execution_id,
+            status=ExecutionStatus.AGENT_FAILED,
+            error_message=error_msg,
+        )
+        raise ValueError(error_msg)
     print(f"🔵 Agent output file: {result.output_file}")
 
-    # Save execution to Ocean
-    ocean_execution_id = save_execution_to_ocean(
+    # Step 4: Update execution in Ocean with results
+    update_execution_in_ocean(
+        ocean_execution_id=ocean_execution_id,
         benchmark_run_id=benchmark_run_id,
-        task=task,
+        task_id=task.task_id,
         result=result,
-        execution_start_time=execution_start_time,
         execution_end_time=execution_end_time,
-        request=request,
-        trial_number=trial_number,
-        url=url,
     )
 
-    # Stage 2: Check if we need to run validation
+    # Step 5: Check if we need to run validation
     if not task.golden_files:
+        # No verification needed, mark as COMPLETED
+        update_benchmark_status(
+            benchmark_run_id=benchmark_run_id,
+            execution_id=ocean_execution_id,
+            status=ExecutionStatus.COMPLETED,
+        )
         return {"status": "success", "output_file": result.output_file}
 
+    # Update status to VERIFYING before spawning verifications
+    update_benchmark_status(
+        benchmark_run_id=benchmark_run_id,
+        execution_id=ocean_execution_id,
+        status=ExecutionStatus.VERIFYING,
+    )
+
+    # Spawn verification tasks
     golden_handles = []
     print(
         f"🔵 RUNNING VALIDATION ({sum(verifier_frequencies.values())} runs in parallel)..."
     )
 
-    # Create tasks for parallel execution using Modal's spawn
     for verifier_type, frequency in verifier_frequencies.items():
         for trial_number in range(frequency):
             print(

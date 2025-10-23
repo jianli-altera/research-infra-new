@@ -3,7 +3,7 @@ Database utilities for linking benchmarks to traces.
 """
 
 import json
-from typing import Dict, List, Optional
+from typing import Dict, List, Optional, Tuple
 
 from fundamental_ocean import Ocean
 from fundamental_ocean.models import AgentTrace
@@ -47,11 +47,11 @@ LIMIT 1
 """
 
 
-def find_agent_trace_by_client_id(client_id: str) -> Optional[str]:
+def find_agent_trace_by_client_id(client_id: str) -> List[Tuple[str, AgentTrace]]:
     """Find agent trace ID in PostgreSQL by client_id in langgraph_trace metadata.
 
     Returns:
-        The agent_trace_id (database UUID) if found, None otherwise
+        A list of tuples containing the agent_trace_id (database UUID) and the AgentTrace object if found, an empty list otherwise
     """
     with Ocean() as ocean:
         result = ocean.db.execute(
@@ -64,7 +64,7 @@ def find_agent_trace_by_client_id(client_id: str) -> Optional[str]:
                 (trace.get("agent_trace_table_id"), AgentTrace.model_validate(trace))
                 for trace in result
             ]
-        return None, None
+        return []
 
 
 def insert_verifier_trace(conn, verifier_trace: AgentTrace) -> str:

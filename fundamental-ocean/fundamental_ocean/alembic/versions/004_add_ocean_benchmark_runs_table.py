@@ -5,7 +5,7 @@ Creates the ocean_benchmark_runs table for tracking benchmark run status and met
 - benchmark_type (TEXT) - Type of benchmark (shortcut, longcut, etc.)
 - task_runs (JSONB) - Array of TaskRun objects
 - status (TEXT) - Overall benchmark run status with CHECK constraint
-- status_by_execution_id (JSONB) - Map of execution_id -> ExecutionStatusType
+- status_by_execution_id (JSONB) - Map of execution_id -> ExecutionStatus
 - Standard metadata fields (agent_commit_id, api_url, timestamps, etc.)
 
 Revision ID: 004

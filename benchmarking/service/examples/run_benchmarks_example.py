@@ -1,12 +1,18 @@
+"""
+Run a single task using the benchmark service.
+
+uv run python benchmarking/service/examples/run_benchmarks_example.py
+"""
+
 import requests
 
 # Use the new endpoint with correct URL pattern
 URL = (
-    "https://shortcut-longdev--benchmark-service-benchmark-api.modal.run/run-benchmarks"
+    "https://shortcut-longdev--benchmark-service-benchmark-api.modal.run/benchmark-runs"
 )
 
 
-def run_longcut_single(task_id: str, auth_token: str = None):
+def start_benchmark_run(task_id: str, auth_token: str = None):
     """Run a single task using the benchmark service."""
 
     # Request payload - using the correct structure for StartBenchmarkRunByTaskIdsRequest
@@ -43,7 +49,7 @@ if __name__ == "__main__":
     task_id = "type_1"  # Replace with actual task ID
     auth_token = "test-benchmark-runs"  # Replace with actual token
 
-    result = run_longcut_single(task_id, auth_token)
+    result = start_benchmark_run(task_id, auth_token)
 
     if "benchmark_run_id" in result:
         print(f"\n✅ Benchmark run started: {result['benchmark_run_id']}")

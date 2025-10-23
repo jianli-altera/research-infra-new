@@ -21,7 +21,12 @@ from fundamental_ocean.migration.retrieve_benchmark_run import (
 from fundamental_ocean.migration.utils.langsmith_utils import (
     fetch_traces_from_langsmith,
 )
-from fundamental_ocean.models import Task, VerificationResult
+from fundamental_ocean.models import (
+    BenchmarkRunStatus,
+    ExecutionStatus,
+    Task,
+    VerificationResult,
+)
 
 from benchmarking.programmatic_verification.verification_core import (
     VerificationResponse,
@@ -570,47 +575,12 @@ async def save_programmatic_verification(
 
             # Save all traces for a particular benchmark run
             # fetch_traces_from_langsmith will automatically calculate end_time as start + 2 hours
-            print(
-                f"Fetching traces for {benchmark_run_id} from {datetime.now(timezone.utc) - timedelta(minutes=30)} to {datetime.now(timezone.utc)}"
+            link_langsmith_trace_to_benchmark_execution(
+                benchmark_run_id=benchmark_run_id,
+                ocean_execution_id=ocean_execution_id,
+                task_id=task_definition.task_id,
+                trial_number=trial_number,
             )
-            fetch_traces_from_langsmith(
-                client_id_pattern=benchmark_run_id,
-                start_time=datetime.now(timezone.utc) - timedelta(minutes=30),
-                project="longcut-benchmark",
-                save_to_db=True,
-                local_save=False,
-                hours_window=2,
-            )
-            client_id = construct_client_id(
-                benchmark_run_id, task_definition.task_id, trial_number
-            )
-            traces = find_agent_trace_by_client_id(client_id)
-            if len(traces) == 0:
-                print(
-                    f"No traces found for benchmark run {benchmark_run_id}, cannot write programmatic verification to Ocean"
-                )
-                return False
-
-            if len(traces) > 1:
-                print(f"Found {len(traces)} agent trace ids for {client_id}")
-
-            agent_trace_id, agent_trace = traces[0]
-            if not agent_trace_id:
-                print(f"No agent trace id found for {client_id}")
-                return False
-
-            with Ocean() as ocean:
-                updated_execution = ocean.executions.update(
-                    ocean_execution_id, agent_trace_id=agent_trace_id
-                )
-                if not updated_execution:
-                    print(
-                        f"Failed to update execution {ocean_execution_id} with agent trace {agent_trace_id}"
-                    )
-                    return False
-                print(
-                    f"Successfully updated execution {ocean_execution_id} with agent trace {agent_trace_id}"
-                )
 
         else:
             # Write full longcut benchmark run to Ocean
@@ -629,6 +599,52 @@ async def save_programmatic_verification(
     except Exception as e:
         logging.error(f"Failed to save programmatic verification: {e}", exc_info=True)
         return False
+
+
+def link_langsmith_trace_to_benchmark_execution(
+    benchmark_run_id: str,
+    ocean_execution_id: str,
+    task_id: str,
+    trial_number: int,
+):
+    print(
+        f"Fetching traces for {benchmark_run_id} from {datetime.now(timezone.utc) - timedelta(minutes=30)} to {datetime.now(timezone.utc)}"
+    )
+    fetch_traces_from_langsmith(
+        start_time=datetime.now(timezone.utc) - timedelta(minutes=30),
+        project="longcut-benchmark",
+        save_to_db=True,
+        local_save=False,
+        hours_window=2,
+    )
+    client_id = construct_client_id(benchmark_run_id, task_id, trial_number)
+    traces = find_agent_trace_by_client_id(client_id)
+    if len(traces) == 0:
+        print(
+            f"No traces found for benchmark run {benchmark_run_id}, cannot write programmatic verification to Ocean"
+        )
+        return False
+
+    if len(traces) > 1:
+        print(f"Found {len(traces)} agent trace ids for {client_id}")
+
+    agent_trace_id, agent_trace = traces[0]
+    if not agent_trace_id:
+        print(f"No agent trace id found for {client_id}")
+        return False
+
+    with Ocean() as ocean:
+        updated_execution = ocean.executions.update(
+            ocean_execution_id, agent_trace_id=agent_trace_id
+        )
+        if not updated_execution:
+            print(
+                f"Failed to update execution {ocean_execution_id} with agent trace {agent_trace_id}"
+            )
+            return False
+        print(
+            f"Successfully updated execution {ocean_execution_id} with agent trace {agent_trace_id}"
+        )
 
 
 async def write_programmatic_verification_to_ocean(
@@ -734,3 +750,56 @@ def resolve_path(path: str) -> str:
 
     # Return original path
     return path
+
+
+def update_benchmark_status(
+    benchmark_run_id: str,
+    execution_id: str,
+    status: ExecutionStatus,
+    overall_status: Optional[BenchmarkRunStatus] = None,
+    error_message: Optional[str] = None,
+) -> None:
+    """
+    Helper function to update benchmark execution status.
+
+    Args:
+        benchmark_run_id: The benchmark run ID
+        execution_id: The execution ID (ocean_execution_id)
+        status: The execution status to set
+        overall_status: Optional overall benchmark run status to update
+        error_message: Optional error message to store in execution metadata when status is FAILED/TIMEOUT/CANCELLED
+    """
+    try:
+        with Ocean() as ocean:
+            ocean.benchmark_runs.update_status(
+                benchmark_run_id=benchmark_run_id,
+                execution_statuses={execution_id: status},
+                overall_status=overall_status,
+            )
+
+            # If error message provided and status is a failure state, update execution metadata
+            if error_message and execution_id and status.is_terminal:
+                try:
+                    execution = ocean.executions.get(execution_id)
+                    if execution:
+                        updated_metadata = execution.metadata or {}
+                        updated_metadata["error"] = error_message
+                        updated_metadata["error_timestamp"] = datetime.now(
+                            timezone.utc
+                        ).isoformat()
+
+                        ocean.executions.update(
+                            execution_id=execution_id,
+                            metadata=updated_metadata,
+                        )
+                        print(
+                            f"🔵 Stored error message in execution metadata for {execution_id}"
+                        )
+                except Exception as meta_error:
+                    print(
+                        f"⚠️ Failed to update execution metadata with error: {meta_error}"
+                    )
+
+        print(f"🔵 Updated status to {status.upper()} for {execution_id}")
+    except Exception as e:
+        print(f"⚠️ Failed to update status to {status.upper()}: {e}")

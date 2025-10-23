@@ -2,7 +2,7 @@ import uuid
 from datetime import datetime, timezone
 from typing import Optional, Union
 
-from fastapi import Header
+from fastapi import APIRouter, Header
 from fastapi.responses import JSONResponse
 from fundamental_ocean import Ocean
 from fundamental_ocean.models import TaskRun
@@ -11,11 +11,12 @@ from benchmarking.service.request_models import (
     StartBenchmarkRunByTagsRequest,
     StartBenchmarkRunByTaskIdsRequest,
 )
-from benchmarking.service.routes.benchmark_routes import benchmark_router
 from benchmarking.service.routes.start_benchmark import execute_benchmark_run
 
+new_benchmark_router = APIRouter()
 
-@benchmark_router.post("/benchmark-runs")
+
+@new_benchmark_router.post("/benchmark-runs")
 async def start_benchmark_run(
     request: Union[StartBenchmarkRunByTagsRequest, StartBenchmarkRunByTaskIdsRequest],
     authorization: Optional[str] = Header(None),

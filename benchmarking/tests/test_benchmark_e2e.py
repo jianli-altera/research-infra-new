@@ -10,7 +10,6 @@ Optimization: Uses session-scoped fixture from conftest.py to share
 benchmark run with test_v1_api_e2e.py, saving ~3 minutes per test run.
 """
 
-import pytest
 import requests
 
 
@@ -121,7 +120,6 @@ def test_benchmark_end_to_end_with_programmatic_verification(
 if __name__ == "__main__":
     # Can run directly for manual testing
     # Requires TEST_BENCHMARK_URL environment variable to be set
-    import os
 
     # Note: For standalone execution, you'd need to manually start a benchmark
     # or use pytest to get the fixtures

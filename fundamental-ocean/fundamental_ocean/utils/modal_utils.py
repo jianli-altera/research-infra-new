@@ -15,7 +15,7 @@ from modal import Image, Secret, Volume
 base_image = (
     Image.debian_slim(python_version="3.11")
     # Install all required dependencies
-    .pip_install_from_pyproject("pyproject.toml")
+    .pip_install_from_pyproject("fundamental-ocean/pyproject.toml")
     # Install additional dependencies for cron jobs
     # Add the fundamental_ocean package
     .add_local_python_source("fundamental_ocean")

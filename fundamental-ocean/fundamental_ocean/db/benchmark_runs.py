@@ -8,7 +8,8 @@ from fundamental_ocean.db.database import Database
 from fundamental_ocean.models import (
     BenchmarkRun,
     BenchmarkRunResponse,
-    BenchmarkRunStatusType,
+    BenchmarkRunStatus,
+    ExecutionStatus,
 )
 
 
@@ -60,7 +61,7 @@ class BenchmarkRunQueries:
             else json.loads(row["metadata"])
             if row["metadata"]
             else {},
-            status=BenchmarkRunStatusType(row["status"]) if row["status"] else None,
+            status=BenchmarkRunStatus(row["status"]) if row["status"] else None,
             status_by_execution_id=row["status_by_execution_id"]
             if isinstance(row["status_by_execution_id"], dict)
             else json.loads(row["status_by_execution_id"])
@@ -111,7 +112,7 @@ class BenchmarkRunQueries:
             else json.loads(row["metadata"])
             if row["metadata"]
             else {},
-            status=BenchmarkRunStatusType(row["status"]) if row["status"] else None,
+            status=BenchmarkRunStatus(row["status"]) if row["status"] else None,
             status_by_execution_id=row["status_by_execution_id"]
             if isinstance(row["status_by_execution_id"], dict)
             else json.loads(row["status_by_execution_id"])
@@ -121,7 +122,7 @@ class BenchmarkRunQueries:
 
     def list(
         self,
-        status: Optional[str] = None,
+        status: Optional[BenchmarkRunStatus] = None,
         limit: int = 20,
         offset: int = 0,
     ) -> List[BenchmarkRunResponse]:
@@ -131,7 +132,7 @@ class BenchmarkRunQueries:
 
         if status:
             where_conditions.append("status = %s")
-            params.append(status)
+            params.append(status.value)
 
         where_clause = ""
         if where_conditions:
@@ -161,15 +162,8 @@ class BenchmarkRunQueries:
 
         runs = []
         for row in result:
-            # Get status from the status column
-            status_enum = (
-                BenchmarkRunStatusType(row["status"])
-                if row["status"]
-                else BenchmarkRunStatusType.PENDING
-            )
-
-            # Parse task_runs to calculate metrics
-            task_runs = (
+            # Parse task_runs to calculate statistics
+            task_runs_dict = (
                 row["task_runs"]
                 if isinstance(row["task_runs"], dict)
                 else json.loads(row["task_runs"])
@@ -177,27 +171,42 @@ class BenchmarkRunQueries:
                 else {}
             )
 
-            # Calculate completion percentage and summary from task_runs
-            total_tasks = len(task_runs)
-            completed_tasks = 0
-            failed_tasks = 0
+            # Parse status_by_execution_id
+            status_by_execution_id = (
+                row["status_by_execution_id"]
+                if isinstance(row["status_by_execution_id"], dict)
+                else json.loads(row["status_by_execution_id"])
+                if row["status_by_execution_id"]
+                else {}
+            )
 
-            for task_id, task_data in task_runs.items():
-                if isinstance(task_data, dict):
-                    task_status = task_data.get("status")
-                    if task_status == "completed":
-                        completed_tasks += 1
-                    elif task_status == "failed":
-                        failed_tasks += 1
+            # Calculate completion statistics from status_by_execution_id
+            total_executions = len(status_by_execution_id)
+            completed_count = sum(
+                1
+                for status_val in status_by_execution_id.values()
+                if status_val == ExecutionStatus.COMPLETED.value
+            )
+            failed_count = sum(
+                1
+                for status_val in status_by_execution_id.values()
+                if ExecutionStatus(status_val).is_terminal
+            )
 
+            # Calculate completion percentage
             completion_pct = None
-            if total_tasks > 0:
-                completion_pct = (completed_tasks / total_tasks) * 100
+            if total_executions > 0:
+                terminal_count = sum(
+                    1
+                    for status_val in status_by_execution_id.values()
+                    if ExecutionStatus(status_val).is_terminal
+                )
+                completion_pct = (terminal_count / total_executions) * 100
 
             runs.append(
                 BenchmarkRunResponse(
                     benchmark_run_id=row["run_id"],
-                    task_runs=task_runs,
+                    task_runs=task_runs_dict,
                     agent_server_url=row.get("agent_server_url"),
                     description=row.get("description"),
                     agent_commit_id=row["agent_commit_id"],
@@ -213,12 +222,14 @@ class BenchmarkRunQueries:
                     else json.loads(row["metadata"])
                     if row["metadata"]
                     else {},
-                    status=status_enum,
+                    status=BenchmarkRunStatus(row["status"]) if row["status"] else None,
+                    status_by_execution_id=status_by_execution_id,
                     completion_percentage=completion_pct,
                     execution_summary={
-                        "total_tasks": total_tasks,
-                        "completed_tasks": completed_tasks,
-                        "failed_tasks": failed_tasks,
+                        "total_executions": total_executions,
+                        "completed_executions": completed_count,
+                        "failed_executions": failed_count,
+                        "total_tasks": len(task_runs_dict),
                     },
                 )
             )
@@ -247,9 +258,7 @@ class BenchmarkRunQueries:
 
         # Default status to PENDING if not provided
         status = (
-            benchmark_run.status
-            if benchmark_run.status
-            else BenchmarkRunStatusType.PENDING
+            benchmark_run.status if benchmark_run.status else BenchmarkRunStatus.RUNNING
         )
 
         params = (
@@ -262,8 +271,8 @@ class BenchmarkRunQueries:
             datetime.now(),  # created_at - set automatically
             datetime.now(),  # updated_at - set automatically
             json.dumps(benchmark_run.metadata) if benchmark_run.metadata else None,
-            status.value if isinstance(status, BenchmarkRunStatusType) else status,
-            json.dumps(benchmark_run.status_by_execution_id)
+            status,  # str, Enum serializes as string automatically
+            json.dumps(benchmark_run.model_dump()["status_by_execution_id"])
             if benchmark_run.status_by_execution_id
             else None,
         )
@@ -313,29 +322,71 @@ class BenchmarkRunQueries:
     def update_status(
         self,
         benchmark_run_id: str,
-        overall_status: Optional[str] = None,
-        execution_statuses: Optional[dict[str, str]] = None,
+        overall_status: Optional[BenchmarkRunStatus] = None,
+        execution_statuses: Optional[dict[str, ExecutionStatus]] = None,
     ) -> bool:
         """Update benchmark run status(es).
 
+        Automatically sets overall status to COMPLETED when all executions reach
+        terminal states (COMPLETED, FAILED, CANCELLED, TIMEOUT). The benchmark run
+        is considered COMPLETED if all tasks finished running, regardless of individual
+        task outcomes. FAILED overall status is only for infrastructure/launch failures.
+
         Args:
             benchmark_run_id: The benchmark run ID to update
-            overall_status: Overall benchmark run status (optional)
-            execution_statuses: Dict of execution_id -> status (optional)
+            overall_status: Overall benchmark run status (optional, auto-calculated if omitted)
+            execution_statuses: Dict of execution_id -> ExecutionStatus (optional, merged with existing)
 
         Returns:
             True if update successful, False otherwise
         """
+        # Get current benchmark run to merge execution statuses
+        current_run = None
+        if execution_statuses is not None:
+            current_run = self.get_by_id(benchmark_run_id)
+            if not current_run:
+                print(f"Benchmark run not found: {benchmark_run_id}")
+                return False
+
         updates = []
         params = []
+
+        # Merge execution statuses with existing ones
+        merged_execution_statuses = None
+        if execution_statuses is not None:
+            # Start with existing statuses (enums serialize as strings automatically)
+            merged_execution_statuses = {}
+            if current_run and current_run.status_by_execution_id:
+                merged_execution_statuses = dict(current_run.status_by_execution_id)
+
+            # Update with new statuses
+            merged_execution_statuses.update(execution_statuses)
+
+            updates.append("status_by_execution_id = %s")
+            params.append(json.dumps(merged_execution_statuses))
+
+            # Check if all executions are in terminal states
+            all_terminal = all(
+                ExecutionStatus(status).is_terminal
+                for status in merged_execution_statuses.values()
+            )
+
+            # Auto-calculate overall status if all executions are terminal
+            # and no explicit overall_status was provided
+            if all_terminal and overall_status is None and merged_execution_statuses:
+                # If all executions have reached terminal states, the benchmark run
+                # itself has COMPLETED successfully, regardless of individual execution
+                # outcomes. The execution-level statuses tell us which tasks succeeded/failed.
+                # FAILED overall status is only for infrastructure/launch failures.
+                overall_status = BenchmarkRunStatus.COMPLETED
+
+                print(
+                    f"🔵 Auto-calculated overall status: {overall_status} (all {len(merged_execution_statuses)} executions terminal)"
+                )
 
         if overall_status is not None:
             updates.append("status = %s")
             params.append(overall_status)
-
-        if execution_statuses is not None:
-            updates.append("status_by_execution_id = %s")
-            params.append(json.dumps(execution_statuses))
 
         if not updates:
             return True
@@ -374,8 +425,8 @@ class BenchmarkRunQueries:
 
     def get_running_runs(self) -> List[BenchmarkRunResponse]:
         """Get all currently running benchmark runs."""
-        return self.list(status="running", limit=100)
+        return self.list(status=BenchmarkRunStatus.RUNNING, limit=100)
 
     def get_completed_runs(self, limit: int = 20) -> List[BenchmarkRunResponse]:
         """Get completed benchmark runs."""
-        return self.list(status="completed", limit=limit)
+        return self.list(status=BenchmarkRunStatus.COMPLETED, limit=limit)

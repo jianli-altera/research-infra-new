@@ -22,7 +22,7 @@ from fundamental_ocean.core.ocean import Ocean
 from fundamental_ocean.models import (
     BenchmarkRun,
     BenchmarkRunResponse,
-    BenchmarkRunStatusType,
+    BenchmarkRunStatus,
 )
 
 app = typer.Typer(help="Query and monitor benchmark runs", no_args_is_help=True)
@@ -85,7 +85,7 @@ def list_benchmark_runs(
         try:
             # Validate status if provided
             if status:
-                valid_statuses = [s.value for s in BenchmarkRunStatusType]
+                valid_statuses = [s.value for s in BenchmarkRunStatus]
                 if status not in valid_statuses:
                     typer.echo(
                         f"❌ Error: Invalid status '{status}'. Valid statuses: {', '.join(valid_statuses)}",

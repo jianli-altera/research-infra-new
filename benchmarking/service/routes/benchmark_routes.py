@@ -12,6 +12,7 @@ import modal
 from fastapi import APIRouter, Header
 from fastapi.responses import JSONResponse
 from fundamental_ocean import Ocean
+from fundamental_ocean.models import BenchmarkRunStatus
 from google.cloud import storage
 
 from benchmarking.service.constants import SHORTCUT_RUNNER_APP_NAME
@@ -1741,6 +1742,18 @@ async def cancel_benchmark(run_id: str):
 
     # Store cancelled function IDs in database metadata
     await db.add_cancelled_function_ids(run_id, cancelled_functions)
+
+    # Update benchmark run status in Ocean
+    try:
+        with Ocean() as ocean:
+            ocean.benchmark_runs.update_status(
+                benchmark_run_id=run_id,
+                overall_status=BenchmarkRunStatus.CANCELLED,
+            )
+        logging.info(f"Updated benchmark run {run_id} status to CANCELLED in Ocean")
+    except Exception as e:
+        logging.error(f"Failed to update benchmark run status in Ocean: {e}")
+        # Continue anyway - the cancellation still happened
 
     response = {
         "run_id": run_id,

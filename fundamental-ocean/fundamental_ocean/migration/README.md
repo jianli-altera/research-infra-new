@@ -221,7 +221,7 @@ benchmark_runs/{benchmark_id}/
    - `verifier_trace_id`: NULL (no verifier agent for programmatic)
    - `metadata`: Contains trial info, migration details, original fields
 
-4. **Update Trace**:
+4. **Update Trace**: 
    - Add verification_id to trace's `verification_ids` array
 
 ## Migration Scripts Summary

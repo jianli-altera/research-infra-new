@@ -31,8 +31,8 @@ from fundamental_ocean.models import (
     BenchmarkExecutionResponse,
     UserExecutionResponse,
     BenchmarkRun,
-    BenchmarkRunStatusType,
-    ExecutionStatusType,
+    BenchmarkRunStatus,
+    ExecutionStatus,
 )
 ```
 
@@ -44,8 +44,8 @@ from fundamental_ocean.models import (
 - **BenchmarkExecutionResponse**: API response model for benchmark executions (inherits from BenchmarkExecution)
 - **UserExecutionResponse**: API response model for user executions (inherits from UserExecution)
 - **BenchmarkRun**: Benchmark run metadata and status tracking (run_id, benchmark_type, task_runs, status, status_by_execution_id)
-- **BenchmarkRunStatusType**: Enum for overall benchmark run status (pending, running, completed, failed, cancelled, timeout, partial)
-- **ExecutionStatusType**: Enum for individual execution status (running, completed, failed, cancelled, timeout, partial)
+- **BenchmarkRunStatus**: Enum for overall benchmark run status (pending, running, completed, failed, cancelled, timeout, partial)
+- **ExecutionStatus**: Enum for individual execution status (running, completed, failed, cancelled, timeout, partial)
 
 ---
 
@@ -359,7 +359,7 @@ else:
 ---
 
 ```python
-def update_status(benchmark_run_id: str, overall_status: Optional[str] = None, execution_statuses: Optional[dict[str, str]] = None) -> bool
+def update_status(benchmark_run_id: str, overall_status: Optional[BenchmarkRunStatus] = None, execution_statuses: Optional[dict[str, ExecutionRunStatusType]] = None) -> bool
 ```
 
 Update benchmark run status(es). Can update overall status, execution statuses, or both.
