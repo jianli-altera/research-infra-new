@@ -147,10 +147,11 @@ class OceanConfig:
         This creates a minimal default configuration that should be customized
         by creating a ~/.ocean/config.toml file.
         """
-        # Fixed default values - customize these in your config.toml
-        default_dsn = (
-            "postgresql://postgres:J|erJ;t{3o}IE,}V@34.169.139.232:5432/postgres"
-        )
+        # Use environment-aware database URL from fundamental_ocean.config
+        # This ensures dev/prod schema isolation works correctly
+        from fundamental_ocean.config import get_database_url
+
+        default_dsn = get_database_url()
         default_bucket = "fundamental-ocean"
 
         # Create default profile with GCS backend
