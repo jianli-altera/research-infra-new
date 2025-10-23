@@ -689,177 +689,152 @@ async def run_longcut_impl(
     run_definition: LongcutRunDefinition,
     cookie_file: str | None = None,
 ):
+    """Run a longcut task through AWS using the LongcutAWSService.
+
+    This function orchestrates the complete longcut benchmark workflow:
+    1. Authenticate with AWS
+    2. Submit job to worker queue
+    3. Wait for completion
+    4. Save results and metadata
+    5. Spawn verification runs if golden file exists
+
+    Args:
+        run_definition: Complete run definition with turns, files, and configuration
+        cookie_file: Optional cookie file path (unused for longcut, kept for compatibility)
+
+    Returns:
+        Dict with status and output_file path
+
+    Raises:
+        Exception: If job fails, is abandoned, or polling errors occur
+    """
+    from benchmarking.service.longcut_aws_service import LongcutAWSService, JobStatus
+    from benchmarking.service.longcut_config import get_config
+
     # Set defaults
     if cookie_file is None:
         cookie_file = COOKIE_FILE
 
+    # Initialize run info for metadata
     run_info = run_definition.model_dump(mode="json")
     run_info["modal_url"] = get_modal_url()
 
-    """Shallow run a longcut task through AWS."""
+    # Get configuration and create AWS service
+    config = get_config()
+    aws_service = LongcutAWSService(config)
 
-    # print benchmark id, task id, and run id to log on separate lines
-    logging.info(f"Benchmark ID: {run_definition.benchmark_id}")
-    logging.info(f"Task ID: {run_definition.task_id}")
-    logging.info(f"Run ID: {run_definition.run_id}")
-
-    # step 1: log into aws
-    sts = boto3.client("sts", region_name="us-west-1")
-    creds_response = sts.assume_role_with_web_identity(
-        RoleArn="arn:aws:iam::411731113094:role/longcut-zweihander-modal-runner",
-        RoleSessionName="longcut-zweihander-modal-runner",
-        WebIdentityToken=os.getenv("MODAL_IDENTITY_TOKEN"),
-    )["Credentials"]
-    logging.info("Assumed role with web identity")
-
-    # Convert STS credentials format to boto3 client format
-    boto3_creds = {
-        "aws_access_key_id": creds_response["AccessKeyId"],
-        "aws_secret_access_key": creds_response["SecretAccessKey"],
-        "aws_session_token": creds_response["SessionToken"],
-    }
-
-    # step 2: input job to sqs and status in ddb (!)
-    sqs = boto3.client("sqs", region_name="us-west-1", **boto3_creds)
-    sqs.send_message(
-        QueueUrl="https://sqs.us-west-1.amazonaws.com/411731113094/longcut-zweihander-sqs.fifo",
-        MessageGroupId=run_definition.run_id,
-        MessageDeduplicationId=run_definition.run_id,
-        MessageBody=json.dumps(
-            {
-                "files": run_definition.turns[0].files,
-                "prompts": [turn.user for turn in run_definition.turns],
-            }
-        ),
-        MessageAttributes={
-            "initial_sheet": {
-                "DataType": "String",
-                "StringValue": run_definition.initial_sheet,
-            },
-            "be_id": {
-                "DataType": "String",
-                "StringValue": run_definition.benchmark_id,
-            },
-            "task_id": {
-                "DataType": "String",
-                "StringValue": run_definition.task_id,
-            },
-            "api_url": {
-                "DataType": "String",
-                "StringValue": run_definition.api_url,
-            },
-        },
-    )
-    ddb = boto3.client("dynamodb", region_name="us-west-1", **boto3_creds)
-    ddb.put_item(
-        TableName="longcut-zweihander-ddb",
-        Item={
-            "run": {"S": run_definition.run_id},
-            "status": {"S": "QUEUED"},
-        },
-    )
-
+    # Log run details
     logging.info(
-        "Sent message to SQS and marked job as QUEUED in dynamo, started polling job status"
+        "Starting longcut benchmark - benchmark_id=%s, task_id=%s, run_id=%s",
+        run_definition.benchmark_id,
+        run_definition.task_id,
+        run_definition.run_id,
     )
-    running = False
-    status = "UNKNOWN"  # Initialize status to prevent NameError
 
-    outdir = f"/data/benchmark_runs/{run_definition.benchmark_id}/{run_definition.task_id}/{run_definition.run_id}"
+    # Create output directory
+    outdir = config.get_output_dir(
+        run_definition.benchmark_id,
+        run_definition.task_id,
+        run_definition.run_id,
+    )
     os.makedirs(outdir, exist_ok=True)
 
-    # step 3: result will be in proxy - poll every 10 seconds until it's done
-    while True:
-        try:
-            item = ddb.get_item(
-                TableName="longcut-zweihander-ddb",
-                Key={
-                    "run": {"S": run_definition.run_id},
-                },
-            ).get("Item")
+    try:
+        # Step 1: Authenticate with AWS
+        await aws_service.authenticate()
 
-            if item:
-                status = item.get("status", {}).get("S")
+        # Step 2: Submit job to SQS and create DynamoDB entry
+        submission_result = await aws_service.submit_job(run_definition)
+        logging.info(
+            "Job submitted - run_id=%s, message_id=%s",
+            submission_result.run_id,
+            submission_result.message_id,
+        )
 
-                if status == "SUCCESS":
-                    break
-                elif status == "FAILED" or status == "ABANDONED":
-                    logging.info(f"Job failed, status: {status}")
-                    # Serialize LongcutRunDefinition as metadata.json in run directory
-                    run_info["status"] = "FAILED"
-                    outdir = f"/data/benchmark_runs/{run_definition.benchmark_id}/{run_definition.task_id}/{run_definition.run_id}"
-                    os.makedirs(outdir, exist_ok=True)
-                    with open(f"{outdir}/metadata.json", "w") as f:
-                        f.write(json.dumps(run_info, indent=2, default=str))
+        # Step 3: Poll for completion
+        status_result = await aws_service.wait_for_completion(
+            run_definition.run_id,
+            run_definition.timestamp,
+        )
 
-                    # Track benchmark failure
-                    db = BenchmarkDatabase()
-                    await safe_track_benchmark(
-                        db, "stage1", run_definition.benchmark_id, success=False
-                    )
+        # Step 4: Handle result based on final status
+        if status_result.status == JobStatus.SUCCESS:
+            elapsed = (datetime.now(timezone.utc) - run_definition.timestamp).total_seconds()
+            run_info["status"] = "SUCCESS"
+            run_info["elapsed"] = elapsed
 
-                    raise Exception(f"Job failed, status: {status}")
-                elif status == "QUEUED":
-                    wait_time = (
-                        datetime.now(timezone.utc) - run_definition.timestamp
-                    ).total_seconds()
-                    logging.info(
-                        f"Job awaiting worker, total wait approx. {wait_time:.1f} seconds"
-                    )
-                elif (status == "RUNNING" or status == "DEQUEUED") and not running:
-                    # first time running just for log purposes
-                    running = True
-                    logging.info("Job running now (DEQUEUED or RUNNING)")
-        except Exception as e:
-            logging.info(f"Job error occurred, last known status: {status}, error: {e}")
-            run_info["status"] = "FAILED"
-            os.makedirs(outdir, exist_ok=True)
+            # Save success metadata
             with open(f"{outdir}/metadata.json", "w") as f:
-                f.write(json.dumps(run_info, indent=2, default=str))
+                json.dump(run_info, f, indent=2, default=str)
 
-            run_info = {}
-            try:
-                with open(f"{outdir}/run.json", "r") as f:
-                    run_info = json.load(f)
-            except Exception as e:
-                print(f"Error loading run info: {e}")
+            logging.info(
+                "Job completed successfully - run_id=%s, elapsed=%.1fs",
+                run_definition.run_id,
+                elapsed,
+            )
 
-            # Save failed longcut run to Ocean
+        elif status_result.status in (JobStatus.FAILED, JobStatus.ABANDONED):
+            # Job failed - save failure metadata
+            run_info["status"] = "FAILED"
+            with open(f"{outdir}/metadata.json", "w") as f:
+                json.dump(run_info, f, indent=2, default=str)
+
+            # Track benchmark failure
+            db = BenchmarkDatabase()
+            await safe_track_benchmark(
+                db, "stage1", run_definition.benchmark_id, success=False
+            )
+
+            raise Exception(f"Job failed with status: {status_result.status.value}")
+
+    except Exception as e:
+        # Handle any errors during execution
+        logging.error(
+            "Job execution failed - run_id=%s, error=%s",
+            run_definition.run_id,
+            e,
+        )
+
+        # Save failure metadata
+        run_info["status"] = "FAILED"
+        with open(f"{outdir}/metadata.json", "w") as f:
+            json.dump(run_info, f, indent=2, default=str)
+
+        # Try to load additional run info if available
+        run_context = {}
+        try:
+            with open(f"{outdir}/run.json", "r") as f:
+                run_context = json.load(f)
+        except Exception:
+            pass  # run.json may not exist yet
+
+        # Save failed execution to Ocean
+        try:
             with Ocean() as ocean:
                 benchmark_execution = BenchmarkExecution(
                     benchmark_run_id=run_definition.benchmark_id,
                     task_id=run_definition.task_id,
                     code_execution_environment="excel",
-                    started_at=str(run_definition.timestamp.isoformat()),
-                    ended_at=str(datetime.now(timezone.utc).isoformat()),
+                    started_at=run_definition.timestamp.isoformat(),
+                    ended_at=datetime.now(timezone.utc).isoformat(),
                     metadata={
                         "trial_number": run_definition.run_index,
                         "run_id": run_definition.run_id,
                     },
                     execution_context={
-                        **run_info,
+                        **run_context,
                         "status": "FAILED",
                         "error": str(e),
                         "api_url": run_definition.api_url,
                     },
                 )
-                created_execution = ocean.executions.create(
-                    execution=benchmark_execution
-                )
-            print(f"Saved to ocean: {created_execution.id}")
+                created_execution = ocean.executions.create(benchmark_execution)
+                logging.info("Saved failed execution to Ocean: %s", created_execution.id)
+        except Exception as ocean_error:
+            logging.error("Failed to save to Ocean: %s", ocean_error)
 
-            raise Exception(
-                f"Job error occurred, last known status: {status}, error: {e}"
-            )
-
-        await asyncio.sleep(10)
-
-    elapsed = datetime.now(timezone.utc) - run_definition.timestamp
-    logging.info(f"Job finished after {elapsed} seconds, status: {status}")
-    run_info["status"] = "SUCCESS"
-    run_info["elapsed"] = elapsed.total_seconds()
-    with open(f"{outdir}/metadata.json", "w") as f:
-        f.write(json.dumps(run_info, indent=2, default=str))
+        # Re-raise original exception
+        raise
 
     # Track benchmark success
     db = BenchmarkDatabase()
