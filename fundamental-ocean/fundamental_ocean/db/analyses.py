@@ -44,11 +44,13 @@ class ExecutionAnalysisQueries:
             )
         """
         # Validate that we have the required identifiers
-        if not benchmark_run_id and (not trace_ids or len(trace_ids) == 0):
-            raise ValueError("Must specify either benchmark_run_id or trace_ids")
+        if not benchmark_run_id:
+            raise ValueError("benchmark_run_id is required for all analyses")
 
-        if benchmark_run_id and (trace_ids and len(trace_ids) > 0):
-            raise ValueError("Cannot specify both benchmark_run_id and trace_ids")
+        # Support three types of analyses:
+        # - Summary: benchmark_run_id only (task_id NULL, trace_ids NULL)
+        # - Task-level: benchmark_run_id + task_id (trace_ids NULL)
+        # - Trace-level: benchmark_run_id + task_id + trace_ids (all three set)
 
         # Check if a row already exists
         existing = self.get(benchmark_run_id=benchmark_run_id, task_id=task_id, trace_ids=trace_ids)
@@ -59,17 +61,18 @@ class ExecutionAnalysisQueries:
             return self.update(existing)
         else:
             # Insert new row
+            import json
             query = """
             INSERT INTO execution_analysis (
                 benchmark_run_id, task_id, trace_ids, analysis
-            ) VALUES (%s, %s, %s, %s)
-            RETURNING created_at, updated_at
+            ) VALUES (%s, %s, %s::jsonb, %s)
+            RETURNING benchmark_run_id, task_id, trace_ids, created_at, updated_at, analysis
             """
 
             params = (
                 benchmark_run_id,
                 task_id,
-                trace_ids,
+                json.dumps(trace_ids) if trace_ids else None,
                 analysis
             )
 
@@ -79,15 +82,8 @@ class ExecutionAnalysisQueries:
                 if not result or len(result) == 0:
                     raise RuntimeError("Failed to create execution analysis")
 
-                # Create ExecutionAnalysis object with the generated timestamps
-                row = result[0]
-                # Add the analysis content to the row data
-                row["analysis"] = analysis
-
                 # Use convert_execution_analyses to create the model
-                execution_analysis = convert_execution_analyses([row])[0]
-
-                print(f"Execution analysis: {execution_analysis}")
+                execution_analysis = convert_execution_analyses(result)[0]
 
                 return execution_analysis
             except Exception as e:
@@ -118,34 +114,50 @@ class ExecutionAnalysisQueries:
             analysis.analysis = "Updated analysis content"
             updated = ocean.analyses.update(analysis)
         """
-        # Determine which identifier to use for the WHERE clause
-        query = """
+        # Build WHERE clause dynamically to handle NULLs correctly
+        where_parts = []
+        params = [analysis.analysis]
+
+        # benchmark_run_id
+        if analysis.benchmark_run_id is not None:
+            where_parts.append("benchmark_run_id = %s")
+            params.append(analysis.benchmark_run_id)
+        else:
+            where_parts.append("benchmark_run_id IS NULL")
+
+        # task_id
+        if analysis.task_id is not None:
+            where_parts.append("task_id = %s")
+            params.append(analysis.task_id)
+        else:
+            where_parts.append("task_id IS NULL")
+
+        # trace_ids
+        if analysis.trace_ids is not None:
+            import json
+            where_parts.append("trace_ids = %s::jsonb")
+            params.append(json.dumps(analysis.trace_ids))
+        else:
+            where_parts.append("trace_ids IS NULL")
+
+        where_clause = " AND ".join(where_parts)
+
+        query = f"""
         UPDATE execution_analysis
         SET
             analysis = %s,
             updated_at = NOW()
-        WHERE benchmark_run_id = %s AND task_id = %s AND trace_ids = %s
-        RETURNING created_at, updated_at
+        WHERE {where_clause}
+        RETURNING benchmark_run_id, task_id, trace_ids, created_at, updated_at, analysis
         """
-        params = (
-            analysis.analysis,
-            analysis.benchmark_run_id,
-            analysis.task_id,
-            analysis.trace_ids,
-        )
 
-        result = self.db.execute(query, params)
+        result = self.db.execute(query, tuple(params))
 
         if not result:
             raise ValueError(f"Execution analysis not found for update")
 
-        # Update the analysis with the new timestamps using convert_execution_analyses
-        row = result[0]
-        # Add the analysis content to the row data
-        row["analysis"] = analysis.analysis
-
         # Use convert_execution_analyses to create the updated model
-        execution_analysis = convert_execution_analyses([row])[0]
+        execution_analysis = convert_execution_analyses(result)[0]
         return execution_analysis
 
     def query(
@@ -186,18 +198,18 @@ class ExecutionAnalysisQueries:
         """
         where_clauses = []
 
-        if benchmark_run_id:
+        # Only add filters if parameters are explicitly provided
+        # Don't add IS NULL clauses when parameters are omitted (None)
+        if benchmark_run_id is not None:
             where_clauses.append(f"benchmark_run_id = '{benchmark_run_id}'")
-        else:
-            where_clauses.append(f"benchmark_run_id IS NULL")
-        if task_id:
+
+        if task_id is not None:
             where_clauses.append(f"task_id = '{task_id}'")
-        else:
-            where_clauses.append(f"task_id IS NULL")
-        if trace_ids:
-            where_clauses.append(f"trace_ids @> '\"{trace_ids}\"'::jsonb")
-        else:
-            where_clauses.append(f"trace_ids IS NULL")
+
+        if trace_ids is not None:
+            import json
+            # Use exact equality for trace_ids when checking for existing rows
+            where_clauses.append(f"trace_ids = '{json.dumps(trace_ids)}'::jsonb")
 
         if created_after:
             where_clauses.append(f"created_at >= '{created_after.isoformat()}'")
@@ -241,14 +253,42 @@ class ExecutionAnalysisQueries:
             ExecutionAnalysis model or None if not found
 
         Example:
+            # Get task analysis (trace_ids should be NULL)
             analysis = ocean.analyses.get("benchmark_123", task_id="Task_35")
-            # or for user executions:
-            analysis = ocean.analyses.get("benchmark_123", trace_ids=["trace_456"])
-        """
-        if not benchmark_run_id and not task_id and (not trace_ids or len(trace_ids) == 0):
-            raise ValueError("Must specify either benchmark_run_id, task_id, or trace_ids")
 
-        results = self.query(benchmark_run_id=benchmark_run_id, task_id=task_id, trace_ids=trace_ids, limit=1)
+            # Get summary analysis (task_id and trace_ids should be NULL)
+            analysis = ocean.analyses.get("benchmark_123", task_id=None)
+
+            # Get trace analysis
+            analysis = ocean.analyses.get("benchmark_123", task_id="Task_35", trace_ids=["trace_456"])
+        """
+        if not benchmark_run_id:
+            raise ValueError("benchmark_run_id is required")
+
+        # Build custom filter to handle NULL checks properly
+        # We need to explicitly check for NULL when task_id or trace_ids are None
+        filters = []
+
+        # For task analysis: task_id is set, trace_ids should be NULL
+        if task_id is not None and trace_ids is None:
+            filters.append("trace_ids IS NULL")
+
+        # For summary analysis: task_id is None, trace_ids is None
+        elif task_id is None and trace_ids is None:
+            filters.append("task_id IS NULL AND trace_ids IS NULL")
+
+        # For trace analysis: both task_id and trace_ids are set
+        # (will be handled by query parameters)
+
+        filter_clause = " AND ".join(filters) if filters else None
+
+        results = self.query(
+            benchmark_run_id=benchmark_run_id,
+            task_id=task_id if task_id is not None else None,
+            trace_ids=trace_ids,
+            filter=filter_clause,
+            limit=1
+        )
 
         return results[0] if results else None
 

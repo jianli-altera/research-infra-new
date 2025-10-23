@@ -8,33 +8,32 @@ from langsmith import traceable
 
 from fundamental_ocean.analyze.kraken_agent import KrakenAgent
 from fundamental_ocean.analyze.models import KrakenAnalysisRequest, KrakenAnalysisResponse
-from fundamental_ocean.modal_utils.app_names import get_app_name
-from fundamental_ocean.modal_utils.constants import OCEAN_KRAKEN
+from fundamental_ocean.analyze.constants import KRAKEN_ERROR_PREFIX
 from fundamental_ocean.utils.modal_utils import (
     ANTHROPIC_SECRET,
     LANGSMITH_SECRET,
+    GCS_KRAKEN_SECRET,
     base_image,
 )
 
-# Modal app configuration with environment-aware naming
-APP_NAME = get_app_name(OCEAN_KRAKEN)
-app = modal.App(APP_NAME)
+# Modal app configuration
+app = modal.App("ocean-kraken")
 
 # Modal volume for persistent storage
 vol = modal.Volume.from_name("kraken-data", create_if_missing=True)
 
-
 @app.function(
     image=base_image,
     timeout=1800,  # 30 minutes
-    volumes={"/data": vol},
+    volumes={"/data/kraken-data": vol},
     secrets=[
         ANTHROPIC_SECRET,
         LANGSMITH_SECRET,
+        GCS_KRAKEN_SECRET,
     ],
 )
 @modal.fastapi_endpoint(method="POST")
-@traceable(name="LangGraph", run_type="chain")
+@traceable(name="Kraken Analysis", run_type="chain")
 def run_analysis(request: dict):
     """
     FastAPI POST endpoint and Model functionfor Kraken Agent analysis that accepts JSON request body.
@@ -64,43 +63,35 @@ def run_analysis(request: dict):
                     "Error: Anthropic API key or LangSmith API key not found on Modal secrets."
                 )
 
-            # Initialize Modal volume directory structure
-            os.makedirs(f"/data/benchmarks/{analysis_request.benchmark_run_id}", exist_ok=True)
-            print(
-                f"Initialized Modal volume directory: /data/benchmarks/{analysis_request.benchmark_run_id}"
-            )
-
             # Initialize the agent with tracing enabled
             print(f"Initializing KrakenAgent with model: {analysis_request.model_name}")
             agent = KrakenAgent(analysis_request.model_name)
 
             # Run the analysis with command routing
-            print(
-                f"Running analysis for benchmark: {analysis_request.benchmark_run_id} with command: {analysis_request.command}"
-            )
-            print(f"Instruction: {analysis_request.instruction[:100]}...")  # Show first 100 chars
-            result = agent.process_with_command(
-                instruction=analysis_request.instruction,
-                command=analysis_request.command,
-                benchmark_run_id=analysis_request.benchmark_run_id,
-                task_id=analysis_request.task_id,
-            )
+            if analysis_request.command == "trace" and analysis_request.trace_id:
+                print(f"Running trace analysis for trace: {analysis_request.trace_id}")
+                result = agent.analyze(f"Analyze trace {analysis_request.trace_id}. Get all trace data, golden file, output file, and diff file for trace_id '{analysis_request.trace_id}'. Then use query_excel to examine the Excel files and tell me what went wrong in this execution.")
+            else:
+                raise ValueError(f"Invalid request: command={analysis_request.command}, trace_id={analysis_request.trace_id}")
 
             print("Kraken Agent analysis completed successfully on Modal")
 
         except Exception as analysis_error:
             print(f"ERROR in Kraken Agent: {str(analysis_error)}")
             print(f"Traceback: {traceback.format_exc()}")
-            result = f"Error: {str(analysis_error)}"
+            result = f"{KRAKEN_ERROR_PREFIX} {str(analysis_error)}"
+
+        # Check if the result contains a Kraken error
+        is_error = result.startswith(KRAKEN_ERROR_PREFIX)
 
         return KrakenAnalysisResponse(
-            success=True,
-            result=result,
-            error=None
+            success=not is_error,
+            result=result if not is_error else "",
+            error=result if is_error else None
         )
 
     except Exception as e:
-        error_msg = f"Error: {str(e)}"
+        error_msg = f"{KRAKEN_ERROR_PREFIX} {str(e)}"
         print(f"ERROR in Kraken Agent endpoint: {error_msg}")
         print(f"Traceback: {traceback.format_exc()}")
 

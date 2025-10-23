@@ -6,351 +6,482 @@ This module provides essential tools for research and analysis tasks,
 implemented using LangChain StructuredTool for proper integration with LangGraph.
 """
 
-import json
-import logging
 import os
-import subprocess
+import logging
+import json
 import re
-from dataclasses import asdict
-from enum import Enum
-from pathlib import Path
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, List
 
 from langchain_core.tools import StructuredTool
-import json, re
-from pathlib import Path
-import importlib, inspect
-
-_models = importlib.import_module("fundamental_ocean.models")
-
-if hasattr(_models, "__all__"):
-    ALLOWED_NAMES = tuple(_models.__all__)
-else:
-    ALLOWED_NAMES = tuple(
-        n for n, v in vars(_models).items()
-        if inspect.isclass(v) and v.__module__ == _models.__name__
-    )
-
-# Build a minimal, safe eval namespace
-EVAL_NS = {name: getattr(_models, name) for name in ALLOWED_NAMES}
-EVAL_NS["__builtins__"] = {}
-
-# Precompiled regex for e.g. Task(...), RepoData(...), etc., across multiple lines
-OBJ_RE = re.compile(r'(' + '|'.join(re.escape(n) for n in ALLOWED_NAMES) + r')\s*\(.*\)', re.DOTALL)
-
+from google.cloud import storage
+import openpyxl
 
 logger = logging.getLogger(__name__)
 
-
-class FileType(Enum):
-    """Enum for file types to ensure type safety."""
-    DATA = "data"
-    REPORT = "report"
-
-
-def get_file_path(base_path: str, file_type: FileType, task_id: Optional[str] = None) -> Path:
+def download_file_from_gcs(file_path: str, trace_id: str) -> str:
     """
-    Helper function to construct file paths based on file type and task ID.
+    Download a file from Google Cloud Storage to the Modal volume.
     
     Args:
-        base_path: Base directory path
-        file_type: Type of file (data or report)
-        task_id: Optional task ID for task-specific files
+        file_path: Path in GCS
+        trace_id: The trace ID to create a folder for
         
     Returns:
-        Path object for the target file
+        Path to the downloaded file in the Modal volume
     """
-    # Get the search path and add the appropriate filename
-    search_path = get_search_path(base_path, file_type, task_id)
-    
-    # Data files are always .json, report files are always .md
-    filename = "data.json" if file_type == FileType.DATA else "report.md"
-    
-    # For summary files, add the summary subdirectory
-    if not task_id:
-        return search_path / "summary" / filename
-    else:
-        return search_path / filename
 
-
-def get_search_path(base_path: str, file_type: FileType, task_id: Optional[str] = None) -> Path:
-    """
-    Helper function to construct search paths for listing files.
-    
-    Args:
-        base_path: Base directory path
-        file_type: Type of file (data or report)
-        task_id: Optional task ID for task-specific directories
+    raw = os.environ.get("GCS_SERVICE_ACCOUNT_JSON")
+    if not raw:
+        return "Error: GCS_SERVICE_ACCOUNT_JSON environment variable not set"
         
-    Returns:
-        Path object for the search directory
-    """
-    if file_type == FileType.DATA and task_id:
-        return Path(base_path) / "data" / "tasks" / task_id
-    elif file_type == FileType.DATA:
-        return Path(base_path) / "data"
-    elif file_type == FileType.REPORT and task_id:
-        return Path(base_path) / "report" / "tasks" / task_id
-    else:  # report summary
-        return Path(base_path) / "report"
-
-
-def get_modal_volume_path(benchmark_run_id: str) -> str:
-    """Get the Modal volume path for a benchmark run, organized by benchmark/run."""
-    return f"/data/benchmarks/{benchmark_run_id}"
-
-
-def ensure_modal_volume_directory(benchmark_run_id: str) -> str:
-    """Ensure the Modal volume directory exists for a benchmark run."""
-    volume_path = get_modal_volume_path(benchmark_run_id)
-    os.makedirs(volume_path, exist_ok=True)
-    return volume_path
-
-
-# ===== TOOL IMPLEMENTATIONS =====
-
-def write_file(content: str, directory: str, file_type: FileType = FileType.REPORT, task_id: str = None) -> str:
-    """Write content to a file with simplified directory organization."""
-    base_path = ensure_modal_volume_directory(directory)
-    file_path = get_file_path(base_path, file_type, task_id)
-    file_path.parent.mkdir(parents=True, exist_ok=True)
-
-    if file_type == FileType.DATA:
-        m = OBJ_RE.search(content)
-        if not m:
-            try:
-                parsed = json.loads(content)
-            except json.JSONDecodeError:
-                raise ValueError("No allowed Pydantic model constructor found in content and content is not valid JSON.")
-            json_content = json.dumps(parsed, indent=2)
-            with open(file_path, "w", encoding="utf-8") as f:
-                f.write(json_content)
-            return f"Wrote {len(json_content)} chars (JSON) to {file_path}"
-
-        obj_repr = m.group(0)
-        model_obj = eval(obj_repr, EVAL_NS)  # evaluated instance of the allowed model
-
-        payload = model_obj.model_dump()
-        json_content = json.dumps(payload, indent=2)
-
-        with open(file_path, "w", encoding="utf-8") as f:
-            f.write(json_content)
-
-        return f"Wrote {len(json_content)} chars (JSON from {model_obj.__class__.__name__}) to {file_path}"
-
-    # Non-DATA files: write as-is
-    with open(file_path, "w", encoding="utf-8") as f:
-        f.write(content)
-    return f"Wrote {len(content)} chars (Markdown) to {file_path}"
-
-def list_files(directory: str, file_type: FileType = None, task_id: str = None) -> str:
-    """List files in simplified directory organization."""
-    base_path = get_modal_volume_path(directory)
-    
-    if file_type:
-        search_path = get_search_path(base_path, file_type, task_id)
-    else:
-        search_path = Path(base_path)
-    
-    if not search_path.exists():
-        return f"No files found in {search_path}"
-    
-    files = []
-    for root, dirs, filenames in os.walk(search_path):
-        level = root.replace(str(search_path), '').count(os.sep)
-        indent = ' ' * 4 * level
-        if level > 0:
-            files.append(f"{indent}{os.path.basename(root)}/")
-        subindent = ' ' * 4 * (level + 1)
-        for filename in filenames:
-            files.append(f"{subindent}{filename}")
-    
-    return f"Files in {search_path}:\n" + "\n".join(files) if files else f"No files found in {search_path}"
-
-def read_file(directory: str, file_type: FileType = FileType.REPORT, task_id: str = None) -> str:
-    """Read content from a file with simplified directory organization."""
-    base_path = get_modal_volume_path(directory)
-    
-    file_path = get_file_path(base_path, file_type, task_id)
-    
-    # Workaround to adjust runs for multiple trials
-    if not file_path.exists():
-        task_id = task_id + "_run_1"
-        file_path = get_file_path(base_path, file_type, task_id)
-        if not file_path.exists():
-            return f"ERROR: File not found: {file_path}"
-    
-    with open(file_path, 'r', encoding='utf-8') as f:
-        content = f.read()
-        
-    return f"File Contents:\n```\n{content}\n```"
-
-# Global persistent Python process
-_persistent_python_process = None
-
-def run_code(code: str) -> str:
-    """Execute Python code and return the output with persistent session support."""
-    global _persistent_python_process
-    
     try:
-        # Start persistent Python process if not already running
-        if _persistent_python_process is None or _persistent_python_process.poll() is not None:
-            _persistent_python_process = subprocess.Popen(
-                ["python3", "-i"],  # Interactive mode
-                stdin=subprocess.PIPE,
-                stdout=subprocess.PIPE,
-                stderr=subprocess.PIPE,
-                text=True,
-                bufsize=0
-            )
-            logger.info("Started persistent Python process")
+        # Initialize GCS client with proper authentication
+        client = storage.Client.from_service_account_info(json.loads(raw))
+        bucket_name = "shortcut_bg_task"
+
+        # Clean up the file path - remove /data/ prefix and leading slash
+        clean_file_path = file_path.lstrip('/')
+        if clean_file_path.startswith('data/'):
+            clean_file_path = clean_file_path[5:]  # Remove 'data/' prefix
         
-        # Send code to the persistent process
-        _persistent_python_process.stdin.write(code + "\n")
-        _persistent_python_process.stdin.write("print('---END_OF_OUTPUT---')\n")
-        _persistent_python_process.stdin.flush()
+        bucket = client.bucket(bucket_name)
+        blob = bucket.blob(clean_file_path)
         
-        # Read output until we see our end marker
-        output_lines = []
-        error_lines = []
+        data = blob.download_as_bytes()
         
-        # Read from stdout
-        while True:
-            line = _persistent_python_process.stdout.readline()
-            if not line:
-                break
-            if line.strip() == "---END_OF_OUTPUT---":
-                break
-            output_lines.append(line.rstrip())
+        if len(data) == 0:
+            return f"Error: Downloaded file is empty from GCS path: {clean_file_path}"
+
+        # Create directory for this trace in the Modal volume
+        os.makedirs(f"/data/kraken-data/traces/{trace_id}", exist_ok=True)
+
+        modal_path = f"/data/kraken-data/traces/{trace_id}/{file_path.split('/')[-1]}"
+        with open(modal_path, "wb") as f:
+            f.write(data)
         
-        # Read any remaining stderr
+        # Verify the file was written correctly
+        if not os.path.exists(modal_path):
+            return f"Error: File was not created at {modal_path}"
+        
+        actual_size = os.path.getsize(modal_path)
+        if actual_size != len(data):
+            return f"Error: File size mismatch. Expected {len(data)} bytes, got {actual_size} bytes"
+        
+        return modal_path
+    except Exception as e:
+        logger.error(f"Error downloading file from GCS: {e}")
+        return f"Error downloading file from GCS: {str(e)}"
+
+def _query_excel_impl(query: str, file_path: str) -> str:
+    """
+    Internal implementation of query_excel.
+
+    Args:
+        query: Natural language description of what to analyze in the Excel file
+        file_path: Path to the Excel file to query
+
+    Returns:
+        Result of executing the query against the Excel file as a string
+    """
+    try:
+        # Validate file exists
+        if not os.path.exists(file_path):
+            return f"Error: File does not exist at {file_path}"
+        
+        # Check file size
+        file_size = os.path.getsize(file_path)
+        if file_size == 0:
+            return f"Error: File is empty at {file_path}"
+        
+        # Load the workbook
+        wb = openpyxl.load_workbook(file_path)
+        if wb is None:
+            return "Error: Failed to load Excel workbook - file may be corrupted"
+        
+        # Convert natural language query to Python code using LLM
+        python_code = _convert_query_to_python(query, wb)
+        
+        # Create a safe execution environment with openpyxl available
+        safe_globals = {
+            'openpyxl': openpyxl,
+            'wb': wb,
+            'os': os,
+            'len': len,
+            'str': str,
+            'int': int,
+            'float': float,
+            'list': list,
+            'dict': dict,
+            'tuple': tuple,
+            'set': set,
+            'bool': bool,
+            'type': type,
+            'isinstance': isinstance,
+            'hasattr': hasattr,
+            'getattr': getattr,
+            'enumerate': enumerate,
+            'zip': zip,
+            'range': range,
+            'min': min,
+            'max': max,
+            'sum': sum,
+            'sorted': sorted,
+            'reversed': reversed,
+            'any': any,
+            'all': all,
+            'print': print,
+        }
+        
+        # Execute the generated Python code and capture output
         try:
-            _persistent_python_process.stderr.setblocking(False)
-            while True:
-                error_line = _persistent_python_process.stderr.readline()
-                if not error_line:
-                    break
-                error_lines.append(error_line.rstrip())
-        except:
-            pass  # No more stderr data
-        
-        # Format output
-        stdout_text = "\n".join(output_lines) if output_lines else ""
-        stderr_text = "\n".join(error_lines) if error_lines else ""
-        
-        output = f"Stdout:\n{stdout_text}"
-        if stderr_text:
-            output += f"\nStderr:\n{stderr_text}"
-        
-        return output
-        
-    except Exception as e:
-        logger.error(f"Error in persistent Python process: {e}")
-        return f"Error executing code: {str(e)}"
-
-# Global cache to store seen content across all grep calls
-_grep_cache = set()
-
-def normalize_content_for_dedup(text):
-    """Normalize text for better deduplication by removing extra whitespace."""
-    if not isinstance(text, str):
-        return str(text)
-    
-    # Strip leading/trailing whitespace and normalize internal whitespace
-    normalized = text.strip()
-    import re
-    # Replace multiple whitespace with single space
-    normalized = re.sub(r'\s+', ' ', normalized)
-    return normalized
-
-def grep(pattern: str, benchmark_run_id: str, file_type: FileType = FileType.DATA, task_id: str = None) -> str:
-    """Search for a pattern in a file using grep-like functionality."""
-    import json
-    
-    base_path = get_modal_volume_path(benchmark_run_id)
-    
-    file_path = get_file_path(base_path, file_type, task_id)
-    
-    # Workaround to adjust runs for multiple trials
-    if not file_path.exists():
-        task_id = task_id + "_run_1"
-        file_path = get_file_path(base_path, file_type, task_id)
-        if not file_path.exists():
-            return f"ERROR: File not found: {file_path}"
-
-    
-    try:
-        with open(file_path, 'r', encoding='utf-8') as f:
-            content = f.read()
-            data = json.loads(content)
-            matches = search_json_object(data, pattern)
+            import io
+            import sys
             
-            # Filter out already seen content based on normalized content value
-            new_matches = []
-            for match in matches:
-                # Extract just the content part after the colon for deduplication
-                if ":" in match:
-                    content_part = match.split(":", 1)[1].strip()
-                    # Normalize content for better deduplication
-                    normalized_content = normalize_content_for_dedup(content_part)
-                    if normalized_content not in _grep_cache:
-                        _grep_cache.add(normalized_content)
-                        new_matches.append(match)
-                else:
-                    # If no colon, use the full match
-                    normalized_match = normalize_content_for_dedup(match)
-                    if normalized_match not in _grep_cache:
-                        _grep_cache.add(normalized_match)
-                        new_matches.append(match)
+            # Capture stdout
+            old_stdout = sys.stdout
+            sys.stdout = captured_output = io.StringIO()
             
-            if new_matches:
-                return f"Found {len(new_matches)} new matches in JSON data:\n" + "\n".join(new_matches)
-            elif matches:
-                return f"Found {len(matches)} matches in JSON data (all previously seen)"
-            else:
-                return f"No matches found for pattern '{pattern}' in JSON data"
-            
-    except Exception as e:
-        logger.error(f"Error in grep tool: {str(e)}")
-        return f"Error in grep tool: {str(e)}"
-
-
-def search_json_object(obj, pattern, path=""):
-    """Recursively search for a pattern in a JSON object."""
-    results = []
-    
-    if isinstance(obj, dict):
-        for key, value in obj.items():
-            current_path = f"{path}.{key}" if path else key
-            
-            # Check key
-            if pattern.lower() in key.lower():
-                results.append(f"{current_path}: {value}")
-            
-            # Check value
-            if isinstance(value, str) and pattern.lower() in value.lower():
-                results.append(f"{current_path}: {value}")
-            
-            # Recursively search nested objects
-            if isinstance(value, (dict, list)):
-                results.extend(search_json_object(value, pattern, current_path))
+            try:
+                exec(python_code, safe_globals)
+                output = captured_output.getvalue()
                 
-    elif isinstance(obj, list):
-        for i, item in enumerate(obj):
-            current_path = f"{path}[{i}]"
-            if isinstance(item, (dict, list)):
-                results.extend(search_json_object(item, pattern, current_path))
-            elif isinstance(item, str) and pattern.lower() in item.lower():
-                results.append(f"{current_path}: {item}")
+                if output.strip():
+                    return f"Query Results:\n{output.strip()}"
+                else:
+                    return "Query executed successfully but produced no output."
+                    
+            finally:
+                sys.stdout = old_stdout
+                
+        except Exception as exec_error:
+            return f"Error executing generated code: {str(exec_error)}"
+        
+    except Exception as e:
+        return f"Error querying Excel file: {str(e)}"
+
+def query_excel(input_string: str) -> str:
+    """
+    Parse input string to extract query and file path, then execute query against Excel file.
+
+    Args:
+        input_string: String containing query and file path. File path starts with /data/kraken-data/traces/
+
+    Returns:
+        Result of executing the query against the Excel file as a string
+    """
+    logger.debug(f"INPUT: {input_string}")
+    try:
+        # Find the file path starting with /data/kraken-data/traces/
+        import re
+        file_path_match = re.search(r'/data/kraken-data/traces/[^\s]+', input_string)
+
+        if not file_path_match:
+            return "Error: Could not find file path starting with /data/kraken-data/traces/"
+
+        file_path = file_path_match.group(0)
+
+        # Extract query as everything before the file path
+        query = input_string[:file_path_match.start()].strip()
+
+        if not query:
+            return "Error: No query found before file path"
+
+        logger.debug(f"QUERY: {query}")
+        logger.debug(f"FILE PATH: {file_path}")
+        return _query_excel_impl(query, file_path)
+        
+    except Exception as e:
+        return f"Error in query_excel: {str(e)}"
+
+def _convert_query_to_python(natural_query: str, wb: Any) -> str:
+    """
+    Convert a natural language query to Python code using LLM.
+
+    Args:
+        natural_query: Natural language description of what to analyze
+        wb: The openpyxl workbook object
+
+    Returns:
+        Python code string to execute
+    """
+    try:
+        from langchain_anthropic import ChatAnthropic
+        
+        # Get basic info about the workbook
+        sheet_names = wb.sheetnames
+        active_sheet = wb.active
+        dimensions = active_sheet.dimensions if active_sheet else "Unknown"
+        
+        # Create prompt for LLM
+        prompt = f"""Convert this natural language query to Python code using openpyxl.
+
+            Query: {natural_query}
+
+            Workbook info:
+            - Sheet names: {sheet_names}
+            - Active sheet dimensions: {dimensions}
+
+            Generate Python code that:
+            1. Uses the workbook object 'wb' that's already loaded
+            2. Analyzes the Excel file according to the query
+            3. Prints the results clearly
+            4. Is safe and doesn't modify the file
+
+            Return ONLY the Python code, no explanations or markdown formatting."""
+
+        # Use LLM to generate Python code
+        llm = ChatAnthropic(model="claude-sonnet-4-5-20250929", temperature=0.1)
+        response = llm.invoke(prompt)
+        
+        # Extract code from response
+        code = response.content.strip()
+        
+        # Remove markdown code blocks if present
+        if code.startswith("```python"):
+            code = code[9:]
+        if code.startswith("```"):
+            code = code[3:]
+        if code.endswith("```"):
+            code = code[:-3]
+        
+        return code.strip()
+        
+    except Exception as e:
+        # Fallback to basic query if LLM fails
+        return f'print("Query: {natural_query}")\nprint("Sheet names:", wb.sheetnames)\nprint("Active sheet dimensions:", wb.active.dimensions)'
     
-    return results
+def parse_ocean_objects(data: Any) -> Any:
+    """
+    Parse Ocean objects and return the parsed data.
+
+    Args:
+        data: The data to parse (could be Ocean objects, dict, or other)
+
+    Returns:
+        Parsed data (dict, list, or string representation)
+    """
+    try:
+        if hasattr(data, '__dict__'):
+            if hasattr(data, 'to_dict'):
+                return data.to_dict()
+            elif hasattr(data, 'dict'):
+                return data.dict()
+            else:
+                # Try to convert to dict manually
+                parsed_data = {}
+                for key, value in data.__dict__.items():
+                    if not key.startswith('_'):
+                        if hasattr(value, '__dict__'):
+                            parsed_data[key] = parse_ocean_objects(value)
+                        else:
+                            parsed_data[key] = str(value)
+                return parsed_data
+        
+        elif isinstance(data, (dict, list)):
+            # It's already a dict or list
+            return data
+        
+        else:
+            # Fallback to string representation
+            return str(data)
+    except Exception as e:
+        logger.error(f"Error parsing Ocean objects: {e}")
+        return str(data)
+
+
+def get_trace(trace_id: str) -> str:
+    """
+    Simple trace analysis - analyze the whole trace directly.
+    """
+    try:
+        from fundamental_ocean.core.ocean import Ocean
+        ocean = Ocean()
+        
+        clean_id = trace_id.strip()
+        executions = ocean.executions.get(clean_id)
+        ocean.close()
+        if not executions:
+            return f"No trace found with ID: {clean_id}"
+
+        # Parse the trace to get message history
+        parsed_trace = parse_ocean_objects(executions)
+        
+        mh = []
+        agent_trace = parsed_trace["agent_trace"]
+        mh = agent_trace.get("message_history", [])
+        
+        if not mh:
+            return f"# Shortcut/Longcut Agent Failure Report\n\nTrace ID: {clean_id}\n\nNo message history found in trace."
+
+        # Convert to simple text format for analysis
+        trace_text = ""
+        for i, item in enumerate(mh):
+            # Handle different item types
+            if isinstance(item, str):
+                # Item is a string - treat as raw content
+                trace_text += f"\n--- Turn {i+1} (raw) ---\n"
+                trace_text += f"Content: {item}\n"
+            elif isinstance(item, dict):
+                # Item is a dictionary - extract role and content
+                role = item.get("role", "unknown")
+                content = item.get("content", "")
+                
+                trace_text += f"\n--- Turn {i+1} ({role}) ---\n"
+                
+                if isinstance(content, list):
+                    for j, c in enumerate(content):
+                        if isinstance(c, dict):
+                            if c.get("type") == "text":
+                                text_content = c.get('text', '')
+                                trace_text += f"Text: {text_content}\n"
+                            elif c.get("type") == "tool-call":
+                                input_obj = c.get("input", {})
+                                if "functionToExecute" in input_obj:
+                                    code = input_obj['functionToExecute']
+                                    trace_text += f"Code: {code}\n"
+                            elif c.get("type") == "tool-result":
+                                output = c.get("output", {})
+                                if isinstance(output, dict):
+                                    value = output.get("value", "")
+                                else:
+                                    value = str(output)
+                                trace_text += f"Result: {value}\n"
+                else:
+                    trace_text += f"Content: {str(content)}\n"
+            else:
+                # Fallback for other types
+                trace_text += f"\n--- Turn {i+1} ({type(item).__name__}) ---\n"
+                trace_text += f"Content: {str(item)}\n"
+        logger.info(f"TRACE TEXT: {trace_text}")
+        if not trace_text.strip():
+            return f"Trace ID: {clean_id}\n\nNo readable content found in trace."
+
+        # Return raw trace text for agent to analyze
+        header = f"Trace ID: {clean_id}\n\nTotal turns: {len(mh)}\n\n"
+        return header + trace_text
+        
+    except Exception as e:
+        logger.error(f"Error analyzing trace {trace_id}: {e}")
+        import traceback
+        logger.error(f"Full traceback: {traceback.format_exc()}")
+        return f"Error analyzing trace: {str(e)}"
+
+
+def get_file(trace_id: str, file_type: str) -> str:
+    """
+    Retrieve a file from a trace. This unified function handles golden, output, and diff files.
+
+    Args:
+        trace_id: The trace ID to retrieve the file from
+        file_type: Type of file to retrieve - must be one of: "golden", "output", or "diff"
+
+    Returns:
+        Message string indicating where the file was downloaded or an error message
+    """
+    try:
+        from fundamental_ocean.core.ocean import Ocean
+        ocean = Ocean()
+
+        # Strip whitespace to avoid issues with file names
+        clean_trace_id = trace_id.strip()
+        file_type = file_type.strip().lower()
+
+        # Validate file_type
+        if file_type not in ["golden", "output", "diff"]:
+            return f"Invalid file_type '{file_type}'. Must be one of: golden, output, diff"
+
+        executions = ocean.executions.get(clean_trace_id)
+        ocean.close()
+        if not executions:
+            return f"No trace found with ID: {clean_trace_id}"
+
+        # Extract file path based on file_type
+        file_path = None
+        file_name = None
+
+        if file_type == "golden":
+            if hasattr(executions, 'verifications') and executions.verifications:
+                file_path = executions.verifications[0].metadata.get('golden_file')
+                file_name = "golden file"
+            else:
+                return "No verifications found in trace"
+
+        elif file_type == "output":
+            if hasattr(executions, 'output_files') and executions.output_files:
+                file_path = executions.output_files[0]
+                file_name = "output file"
+            else:
+                return "No output files found in trace"
+
+        elif file_type == "diff":
+            if hasattr(executions, 'verifications') and executions.verifications:
+                file_path = executions.verifications[0].metadata.get('annotated_output_file')
+                file_name = "diff file"
+            else:
+                return "No verifications found in trace"
+
+        if not file_path:
+            return f"No {file_name} found in trace metadata"
+
+        # Download file from GCS
+        modal_path = download_file_from_gcs(file_path, clean_trace_id)
+
+        # Check if download was successful
+        if modal_path.startswith("Error"):
+            return f"Failed to download {file_name}: {modal_path}"
+
+        if not os.path.exists(modal_path):
+            return f"Downloaded file does not exist: {modal_path}"
+
+        # Check file size and permissions
+        file_size = os.path.getsize(modal_path)
+        if file_size == 0:
+            return f"Downloaded file is empty: {modal_path}"
+
+        try:
+            wb = openpyxl.load_workbook(modal_path)
+            if wb is None:
+                return "Failed to load Excel workbook - file may be corrupted"
+
+            sheet = wb.active
+            if sheet is None:
+                return "Failed to access active sheet in Excel workbook"
+
+            return f"{file_name.capitalize()} downloaded successfully to: {modal_path}"
+
+        except Exception as e:
+            return f"Error reading Excel file {modal_path}: {str(e)}"
+
+    except Exception as e:
+        logger.error(f"Error retrieving {file_type} file for trace {trace_id}: {e}")
+        return f"Error retrieving {file_type} file: {str(e)}"
+
 
 # ===== TOOL REGISTRY =====
 
-TOOLS = {
-    "write_file": StructuredTool.from_function(func=write_file),
-    "list_files": StructuredTool.from_function(func=list_files),
-    "read_file": StructuredTool.from_function(func=read_file),
-    "run_code": StructuredTool.from_function(func=run_code),
-    "grep": StructuredTool.from_function(func=grep)
-}
+# Create the tools
+get_trace_tool = StructuredTool.from_function(
+    func=get_trace,
+    name="get_trace",
+    description=(
+        "Retrieve raw trace data from Ocean. Returns the trace execution history in readable text format "
+        "showing all turns with user messages, agent actions, tool calls, and results. "
+        "Use this to get the complete trace data that you will then analyze."
+    )
+)
+
+get_file_tool = StructuredTool.from_function(
+    func=get_file,
+    name="get_file",
+    description=(
+        "Download a file from a trace. Takes two parameters: trace_id and file_type. "
+        "file_type must be one of: 'golden' (reference file), 'output' (agent-generated file), or 'diff' (annotated differences). "
+        "Returns the path where the file was downloaded. Call this tool 3 times with different file_type values to get all files."
+    )
+)
+
+query_excel_tool = StructuredTool.from_function(
+    func=query_excel,
+    name="query_excel",
+    description="Execute a natural language query against an Excel file. Takes a single string with format 'query /data/kraken-data/path/to/file.xlsx'. Converts the query to Python code automatically."
+)

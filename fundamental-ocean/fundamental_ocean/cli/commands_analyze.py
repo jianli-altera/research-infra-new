@@ -50,7 +50,7 @@ def benchmark_task(
         # Initialize the Kraken Agent Client
         console.print(f"Initializing Kraken Agent with model: {model_name}")
         console.print("Connecting to ocean-kraken environment...")
-        agent = KrakenAgentClient(model_name=model_name)
+        agent = KrakenAgentClient(model_name=model_name, console=console)
 
         # Run the complete analysis workflow
         console.print("\n[bold blue]Starting task analysis...[/bold blue]")
@@ -107,7 +107,7 @@ def summary(
         # Initialize the Kraken Agent Client
         console.print(f"Initializing Kraken Agent with model: {model_name}")
         console.print("Connecting to ocean-kraken environment...")
-        agent = KrakenAgentClient(model_name=model_name)
+        agent = KrakenAgentClient(model_name=model_name, console=console)
 
         # Run the complete analysis workflow
         console.print("\n[bold blue]Starting summary analysis...[/bold blue]")
@@ -124,3 +124,54 @@ def summary(
         console.print(f"[bold red]Error running analysis: {e}[/bold red]")
         raise typer.Exit(1)
 
+
+@app.command(name="trace")
+def trace(
+    trace_id: Annotated[str, typer.Argument(help="Trace ID to analyze")],
+    model_name: Annotated[
+        Optional[str], typer.Option("--model", help="Model name to use")
+    ] = None,
+):
+    """Analyze a single trace."""
+    try:
+        console.print(
+            Panel(
+                "Analyzing single trace...",
+                title="Kraken Trace Analysis",
+                border_style="blue",
+            )
+        )
+        console.print(f"Trace ID: {trace_id}")
+
+        # Validate trace ID
+        if not trace_id or trace_id.strip() == "":
+            console.print(
+                "[bold red]Error: Trace ID is required for analysis[/bold red]"
+            )
+            console.print("Usage: ocean analyze trace <trace_id>")
+            raise typer.Exit(1)
+
+        if model_name:
+            console.print(f"Model: {model_name}")
+        else:
+            console.print("Using default model: claude-sonnet-4-5-20250929")
+            model_name = "claude-sonnet-4-5-20250929"
+
+        # Initialize the Kraken Agent Client
+        console.print(f"Initializing Kraken Agent with model: {model_name}")
+        console.print("Connecting to ocean-kraken environment...")
+        agent = KrakenAgentClient(model_name=model_name, console=console)
+
+        # Run the complete analysis workflow
+        console.print("\n[bold blue]Starting trace analysis...[/bold blue]")
+
+        # Execute the analysis using the deployed function
+        result = agent.trace_process(trace_id=trace_id)
+
+        # Display results
+        console.print("\n[bold green]Trace analysis completed![/bold green]")
+        console.print(Panel(result, title="Trace Analysis", border_style="green"))
+
+    except Exception as e:
+        console.print(f"[bold red]Error running analysis: {e}[/bold red]")
+        raise typer.Exit(1)

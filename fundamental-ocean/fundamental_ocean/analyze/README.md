@@ -1,52 +1,47 @@
-# Kraken Agent - AI-Powered Analysis
+# Kraken Agent - AI-Powered Benchmark Run Analysis
 
-The Kraken Agent is an advanced AI-powered tool for comprehensive benchmark analysis, built with LangGraph and featuring Modal cloud deployment for scalable, secure analysis operations.
+The Kraken Agent is a single-agent system using create_agent for analyzing agent execution traces, featuring Modal cloud deployment for scalable analysis operations.
 
-## Features
+### Prerequisites
 
-🤖 **Multi-Agent Analysis Framework**
-- LangGraph-based multi-agent system with research and report phases
-- Real-time database querying with Ocean SDK integration
-- Comprehensive benchmark summaries with statistical analysis
-- Claude Sonnet 4 for advanced reasoning and analysis (64k token limit)
+1. **Modal Setup**: Install Modal using uv and authenticate
+   ```bash
+   # Install Modal with uv
+   uv add modal
+   
+   # Authenticate with Modal
+   modal token new
+   
+   # Set environment to main (connects to existing deployed app)
+   export MODAL_ENVIRONMENT=main
+   ```
 
-☁️ **Modal Cloud Deployment**
-- Persistent cloud deployment for fast, reliable analysis
-- Scalable processing with Modal's infrastructure
-- Persistent storage with Modal volumes for file management
-- LangSmith tracing for observability and debugging
-
-📊 **Comprehensive Analysis Workflow**
-- Research phase: Benchmark summary analysis and data collection
-- Report phase: Professional report generation and formatting
-- File management: Automatic saving and organization of analysis artifacts
-- Enhanced grep tool for pattern searching and content extraction
+2. **Using Existing App**: The system connects to the pre-deployed Modal app, so no deployment is required
 
 ## Installation
 
 The Ocean Agent is included with Fundamental Ocean. No additional installation required.
+Follow README.md in fundamental_ocean to set up Ocean.
 
 ## Usage
 
 Runs on a persistent deployment with:
 - App name: `ocean-kraken`
-- Function: `run_analysis`
-- Volume: `kraken-data` (for persistent file storage)
+- Functions: `run_analysis`
+- LangSmith tracing enabled
 
 ### Commands
 
-The Kraken Agent provides three main analysis commands:
-
-#### Summary Analysis
+#### Benchmark Summary Analysis
 ```bash
-# Generate comprehensive benchmark summary
-ocean analyze summary <benchmark_id>
+# Analyze specific task and failure cases
+ocean analyze summary <benchmark_id> 
 
-# With specific model
+# With specific model 
 ocean analyze summary <benchmark_id> --model claude-sonnet-4-5-20250929
 ```
 
-#### Task Analysis
+#### Benchmark Task Analysis
 ```bash
 # Analyze specific task and failure cases
 ocean analyze benchmark-task <benchmark_id> <task_id>
@@ -55,49 +50,30 @@ ocean analyze benchmark-task <benchmark_id> <task_id>
 ocean analyze benchmark-task <benchmark_id> <task_id> --model claude-sonnet-4-5-20250929
 ```
 
+#### Trace Analysis
+```bash
+# Analyze a specific execution trace
+ocean analyze trace <trace_id>
+
+# With custom analysis query
+ocean analyze trace <trace_id> --query "Analyze for tool call errors"
+
+# With specific model
+ocean analyze trace <trace_id> --model claude-sonnet-4-5-20250929
+```
+
 ## Examples
 
-### Summary Analysis
 ```bash
 # Generate comprehensive benchmark summary
 ocean analyze summary 8c59d4a7_longcut_20251001_203653
+
+# Generate task-specific analysis for a benchmark
+ocean analyze benchmark-task benchmark_20251020_150735_4acb60f0 Intel_AMD_10K
+
+# Generate analysis for one run using a specific trace ID
+ocean analyze trace a97e826e-2524-4fa1-9174-afa3b186b8db
 ```
-
-### Task-Specific Analysis
-```bash
-# Analyze a specific task for failure patterns
-ocean analyze benchmark-task 8c59d4a7_longcut_20251001_203653 task_123
-```
-
-### Analysis Output
-
-The Kraken Agent generates:
-- **Benchmark Summary Analysis Results**: Get Ocean execution data and data insights
-- **Task Analysis Results**: Detailed failure pattern analysis with programmatic details
-- **Final Report**: Professional analysis report with executive summary
-- **File Organization**: All artifacts saved to Modal volume `/data/benchmarks/<benchmark_id>/`
-
-## Analysis Features
-
-### Research Phase
-- **Benchmark Summary Analysis**: Automated execution for comprehensive data collection
-- **Task-Specific Analysis**: Deep-dive analysis of individual tasks with programmatic details extraction
-- **Instruction Detection**: Automatically detects analysis type and runs workflows
-- **Ocean SDK Integration**: Direct database queries using Ocean's structured API
-- **Data Collection**: Systematic gathering of benchmark metrics and statistics
-- **File Management**: Automatic saving of analysis artifacts to Modal volume
-
-### Analysis Types
-- **Summary Analysis**: Runs deterministic workflows for comprehensive benchmark overview
-- **Task Analysis**: Runs task-specific analysis for detailed failure pattern investigation with programmatic details
-- **Custom Analysis**: Flexible analysis with any custom instruction
-
-### Report Phase
-- **Professional Report Generation**: Structured analysis reports with executive summaries
-- **Multi-Agent Workflow**: Specialized agents for planning, writing, and finalizing reports
-- **Enhanced Grep Tool**: Advanced pattern searching with smallest enclosing block detection
-- **Content Organization**: Clear sections for findings, analysis, and recommendations
-- **File Integration**: Seamless reading and processing of research artifacts
 
 ### File Management
 - **Modal-Only Operations**: All file operations restricted to Modal cloud environment
@@ -120,45 +96,6 @@ The Kraken Agent generates:
 - **Environment**: Set `MODAL_ENVIRONMENT=main` to connect to existing deployment
 - **LangSmith Integration**: Comprehensive tracing and observability
 
-### Multi-Agent Workflow
-- **Research Phase**: Benchmark summary analysis, data collection, and file generation
-- **Report Phase**: Planning, writing, and finalizing professional reports
-- **State Management**: LangGraph state management across agent transitions
-- **Tool Integration**: Seamless tool usage across all agents
-
-## Configuration
-
-### Prerequisites
-
-1. **Modal Setup**: Install Modal using uv and authenticate
-   ```bash
-   # Install Modal with uv
-   uv add modal
-   
-   # Authenticate with Modal
-   modal token new
-
-   # Set environment to training2 (connects to existing deployed app)
-   export MODAL_ENVIRONMENT=training2
-   ```
-
-2. **Database Access**: [Optional] Verify your database connection
-   ```bash
-   ocean db raw "SELECT COUNT(*) FROM benchmark_runs"
-   ```
-
-3. **Using Existing App**: The system connects to the pre-deployed Modal app, so no deployment is required
-
-## Troubleshooting
-
-### Common Issues
-
-1. **Modal Connection Issues**: Ensure `MODAL_ENVIRONMENT=main` is set to connect to existing app
-2. **Volume Not Found**: The system will create the `kraken-data` volume automatically
-3. **File Reading Issues**: Check Modal volume permissions and file paths
-4. **LangSmith Traces Missing**: Verify `langsmith-secret` is configured in Modal
-5. **Authentication Issues**: Run `modal token new` to refresh authentication
-
 ### Getting Help
 
 ```bash
@@ -169,16 +106,6 @@ ocean analyze summary <benchmark_id>
 ocean analyze benchmark-task <benchmark_id> <task_id>
 
 ```
-
-## Advanced Usage
-
-### File Management
-
-All analysis artifacts are automatically saved to the Modal volume:
-- Location: `/data/benchmarks/<benchmark_id>/`
-- Files: `data/summary/data.md`, `data/tasks/<task_id>/data.md`, `report/summary/report.md`, `report/tasks/<task_id>/report.md`
-- Persistence: Files persist across analysis runs
-- Modal-Only: All file operations restricted to Modal cloud environment
 
 ## Development
 
@@ -191,12 +118,8 @@ The Kraken Agent is built with:
 - **PostgreSQL**: Data storage and querying
 
 ### Key Files
-
-- `kraken_agent.py`: Main Modal deployment and orchestration
+- `kraken_agent.py`: Main single-agent system using create_agent
 - `kraken_client.py`: Local client interface for Modal functions
-- `research_agent_loop.py`: Research phase multi-agent system
-- `report_agent_loop.py`: Report phase multi-agent system
-- `agent_tools.py`: 5 core tools (write_file, list_files, read_file, run_code, grep)
-- `constants.py`: System prompts 
-- `commands_analyze.py`: CLI command interface
-- `modal_app.py`: Modal deployment configuration
+- `agent_tools.py`: Core tools for trace analysis (get_trace, get_golden_file, get_output_file, get_diff_file)
+- `commands_analyze.py`: CLI command interface with trace analysis
+- `modal_app.py`: Modal deployment configuration with trace analysis endpoint

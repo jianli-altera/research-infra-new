@@ -190,3 +190,6 @@ downloaded_data/
 *.webm
 *.swp
 *.swo
+.vercel/
+.vercel
+.env*.local
