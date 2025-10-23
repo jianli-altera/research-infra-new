@@ -116,12 +116,11 @@ def benchmark_api():
     secrets=[gcs_secret],
     env={"SHORTCUT_RUNNER_APP_NAME": SHORTCUT_RUNNER_APP_NAME},
     min_containers=5,
-    max_containers=50,
+    max_containers=200,
     scaledown_window=300,
     proxy=proxy,
     timeout=1800,
 )
-@modal.concurrent(max_inputs=100, target_inputs=30)
 @modal.asgi_app()
 def verification_api():
     """Dedicated FastAPI app for verification endpoints. Implementation in main.py"""
