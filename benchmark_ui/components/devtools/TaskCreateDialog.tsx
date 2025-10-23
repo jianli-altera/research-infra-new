@@ -7,6 +7,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { useTaskCreate } from '@/lib/hooks/useTaskCreate';
 import { File, FileSpreadsheet, FolderOpen, Plus, RefreshCw, X } from 'lucide-react';
+import { useEffect, useRef } from 'react';
 
 interface TaskCreateDialogProps {
   open: boolean;
@@ -52,6 +53,31 @@ export function TaskCreateDialog({
   loading = false
 }: TaskCreateDialogProps) {
   const taskCreate = useTaskCreate();
+  const userQueryTextareaRef = useRef<HTMLTextAreaElement>(null);
+  const goldenQueryTextareaRef = useRef<HTMLTextAreaElement>(null);
+
+  // Auto-resize textarea to fit content
+  const autoResizeTextarea = (
+    textarea: HTMLTextAreaElement | null,
+    minHeight: number,
+    maxHeight: number
+  ) => {
+    if (textarea) {
+      textarea.style.height = 'auto';
+      const scrollHeight = textarea.scrollHeight;
+      const newHeight = Math.min(Math.max(scrollHeight, minHeight), maxHeight);
+      textarea.style.height = `${newHeight}px`;
+    }
+  };
+
+  // Auto-resize textareas when content changes
+  useEffect(() => {
+    autoResizeTextarea(userQueryTextareaRef.current, 120, 300);
+  }, [taskCreate.newTask.userQuery]);
+
+  useEffect(() => {
+    autoResizeTextarea(goldenQueryTextareaRef.current, 60, 250);
+  }, [taskCreate.newTask.goldenQuery]);
 
   const handleSubmitClick = async () => {
     const success = await taskCreate.handleSubmit(onSave);
@@ -80,8 +106,8 @@ export function TaskCreateDialog({
         </DialogHeader>
 
         <div
-          className="space-y-4 overflow-y-auto px-1 pt-2 pb-6"
-          style={{ maxHeight: 'calc(90vh - 200px)' }}
+          className="scrollbar-thin scrollbar-thumb-slate-300 scrollbar-track-slate-100 space-y-4 overflow-y-auto px-1 pt-2 pb-6"
+          style={{ maxHeight: 'calc(90vh - 180px)' }}
         >
           {/* Drag and Drop Zone */}
           <div
@@ -176,8 +202,10 @@ export function TaskCreateDialog({
               User Query
             </Label>
             <textarea
+              ref={userQueryTextareaRef}
               id="userQuery"
-              className="focus:border-excelgreen focus:ring-excelgreen/20 min-h-[80px] w-full rounded-md border border-slate-200 bg-slate-50 px-3 py-2 text-sm transition-all duration-200 placeholder:text-slate-400 hover:border-slate-300 hover:bg-white focus:ring-2"
+              className="focus:border-excelgreen focus:ring-excelgreen/20 w-full resize-none overflow-y-auto rounded-md border border-slate-200 bg-slate-50 px-3 py-2 text-sm transition-all duration-200 placeholder:text-slate-400 hover:border-slate-300 hover:bg-white focus:ring-2"
+              style={{ minHeight: '120px', maxHeight: '300px' }}
               value={taskCreate.newTask.userQuery}
               onChange={(e) => {
                 taskCreate.setNewTask({ ...taskCreate.newTask, userQuery: e.target.value });
@@ -313,8 +341,11 @@ export function TaskCreateDialog({
               Golden Validation Query (Optional)
             </Label>
             <textarea
+              ref={goldenQueryTextareaRef}
               id="goldenQuery"
-              className="focus:border-excelgreen focus:ring-excelgreen/20 min-h-[50px] w-full rounded-md border border-slate-200 bg-slate-50 px-3 py-2 text-sm"
+              rows={3}
+              className="focus:border-excelgreen focus:ring-excelgreen/20 w-full resize-y overflow-y-auto rounded-md border border-slate-200 bg-slate-50 px-3 py-2 text-sm transition-all duration-200 placeholder:text-slate-400 hover:border-slate-300 hover:bg-white focus:ring-2"
+              style={{ minHeight: '60px', maxHeight: '250px' }}
               value={taskCreate.newTask.goldenQuery}
               onChange={(e) =>
                 taskCreate.setNewTask({ ...taskCreate.newTask, goldenQuery: e.target.value })

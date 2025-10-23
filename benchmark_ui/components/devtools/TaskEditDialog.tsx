@@ -5,7 +5,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/u
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Download, Plus, RefreshCw, Save, X } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { EditFormData, TestCase } from './benchmark-types';
 import { MODAL_API_BASE_URL } from './benchmark-types';
 
@@ -39,6 +39,22 @@ export function TaskEditDialog({
   });
   const [tagInput, setTagInput] = useState('');
   const [tagError, setTagError] = useState('');
+  const userQueryTextareaRef = useRef<HTMLTextAreaElement>(null);
+  const goldenQueryTextareaRef = useRef<HTMLTextAreaElement>(null);
+
+  // Auto-resize textarea to fit content
+  const autoResizeTextarea = (
+    textarea: HTMLTextAreaElement | null,
+    minHeight: number,
+    maxHeight: number
+  ) => {
+    if (textarea) {
+      textarea.style.height = 'auto';
+      const scrollHeight = textarea.scrollHeight;
+      const newHeight = Math.min(Math.max(scrollHeight, minHeight), maxHeight);
+      textarea.style.height = `${newHeight}px`;
+    }
+  };
 
   // Update form when task changes
   useEffect(() => {
@@ -55,6 +71,15 @@ export function TaskEditDialog({
       setTagError('');
     }
   }, [task]);
+
+  // Auto-resize textareas when content changes
+  useEffect(() => {
+    autoResizeTextarea(userQueryTextareaRef.current, 120, 300);
+  }, [editForm.userQuery]);
+
+  useEffect(() => {
+    autoResizeTextarea(goldenQueryTextareaRef.current, 60, 250);
+  }, [editForm.goldenQuery]);
 
   const handleSave = async () => {
     if (!task) return;
@@ -107,8 +132,8 @@ export function TaskEditDialog({
         </DialogHeader>
 
         <div
-          className="space-y-4 overflow-y-auto px-1 pt-2 pb-6"
-          style={{ maxHeight: 'calc(90vh - 200px)' }}
+          className="scrollbar-thin scrollbar-thumb-slate-300 scrollbar-track-slate-100 space-y-4 overflow-y-auto px-1 pt-2 pb-6"
+          style={{ maxHeight: 'calc(90vh - 180px)' }}
         >
           {/* User Query - always editable */}
           <div className="space-y-2">
@@ -116,8 +141,10 @@ export function TaskEditDialog({
               User Query
             </Label>
             <textarea
+              ref={userQueryTextareaRef}
               id="editUserQuery"
-              className="focus:border-excelgreen focus:ring-excelgreen/20 min-h-[80px] w-full rounded-md border border-slate-200 bg-slate-50 px-3 py-2 text-sm transition-all duration-200 placeholder:text-slate-400 hover:border-slate-300 hover:bg-white focus:ring-2"
+              className="focus:border-excelgreen focus:ring-excelgreen/20 w-full resize-none overflow-y-auto rounded-md border border-slate-200 bg-slate-50 px-3 py-2 text-sm transition-all duration-200 placeholder:text-slate-400 hover:border-slate-300 hover:bg-white focus:ring-2"
+              style={{ minHeight: '120px', maxHeight: '300px' }}
               value={editForm.userQuery}
               onChange={(e) => setEditForm({ ...editForm, userQuery: e.target.value })}
               placeholder="Enter the task query..."
@@ -243,8 +270,11 @@ export function TaskEditDialog({
               Golden Validation Query
             </Label>
             <textarea
+              ref={goldenQueryTextareaRef}
               id="editGoldenQuery"
-              className="focus:border-excelgreen focus:ring-excelgreen/20 min-h-[50px] w-full rounded-md border border-slate-200 bg-slate-50 px-3 py-2 text-sm transition-all duration-200 placeholder:text-slate-400 hover:border-slate-300 hover:bg-white focus:ring-2"
+              rows={3}
+              className="focus:border-excelgreen focus:ring-excelgreen/20 w-full resize-y overflow-y-auto rounded-md border border-slate-200 bg-slate-50 px-3 py-2 text-sm transition-all duration-200 placeholder:text-slate-400 hover:border-slate-300 hover:bg-white focus:ring-2"
+              style={{ minHeight: '60px', maxHeight: '250px' }}
               value={editForm.goldenQuery}
               onChange={(e) => setEditForm({ ...editForm, goldenQuery: e.target.value })}
               placeholder="Optional validation query..."
