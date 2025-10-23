@@ -1,0 +1,37 @@
+name: Cleanup Stale Benchmark Apps
+
+on:
+  schedule:
+    # Run daily at 2 AM UTC
+    - cron: '0 2 * * *'
+  workflow_dispatch:  # Allow manual triggering
+
+jobs:
+  cleanup:
+    name: Cleanup Stale Modal Apps
+    runs-on: ubuntu-latest
+    env:
+      MODAL_ENV: longdev
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install Modal CLI
+        run: pip install modal
+
+      - name: Cleanup stale benchmark apps
+        run: |
+          # Get cutoff timestamp (24 hours ago)
+          cutoff_time=$(date -u -d '24 hours ago' +%s 2>/dev/null || date -u -v-24H +%s)
+
+          # Run cleanup script
+          python3 .github/scripts/cleanup_stale_benchmarks.py "$MODAL_ENV" "$cutoff_time"
+        env:
+          MODAL_TOKEN_ID: ${{ secrets.MODAL_TOKEN_ID }}
+          MODAL_TOKEN_SECRET: ${{ secrets.MODAL_TOKEN_SECRET }}
