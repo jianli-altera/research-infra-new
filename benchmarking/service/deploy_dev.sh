@@ -5,10 +5,24 @@ if [ -f benchmarking/.env ]; then
     source benchmarking/.env
 fi
 
-# Accept environment parameters with defaults
-MODAL_ENV="${MODAL_ENV:-longdev}"
-export SHORTCUT_RUNNER_APP_NAME="${SHORTCUT_RUNNER_APP_NAME:-benchmark-service}"
-export VERIFICATION_APP_NAME="${VERIFICATION_APP_NAME:-verification-api}"
+# Check required environment variables
+if [ -z "$MODAL_ENV" ]; then
+    echo "Error: MODAL_ENV environment variable is required"
+    exit 1
+fi
+
+if [ -z "$SHORTCUT_RUNNER_APP_NAME" ]; then
+    echo "Error: SHORTCUT_RUNNER_APP_NAME environment variable is required" 
+    exit 1
+fi
+
+if [ -z "$VERIFICATION_APP_NAME" ]; then
+    echo "Error: VERIFICATION_APP_NAME environment variable is required"
+    exit 1
+fi
+
+export SHORTCUT_RUNNER_APP_NAME
+export VERIFICATION_APP_NAME
 
 # Parse command line arguments
 DEPLOY_APP_ONLY=false
