@@ -34,22 +34,30 @@ class DatabaseServiceImpl:
             logger.info("Database pool already initialized")
             return
 
+        # Get database configuration from centralized config
+        from fundamental_ocean.config import CLOUDSQL_CONFIG, get_schema
+
+        schema = get_schema()
+
         try:
             logger.info(
-                "Creating async database connection pool at container startup..."
+                f"Creating async database connection pool (schema: {schema})..."
             )
             _pool = await asyncpg.create_pool(
-                host="34.169.139.232",
-                port=5432,
-                database="postgres",
-                user="postgres",
-                password=os.getenv("POSTGRES_PASSWORD"),
+                host=CLOUDSQL_CONFIG["host"],
+                port=CLOUDSQL_CONFIG["port"],
+                database=CLOUDSQL_CONFIG["database"],
+                user=CLOUDSQL_CONFIG["user"],
+                password=CLOUDSQL_CONFIG["password"],
                 ssl="prefer",
                 min_size=2,
                 max_size=20,
                 command_timeout=60,
+                server_settings={"search_path": f"{schema},public"},
             )
-            logger.info("✅ Async database connection pool created successfully")
+            logger.info(
+                f"✅ Async database connection pool created successfully (schema: {schema})"
+            )
         except Exception as e:
             logger.error(f"Failed to create connection pool: {e}")
             raise

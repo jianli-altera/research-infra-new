@@ -137,9 +137,9 @@ The Kraken Agent generates:
    
    # Authenticate with Modal
    modal token new
-   
-   # Set environment to main (connects to existing deployed app)
-   export MODAL_ENVIRONMENT=main
+
+   # Set environment to training2 (connects to existing deployed app)
+   export MODAL_ENVIRONMENT=training2
    ```
 
 2. **Database Access**: [Optional] Verify your database connection

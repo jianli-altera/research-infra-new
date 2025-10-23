@@ -8,14 +8,17 @@ from langsmith import traceable
 
 from fundamental_ocean.analyze.kraken_agent import KrakenAgent
 from fundamental_ocean.analyze.models import KrakenAnalysisRequest, KrakenAnalysisResponse
+from fundamental_ocean.modal_utils.app_names import get_app_name
+from fundamental_ocean.modal_utils.constants import OCEAN_KRAKEN
 from fundamental_ocean.utils.modal_utils import (
     ANTHROPIC_SECRET,
     LANGSMITH_SECRET,
     base_image,
 )
 
-# Modal app configuration
-app = modal.App("ocean-kraken")
+# Modal app configuration with environment-aware naming
+APP_NAME = get_app_name(OCEAN_KRAKEN)
+app = modal.App(APP_NAME)
 
 # Modal volume for persistent storage
 vol = modal.Volume.from_name("kraken-data", create_if_missing=True)

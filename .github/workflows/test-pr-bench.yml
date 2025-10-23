@@ -21,6 +21,7 @@ jobs:
       app_name: ${{ steps.set-outputs.outputs.app_name }}
       verification_app_name: ${{ steps.set-outputs.outputs.verification_app_name }}
     env:
+      ENV: dev  # Dev mode for PR testing
       MODAL_ENV: longdev
       SHORTCUT_RUNNER_APP_NAME: bench-test-${{ github.run_id }}
       VERIFICATION_APP_NAME: verify-api-test-${{ github.run_id }}

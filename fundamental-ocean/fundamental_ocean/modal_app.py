@@ -14,10 +14,9 @@ from modal import Image, Secret, Volume  # type: ignore
 # Create base image with all common dependencies
 base_image = (
     Image.debian_slim(python_version="3.11")
-    # Install all required dependencies
+    # Install all required dependencies from fundamental-ocean package
     .pip_install_from_pyproject("fundamental-ocean/pyproject.toml")
-    # Install additional dependencies for cron jobs
-    # Add the fundamental_ocean package
+    # Add the fundamental_ocean package source
     .add_local_python_source("fundamental_ocean")
 )
 
@@ -30,5 +29,6 @@ export_volume = Volume.from_name("export-data", create_if_missing=True)
 # Define common secrets that cron jobs will use
 # These need to be created in Modal dashboard before deployment
 LANGSMITH_SECRET = Secret.from_name("langsmith-secret")
-POSTGRES_SECRET = Secret.from_name("postgres")
-GCS_SECRET = Secret.from_name("gcs")
+# POSTGRES_PASSWORD is included in gcp-credentials secret
+POSTGRES_SECRET = Secret.from_name("gcp-credentials")
+GCS_SECRET = Secret.from_name("gcp-credentials")

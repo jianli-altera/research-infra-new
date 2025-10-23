@@ -2,6 +2,8 @@ import os
 
 import modal
 
+from fundamental_ocean.modal_utils.app_names import get_app_name
+from fundamental_ocean.modal_utils.constants import OCEAN_VALIDATION_CRON
 from fundamental_ocean.utils.modal_utils import POSTGRES_SECRET, base_image
 
 # Import validator functions
@@ -15,8 +17,9 @@ from fundamental_ocean.validation.remove_orphans_validator import (
     run_orphan_cleanup_cron,
 )
 
-# Create the main Modal app for validation
-app = modal.App("fundamental-ocean-validation-cron", image=base_image)
+# Create the main Modal app for validation with environment-aware naming
+APP_NAME = get_app_name(OCEAN_VALIDATION_CRON)
+app = modal.App(APP_NAME, image=base_image)
 
 # Define secret reference
 

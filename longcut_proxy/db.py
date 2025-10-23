@@ -62,20 +62,22 @@ class BenchmarkDatabase:
     """Handles database operations for benchmark scores"""
 
     def __init__(self):
-        """Initialize database connection using hardcoded values and environment password"""
-        # Hardcode the known values, only get password from environment
+        """Initialize database connection using centralized configuration"""
+        # Use centralized database configuration from fundamental_ocean.config
+        from fundamental_ocean.config import CLOUDSQL_CONFIG
+
         self.connection_params = {
-            "host": "34.169.139.232",  # GCP Cloud SQL IP
-            "port": 5432,
-            "database": "postgres",  # Default PostgreSQL database
-            "user": "postgres",
-            "password": r'J|erJ;t{3o}IE,}V',
-            "sslmode": "prefer",  # Use prefer for direct IP connection
+            "host": CLOUDSQL_CONFIG["host"],
+            "port": CLOUDSQL_CONFIG["port"],
+            "database": CLOUDSQL_CONFIG["database"],
+            "user": CLOUDSQL_CONFIG["user"],
+            "password": CLOUDSQL_CONFIG["password"],
+            "sslmode": "prefer",
         }
 
-        # Only validate password since other values are hardcoded
+        # Validate connection parameters
         if not self.connection_params.get("password"):
-            logger.warning("Missing POSTGRES_PASSWORD environment variable")
+            logger.warning("Missing database password in configuration")
             self.enabled = False
         else:
             self.enabled = True

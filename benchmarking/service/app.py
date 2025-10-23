@@ -1,3 +1,4 @@
+import os
 from typing import Dict, Optional, Union
 
 import modal
@@ -37,11 +38,21 @@ app = modal.App(name=SHORTCUT_RUNNER_APP_NAME)
 verification_app = modal.App(name=VERIFICATION_APP_NAME)
 proxy = modal.Proxy.from_name("shortcut-benchmark", environment_name="staging")
 
+# Create environment secret to pass ENV and app names to Modal containers
+# This ensures all containers know which environment they're running in
+env_secret = modal.Secret.from_dict(
+    {
+        "ENV": os.getenv("ENV", "dev"),
+        "SHORTCUT_RUNNER_APP_NAME": SHORTCUT_RUNNER_APP_NAME,
+        "VERIFICATION_APP_NAME": VERIFICATION_APP_NAME,
+    }
+)
+
 
 # Database Service Modal Function Definition
 @app.cls(
     image=image,
-    secrets=[gcs_secret],
+    secrets=[gcs_secret, env_secret],
     min_containers=2,
     max_containers=5,
     scaledown_window=1800,
@@ -78,8 +89,7 @@ class DatabaseService:
 # Playwright Queue Initialization
 @app.function(
     image=image,
-    secrets=[gcs_secret],
-    env={"SHORTCUT_RUNNER_APP_NAME": SHORTCUT_RUNNER_APP_NAME},
+    secrets=[gcs_secret, env_secret],
 )
 def initialize_playwright_queue():
     """Initialize the playwright queue. Implementation in main.py"""
@@ -92,8 +102,7 @@ def initialize_playwright_queue():
 @app.function(
     image=image,
     volumes={"/data": gcp_test_bucket},
-    secrets=[gcs_secret],
-    env={"SHORTCUT_RUNNER_APP_NAME": SHORTCUT_RUNNER_APP_NAME},
+    secrets=[gcs_secret, env_secret],
     min_containers=10,
     max_containers=20,
     scaledown_window=600,
@@ -113,8 +122,7 @@ def benchmark_api():
 @verification_app.function(
     image=image,
     volumes={"/data": gcp_test_bucket},
-    secrets=[gcs_secret],
-    env={"SHORTCUT_RUNNER_APP_NAME": SHORTCUT_RUNNER_APP_NAME},
+    secrets=[gcs_secret, env_secret],
     min_containers=5,
     max_containers=200,
     scaledown_window=300,
@@ -161,9 +169,9 @@ async def process_golden_diff_for_task(task_id: str) -> dict:
         better_auth_secret,
         shortcut_secret,
         gcs_secret,
+        env_secret,
     ],
     volumes={"/data": gcp_test_bucket},
-    env={"SHORTCUT_RUNNER_APP_NAME": SHORTCUT_RUNNER_APP_NAME},
     timeout=6000,
     min_containers=1,
     max_containers=1500,
@@ -192,9 +200,9 @@ async def run_shortcut(
         better_auth_secret,
         shortcut_secret,
         gcs_secret,
+        env_secret,
     ],
     volumes={"/data": gcp_test_bucket},
-    env={"SHORTCUT_RUNNER_APP_NAME": SHORTCUT_RUNNER_APP_NAME},
     timeout=6000,
     min_containers=1,
     max_containers=1500,
@@ -260,9 +268,9 @@ async def renew_cookie(url: str, record_video: bool = False):
         shortcut_secret,
         gcs_secret,
         langsmith_secret,
+        env_secret,
     ],
     volumes={"/data": gcp_test_bucket},
-    env={"SHORTCUT_RUNNER_APP_NAME": SHORTCUT_RUNNER_APP_NAME},
     timeout=3900,
     min_containers=1,
     max_containers=100,

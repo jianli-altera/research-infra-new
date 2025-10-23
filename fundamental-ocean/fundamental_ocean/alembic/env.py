@@ -2,7 +2,7 @@ from logging.config import fileConfig
 import os
 from dotenv import load_dotenv
 
-from sqlalchemy import engine_from_config
+from sqlalchemy import engine_from_config, create_engine
 from sqlalchemy import pool
 
 from alembic import context
@@ -14,10 +14,35 @@ load_dotenv()
 # access to the values within the .ini file in use.
 config = context.config
 
-# Override sqlalchemy.url with DATABASE_URL from env
+# Determine which schema to use based on ENV environment variable
+# This allows the same migrations to target different schemas
+# Using shared env_utils to avoid duplication with config.py
+try:
+    from fundamental_ocean.env_utils import get_schema
+    target_schema = get_schema()
+except ImportError:
+    # Fallback if env_utils not available (e.g., during initial setup)
+    env = os.getenv("ENV", "dev").lower()
+    target_schema = "public" if env == "prod" else "dev"
+
+# Get database URL from environment or config
 database_url = os.getenv("DATABASE_URL")
-if database_url:
-    config.set_main_option("sqlalchemy.url", database_url)
+if not database_url:
+    # Fallback to config.py connection string
+    try:
+        from fundamental_ocean.config import get_database_url
+        database_url = get_database_url()
+    except ImportError:
+        pass
+
+if not database_url:
+    raise ValueError(
+        "No database URL found. Either set DATABASE_URL environment variable "
+        "or ensure fundamental_ocean.config is properly configured."
+    )
+
+# Don't set in config to avoid ConfigParser interpolation issues with % characters
+# Instead, we'll use database_url directly in the migration functions
 
 # Interpret the config file for Python logging.
 # This line sets up loggers basically.
@@ -48,12 +73,12 @@ def run_migrations_offline() -> None:
     script output.
 
     """
-    url = config.get_main_option("sqlalchemy.url")
     context.configure(
-        url=url,
+        url=database_url,
         target_metadata=target_metadata,
         literal_binds=True,
         dialect_opts={"paramstyle": "named"},
+        version_table_schema=target_schema,
     )
 
     with context.begin_transaction():
@@ -67,18 +92,18 @@ def run_migrations_online() -> None:
     and associate a connection with the context.
 
     """
-    connectable = engine_from_config(
-        config.get_section(config.config_ini_section, {}),
-        prefix="sqlalchemy.",
+    connectable = create_engine(
+        database_url,
         poolclass=pool.NullPool,
     )
 
     with connectable.connect() as connection:
         context.configure(
-            connection=connection, 
+            connection=connection,
             target_metadata=target_metadata,
             compare_type=True,
-            compare_server_default=True
+            compare_server_default=True,
+            version_table_schema=target_schema,
         )
 
         with context.begin_transaction():

@@ -149,7 +149,7 @@ class OceanConfig:
         """
         # Fixed default values - customize these in your config.toml
         default_dsn = (
-            "postgresql://postgres:J|erJ;t{3o}IE,}V@34.187.155.101:5432/postgres"
+            "postgresql://postgres:J|erJ;t{3o}IE,}V@34.169.139.232:5432/postgres"
         )
         default_bucket = "fundamental-ocean"
 

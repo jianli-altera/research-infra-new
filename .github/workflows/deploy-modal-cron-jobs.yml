@@ -55,6 +55,8 @@ jobs:
           modal deploy -m fundamental_ocean.migration.modal_cron_jobs.modal_app
           modal deploy -m fundamental_ocean.validation.modal_app
           modal deploy -m fundamental_ocean.analyze.modal_app
+        env:
+          ENV: prod  # Explicit production mode - disables username prefix
       
       - name: Deployment summary
         if: always()

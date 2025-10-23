@@ -1,5 +1,5 @@
 """
-modal deploy benchmarking/spreadsheet_bench_proxy.py --env longdev
+modal profile activate shortcut && modal deploy benchmarking/spreadsheet_bench_proxy.py --env longdev
 """
 
 import asyncio
@@ -15,10 +15,19 @@ import requests
 from fastapi import APIRouter, FastAPI, File, HTTPException, UploadFile
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
+from fundamental_ocean.modal_utils.app_names import get_app_name, get_modal_url
+from fundamental_ocean.modal_utils.constants import BENCHMARK_SERVICE, EXTERNAL_BENCHMARK_API
 
 EXTERNAL_API_TAG = "external_benchmark_api"
-MAIN_API = "https://shortcut-longdev--benchmark-service-benchmark-api.modal.run"
-app = modal.App(name="external-benchmark-api")
+
+# Use environment-aware app naming
+APP_NAME = get_app_name(EXTERNAL_BENCHMARK_API)
+app = modal.App(name=APP_NAME)
+
+# Dynamically construct benchmark-service URL based on environment
+# In dev: https://shortcut-longdev--{username}-benchmark-service-benchmark-api.modal.run
+# In prod: https://shortcut-longdev--benchmark-service-benchmark-api.modal.run
+MAIN_API = get_modal_url(BENCHMARK_SERVICE, "benchmark-api")
 
 
 # API Models
@@ -59,13 +68,16 @@ class BenchmarkStartRequest(BaseModel):
 
 @app.function(
     image=modal.Image.debian_slim(python_version="3.12")
-    .pip_install_from_pyproject("pyproject.toml")
+    .pip_install_from_pyproject("benchmarking/pyproject.toml")
+    .pip_install_from_pyproject("fundamental-ocean/pyproject.toml")
     .pip_install(
         "websockets>=11.0.0",
         "python-multipart",  # Required for FastAPI multipart/form-data
         "fastapi>=0.116.0",
         "httpx>=0.24.0",
-    ),
+    )
+    .add_local_python_source("fundamental_ocean")
+    .add_local_python_source("benchmarking"),
     min_containers=1,
     timeout=1800,
 )

@@ -24,14 +24,14 @@ def verification_base_url():
 
 
 def test_verify_accuracy(verification_base_url):
-    """Test the /learning/verify endpoint with Task_3."""
+    """Test the /learning/verify endpoint with type_1."""
 
     endpoint = f"{verification_base_url}/learning/verify"
 
-    # Test parameters - using Task_3 which should have test data on the server
+    # Test parameters - using type_1 which should have test data on the server
     payload = {
-        "output_file": "/data/task/benchmark_20250919_234622_1b2780ab/task_Task_3_run_1/outputs/output_20250919_235527.xlsx",
-        "task_id": "Task_3",
+        "output_file": "/data/task/benchmark_20251023_050952_2acf80a7/task_type_1_run_1/outputs/output_20251023_051040.xlsx",
+        "task_id": "type_1",
         "summarize": False,  # Don't generate AI summary for speed
         "verification_type": "accuracy_verification",
     }
@@ -73,8 +73,8 @@ def test_verify_accuracy(verification_base_url):
     )
     assert 0 <= score <= 10, f"Score {score} should be between 0 and 10"
 
-    # For Task_3 with this specific output, we expect a high score (~9.73)
-    assert score > 9.5, f"Expected score > 9.5 for Task_3, got {score}"
+    # For type_1 with this specific output, we expect a high score (~9.73)
+    assert score > 9.5, f"Expected score > 9.5 for type_1, got {score}"
 
     print("✅ Verification successful!")
     print(f"   Score: {score:.2f}/10.0")
