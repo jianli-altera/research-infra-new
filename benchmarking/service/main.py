@@ -194,6 +194,7 @@ def create_benchmark_api():
     Main FastAPI app for benchmark operations (excluding learning/verification endpoints).
     Uses FastAPI's lifespan context manager to initialize DB pool once per container.
     """
+    from benchmarking.service.api.v1.router import v1_router
     from benchmarking.service.routes.benchmark_routes import benchmark_router
     from benchmarking.service.routes.helper_routes import helper_router
     from benchmarking.service.routes.test_handler_routes import test_handler_router
@@ -202,10 +203,11 @@ def create_benchmark_api():
     return create_fastapi_app(
         title="Benchmark API",
         routers=[
-            benchmark_router,
+            benchmark_router,  # Legacy routes
             helper_router,
             test_handler_router,
             visualization_router,
+            v1_router,  # New v1 REST API (includes all /v1/* endpoints)
         ],
     )
 

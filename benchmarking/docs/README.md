@@ -46,11 +46,17 @@ Storage architecture and data models.
 - [**task_definitions.md**](data/task_definitions.md) - Task definition schema and configuration
 - [**scores.md**](data/scores.md) - Score data models and persistence
 
+### API Documentation
+REST API endpoints and architecture.
+
+- [**README.md**](api/README.md) - v1 REST API reference, endpoints, usage examples
+- [**ARCHITECTURE.md**](api/ARCHITECTURE.md) - v1 API architecture, design principles, adding endpoints
+
 ### Frontend Integration
 How the UI connects to the backend.
 
 - [**connection_architecture.md**](frontend/connection_architecture.md) - REST API integration, authentication, request patterns
-- [**api_reference.md**](frontend/api_reference.md) - API endpoint reference
+- [**api_reference.md**](frontend/api_reference.md) - Legacy API endpoint reference
 
 ## Common Workflows
 
@@ -109,6 +115,8 @@ How the UI connects to the backend.
 |-------------|--------|
 | Understand the overall system | [architecture/overview.md](architecture/overview.md) |
 | Run my first benchmark | [../README.md](../README.md) |
+| Use v1 REST API endpoints | [api/README.md](api/README.md) |
+| Understand v1 API architecture | [api/ARCHITECTURE.md](api/ARCHITECTURE.md) |
 | Learn how Shortcut works | [task_running/shortcut_details.md](task_running/shortcut_details.md) |
 | Learn how Longcut works | [task_running/longcut_details.md](task_running/longcut_details.md) |
 | Understand verification scoring | [verification/overview.md](verification/overview.md) |
@@ -116,7 +124,7 @@ How the UI connects to the backend.
 | Understand data storage | [data/README.md](data/README.md) |
 | Work with task definitions | [data/task_definitions.md](data/task_definitions.md) |
 | Connect frontend to backend | [frontend/connection_architecture.md](frontend/connection_architecture.md) |
-| See API endpoints | [frontend/api_reference.md](frontend/api_reference.md) |
+| See legacy API endpoints | [frontend/api_reference.md](frontend/api_reference.md) |
 | Debug execution flows | [architecture/workflow_shortcut.md](architecture/workflow_shortcut.md) or [architecture/workflow_longcut.md](architecture/workflow_longcut.md) |
 
 ## Related Resources
