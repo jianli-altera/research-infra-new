@@ -1,5 +1,12 @@
 # Multicut Documentation
 
+📍 **[Root](../../README.md)** > **[Multicut](../README.md)** > Docs
+
+> **📖 Related Documentation**:
+> - **Project overview**: [AGENT_GUIDE.md](../../AGENT_GUIDE.md) - See "VM Control Plane" section
+> - **RL Environment**: [rl_env](../../rl_env/README.MD) - Multicut provides VMs for Excel simulation
+> - **Deployment**: [ARCHITECTURE_DIAGRAM.md](../../ARCHITECTURE_DIAGRAM.md) - Overall deployment context
+
 Welcome to the Multicut documentation! Multicut is a distributed system for managing spreadsheet environments (Excel, SpreadJS) across multiple VMs/Containers.
 
 ## 📚 Documentation Structure

@@ -1,9 +1,16 @@
 # RL_ENV Documentation
 
+📍 **[Root](../../README.md)** > **[RL Env](../README.MD)** > Docs
+
+> **📖 Related Documentation**:
+> - **Project overview**: [AGENT_GUIDE.md](../../AGENT_GUIDE.md) - See "RL Environment" section and cleanup status
+> - **VM Control**: [Multicut](../../multicut/README.md) - Manages Windows VMs for Excel
+> - **Benchmarking**: [Benchmarking Docs](../../benchmarking/docs/README.md) - Uses rl_env for task execution
+
 > **Reinforcement Learning Environment for Excel AI Agents**
 >
 > **Version**: 1.0
-> **Last Updated**: 2025-10-20
+> **Last Updated**: 2025-10-22
 > **Maintained by**: Engineering Infrastructure Team
 
 ---
@@ -431,7 +438,7 @@ Before contributing:
 
 ---
 
-**Last Updated**: 2025-10-20
+**Last Updated**: 2025-10-22
 **Maintained by**: Engineering Infrastructure Team
 **Questions?** Contact #rl-env-support on Slack
 

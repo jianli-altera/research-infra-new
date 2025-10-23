@@ -1,5 +1,12 @@
 # Benchmarking System Documentation
 
+📍 **[Root](../../README.md)** > **[Benchmarking](../README.md)** > Docs
+
+> **📖 Related Documentation**:
+> - **Project overview**: [AGENT_GUIDE.md](../../AGENT_GUIDE.md) - See "Benchmarking System" section
+> - **Query results**: [Ocean SDK](../../fundamental-ocean/fundamental_ocean/docs/README.md) - Query benchmark data programmatically
+> - **RL Environment**: [rl_env](../../rl_env/README.MD) - Execution environment for agents
+
 Welcome to the benchmarking system documentation. This system provides automated testing and verification for spreadsheet AI agents through browser automation and programmatic scoring.
 
 ## What is the Benchmarking System?
@@ -147,4 +154,4 @@ When adding new documentation:
 
 ---
 
-**Last Updated**: 2025-01-20
+**Last Updated**: 2025-10-22

@@ -173,3 +173,23 @@ FastAPI server at `benchmark_api()` provides:
 - `GET /benchmarks/{request_id}` - Get specific run details
 - `GET /scores/{request_id}` - Fetch verification scores
 - `POST /visualize` - Generate diff visualizations
+
+## Querying Benchmark Results
+
+Use the Benchmarking REST API for programmatic access:
+
+**REST API Endpoints** (`/v1/benchmark-runs`):
+- `GET /v1/benchmark-runs` - List all benchmark runs with pagination
+- `GET /v1/benchmark-runs/{benchmark_run_id}` - Get detailed run information
+- Supports filtering, pagination, and CSV export
+
+Example:
+```bash
+# List benchmark runs
+curl http://localhost:8000/v1/benchmark-runs?page=1&page_size=20
+
+# Get specific run details
+curl http://localhost:8000/v1/benchmark-runs/benchmark_20250122
+```
+
+**API Documentation**: See [benchmark_runs.py](service/api/v1/endpoints/benchmark_runs.py) for full endpoint details
