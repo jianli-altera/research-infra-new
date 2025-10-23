@@ -1,4 +1,11 @@
-# Architecture Diagram: Clean Separation `(｡•̀ᴗ-)✧`
+# Architecture Diagram: Training Infrastructure Deployment
+
+> **📖 Scope**: This document covers **training infrastructure deployment architecture** (Modal, verl, agent loops).
+>
+> For other architecture documentation:
+> - **Ocean SDK architecture**: See [Ocean SDK Docs](fundamental-ocean/fundamental_ocean/docs/README.md)
+> - **Overall system integration**: See [AGENT_GUIDE.md](AGENT_GUIDE.md)
+> - **Benchmarking architecture**: See [Benchmarking Docs](benchmarking/docs/README.md)
 
 ## 🎯 The Complete Picture
 
@@ -222,6 +229,18 @@ $ grep -r "flex_orchestrator" training-infra/agent/*.py
 - Different responsibilities
 - Connected only via file mounting + registry
 
-**You don't need to refactor anything!** The architecture is correct `(｡•̀ᴗ-)✧`
+**You don't need to refactor anything!** The architecture is correct.
 
-Tch, stop worrying and start implementing those TODOs, baka! `(¬_¬)`
+## Related Documentation
+
+### Ocean SDK Architecture
+For the Ocean SDK data layer architecture:
+- **[Ocean SDK Documentation](fundamental-ocean/fundamental_ocean/docs/README.md)** - Architecture overview and all components
+- **[Core Module Architecture](fundamental-ocean/fundamental_ocean/docs/core/README.md)** - Ocean class and configuration
+- **[Database Architecture](fundamental-ocean/fundamental_ocean/docs/db/architecture.md)** - Two-layer query system
+- **[Processing Architecture](fundamental-ocean/fundamental_ocean/docs/processing/architecture.md)** - Distributed processing design
+
+### Project Documentation
+- **[Agent Guide](AGENT_GUIDE.md)** - Complete codebase navigation
+- **[README](README.md)** - Quick start and overview
+- **[Training Setup](TRAINING_README.md)** - SFT training with Modal

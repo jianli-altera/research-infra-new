@@ -3,7 +3,7 @@
 **AI agent training platform for spreadsheet automation. Collect trajectories, train agents, run benchmarks, store results.**
 
 **Version:** v0.1
-**Last updated:** 2025-10-21
+**Last updated:** 2025-10-22
 
 ---
 
@@ -48,8 +48,9 @@ This repository contains **four major components**:
 
 ```
 ┌─────────────────────────────────────────────────────────────────┐
-│ 1. OCEAN DATA LAKE                                              │
-│    fundamental-ocean/ - Type-safe SDK & CLI for querying data   │
+│ 1. OCEAN DATA LAYER                                             │
+│    fundamental-ocean/ - Data storage and processing             │
+│    📚 Docs: fundamental-ocean/fundamental_ocean/docs/           │
 └─────────────────────────────────────────────────────────────────┘
    ↓ Stores execution traces & benchmark results
    ↓
@@ -108,12 +109,12 @@ BENCHMARKING PIPELINE:
    ↓
 5. Results stored: PostgreSQL + GCS
    ↓
-6. Query via Ocean SDK (fundamental-ocean/)
+6. Query database (fundamental-ocean/)
 
 
 DATA QUERY PIPELINE:
 ━━━━━━━━━━━━━━━━━━━
-Ocean CLI/SDK → PostgreSQL → Type-safe Pydantic models
+Ocean → PostgreSQL → Type-safe Pydantic models
 ```
 
 ---
@@ -121,8 +122,7 @@ Ocean CLI/SDK → PostgreSQL → Type-safe Pydantic models
 ## Tech Stack
 
 ### Data Layer (Ocean)
-- **Python SDK** with Pydantic models
-- **CLI** for data querying and manifest creation
+- **Python API** with Pydantic models
 - **PostgreSQL** backend with 3-layer query architecture
 - **Modal** for distributed processing
 - **psycopg2** for raw SQL queries
@@ -154,7 +154,7 @@ Ocean CLI/SDK → PostgreSQL → Type-safe Pydantic models
 
 ```
 fundamental-ocean/
-├── fundamental-ocean/          # 1. Ocean Data Lake (SDK & CLI)
+├── fundamental-ocean/          # 1. Ocean Data Lake
 │   ├── fundamental_ocean/      # Main package
 │   │   ├── core/              # Ocean, Executions, Tasks, Manifests
 │   │   ├── db/                # 3-layer DB architecture
@@ -245,12 +245,12 @@ fundamental-ocean/
 
 ## Core Principles
 
-1. **⭐ Four components, different maturity levels** - Ocean SDK is production-ready, rl_env needs cleanup, eval is stub
+1. **⭐ Four components, different maturity levels** - Ocean is production-ready, rl_env needs cleanup, eval is stub
 2. **⭐ Check migration status first** - Before working on a module, check if it's deprecated or being migrated
 3. **Abstract base classes for agents** - agent/abstract/ provides interfaces for adaptation
 4. **Modal for distribution** - Training, benchmarking, and VM control all use Modal
 5. **Registry-based agent discovery** - `@register("agent_name")` for loose coupling
-6. **Ocean SDK for data access** - Type-safe querying of execution traces
+6. **Ocean for data storage** - Storage and processing of execution traces
 7. **3-layer database architecture** - Raw SQL → Query builders → Pydantic models
 8. **File mounting, not imports** - Deployment scripts mount code, don't import it
 9. **PostgreSQL + GCS storage** - Migrating to full Ocean integration
@@ -264,7 +264,7 @@ fundamental-ocean/
 
 | Module | Path | Status | Dependencies | Purpose |
 |--------|------|--------|-------------|---------|
-| **Ocean SDK** | `fundamental-ocean/` | ✅ Production | PostgreSQL, Modal | Data lake SDK & CLI |
+| **Ocean** | `fundamental-ocean/` | ✅ Production | PostgreSQL, Modal | Data storage & processing |
 | **Agent Loop** | `agent/` | ✅ Production | verl, rl_env, Modal | Agent implementation |
 | **SFT Training** | `sft/` | ✅ Production | agent/, Modal, verl | SFT orchestration |
 | **Training Utils** | `training/` | ⚠️ Unify with sft/ | - | Training utilities |
@@ -286,50 +286,15 @@ fundamental-ocean/
 
 ## Component Entry Points
 
-### 1. Ocean Data Lake
-
-**SDK Usage:**
-```python
-from fundamental_ocean import Ocean
-
-with Ocean() as ocean:
-    # Query executions
-    executions = ocean.executions.query(
-        benchmark_run_id="abc123",
-        min_score=8.0,
-        limit=10
-    )
-
-    # Create manifest
-    manifest_uri = ocean.manifests.from_executions(
-        dataset="high-score-excel",
-        min_score=9.0,
-        split="train"
-    )
-
-    # Submit processing job
-    job = ocean.process.submit(
-        manifest=manifest_uri,
-        script="processor.py"
-    )
-```
-
-**CLI Usage:**
-```bash
-# Query data
-ocean db executions --benchmark-run-id abc123 --limit 10
-
-# Create manifest
-ocean select executions --dataset my-dataset --min-score 8.0
-
-# Process data
-ocean process submit --manifest ocean://... --script processor.py
-```
+### 1. Ocean Data Layer
 
 **Key Files:**
 - `fundamental_ocean/core/ocean.py` - Main Ocean class
-- `fundamental_ocean/cli/main.py` - CLI entry point
+- `fundamental_ocean/db/` - Database layer
 - `fundamental_ocean/models.py` - Pydantic models
+
+**Documentation:**
+- **[Ocean Documentation](fundamental-ocean/fundamental_ocean/docs/README.md)** - Implementation details
 
 ---
 
@@ -524,7 +489,7 @@ POST /tests                      # Submit new test
    ↓
 7. Store: PostgreSQL + GCS
    ↓
-8. Query via Ocean SDK
+8. Query via Ocean
 ```
 
 **Key Files:**
@@ -555,22 +520,10 @@ pnpm dev
 
 ### Task 1: Query Execution Traces
 
-**Use Ocean SDK or CLI:**
-
-```bash
-# CLI: List high-scoring executions
-ocean db executions --min-score 8.0 --limit 10 --format json
-
-# CLI: Create manifest for training
-ocean select executions \
-  --dataset high-score-training \
-  --min-score 9.0 \
-  --split train \
-  --sample 1000
-```
+**Use Ocean:**
 
 ```python
-# SDK: Query and process
+# Query and process execution traces
 from fundamental_ocean import Ocean
 
 with Ocean() as ocean:
@@ -583,7 +536,9 @@ with Ocean() as ocean:
         print(f"{exec.task_id}: {exec.agent_trace.model}")
 ```
 
-**See:** `fundamental-ocean/README.md` | `fundamental_ocean/cli/main.py:1`
+**See:**
+- [fundamental-ocean/README.md](fundamental-ocean/README.md) - Ocean overview
+- [fundamental-ocean/fundamental_ocean/docs/README.md](fundamental-ocean/fundamental_ocean/docs/README.md) - Complete documentation
 
 ---
 
@@ -737,8 +692,8 @@ API_SERVER_URL=http://localhost:8000/api
 
 ```bash
 # 1. Clone repository
-git clone https://github.com/altera-ai/fundamental-ocean.git
-cd fundamental-ocean
+git clone https://github.com/lyfegame/research-infra.git
+cd research-infra
 
 # 2. Setup virtual environment (workspace root)
 uv venv && source .venv/bin/activate
@@ -753,13 +708,12 @@ uv pip install -e multicut/
 # 4. Configure Modal
 modal config set-environment training
 
-# 5. Setup database (for Ocean SDK)
+# 5. Setup database (for Ocean)
 cd fundamental-ocean
 alembic upgrade head
 
 # 6. Verify installation
-ocean --help
-python -c "from fundamental_ocean import Ocean; print('Ocean SDK ready')"
+python -c "from fundamental_ocean import Ocean; print('Ocean ready')"
 ```
 
 ---
@@ -767,7 +721,7 @@ python -c "from fundamental_ocean import Ocean; print('Ocean SDK ready')"
 ## Testing
 
 ```bash
-# Ocean SDK tests
+# Ocean tests
 cd fundamental-ocean
 pytest tests/
 
@@ -928,7 +882,7 @@ agent_name = "orchestrator_excel_agent"  # String reference
 
 | Component | Ready? | Docs | Entry Point |
 |-----------|--------|------|-------------|
-| Ocean SDK | ✅ Yes | `fundamental-ocean/README.md` | `ocean` CLI or SDK |
+| Ocean | ✅ Yes | `fundamental-ocean/README.md` | Python API |
 | Agent Loop | ✅ Yes | `agent/README.MD` | `@register` decorator |
 | SFT Training | ✅ Yes | `sft/README.MD` | `modal run sft/orchestrator_sft_training.py` |
 | RL Env | ⚠️ Cleanup | `rl_env/plan/` | `sheet_env.SpreadsheetEnv` |
@@ -947,7 +901,7 @@ agent_name = "orchestrator_excel_agent"  # String reference
 ### Contact Points:
 - **RL Environment cleanup**: See `rl_env/plan/CTO_INSIGHTS.md` for approval details
 - **Training questions**: Check `agent/` documentation files
-- **Data queries**: Use Ocean SDK (`fundamental-ocean/`)
+- **Data queries**: Use Ocean (`fundamental-ocean/`)
 - **VM control**: Use multicut (`multicut/docs/`)
 
 ---
@@ -956,14 +910,14 @@ agent_name = "orchestrator_excel_agent"  # String reference
 
 **fundamental-ocean is a modular RL training platform for spreadsheet agents:**
 
-1. **Ocean Data Lake** (`fundamental-ocean/`) - Query execution traces with type-safe SDK
+1. **Ocean Data Lake** (`fundamental-ocean/`) - Query execution traces with type-safe API
 2. **Agent Training** (`agent/` + `sft/`) - Train agents via SFT/RL on Modal
 3. **RL Environment** (`rl_env/`) - Excel simulation (cleanup in progress)
 4. **VM Control** (`multicut/`) - Manage Windows VMs for Excel automation
 5. **Benchmarking** (`benchmarking/` + `benchmark_ui/`) - Run and score agent tasks
 
 **Key characteristics:**
-- ✅ Mature data layer (Ocean SDK)
+- ✅ Mature data layer (Ocean)
 - ✅ Production training infrastructure (Modal + verl)
 - ⚠️ RL environment needs cleanup (plan approved)
 - ✅ Active VM control development (multicut)

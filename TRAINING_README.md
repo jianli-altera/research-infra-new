@@ -1,4 +1,11 @@
-### Modal SFT Training (GCS-mounted)
+# SFT Training Setup Guide
+
+> **📖 Related Documentation**:
+> - **Complete codebase overview**: [AGENT_GUIDE.md](AGENT_GUIDE.md)
+> - **Training architecture**: [ARCHITECTURE_DIAGRAM.md](ARCHITECTURE_DIAGRAM.md)
+> - **Query training data**: [Ocean SDK](fundamental-ocean/fundamental_ocean/docs/README.md)
+
+## Modal SFT Training (GCS-mounted)
 
 This repo includes a Modal app (`modal_training_app.py`) that mirrors the SFT training launched in the shell script, mounts a Google Cloud Storage bucket into the container, and runs the SFT entrypoint via `torchrun -m verl.trainer.fsdp_sft_trainer` on H100 GPUs.
 
@@ -45,3 +52,19 @@ Deploy a checkpoint that matches the Orchestrator model. Run the following comma
 ```bash
 uv run -m agent.excel_agent.programmatic_tasks_eval
 ```
+
+---
+
+## Related Documentation
+
+### Ocean SDK - Data Querying & Processing
+For querying training data and creating datasets:
+- **[Ocean SDK Documentation](fundamental-ocean/fundamental_ocean/docs/README.md)** - Complete SDK documentation
+- **[Database Queries](fundamental-ocean/fundamental_ocean/docs/db/README.md)** - Query execution traces and tasks
+- **[Processing](fundamental-ocean/fundamental_ocean/docs/processing/README.md)** - Transform traces into training data
+- **[CLI Commands](fundamental-ocean/fundamental_ocean/docs/cli/README.md)** - Command-line data operations
+
+### Project Documentation
+- **[Agent Guide](AGENT_GUIDE.md)** - Complete codebase navigation and architecture
+- **[README](README.md)** - Project overview and quick start
+- **[Architecture Diagram](ARCHITECTURE_DIAGRAM.md)** - Deployment architecture
