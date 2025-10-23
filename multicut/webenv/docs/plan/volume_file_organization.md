@@ -4,6 +4,25 @@
 
 Reorganize Modal Volume storage to use a flat directory structure with metadata tracking for easier session management and cleanup.
 
+## 🎯 Implementation Summary
+
+**Status:** ✅ Core functionality implemented (Steps 1-3 complete)
+
+**What was implemented:**
+- Flat directory structure for session files (`/data/{session_id}/`)
+- JSON-based metadata tracking (`/data/YYYY/MM/DD/{session_id}.txt`)
+- Session lifecycle metadata integration (creation/deletion)
+- Global HTTP client for improved performance
+- UTC timezone consistency fix
+
+**What remains (future work):**
+- Download script (`download_session.py`)
+- Cleanup script (`cleanup_sessions.py`)
+
+**Pull Request:** [#282](https://github.com/lyfegame/research-infra/pull/282)
+
+---
+
 ## Problem
 
 **Current state:**
@@ -32,72 +51,89 @@ webenv_volume:
 ```
 
 **Metadata format** (`/YYYY/MM/DD/{session_id}.txt`):
-```
-session_id=debug-session-abc123
-created_at=2025-10-23T14:32:10Z
-status=completed
-vm_id=sb-abc123xyz
-spreadsheet_type=spreadjs
-files=session_recording.webm,checkpoint_latest.xlsx
+```json
+{
+  "session_id": "debug-session-abc123",
+  "created_at": "2025-10-23T14:32:10Z",
+  "status": "active",
+  "vm_id": "sb-abc123xyz",
+  "spreadsheet_type": "spreadjs",
+  "api_url": "https://pr-sc-2442.shortcut.ai",
+  "agent_url": "https://longcut-xkfx.onrender.com",
+  "init_file_url": "",
+  "files": ["session_recording.webm", "checkpoint_latest.xlsx"],
+  "metadata_written_at": "2025-10-23T15:00:00Z"
+}
 ```
 
-## Implementation Tasks
+## Implementation Status
 
-### 1. Change Session Storage to Flat Structure
+### ✅ 1. Change Session Storage to Flat Structure
 
 **Files:** `multicut/webenv/server/spreadjs_env_app.py`, `error_utils.py`
 
-**What to do:**
-- Change `data_dir` from date-based path (`/data/YYYY/MM/DD/{session_id}/`) to flat (`/data/{session_id}/`)
-- Verify all file writes go directly to session directory (no `/videos/` or `/checkpoints/` subdirs)
-- Ensure error recordings also use flat structure
+**Completed:**
+- ✅ Changed `data_dir` from date-based path to flat (`/data/{session_id}/`)
+- ✅ Verified all file writes go directly to session directory
+- ✅ Error recordings use flat structure
+- ✅ Used UTC timestamps consistently (fixed timezone bug)
 
-**Key locations:**
-- `start_session()` function: session directory creation
-- Video recording path setup
-- Checkpoint save paths
-- Error video save paths
+**Implementation:**
+- `start_session()` line 210-214: Creates flat directory structure
+- `error_utils.py` lines 120, 168: Already used flat paths correctly
 
-### 2. Add Metadata Tracking
+### ✅ 2. Add Metadata Tracking
 
 **File:** `multicut/webenv/server/spreadjs_env_app.py`
 
-**What to do:**
-- Create `write_session_metadata()` function that:
-  - Writes to `/YYYY/MM/DD/{session_id}.txt`
+**Completed:**
+- ✅ Created `write_session_metadata()` function (lines 54-110)
+  - Writes to `/YYYY/MM/DD/{session_id}.txt` using UTC date
   - Lists all files in session directory
-  - Stores session info (created_at, status, vm_id, etc.) in key=value format
-  - Calls `volume.commit()` to persist
+  - Stores session info in **JSON format** (not key=value)
+  - Does NOT call volume.commit() (left for caller if needed)
 
-- Add `/write_metadata` endpoint that calls the function above
+- ✅ Added `/write_metadata` endpoint (lines 584-611)
+  - POST endpoint that calls write_session_metadata()
+  - Includes comprehensive docstring explaining purpose
+  - Returns success status with metadata file path
 
-### 3. Call Metadata Writer on Session Lifecycle Events
+### ✅ 3. Call Metadata Writer on Session Lifecycle Events
 
 **File:** `multicut/webenv/server/session_api.py`
 
-**What to do:**
-- After successful session creation: call `/write_metadata` endpoint with status="active"
-- Before session deletion: call `/write_metadata` endpoint with status="deleted"
-- Handle failures gracefully (log warning, don't crash)
+**Completed:**
+- ✅ After successful session creation: calls `/write_metadata` with status="active" (lines 319-332)
+- ✅ Before session deletion: calls `/write_metadata` with status="deleted" (lines 460-474)
+- ✅ Failures handled gracefully (try/except with warning logs, non-blocking)
+- ✅ Uses global HTTP client for better performance (lines 33-51)
 
-### 4. Create Download Script
+**Additional improvements:**
+- Added lifespan context manager for HTTP client lifecycle
+- Replaced all per-request HTTP client instantiations with global client
+- Improved performance by reusing connections
 
-**File:** `multicut/webenv/cli/download_session.py` (NEW)
+### ⏳ 4. Create Download Script (NOT IMPLEMENTED - Future Work)
+
+**File:** `multicut/webenv/cli/download_session.py` (TO BE CREATED)
 
 **What to do:**
 - Create Modal functions to list and download files from session directory
 - Accept session_id and output directory as CLI args
 - Download all files from `/{session_id}/` to local machine
 - Show progress and file sizes
+- Parse JSON metadata files
 
 **Usage:**
 ```bash
 python download_session.py <session_id> [--output-dir ./downloads]
 ```
 
-### 5. Create Cleanup Script
+**Note:** CLI tools will be implemented by other developers.
 
-**File:** `multicut/webenv/cli/cleanup_sessions.py` (NEW)
+### ⏳ 5. Create Cleanup Script (NOT IMPLEMENTED - Future Work)
+
+**File:** `multicut/webenv/cli/cleanup_sessions.py` (TO BE CREATED)
 
 **What to do:**
 - Scan `/YYYY/MM/DD/` directories for metadata files

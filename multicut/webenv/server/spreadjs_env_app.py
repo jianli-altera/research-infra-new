@@ -51,6 +51,65 @@ def get_headless():
     return headless
 
 
+def write_session_metadata(
+    session_id: str, session_data: dict, volume_mount_path: str = "/data"
+):
+    """
+    Write session metadata to date-based path for tracking and cleanup.
+
+    Creates file: /YYYY/MM/DD/{session_id}.txt (using UTC date)
+
+    Args:
+        session_id: Session identifier
+        session_data: Dictionary containing session information
+        volume_mount_path: Root path where volume is mounted (default: /data)
+
+    Returns:
+        str: Path to created metadata file
+    """
+    now = datetime.utcnow()
+    metadata_dir = (
+        Path(volume_mount_path)
+        / f"{now.year:04d}"
+        / f"{now.month:02d}"
+        / f"{now.day:02d}"
+    )
+    metadata_dir.mkdir(parents=True, exist_ok=True)
+
+    metadata_file = metadata_dir / f"{session_id}.txt"
+
+    # Collect file list from session directory (flat structure)
+    session_dir = Path(volume_mount_path) / session_id
+    files = []
+    if session_dir.exists():
+        for file_path in session_dir.iterdir():
+            if file_path.is_file():
+                # Just the filename (flat structure, no subdirs)
+                files.append(file_path.name)
+
+    # Build metadata object
+    import json
+
+    metadata = {
+        "session_id": session_id,
+        "created_at": session_data.get("created_at", datetime.utcnow().isoformat()),
+        "status": session_data.get("status", "unknown"),
+        "vm_id": session_data.get("vm_id", "unknown"),
+        "spreadsheet_type": session_data.get("spreadsheet_type", "spreadjs"),
+        "api_url": session_data.get("api_url", ""),
+        "agent_url": session_data.get("agent_url", ""),
+        "init_file_url": session_data.get("init_file_url", ""),
+        "files": files,
+        "metadata_written_at": datetime.utcnow().isoformat(),
+    }
+
+    # Write metadata as JSON
+    with open(metadata_file, "w") as f:
+        json.dump(metadata, f, indent=2)
+
+    return str(metadata_file)
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     """Manage playwright lifecycle"""
@@ -207,15 +266,11 @@ async def start_session(request: StartSessionRequest):
         raise HTTPException(status_code=503, detail="Browser not connected")
 
     try:
-        # Create date-based directory for this session
-        now = datetime.now()
-        data_dir = (
-            f"/data/{now.year:04d}/{now.month:02d}/{now.day:02d}/{request.session_id}"
-        )
+        # Flat structure - all files directly in /{session_id}/
+        data_dir = f"/data/{request.session_id}"
 
-        # Ensure data directory exists if recording is enabled
-        if request.record_video:
-            Path(data_dir).mkdir(parents=True, exist_ok=True, mode=0o755)
+        # Ensure session directory exists
+        Path(data_dir).mkdir(parents=True, exist_ok=True, mode=0o755)
 
         # Create new context and page with video recording if enabled
         # Use data_dir for video recording so temporary videos are in the same location
@@ -573,6 +628,41 @@ async def user_input(request: UserInputRequest):
 
     except Exception as e:
         logging.error(f"Error processing user input for {request.session_id}: {e}")
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+class WriteMetadataRequest(BaseModel):
+    session_id: str
+    session_data: dict
+
+
+@app.post("/write_metadata")
+async def write_metadata_endpoint(request: WriteMetadataRequest):
+    """
+    Write session metadata to volume for tracking and cleanup.
+
+    This endpoint creates a metadata file at /data/YYYY/MM/DD/{session_id}.txt
+    that tracks session information and files. These metadata files enable:
+    - Querying which sessions exist by date
+    - Bulk cleanup of old sessions (future cleanup script)
+    - Downloading session files by ID (future download script)
+
+    Called by session_api during session lifecycle (creation/deletion).
+    """
+    try:
+        metadata_file = write_session_metadata(
+            session_id=request.session_id,
+            session_data=request.session_data,
+            volume_mount_path="/data",
+        )
+
+        return {
+            "status": "success",
+            "metadata_file": metadata_file,
+            "session_id": request.session_id,
+        }
+    except Exception as e:
+        logging.error(f"Failed to write metadata for {request.session_id}: {e}")
         raise HTTPException(status_code=500, detail=str(e))
 
 

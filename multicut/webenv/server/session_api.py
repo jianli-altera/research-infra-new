@@ -8,6 +8,7 @@ Creates and manages Modal sandbox sessions for SpreadJS environments
 import asyncio
 import logging
 import uuid
+from contextlib import asynccontextmanager
 from datetime import datetime
 from typing import Literal, Optional
 
@@ -30,8 +31,31 @@ logger = logging.getLogger(__name__)
 # In-memory session storage (could be replaced with a database)
 sessions = modal.Dict.from_name("multicut-webenv-sessions", create_if_missing=True)
 
-# Create FastAPI app
-app = FastAPI(title="SpreadJS Session Management API", version="1.0.0")
+# Global HTTP client for reuse across requests
+http_client: Optional[httpx.AsyncClient] = None
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    """Manage HTTP client lifecycle"""
+    global http_client
+
+    # Startup: create shared HTTP client
+    http_client = httpx.AsyncClient(timeout=120.0)
+    logger.info("HTTP client initialized")
+
+    yield
+
+    # Shutdown: close HTTP client
+    if http_client:
+        await http_client.aclose()
+        logger.info("HTTP client closed")
+
+
+# Create FastAPI app with lifespan
+app = FastAPI(
+    title="SpreadJS Session Management API", version="1.0.0", lifespan=lifespan
+)
 session_router = APIRouter(prefix="/sessions")
 vm_router = APIRouter(prefix="/vms")
 
@@ -48,16 +72,15 @@ async def check_tunnel_health(tunnel_url: str, timeout: float = 5.0) -> bool:
         True if the tunnel is healthy, False otherwise
     """
     try:
-        async with httpx.AsyncClient(timeout=timeout) as client:
-            response = await client.get(f"{tunnel_url}/health")
-            if response.status_code == 200:
-                logger.info(f"Tunnel {tunnel_url} is healthy")
-                return True
-            else:
-                logger.warning(
-                    f"Tunnel {tunnel_url} returned status {response.status_code}"
-                )
-                return False
+        response = await http_client.get(f"{tunnel_url}/health", timeout=timeout)
+        if response.status_code == 200:
+            logger.info(f"Tunnel {tunnel_url} is healthy")
+            return True
+        else:
+            logger.warning(
+                f"Tunnel {tunnel_url} returned status {response.status_code}"
+            )
+            return False
     except Exception as e:
         logger.warning(f"Failed to check tunnel health for {tunnel_url}: {e}")
         return False
@@ -298,24 +321,39 @@ async def create_session(request: SessionCreateRequest):
 
         # Step 3: Call the VM's /start_session endpoint
         logger.info(f"Calling /start_session on VM for {request.session_id}...")
-        async with httpx.AsyncClient(timeout=120.0) as client:
-            response = await client.post(
-                f"{vm_data['tunnel_url']}/start_session",
-                json={
-                    "session_id": request.session_id,
-                    "input_file_uri": request.init_file_url or "",
-                    "frontend_url": request.api_url,
-                    "agent_url": request.agent_url,
-                    "record_video": False,
-                    "video_dir": "/data/session_videos",
-                },
-            )
-            response.raise_for_status()
+        response = await http_client.post(
+            f"{vm_data['tunnel_url']}/start_session",
+            json={
+                "session_id": request.session_id,
+                "input_file_uri": request.init_file_url or "",
+                "frontend_url": request.api_url,
+                "agent_url": request.agent_url,
+                "record_video": False,
+                "video_dir": "/data/session_videos",
+            },
+        )
+        response.raise_for_status()
 
         # Update status to active
         session_data["status"] = "active"
         session_data["is_alive"] = True
         await sessions.put.aio(request.session_id, session_data)
+
+        # Write metadata for tracking
+        try:
+            response = await http_client.post(
+                f"{vm_data['tunnel_url']}/write_metadata",
+                json={
+                    "session_id": request.session_id,
+                    "session_data": session_data,
+                },
+                timeout=30.0,
+            )
+            response.raise_for_status()
+            logger.info(f"Metadata written for {request.session_id}")
+        except Exception as e:
+            logger.warning(f"Failed to write initial metadata: {e}")
+
         logger.info(f"Session {request.session_id} is now active!")
 
         return JSONResponse(status_code=201, content=session_data)
@@ -352,12 +390,12 @@ async def download_checkpoint(session_id: str):
     try:
         # Call the sandbox's /download_checkpoint endpoint
         logger.info(f"Downloading checkpoint for session {session_id}...")
-        async with httpx.AsyncClient(timeout=60.0) as client:
-            response = await client.post(
-                f"{tunnel_url}/download_checkpoint",
-                json={"session_id": session_id},
-            )
-            response.raise_for_status()
+        response = await http_client.post(
+            f"{tunnel_url}/download_checkpoint",
+            json={"session_id": session_id},
+            timeout=60.0,
+        )
+        response.raise_for_status()
 
         # Return the Excel file bytes with proper headers
         return Response(
@@ -456,6 +494,22 @@ async def delete_session(session_id: str):
     try:
         # Get session data
         session_data = await sessions.get.aio(session_id)
+
+        # Write metadata before cleanup
+        try:
+            session_data["status"] = "deleted"
+            tunnel_url = session_data.get("tunnel_url")
+
+            if tunnel_url:
+                response = await http_client.post(
+                    f"{tunnel_url}/write_metadata",
+                    json={"session_id": session_id, "session_data": session_data},
+                    timeout=30.0,
+                )
+                response.raise_for_status()
+                logger.info(f"Metadata written for {session_id}")
+        except Exception as e:
+            logger.warning(f"Failed to write metadata for {session_id}: {e}")
 
         # Try to terminate VM
         vm_id = session_data.get("vm_id")
