@@ -152,6 +152,40 @@ Ocean → PostgreSQL → Type-safe Pydantic models
 
 ## Project Structure
 
+### Root-Level Files
+
+**What belongs at the root:**
+- **Documentation only** (`.md` files) - High-level guides and architecture docs
+- **Configuration only** - `pyproject.toml`, `uv.lock`, `.gitignore`, `LICENSE`
+- **No scripts** - All scripts go in `scripts/` directory
+- **No code** - All implementation code goes in component directories
+
+```
+├── README.md                   # ✅ Project overview
+├── AGENT_GUIDE.md             # ✅ Codebase navigation
+├── ARCHITECTURE_DIAGRAM.md    # ✅ Deployment architecture
+├── TRAINING_README.md         # ✅ Training guide
+├── DEV_SETUP.md              # ✅ Development setup
+├── LICENSE                    # ✅ License file
+├── pyproject.toml            # ✅ UV workspace config
+├── uv.lock                   # ✅ Dependency lock
+├── .gitignore                # ✅ Git config
+└── scripts/                  # ✅ Deployment/utility scripts
+    ├── deploy-frontend-dev.sh
+    ├── deploy-modal-dev.sh
+    ├── ocean-migrate.sh
+    └── fetch_modal_secret.py
+```
+
+**What does NOT belong at the root:**
+- ❌ Python implementation files (`.py`) - goes in component directories
+- ❌ Shell scripts at root level - goes in `scripts/`
+- ❌ Design/planning documents - goes in component `docs/` or delete after implementation
+- ❌ Test files - goes in component `tests/`
+- ❌ Build artifacts or generated files
+
+### Component Structure
+
 ```
 fundamental-ocean/
 ├── fundamental-ocean/          # 1. Ocean Data Lake
