@@ -138,7 +138,16 @@ async def create_test_case(
     tag_list = []
     for t in tags or []:
         if t.strip():
-            tag_list.append(t.strip().lower().replace(" ", "_").replace("-", "_"))
+            # Handle comma-separated tags (for FastAPI UI compatibility)
+            if ',' in t:
+                # Split by comma and process each tag
+                comma_separated_tags = [tag.strip() for tag in t.split(',')]
+                for tag in comma_separated_tags:
+                    if tag.strip():
+                        tag_list.append(tag.strip().lower().replace(" ", "_").replace("-", "_"))
+            else:
+                # Single tag
+                tag_list.append(t.strip().lower().replace(" ", "_").replace("-", "_"))
     test_case["tags"] = tag_list
 
     # Save to database
@@ -219,9 +228,19 @@ async def update_test_case(
 
     # Update tags if provided (None means don't update, empty list means clear)
     if tags is not None:
-        sanitized_tags = [
-            t.strip().lower().replace(" ", "_").replace("-", "_") for t in tags
-        ]
+        # Handle comma-separated tags (for FastAPI UI compatibility)
+        sanitized_tags = []
+        for t in tags:
+            if t.strip():
+                if ',' in t:
+                    # Split by comma and process each tag
+                    comma_separated_tags = [tag.strip() for tag in t.split(',')]
+                    for tag in comma_separated_tags:
+                        if tag.strip():
+                            sanitized_tags.append(tag.strip().lower().replace(" ", "_").replace("-", "_"))
+                else:
+                    # Single tag
+                    sanitized_tags.append(t.strip().lower().replace(" ", "_").replace("-", "_"))
         updates["tags"] = sanitized_tags
         logging.info(f"Updated tags for test '{task_id}': {sanitized_tags}")
 
