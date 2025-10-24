@@ -238,7 +238,6 @@ class UserInputRequest(BaseModel):
 
 class StopSessionRequest(BaseModel):
     session_id: str
-    save_video: bool = False
 
 
 class SessionIdRequest(BaseModel):
@@ -283,7 +282,7 @@ async def _setup_authentication(context, page):
     )
 
 
-@app.post("/start_session")
+@app.post("/sessions")
 async def start_session(request: StartSessionRequest):
     """Start a new SpreadJS session"""
     global browser
@@ -406,39 +405,40 @@ async def start_session(request: StartSessionRequest):
         raise HTTPException(status_code=500, detail=error_detail)
 
 
-@app.post("/stop_session")
-async def stop_session(request: StopSessionRequest):
+@app.delete("/sessions/{session_id}")
+async def stop_session(session_id: str):
     """Stop a SpreadJS session"""
-    if request.session_id not in sessions:
+    if session_id not in sessions:
         raise HTTPException(status_code=404, detail="Session not found")
 
-    session = sessions[request.session_id]
+    session = sessions[session_id]
 
     try:
         # Get session's data directory
-        data_dir = session.get("data_dir", f"/data/{request.session_id}")
+        data_dir = session.get("data_dir", f"/data/{session_id}")
 
         # Download and save xlsx file before closing (always attempt)
         xlsx_path = None
         if "page" in session:
             page = session["page"]
-            logging.info(f"Downloading xlsx from page for {request.session_id}")
+            logging.info(f"Downloading xlsx from page for {session_id}")
             if not page.is_closed():
                 logging.info(f"Downloading xlsx to {data_dir}")
                 xlsx_path = await download_and_save_xlsx(
-                    request.session_id, page, data_dir, sessions
+                    session_id, page, data_dir, sessions
                 )
 
         # Get video path before closing context (if recording is enabled)
+        # Always save video if recording was enabled
         video_path = None
-        if session.get("record_video") and request.save_video:
+        if session.get("record_video"):
             try:
                 page: Page = session["page"]
                 video_path = await page.video.path()
                 logging.info(f"Got video path before context closure: {video_path}")
             except Exception as e:
                 logging.warning(
-                    f"Could not get video path for {request.session_id}: {e}"
+                    f"Could not get video path for {session_id}: {e}"
                 )
 
         # Close the session
@@ -460,15 +460,15 @@ async def stop_session(request: StopSessionRequest):
                 logging.info(f"Video saved: {final_video_path}")
             except Exception as video_error:
                 logging.warning(
-                    f"Video saving failed for {request.session_id}: {video_error}"
+                    f"Video saving failed for {session_id}: {video_error}"
                 )
 
         # Remove from sessions dict
-        del sessions[request.session_id]
+        del sessions[session_id]
 
         result = {
             "status": "success",
-            "session_id": request.session_id,
+            "session_id": session_id,
             "message": "Session stopped successfully",
         }
 
@@ -481,11 +481,11 @@ async def stop_session(request: StopSessionRequest):
         return result
 
     except Exception as e:
-        logging.error(f"Error stopping session {request.session_id}: {e}")
+        logging.error(f"Error stopping session {session_id}: {e}")
 
         # Use centralized error handler
         diagnostic_paths = await handle_error_and_cleanup(
-            sessions, request.session_id, e, "stop_session"
+            sessions, session_id, e, "stop_session"
         )
 
         error_detail = str(e)
@@ -495,25 +495,25 @@ async def stop_session(request: StopSessionRequest):
         raise HTTPException(status_code=500, detail=error_detail)
 
 
-@app.post("/download_checkpoint")
-async def download_checkpoint(request: SessionIdRequest):
+@app.post("/sessions/{session_id}/download_checkpoint")
+async def download_checkpoint(session_id: str):
     """Download the current Excel file as bytes"""
-    if request.session_id not in sessions:
+    if session_id not in sessions:
         raise HTTPException(status_code=404, detail="Session not found")
 
-    session = sessions[request.session_id]
+    session = sessions[session_id]
     page: Page = session["page"]
-    data_dir = session.get("data_dir", f"/data/{request.session_id}")
+    data_dir = session.get("data_dir", f"/data/{session_id}")
 
     try:
         logging.info(
-            f"Checking for download button availability for {request.session_id}..."
+            f"Checking for download button availability for {session_id}..."
         )
         logging.info(f"Downloading xlsx to {data_dir}")
 
         # Download and save to data_dir (raises HTTPException on error)
         xlsx_path = await download_and_save_xlsx(
-            request.session_id, page, data_dir, sessions, validate_strict=True
+            session_id, page, data_dir, sessions, validate_strict=True
         )
 
         # Read the saved file and return as bytes
@@ -526,7 +526,7 @@ async def download_checkpoint(request: SessionIdRequest):
             content=file_bytes,
             media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
             headers={
-                "Content-Disposition": f"attachment; filename=checkpoint_{request.session_id}.xlsx"
+                "Content-Disposition": f"attachment; filename=checkpoint_{session_id}.xlsx"
             },
         )
 
@@ -534,11 +534,11 @@ async def download_checkpoint(request: SessionIdRequest):
         # Re-raise HTTPException as-is (400, 410, etc.)
         raise
     except Exception as e:
-        logging.error(f"Error downloading checkpoint for {request.session_id}: {e}")
+        logging.error(f"Error downloading checkpoint for {session_id}: {e}")
 
         # Take screenshot but keep session alive (download might work on retry)
         diagnostic_paths = await capture_error_screenshot(
-            sessions, request.session_id, "download_general_error"
+            sessions, session_id, "download_general_error"
         )
 
         error_detail = str(e)

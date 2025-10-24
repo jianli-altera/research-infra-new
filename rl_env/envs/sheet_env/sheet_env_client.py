@@ -555,10 +555,11 @@ class SpreadsheetEnv:
         self.timeout_seconds = timeout_seconds
         self.spreadsheet_type = spreadsheet_type
         # Initialize clients
+        # Session client needs longer timeout for POST /sessions (browser startup + file upload)
         self.session_client = SheetSessionClient(
             base_url=session_base_url,
             bearer_token=bearer_token,
-            timeout=timeout_seconds,
+            timeout=max(timeout_seconds, 180),  # At least 180 seconds for session creation
         )
         self.agent_client = AgentClient(
             base_url=agent_base_url,

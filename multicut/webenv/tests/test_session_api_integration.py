@@ -115,7 +115,7 @@ class TestSessionAPIMetadataIntegration:
         CRITICAL: Verify metadata is written during session creation with all required fields.
 
         This test verifies:
-        - /start_session is called first
+        - POST /sessions is called first
         - /write_metadata is called second with correct data structure
         - session_data contains all required fields
         - timeout is 30s for metadata write
@@ -148,9 +148,9 @@ class TestSessionAPIMetadataIntegration:
         # Verify call order and structure
         assert mock_http_client.post.call_count == 2
 
-        # First call: /start_session
+        # First call: POST /sessions
         start_call = mock_http_client.post.call_args_list[0]
-        assert "/start_session" in str(start_call)
+        assert "/sessions" in str(start_call)
 
         # Second call: /write_metadata with proper structure
         metadata_call = mock_http_client.post.call_args_list[1]
@@ -171,7 +171,10 @@ class TestSessionAPIMetadataIntegration:
         assert session_data["session_id"] == session_id
         assert session_data["status"] == "active"
         assert session_data["api_url"] == TEST_API_URL
-        assert session_data["agent_url"] == TEST_AGENT_URL
+        # agent_url now points to sandbox's /agents endpoint (unified architecture)
+        assert session_data["agent_url"] == f"{TEST_TUNNEL_URL}/agents"
+        # Original requested agent_url is preserved for reference
+        assert session_data["requested_agent_url"] == TEST_AGENT_URL
         assert "created_at" in session_data
         assert "vm_id" in session_data
 

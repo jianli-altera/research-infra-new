@@ -49,7 +49,6 @@ async def create_and_start_sandbox(
     cpu: int = 3,
     memory: int = 2048,
     record_video: bool = False,
-    video_dir: str = f"{VOLUME_MOUNT_PATH}/session_videos",
 ):
     """
     Create a Modal sandbox and start a browser session in it.
@@ -64,7 +63,6 @@ async def create_and_start_sandbox(
         cpu: Number of CPU cores
         memory: Memory in MB
         record_video: Whether to record video of the session
-        video_dir: Directory to save video recordings (defaults to /data/session_videos)
     """
     logger.info("=" * 80)
     logger.info(f"🚀 Starting sandbox creation for session: {session_id}")
@@ -120,7 +118,7 @@ async def create_and_start_sandbox(
         sandbox.terminate()
         return None
 
-    # Step 5: Call the sandbox's /start_session endpoint
+    # Step 5: Call the sandbox's POST /sessions endpoint
     logger.info("=" * 80)
     logger.info("🎬 Starting browser session in sandbox...")
     logger.info("=" * 80)
@@ -129,22 +127,17 @@ async def create_and_start_sandbox(
     logger.info(f"   - Frontend URL: {api_url}")
     logger.info(f"   - Agent URL: {agent_url}")
     logger.info(f"   - Record Video: {record_video}")
-    if record_video:
-        logger.info(
-            f"   - Video Directory: {video_dir} (will save as error_{session_id}_*.webm on failure)"
-        )
 
     try:
         async with httpx.AsyncClient(timeout=120.0) as client:
             response = await client.post(
-                f"{tunnel_url}/start_session",
+                f"{tunnel_url}/sessions",
                 json={
                     "session_id": session_id,
-                    "input_file_uri": init_file_url,
+                    "input_file_uri": init_file_url or "",
                     "frontend_url": api_url,
                     "agent_url": agent_url,
                     "record_video": record_video,
-                    "video_dir": video_dir,
                 },
             )
             response.raise_for_status()
@@ -192,9 +185,7 @@ async def create_and_start_sandbox(
 async def terminate_sandbox(client: httpx.AsyncClient, base_url: str, session_id: str):
     """Terminate the sandbox"""
     async with httpx.AsyncClient(timeout=120.0) as client:
-        response = await client.post(
-            f"{base_url}/stop_session", json={"session_id": session_id}
-        )
+        response = await client.delete(f"{base_url}/sessions/{session_id}")
         response.raise_for_status()
         return response.json()
 
@@ -215,7 +206,6 @@ async def main():
         cpu=3,
         memory=2048,
         record_video=True,  # Enable video recording to debug issues
-        video_dir=f"{VOLUME_MOUNT_PATH}/session_videos",  # Save to mounted volume
     )
 
     if not result:

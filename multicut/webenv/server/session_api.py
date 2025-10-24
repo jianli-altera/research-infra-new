@@ -321,17 +321,16 @@ async def create_session(request: SessionCreateRequest):
 
         await sessions.put.aio(request.session_id, session_data)
 
-        # Step 3: Call the VM's /start_session endpoint
-        logger.info(f"Calling /start_session on VM for {request.session_id}...")
+        # Step 3: Call the VM's POST /sessions endpoint
+        logger.info(f"Calling POST /sessions on VM for {request.session_id}...")
         response = await http_client.post(
-            f"{vm_data['tunnel_url']}/start_session",
+            f"{vm_data['tunnel_url']}/sessions",
             json={
                 "session_id": request.session_id,
                 "input_file_uri": request.init_file_url or "",
                 "frontend_url": request.api_url,
                 "agent_url": f"{vm_data['tunnel_url']}/agents",  # Use tunnel URL so frontend can reach it
                 "record_video": False,
-                "video_dir": f"{VOLUME_MOUNT_PATH}/session_videos",
             },
         )
         response.raise_for_status()
@@ -390,11 +389,10 @@ async def download_checkpoint(session_id: str):
         )
 
     try:
-        # Call the sandbox's /download_checkpoint endpoint
+        # Call the sandbox's POST /sessions/{session_id}/download_checkpoint endpoint
         logger.info(f"Downloading checkpoint for session {session_id}...")
         response = await http_client.post(
-            f"{tunnel_url}/download_checkpoint",
-            json={"session_id": session_id},
+            f"{tunnel_url}/sessions/{session_id}/download_checkpoint",
             timeout=60.0,
         )
         response.raise_for_status()

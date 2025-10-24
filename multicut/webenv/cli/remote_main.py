@@ -122,23 +122,22 @@ def start(
     """
     Start a browser session in an existing VM.
 
-    Calls the VM's /start_session endpoint to initialize the browser.
+    Calls the VM's POST /sessions endpoint to initialize the browser.
     """
     typer.echo(f"[INFO] Starting session: {session_id}")
     typer.echo(f"[INFO] VM URL: {tunnel_url}")
 
     try:
         with httpx.Client(timeout=120.0) as client:
-            # Call VM's /start_session endpoint
+            # Call VM's POST /sessions endpoint
             response = client.post(
-                f"{tunnel_url}/start_session",
+                f"{tunnel_url}/sessions",
                 json={
                     "session_id": session_id,
-                    "input_file_uri": input_file_uri,
+                    "input_file_uri": input_file_uri or "",
                     "frontend_url": api_url,
                     "agent_url": agent_url,
                     "record_video": record_video,
-                    "video_dir": "session_videos",
                 },
             )
             response.raise_for_status()

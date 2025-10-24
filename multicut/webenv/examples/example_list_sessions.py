@@ -11,7 +11,7 @@ import httpx
 
 async def main():
     """List all active sessions"""
-    base_url = "https://dae6x308zcq9x1.r433.modal.host"
+    base_url = "http://localhost:8000"
 
     async with httpx.AsyncClient() as client:
         response = await client.get(f"{base_url}/sessions")

@@ -31,14 +31,13 @@ async def main():
         # 1. Start a session
         print("Starting session...")
         response = await client.post(
-            f"{base_url}/start_session",
+            f"{base_url}/sessions",
             json={
                 "session_id": session_id,
                 "input_file_uri": "https://shortcut-longdev--benchmark-service-benchmark-api.modal.run/files/task/benchmark_20251012_030817_50f17180/task_102-20_20251011_012353_run_1/outputs/output_20251012_032808.xlsx",
                 "frontend_url": "https://pr-sc-2442.shortcut.ai",
                 "agent_url": "http://localhost:8000/agents",
                 "record_video": False,
-                "video_dir": "session_videos",
             },
         )
         print(f"Start session response: {response.json()}")
@@ -85,7 +84,7 @@ async def main():
         if response.json()["status"] == "success":
             print("\nDownloading checkpoint...")
             response = await client.post(
-                f"{base_url}/download_checkpoint", json={"session_id": session_id}
+                f"{base_url}/sessions/{session_id}/download_checkpoint"
             )
 
             if response.status_code == 200:
@@ -99,9 +98,8 @@ async def main():
 
         # 5. Stop the session
         print("\nStopping session...")
-        response = await client.post(
-            f"{base_url}/stop_session",
-            json={"session_id": session_id, "save_video": False},
+        response = await client.delete(
+            f"{base_url}/sessions/{session_id}",
         )
         print(f"Stop session response: {response.json()}")
 
