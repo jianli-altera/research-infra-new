@@ -1408,6 +1408,21 @@ async def start_longcut(
         metadata=run_metadata,
     )
 
+    # Dual-write to ocean_benchmark_runs for migration to Ocean data lake
+    from benchmarking.service.helpers.dual_write import write_to_ocean_benchmark_runs
+
+    await write_to_ocean_benchmark_runs(
+        run_id=benchmark_id,
+        benchmark_type="longcut",
+        task_runs=tasks_to_run,
+        agent_server_url=None,  # Not available in longcut requests
+        api_url=request.api_url,
+        agent_commit_id=None,  # Not tracked in legacy longcut
+        description=None,
+        metadata=run_metadata,
+        num_verification_runs=max_vals,
+    )
+
     # Build response
     response_data = {
         "message": f"Started longcut benchmark {benchmark_id}",
@@ -1659,6 +1674,21 @@ async def start_benchmark(
         target_url=request.target_url,
         agent_commit_id=metadata["agent_commit_id"],
         metadata=run_metadata,
+    )
+
+    # Dual-write to ocean_benchmark_runs for migration to Ocean data lake
+    from benchmarking.service.helpers.dual_write import write_to_ocean_benchmark_runs
+
+    await write_to_ocean_benchmark_runs(
+        run_id=request_id,
+        benchmark_type="shortcut",
+        task_runs=tests_to_run,
+        agent_server_url=request.target_url,
+        api_url=None,  # Not available in legacy StartBenchmarkRequest
+        agent_commit_id=request.agent_commit_id,
+        description=request.pr_link if request.pr_link else None,
+        metadata=run_metadata,
+        num_verification_runs=request.num_verification_runs,
     )
 
     # Build appropriate response message
