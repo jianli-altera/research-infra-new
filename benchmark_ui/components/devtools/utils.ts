@@ -7,6 +7,7 @@ export interface TestCaseData {
   goldenFile: File | null;
   goldenQuery: string;
   tags: string[];
+  warnings?: string[]; // Track missing optional fields
 }
 
 // Process files from a folder and extract test case data
@@ -59,32 +60,45 @@ export async function processTestFiles(
 
   const text = await promptFile?.text();
   const query = text?.trim();
-  // Must have at least a prompt file
+  // Must have at least a prompt file (for query)
   if (!text) {
     console.log('| missing prompt; returning null with', promptFile, 'and', query);
     return null;
   }
 
-  // Must also have a golden file
-  if (!goldenFile) {
-    console.log('| missing golden file; returning null with', goldenFile);
+  // Must have a task_id (from folder name)
+  if (!folderName) {
+    console.log('| missing folder name for task_id; returning null');
     return null;
   }
 
-  // Must also have a tags file (required in Python)
+  // Track warnings for optional fields
+  const warnings: string[] = [];
+
+  if (!initFile) {
+    console.log('| missing initial file; task will be created without initial spreadsheet');
+    warnings.push('Initial file not found - task created without initial spreadsheet');
+  }
+
+  if (!goldenFile) {
+    console.log('| missing golden file; task will be created without golden file');
+    warnings.push('Golden file not found - task created without golden spreadsheet');
+  }
+
   if (!tagsFile) {
-    console.log('| missing tags file; returning null');
-    return null;
+    console.log('| missing tags file; task will be created without tags');
+    warnings.push('Tags file not found - task created without tags');
   }
 
   const testCase: TestCaseData = {
-    taskId: folderName ? folderName.replace(/\s+/g, '_') : '',
+    taskId: folderName.replace(/\s+/g, '_'),
     userQuery: query || '',
     initialFile: initFile,
     supplementaryFiles,
     goldenFile,
     goldenQuery: '',
-    tags: []
+    tags: [],
+    warnings: warnings.length > 0 ? warnings : undefined
   };
 
   if (goldenQueryFile) {

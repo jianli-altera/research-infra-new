@@ -33,7 +33,6 @@ export function BatchImportDialog({
     total: 0,
     taskId: ''
   });
-  const [requireGoldenQuery, setRequireGoldenQuery] = useState(true);
   const [totalSubdirectories, setTotalSubdirectories] = useState(0);
   const [validationErrors, setValidationErrors] = useState<string[]>([]);
   const [rejectedFolders, setRejectedFolders] = useState<Array<{ name: string; reason: string }>>(
@@ -41,156 +40,137 @@ export function BatchImportDialog({
   );
 
   // Process dropped folder containing multiple test folders
-  const processBatchDrop = useCallback(
-    async (items: DataTransferItemList) => {
-      console.log('Starting batch import processing...');
-      setIsProcessing(true);
+  const processBatchDrop = useCallback(async (items: DataTransferItemList) => {
+    console.log('Starting batch import processing...');
+    setIsProcessing(true);
 
-      const filesByFolder = new Map<string, File[]>();
+    const filesByFolder = new Map<string, File[]>();
 
-      // Track if we're processing a batch (folder of folders) or single folder
-      let isBatchMode = false;
+    // Track if we're processing a batch (folder of folders) or single folder
+    let isBatchMode = false;
 
-      // Collect all files organized by subfolder
-      const processEntry = async (
-        entry: any,
-        path: string[] = [],
-        depth: number = 0
-      ): Promise<void> => {
-        if (entry.isFile) {
-          const file = await new Promise<File>((resolve) => {
-            entry.file(resolve);
+    // Collect all files organized by subfolder
+    const processEntry = async (
+      entry: any,
+      path: string[] = [],
+      depth: number = 0
+    ): Promise<void> => {
+      if (entry.isFile) {
+        const file = await new Promise<File>((resolve) => {
+          entry.file(resolve);
+        });
+
+        // Determine which folder this file belongs to
+        let folderName = '';
+
+        if (isBatchMode && path.length >= 2) {
+          // In batch mode: root -> test folder -> files
+          // Use the second level folder as the test folder name
+          folderName = path[1];
+        } else if (!isBatchMode && path.length >= 1) {
+          // In single mode: test folder -> files
+          // Use the first level folder as the test folder name
+          folderName = path[0];
+        }
+
+        if (folderName) {
+          if (!filesByFolder.has(folderName)) {
+            filesByFolder.set(folderName, []);
+          }
+          filesByFolder.get(folderName)!.push(file);
+        }
+      } else if (entry.isDirectory) {
+        console.log(`${'  '.repeat(depth)}Processing directory: ${entry.name}`);
+        const reader = entry.createReader();
+
+        // Read all entries - readEntries() may return max 100 at a time
+        let allEntries: any[] = [];
+        let batch: any[];
+
+        do {
+          batch = await new Promise<any[]>((resolve) => {
+            reader.readEntries(resolve);
           });
+          allEntries = allEntries.concat(batch);
+        } while (batch.length > 0);
 
-          // Determine which folder this file belongs to
-          let folderName = '';
+        const entries = allEntries;
 
-          if (isBatchMode && path.length >= 2) {
-            // In batch mode: root -> test folder -> files
-            // Use the second level folder as the test folder name
-            folderName = path[1];
-          } else if (!isBatchMode && path.length >= 1) {
-            // In single mode: test folder -> files
-            // Use the first level folder as the test folder name
-            folderName = path[0];
-          }
-
-          if (folderName) {
-            if (!filesByFolder.has(folderName)) {
-              filesByFolder.set(folderName, []);
-            }
-            filesByFolder.get(folderName)!.push(file);
-          }
-        } else if (entry.isDirectory) {
-          console.log(`${'  '.repeat(depth)}Processing directory: ${entry.name}`);
-          const reader = entry.createReader();
-
-          // Read all entries - readEntries() may return max 100 at a time
-          let allEntries: any[] = [];
-          let batch: any[];
-
-          do {
-            batch = await new Promise<any[]>((resolve) => {
-              reader.readEntries(resolve);
-            });
-            allEntries = allEntries.concat(batch);
-          } while (batch.length > 0);
-
-          const entries = allEntries;
-
-          // At depth 0 (root), check if we have subdirectories (batch mode)
-          if (depth === 0 && entries.some((e: any) => e.isDirectory)) {
-            isBatchMode = true;
-            console.log('  Detected batch mode (folder contains subfolders)', entries.length);
-          }
-
-          for (const childEntry of entries) {
-            await processEntry(childEntry, [...path, entry.name], depth + 1);
-          }
+        // At depth 0 (root), check if we have subdirectories (batch mode)
+        if (depth === 0 && entries.some((e: any) => e.isDirectory)) {
+          isBatchMode = true;
+          console.log('  Detected batch mode (folder contains subfolders)', entries.length);
         }
-      };
 
-      // Process all dropped items
-      for (let i = 0; i < items.length; i++) {
-        const item = items[i];
-        if (item.kind === 'file') {
-          const entry = item.webkitGetAsEntry();
-          if (entry) {
-            console.log(`Root entry: ${entry.name} (${entry.isDirectory ? 'directory' : 'file'})`);
-            await processEntry(entry, [], 0);
-          }
+        for (const childEntry of entries) {
+          await processEntry(childEntry, [...path, entry.name], depth + 1);
         }
       }
+    };
 
-      // Process the collected files into test cases (inline the logic)
-      setTotalSubdirectories(filesByFolder.size);
-
-      const cases: TestCaseData[] = [];
-      const rejected: Array<{ name: string; reason: string }> = [];
-      const errors: string[] = [];
-
-      for (const [folderName, folderFiles] of filesByFolder.entries()) {
-        console.log(`Processing test folder: ${folderName} (${folderFiles.length} files)`);
-
-        // Check for required files first
-        const hasPrompt = folderFiles.some(
-          (f) => f.name.toLowerCase().includes('prompt') && f.name.endsWith('.txt')
-        );
-        const hasGolden = folderFiles.some(
-          (f) =>
-            (f.name.toLowerCase().includes('golden') ||
-              f.name.toLowerCase().includes('complete')) &&
-            (f.name.endsWith('.xlsx') || f.name.endsWith('.xls'))
-        );
-        const hasTags = folderFiles.some(
-          (f) => f.name.toLowerCase().includes('tags') && f.name.endsWith('.txt')
-        );
-
-        if (!hasPrompt) {
-          rejected.push({ name: folderName, reason: 'Missing prompt.txt file' });
-          continue;
-        }
-        if (!hasGolden) {
-          rejected.push({ name: folderName, reason: 'Missing golden file (.xlsx/.xls)' });
-          continue;
-        }
-        if (!hasTags) {
-          rejected.push({ name: folderName, reason: 'Missing tags.txt file' });
-          continue;
-        }
-
-        const testCase = await processTestFiles(folderFiles, folderName);
-        if (testCase) {
-          // Check if golden query is required
-          if (!requireGoldenQuery || testCase.goldenQuery) {
-            console.log(`  ✓ Valid test case: ${testCase.taskId}`, testCase);
-            cases.push(testCase);
-          } else {
-            rejected.push({ name: folderName, reason: 'Missing golden_query.txt file' });
-          }
-        } else {
-          rejected.push({ name: folderName, reason: 'Failed to process files' });
+    // Process all dropped items
+    for (let i = 0; i < items.length; i++) {
+      const item = items[i];
+      if (item.kind === 'file') {
+        const entry = item.webkitGetAsEntry();
+        if (entry) {
+          console.log(`Root entry: ${entry.name} (${entry.isDirectory ? 'directory' : 'file'})`);
+          await processEntry(entry, [], 0);
         }
       }
+    }
 
-      // Set validation results
-      setRejectedFolders(rejected);
-      if (rejected.length > 0) {
-        errors.push(`${rejected.length} folder(s) were rejected due to missing required files`);
-      }
-      if (cases.length === 0) {
-        errors.push(
-          'No valid test cases found. Each folder must contain: prompt.txt, golden file, and tags.txt'
-        );
-      }
-      setValidationErrors(errors);
+    // Process the collected files into test cases (inline the logic)
+    setTotalSubdirectories(filesByFolder.size);
 
-      console.log(`Successfully processed ${cases.length} test cases`);
-      setTestCases(cases);
-      setIsProcessing(false);
-    },
-    [requireGoldenQuery] // Add requireGoldenQuery to dependency array
-  );
+    const cases: TestCaseData[] = [];
+    const rejected: Array<{ name: string; reason: string }> = [];
+    const errors: string[] = [];
+
+    for (const [folderName, folderFiles] of filesByFolder.entries()) {
+      console.log(`Processing test folder: ${folderName} (${folderFiles.length} files)`);
+
+      // Check for required fields only: task_id (from folder name) and query (from prompt.txt)
+      const hasPrompt = folderFiles.some(
+        (f) => f.name.toLowerCase().includes('prompt') && f.name.endsWith('.txt')
+      );
+
+      if (!hasPrompt) {
+        rejected.push({
+          name: folderName,
+          reason: 'Missing required prompt.txt file (needed for query)'
+        });
+        continue;
+      }
+
+      const testCase = await processTestFiles(folderFiles, folderName);
+      if (testCase) {
+        console.log(`  ✓ Valid test case: ${testCase.taskId}`, testCase);
+        cases.push(testCase);
+      } else {
+        rejected.push({
+          name: folderName,
+          reason: 'Failed to process files - ensure folder has prompt.txt'
+        });
+      }
+    }
+
+    // Set validation results
+    setRejectedFolders(rejected);
+    if (rejected.length > 0) {
+      errors.push(`${rejected.length} folder(s) were rejected due to missing required files`);
+    }
+    if (cases.length === 0) {
+      errors.push(
+        'No valid test cases found. Each folder must contain: prompt.txt (for query field)'
+      );
+    }
+    setValidationErrors(errors);
+
+    console.log(`Successfully processed ${cases.length} test cases`);
+    setTestCases(cases);
+    setIsProcessing(false);
+  }, []);
 
   const handleDragOver = (e: React.DragEvent) => {
     e.preventDefault();
@@ -313,6 +293,7 @@ export function BatchImportDialog({
     setTotalSubdirectories(0);
     setValidationErrors([]);
     setRejectedFolders([]);
+    setUploadProgress({ current: 0, total: 0, taskId: '' });
   };
 
   return (
@@ -346,8 +327,10 @@ export function BatchImportDialog({
             </div>
             <p className="text-sm text-gray-600">Drop a folder containing multiple test folders</p>
             <p className="mt-2 text-xs text-gray-400">
-              Each subfolder must contain: <strong>prompt.txt</strong>,{' '}
-              <strong>golden file (.xlsx/.xls)</strong>, and <strong>tags.txt</strong>
+              Each subfolder must contain: <strong>prompt.txt</strong> (for query field)
+            </p>
+            <p className="mt-1 text-xs text-gray-400">
+              Optional: golden file (.xlsx/.xls), tags.txt, initial file, golden_query.txt
             </p>
           </div>
 
@@ -385,26 +368,37 @@ export function BatchImportDialog({
             </div>
           )}
 
+          {/* Warnings for missing optional fields */}
+          {testCases.some((tc) => tc.warnings && tc.warnings.length > 0) && (
+            <div className="rounded-md border border-yellow-200 bg-yellow-50 p-3">
+              <h4 className="mb-2 text-sm font-medium text-yellow-800">
+                Optional Fields Missing (tasks will be created):
+              </h4>
+              <div className="space-y-2">
+                {testCases
+                  .filter((tc) => tc.warnings && tc.warnings.length > 0)
+                  .map((testCase, index) => (
+                    <div key={index} className="text-sm">
+                      <span className="font-medium text-yellow-800">{testCase.taskId}:</span>
+                      <ul className="mt-1 ml-4 list-disc text-yellow-700">
+                        {testCase.warnings!.map((warning, wIndex) => (
+                          <li key={wIndex}>{warning}</li>
+                        ))}
+                      </ul>
+                    </div>
+                  ))}
+              </div>
+            </div>
+          )}
+
           {/* Test cases found */}
           {testCases.length > 0 && (
             <div>
-              <div className="mb-2 flex items-center justify-between">
+              <div className="mb-2">
                 <Label>
                   Found {testCases.length} valid test case(s) out of {totalSubdirectories}{' '}
                   subdirectories
                 </Label>
-                <div className="flex items-center gap-2">
-                  <input
-                    type="checkbox"
-                    id="requireGoldenQuery"
-                    checked={requireGoldenQuery}
-                    onChange={(e) => setRequireGoldenQuery(e.target.checked)}
-                    className="h-4 w-4"
-                  />
-                  <label htmlFor="requireGoldenQuery" className="text-sm">
-                    Require golden query
-                  </label>
-                </div>
               </div>
               <div className="mt-2 max-h-48 space-y-2 overflow-y-auto rounded-md border p-3">
                 {testCases.map((testCase, index) => (
