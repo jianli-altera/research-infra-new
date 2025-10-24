@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import os
 import traceback
 
 import modal
@@ -9,7 +8,7 @@ from langsmith import traceable
 from fundamental_ocean.analyze.kraken_agent import KrakenAgent
 from fundamental_ocean.analyze.models import KrakenAnalysisRequest, KrakenAnalysisResponse
 from fundamental_ocean.analyze.constants import KRAKEN_ERROR_PREFIX
-from fundamental_ocean.modal_utils.app_names import get_app_name
+from fundamental_ocean.modal_utils.app_names import get_app_name, create_env_secret
 from fundamental_ocean.modal_utils.constants import OCEAN_KRAKEN
 from fundamental_ocean.utils.modal_utils import (
     ANTHROPIC_SECRET,
@@ -28,11 +27,11 @@ vol = modal.Volume.from_name("kraken-data", create_if_missing=True)
     image=base_image,
     timeout=1800,  # 30 minutes
     volumes={"/data/kraken-data": vol},
-    secrets=[
+    secrets=create_env_secret(
         ANTHROPIC_SECRET,
         LANGSMITH_SECRET,
         GCS_KRAKEN_SECRET,
-    ],
+    ),
 )
 @modal.fastapi_endpoint(method="POST")
 @traceable(name="Kraken Analysis", run_type="chain")

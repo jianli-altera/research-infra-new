@@ -1,8 +1,8 @@
-import os
 from typing import Dict, Optional, Union
 
 import modal
 from fundamental_ocean.models import Task, VerificationType
+from fundamental_ocean.modal_utils.app_names import create_env_secret
 
 from benchmarking.deployment.image import image, image_with_playwright
 from benchmarking.deployment.secret import (
@@ -38,21 +38,14 @@ app = modal.App(name=SHORTCUT_RUNNER_APP_NAME)
 verification_app = modal.App(name=VERIFICATION_APP_NAME)
 proxy = modal.Proxy.from_name("shortcut-benchmark", environment_name="staging")
 
-# Create environment secret to pass ENV and app names to Modal containers
-# This ensures all containers know which environment they're running in
-env_secret = modal.Secret.from_dict(
-    {
-        "ENV": os.getenv("ENV", "dev"),
-        "SHORTCUT_RUNNER_APP_NAME": SHORTCUT_RUNNER_APP_NAME,
-        "VERIFICATION_APP_NAME": VERIFICATION_APP_NAME,
-    }
-)
-
-
 # Database Service Modal Function Definition
 @app.cls(
     image=image,
-    secrets=[gcs_secret, env_secret],
+    secrets=create_env_secret(
+        gcs_secret,
+        SHORTCUT_RUNNER_APP_NAME=SHORTCUT_RUNNER_APP_NAME,
+        VERIFICATION_APP_NAME=VERIFICATION_APP_NAME,
+    ),
     min_containers=2,
     max_containers=5,
     scaledown_window=1800,
@@ -89,7 +82,11 @@ class DatabaseService:
 # Playwright Queue Initialization
 @app.function(
     image=image,
-    secrets=[gcs_secret, env_secret],
+    secrets=create_env_secret(
+        gcs_secret,
+        SHORTCUT_RUNNER_APP_NAME=SHORTCUT_RUNNER_APP_NAME,
+        VERIFICATION_APP_NAME=VERIFICATION_APP_NAME,
+    ),
 )
 def initialize_playwright_queue():
     """Initialize the playwright queue. Implementation in main.py"""
@@ -102,7 +99,11 @@ def initialize_playwright_queue():
 @app.function(
     image=image,
     volumes={"/data": gcp_test_bucket},
-    secrets=[gcs_secret, env_secret],
+    secrets=create_env_secret(
+        gcs_secret,
+        SHORTCUT_RUNNER_APP_NAME=SHORTCUT_RUNNER_APP_NAME,
+        VERIFICATION_APP_NAME=VERIFICATION_APP_NAME,
+    ),
     min_containers=10,
     max_containers=20,
     scaledown_window=600,
@@ -122,7 +123,11 @@ def benchmark_api():
 @verification_app.function(
     image=image,
     volumes={"/data": gcp_test_bucket},
-    secrets=[gcs_secret, env_secret],
+    secrets=create_env_secret(
+        gcs_secret,
+        SHORTCUT_RUNNER_APP_NAME=SHORTCUT_RUNNER_APP_NAME,
+        VERIFICATION_APP_NAME=VERIFICATION_APP_NAME,
+    ),
     min_containers=5,
     max_containers=200,
     scaledown_window=300,
@@ -141,13 +146,15 @@ def verification_api():
 @app.function(
     image=image_with_playwright,
     volumes={"/data": gcp_test_bucket},
-    secrets=[
+    secrets=create_env_secret(
         anthropic_secret,
         vercel_secret,
         better_auth_secret,
         shortcut_secret,
         gcs_secret,
-    ],
+        SHORTCUT_RUNNER_APP_NAME=SHORTCUT_RUNNER_APP_NAME,
+        VERIFICATION_APP_NAME=VERIFICATION_APP_NAME,
+    ),
     timeout=1800,
     min_containers=0,
     max_containers=100,
@@ -163,14 +170,15 @@ async def process_golden_diff_for_task(task_id: str) -> dict:
 # Run Shortcut
 @app.function(
     image=image_with_playwright,
-    secrets=[
+    secrets=create_env_secret(
         anthropic_secret,
         vercel_secret,
         better_auth_secret,
         shortcut_secret,
         gcs_secret,
-        env_secret,
-    ],
+        SHORTCUT_RUNNER_APP_NAME=SHORTCUT_RUNNER_APP_NAME,
+        VERIFICATION_APP_NAME=VERIFICATION_APP_NAME,
+    ),
     volumes={"/data": gcp_test_bucket},
     timeout=6000,
     min_containers=1,
@@ -191,17 +199,18 @@ async def run_shortcut(
     )
 
 
-# Run Shortcut
+# Run Benchmark Task
 @app.function(
     image=image_with_playwright,
-    secrets=[
+    secrets=create_env_secret(
         anthropic_secret,
         vercel_secret,
         better_auth_secret,
         shortcut_secret,
         gcs_secret,
-        env_secret,
-    ],
+        SHORTCUT_RUNNER_APP_NAME=SHORTCUT_RUNNER_APP_NAME,
+        VERIFICATION_APP_NAME=VERIFICATION_APP_NAME,
+    ),
     volumes={"/data": gcp_test_bucket},
     timeout=6000,
     min_containers=1,
@@ -225,13 +234,15 @@ async def run_benchmark_task(
 # Run Longcut
 @app.function(
     image=image,
-    secrets=[
+    secrets=create_env_secret(
         anthropic_secret,
         vercel_secret,
         better_auth_secret,
         shortcut_secret,
         gcs_secret,
-    ],
+        SHORTCUT_RUNNER_APP_NAME=SHORTCUT_RUNNER_APP_NAME,
+        VERIFICATION_APP_NAME=VERIFICATION_APP_NAME,
+    ),
     volumes={"/data": gcp_test_bucket},
     timeout=6000,
     min_containers=1,
@@ -250,7 +261,13 @@ async def run_longcut(
 # Renew Cookie
 @app.function(
     image=image_with_playwright,
-    secrets=[vercel_secret, better_auth_secret, shortcut_secret],
+    secrets=create_env_secret(
+        vercel_secret,
+        better_auth_secret,
+        shortcut_secret,
+        SHORTCUT_RUNNER_APP_NAME=SHORTCUT_RUNNER_APP_NAME,
+        VERIFICATION_APP_NAME=VERIFICATION_APP_NAME,
+    ),
     volumes={"/data": gcp_test_bucket},
 )
 async def renew_cookie(url: str, record_video: bool = False):
@@ -261,15 +278,16 @@ async def renew_cookie(url: str, record_video: bool = False):
 
 @app.function(
     image=image,
-    secrets=[
+    secrets=create_env_secret(
         anthropic_secret,
         vercel_secret,
         better_auth_secret,
         shortcut_secret,
         gcs_secret,
         langsmith_secret,
-        env_secret,
-    ],
+        SHORTCUT_RUNNER_APP_NAME=SHORTCUT_RUNNER_APP_NAME,
+        VERIFICATION_APP_NAME=VERIFICATION_APP_NAME,
+    ),
     volumes={"/data": gcp_test_bucket},
     timeout=3900,
     min_containers=1,
@@ -295,13 +313,15 @@ async def run_verification(
 @app.function(
     image=image_with_playwright,
     volumes={"/data": gcp_test_bucket},
-    secrets=[
+    secrets=create_env_secret(
         anthropic_secret,
         vercel_secret,
         better_auth_secret,
         shortcut_secret,
         gcs_secret,
-    ],
+        SHORTCUT_RUNNER_APP_NAME=SHORTCUT_RUNNER_APP_NAME,
+        VERIFICATION_APP_NAME=VERIFICATION_APP_NAME,
+    ),
     timeout=1800,
     min_containers=0,
     max_containers=100,

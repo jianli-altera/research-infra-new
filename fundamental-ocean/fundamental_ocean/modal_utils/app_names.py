@@ -15,7 +15,9 @@ Key features:
 
 import os
 import getpass
-from typing import Optional
+from typing import Dict, Optional
+
+import modal
 
 from .config import WORKSPACE_CONFIG
 
@@ -189,3 +191,41 @@ def get_modal_url(base_name: str, function_name: str) -> str:
     workspace = get_workspace(base_name)
     environment = get_modal_environment(base_name)
     return f"https://{workspace}-{environment}--{app_name}-{function_name}.modal.run"
+
+
+def create_env_secret(*secrets: modal.Secret, **extra_vars: str) -> list[modal.Secret]:
+    """
+    Create environment secret and combine with other Modal secrets.
+
+    This ensures all Modal containers know which environment they're running in
+    and provides a convenient way to bundle commonly-used secrets together.
+
+    Args:
+        *secrets: Additional Modal Secret objects to include (e.g., ANTHROPIC_SECRET, GCS_SECRET)
+        **extra_vars: Additional environment variables to include in the env secret
+
+    Returns:
+        List of modal.Secret objects with env_secret first, followed by any additional secrets
+
+    Examples:
+        # Basic usage - just ENV variable
+        secrets = create_env_secret()
+
+        # With additional app-specific environment variables
+        secrets = create_env_secret(
+            SHORTCUT_RUNNER_APP_NAME="benchmark-service",
+            VERIFICATION_APP_NAME="verification-api"
+        )
+
+        # With other Modal secrets included
+        from fundamental_ocean.utils.modal_utils import ANTHROPIC_SECRET, GCS_SECRET
+        secrets = create_env_secret(
+            ANTHROPIC_SECRET,
+            GCS_SECRET,
+            SHORTCUT_RUNNER_APP_NAME="benchmark-service"
+        )
+    """
+    env_dict = {"ENV": os.getenv("ENV", "dev")}
+    env_dict.update(extra_vars)
+    env_secret = modal.Secret.from_dict(env_dict)
+    return [env_secret, *secrets]
