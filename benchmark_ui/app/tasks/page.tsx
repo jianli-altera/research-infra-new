@@ -18,7 +18,7 @@ import { useTaskFilters } from '@/lib/hooks/useTaskFilters';
 import { useTaskManagement } from '@/lib/hooks/useTaskManagement';
 import { useTaskSelection } from '@/lib/hooks/useTaskSelection';
 import { Search } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
 export default function TasksPage() {
   const { user, isAuthenticated, isLoading, login } = useAuth();
@@ -26,7 +26,14 @@ export default function TasksPage() {
   // Use custom hooks
   const taskManagement = useTaskManagement();
   const taskFilters = useTaskFilters();
-  const { searchText, setSearchText, selectedTags, setSelectedTags } = usePersistedFilters();
+  const {
+    searchText,
+    setSearchText,
+    selectedTags,
+    setSelectedTags,
+    tagFilterMode,
+    setTagFilterMode
+  } = usePersistedFilters();
   const { selectedTasks, setSelectedTasks } = usePersistedSelections();
   const taskSelection = useTaskSelection({
     tasks: taskManagement.tasks,
@@ -36,7 +43,8 @@ export default function TasksPage() {
   const taskActions = useTaskActions({
     selectedTasks,
     setSelectedTasks,
-    selectedTags
+    selectedTags,
+    tagFilterMode
   });
 
   // Local UI state
@@ -51,18 +59,30 @@ export default function TasksPage() {
   const loadMoreTimeoutRef = useRef<NodeJS.Timeout | null>(null);
   const tagDropdownRef = useRef<HTMLDivElement>(null);
 
+  // Calculate OR count for export button (always shows tasks with ANY selected tag)
+  const getExportTasksCount = useCallback(() => {
+    if (selectedTags.size === 0) return 0;
+
+    const tagsArray = Array.from(selectedTags);
+    // Count tasks that have ANY of the selected tags (OR logic)
+    return taskManagement.allLoadedTasks.filter((task: any) =>
+      tagsArray.some((tag) => task.tags?.includes(tag))
+    ).length;
+  }, [selectedTags, taskManagement.allLoadedTasks]);
+
   // Fetch tags and initial tasks on mount
   useEffect(() => {
     taskFilters.fetchAllTags();
     taskManagement.fetchTasks(1, false);
   }, []);
 
-  // Fetch tasks when tag filters change
+  // Fetch tasks when tag filters or filter mode change
   useEffect(() => {
     const search = searchText || undefined;
     const tags = selectedTags.size > 0 ? Array.from(selectedTags) : undefined;
-    taskManagement.fetchTasks(1, false, search, tags);
-  }, [selectedTags]); // Only trigger on tag changes, not search text
+    const requireAll = tagFilterMode === 'AND';
+    taskManagement.fetchTasks(1, false, search, tags, true, requireAll);
+  }, [selectedTags, tagFilterMode]); // Trigger on tag changes and filter mode changes
 
   // Fetch missing selected tasks that aren't in the cache
   useEffect(() => {
@@ -173,7 +193,8 @@ export default function TasksPage() {
     // Debounce the API call (don't show loading spinner during search)
     taskFilters.searchTimeoutRef.current = setTimeout(() => {
       const tags = selectedTags.size > 0 ? Array.from(selectedTags) : undefined;
-      taskManagement.fetchTasks(1, false, value || undefined, tags, false); // showLoading = false
+      const requireAll = tagFilterMode === 'AND';
+      taskManagement.fetchTasks(1, false, value || undefined, tags, false, requireAll); // showLoading = false
     }, 400);
   };
 
@@ -181,7 +202,8 @@ export default function TasksPage() {
     setSearchText('');
     // Clear the search and fetch tasks
     const tags = selectedTags.size > 0 ? Array.from(selectedTags) : undefined;
-    taskManagement.fetchTasks(1, false, undefined, tags);
+    const requireAll = tagFilterMode === 'AND';
+    taskManagement.fetchTasks(1, false, undefined, tags, true, requireAll);
   };
 
   const toggleTagFilter = (tag: string) => {
@@ -282,6 +304,8 @@ export default function TasksPage() {
                 onTagSearchChange={setTagSearchText}
                 onToggleTag={toggleTagFilter}
                 onClearAllTags={() => setSelectedTags(new Set())}
+                tagFilterMode={tagFilterMode}
+                onTagFilterModeChange={setTagFilterMode}
                 isTagDropdownOpen={isTagDropdownOpen}
                 onToggleTagDropdown={() => {
                   if (!isTagDropdownOpen) {
@@ -292,7 +316,7 @@ export default function TasksPage() {
                 tagDropdownRef={tagDropdownRef}
                 isExportingByTags={taskActions.isExportingByTags}
                 onExportByTags={taskActions.handleExportByTags}
-                tasksCount={taskManagement.tasks.length}
+                tasksCount={getExportTasksCount()}
                 hasSelection={selectedTasks.size > 0}
                 isAllSelected={taskSelection.areAllSelected()}
                 onToggleSelectAll={taskSelection.handleSelectAll}

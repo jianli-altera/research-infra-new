@@ -34,6 +34,16 @@ export function usePersistedFilters() {
     return new Set();
   });
 
+  const [tagFilterMode, setTagFilterMode] = useState<'AND' | 'OR'>(() => {
+    if (typeof window === 'undefined') return 'OR';
+    try {
+      const saved = sessionStorage.getItem('tasks-tag-filter-mode');
+      return saved === 'AND' ? 'AND' : 'OR';
+    } catch {
+      return 'OR';
+    }
+  });
+
   const saveSearchText = useCallback((value: string) => {
     setSearchText(value);
     try {
@@ -52,11 +62,22 @@ export function usePersistedFilters() {
     }
   }, []);
 
+  const saveTagFilterMode = useCallback((mode: 'AND' | 'OR') => {
+    setTagFilterMode(mode);
+    try {
+      sessionStorage.setItem('tasks-tag-filter-mode', mode);
+    } catch (error) {
+      console.warn('Failed to save tag filter mode:', error);
+    }
+  }, []);
+
   return {
     searchText,
     setSearchText: saveSearchText,
     selectedTags,
-    setSelectedTags: saveSelectedTags
+    setSelectedTags: saveSelectedTags,
+    tagFilterMode,
+    setTagFilterMode: saveTagFilterMode
   };
 }
 

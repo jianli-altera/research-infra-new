@@ -23,6 +23,8 @@ interface TaskFilterBarProps {
   onTagSearchChange: (value: string) => void;
   onToggleTag: (tag: string) => void;
   onClearAllTags: () => void;
+  tagFilterMode: 'AND' | 'OR';
+  onTagFilterModeChange: (mode: 'AND' | 'OR') => void;
 
   // Tag dropdown state
   isTagDropdownOpen: boolean;
@@ -51,6 +53,8 @@ export function TaskFilterBar({
   onTagSearchChange,
   onToggleTag,
   onClearAllTags,
+  tagFilterMode,
+  onTagFilterModeChange,
   isTagDropdownOpen,
   onToggleTagDropdown,
   tagDropdownRef,
@@ -167,7 +171,7 @@ export function TaskFilterBar({
                         ) : (
                           <>
                             <Download className="mr-1 h-3 w-3" />
-                            Export by selected tags ({tasksCount})
+                            Export by tags ({tasksCount})
                           </>
                         )}
                       </Button>
@@ -240,6 +244,38 @@ export function TaskFilterBar({
               </div>
             </div>
           )}
+        </div>
+      )}
+
+      {/* Tag Filter Mode Toggle - Only show when tags are selected */}
+      {selectedTags.size > 0 && (
+        <div className="flex rounded-md border border-slate-200 bg-slate-50">
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => onTagFilterModeChange('OR')}
+            className={`h-7 px-2 text-xs font-medium transition-all duration-200 ${
+              tagFilterMode === 'OR'
+                ? 'bg-excelgreen text-white shadow-sm'
+                : 'text-slate-600 hover:bg-slate-100 hover:text-slate-800'
+            }`}
+            title="OR: Show tasks with any selected tag"
+          >
+            OR
+          </Button>
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => onTagFilterModeChange('AND')}
+            className={`h-7 px-2 text-xs font-medium transition-all duration-200 ${
+              tagFilterMode === 'AND'
+                ? 'bg-excelgreen text-white shadow-sm'
+                : 'text-slate-600 hover:bg-slate-100 hover:text-slate-800'
+            }`}
+            title="AND: Show tasks with all selected tags"
+          >
+            AND
+          </Button>
         </div>
       )}
 

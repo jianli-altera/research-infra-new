@@ -89,10 +89,13 @@ export async function fetchTasksByTags(tags: string[]): Promise<TestCase[]> {
 /**
  * Export tasks by tags as a zip file
  */
-export async function exportTasksByTags(tags: string[]): Promise<Blob> {
+export async function exportTasksByTags(
+  tags: string[],
+  requireAll: boolean = false
+): Promise<Blob> {
   const formData = new FormData();
   tags.forEach((tag) => formData.append('tags', tag));
-  formData.append('require_all', 'false'); // Use OR logic for tag matching
+  formData.append('require_all', requireAll.toString());
 
   const response = await fetch(`${MODAL_API_BASE_URL}/export-tests-by-tags`, {
     method: 'POST',
@@ -100,7 +103,10 @@ export async function exportTasksByTags(tags: string[]): Promise<Blob> {
   });
 
   if (!response.ok) {
-    throw new Error('Failed to export tasks');
+    const errorText = await response.text();
+    throw new Error(
+      `Failed to export tasks: ${response.status} ${response.statusText} - ${errorText}`
+    );
   }
 
   return response.blob();

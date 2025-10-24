@@ -5,6 +5,7 @@
 
 import type { TestCase } from '@/components/devtools/benchmark-types';
 import { MODAL_API_BASE_URL } from '@/components/devtools/benchmark-types';
+import * as api from '@/lib/api/tasksApi';
 import { useState } from 'react';
 import { useTaskManagement } from './useTaskManagement';
 
@@ -12,12 +13,14 @@ interface UseTaskActionsProps {
   selectedTasks: Set<string>;
   setSelectedTasks: (tasks: Set<string>) => void;
   selectedTags: Set<string>;
+  tagFilterMode: 'AND' | 'OR';
 }
 
 export function useTaskActions({
   selectedTasks,
   setSelectedTasks,
-  selectedTags
+  selectedTags,
+  tagFilterMode
 }: UseTaskActionsProps) {
   const taskManagement = useTaskManagement();
 
@@ -85,49 +88,30 @@ export function useTaskActions({
     const tagsArray = Array.from(selectedTags);
 
     try {
-      // Show confirmation
-      const confirmMessage = `Export tasks with tags: ${tagsArray.join(', ')}?\n\nThis will download a single zip file containing all matching tasks.`;
+      // Show confirmation - export always uses OR logic regardless of current filter mode
+      const confirmMessage = `Export tasks that have ANY of these tags: ${tagsArray.join(', ')}?\n\nNote: Export always uses OR logic (tasks with any selected tag), regardless of the current filter mode.\n\nThis will download a single zip file containing all matching tasks.`;
       if (!confirm(confirmMessage)) {
         return;
       }
 
       setIsExportingByTags(true);
 
-      // Proceed with export using POST method as per API documentation
-      const formData = new FormData();
-      tagsArray.forEach((tag) => {
-        formData.append('tags', tag);
-      });
-      formData.append('require_all', 'false');
+      // Use the proper API function - always use OR logic for export
+      const blob = await api.exportTasksByTags(tagsArray, false);
 
-      console.log('Exporting with URL:', `${MODAL_API_BASE_URL}/export-tests-by-tags`);
-      console.log('FormData contents:', Array.from(formData.entries()));
+      // Create download
+      const downloadUrl = window.URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = downloadUrl;
+      link.download = `tasks_export_${tagsArray.join('_')}_${new Date().toISOString().split('T')[0]}.zip`;
+      link.style.display = 'none';
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      window.URL.revokeObjectURL(downloadUrl);
 
-      const response = await fetch(`${MODAL_API_BASE_URL}/export-tests-by-tags`, {
-        method: 'POST',
-        body: formData
-      });
-
-      if (response.ok) {
-        const blob = await response.blob();
-        const downloadUrl = window.URL.createObjectURL(blob);
-        const link = document.createElement('a');
-        link.href = downloadUrl;
-        link.download = `tasks_export_${tagsArray.join('_')}_${new Date().toISOString().split('T')[0]}.zip`;
-        link.style.display = 'none';
-        document.body.appendChild(link);
-        link.click();
-        document.body.removeChild(link);
-        window.URL.revokeObjectURL(downloadUrl);
-
-        alert(`Successfully exported tasks with tags: ${tagsArray.join(', ')}`);
-      } else {
-        const errorText = await response.text();
-        console.error('Export API error response:', errorText);
-        throw new Error(
-          `Failed to export tasks by tags: ${response.status} ${response.statusText} - ${errorText}`
-        );
-      }
+      const successMessage = `Successfully exported tasks that have ANY of these tags: ${tagsArray.join(', ')}`;
+      alert(successMessage);
     } catch (error) {
       console.error('Error exporting tasks by tags:', error);
       if (error instanceof TypeError && error.message === 'Failed to fetch') {

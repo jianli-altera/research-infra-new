@@ -12,7 +12,11 @@ export function useTaskManagement() {
   const [unfilteredTasks, setUnfilteredTasks] = useState<TestCase[]>([]);
   const [taskCache, setTaskCache] = useState<Map<string, TestCase>>(new Map());
   const [loadedPages, setLoadedPages] = useState<Set<number>>(new Set([1]));
-  const [currentFilters, setCurrentFilters] = useState<{ search?: string; tags?: string[] }>({});
+  const [currentFilters, setCurrentFilters] = useState<{
+    search?: string;
+    tags?: string[];
+    requireAll?: boolean;
+  }>({});
   const [totalTasks, setTotalTasks] = useState<number>(0);
   const [loading, setLoading] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
@@ -28,7 +32,8 @@ export function useTaskManagement() {
       append: boolean = false,
       search?: string,
       tags?: string[],
-      showLoading: boolean = true
+      showLoading: boolean = true,
+      requireAll: boolean = false
     ) => {
       try {
         if (!append && showLoading) {
@@ -40,24 +45,36 @@ export function useTaskManagement() {
         const hasFilters = search || (tags && tags.length > 0);
         const pageSize = hasFilters ? 500 : 100;
 
-        setCurrentFilters({ search, tags });
+        setCurrentFilters({ search, tags, requireAll });
 
         const data = await api.fetchTasks({
           page,
           pageSize,
           search,
           tags,
-          requireAll: false
+          requireAll
         });
 
         let pageTasks = data.tests || [];
 
-        // Fallback: if API doesn't support OR logic, filter client-side
+        // Fallback: if API doesn't support the required logic, filter client-side
         if (tags && tags.length > 0) {
           const originalCount = pageTasks.length;
-          pageTasks = pageTasks.filter((task: any) => tags.some((tag) => task.tags?.includes(tag)));
+          if (requireAll) {
+            // AND logic: task must have ALL selected tags
+            pageTasks = pageTasks.filter((task: any) =>
+              tags.every((tag) => task.tags?.includes(tag))
+            );
+          } else {
+            // OR logic: task must have ANY of the selected tags
+            pageTasks = pageTasks.filter((task: any) =>
+              tags.some((tag) => task.tags?.includes(tag))
+            );
+          }
           if (pageTasks.length === 0 && originalCount > 0) {
-            console.log('API may not support OR logic, applying client-side OR filtering');
+            console.log(
+              `API may not support ${requireAll ? 'AND' : 'OR'} logic, applying client-side filtering`
+            );
           }
         }
 
@@ -156,7 +173,14 @@ export function useTaskManagement() {
       if (loadedPages.has(nextPage)) {
         return;
       }
-      await fetchTasks(nextPage, true, currentFilters.search, currentFilters.tags);
+      await fetchTasks(
+        nextPage,
+        true,
+        currentFilters.search,
+        currentFilters.tags,
+        false,
+        currentFilters.requireAll ?? false
+      );
     }
   }, [hasMorePages, loadingMore, currentFilters, currentPage, loadedPages, fetchTasks]);
 

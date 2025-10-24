@@ -63,9 +63,9 @@ export function useTaskFilters() {
   /**
    * Export tasks by selected tags
    */
-  const exportTasksByTags = useCallback(async (tags: string[]) => {
+  const exportTasksByTags = useCallback(async (tags: string[], requireAll: boolean = false) => {
     try {
-      const blob = await api.exportTasksByTags(tags);
+      const blob = await api.exportTasksByTags(tags, requireAll);
       const url = window.URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
