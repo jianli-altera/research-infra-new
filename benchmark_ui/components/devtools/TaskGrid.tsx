@@ -4,7 +4,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { getTagColor } from '@/lib/utils/tagColors';
-import { CheckSquare, Download, Edit, FileText, Square, Trash2 } from 'lucide-react';
+import { CheckSquare, Download, Edit, File, Files, FileText, Square, Trash2 } from 'lucide-react';
 import { memo } from 'react';
 import type { TestCase } from './benchmark-types';
 
@@ -47,12 +47,17 @@ function TaskCell({
     }
   };
 
+  const extractFileName = (path: string) => {
+    if (!path) return null;
+    const parts = path.split('/').filter((part) => part.length > 0);
+    return parts.length > 0 ? parts[parts.length - 1] : null;
+  };
+
   // Grid view
   return (
     <Card
       className={`cursor-pointer transition-all duration-200 hover:shadow-md ${isSelected ? 'bg-excelgreen/5 ring-excelgreen ring-2' : ''}`}
       onClick={() => onSelect && onSelect(task)}
-      onDoubleClick={() => onEdit && onEdit(task)}
     >
       <CardContent className="p-2">
         <div className="mb-1 flex items-start gap-2">
@@ -123,7 +128,43 @@ function TaskCell({
           </div>
         </div>
 
-        <p className="mb-1 line-clamp-2 text-xs leading-tight text-gray-600">{task.user_query}</p>
+        <p className="mb-2 line-clamp-2 text-xs leading-tight text-gray-600">{task.user_query}</p>
+
+        {/* File information panel */}
+        {(task.initial_file ||
+          task.reference_file ||
+          (task.supplementary_files && task.supplementary_files.length > 0)) && (
+          <div className="mb-2 space-y-1 rounded-md bg-gray-50 p-2">
+            {task.initial_file && (
+              <div className="flex items-center gap-1.5 text-xs text-gray-700">
+                <File className="h-3 w-3 flex-shrink-0 text-blue-500" />
+                <span className="min-w-[45px] font-medium">Input:</span>
+                <span className="truncate font-mono" title={task.initial_file}>
+                  {extractFileName(task.initial_file)}
+                </span>
+              </div>
+            )}
+            {task.reference_file && (
+              <div className="flex items-center gap-1.5 text-xs text-gray-700">
+                <File className="h-3 w-3 flex-shrink-0 text-green-500" />
+                <span className="min-w-[45px] font-medium">Output:</span>
+                <span className="truncate font-mono" title={task.reference_file}>
+                  {extractFileName(task.reference_file)}
+                </span>
+              </div>
+            )}
+            {task.supplementary_files && task.supplementary_files.length > 0 && (
+              <div className="flex items-center gap-1.5 text-xs text-gray-700">
+                <Files className="h-3 w-3 flex-shrink-0 text-purple-500" />
+                <span className="min-w-[45px] font-medium">Files:</span>
+                <span className="truncate" title={task.supplementary_files.join(', ')}>
+                  {task.supplementary_files.length} attachment
+                  {task.supplementary_files.length > 1 ? 's' : ''}
+                </span>
+              </div>
+            )}
+          </div>
+        )}
 
         {task.tags && task.tags.length > 0 && (
           <div className="flex flex-wrap gap-1">
