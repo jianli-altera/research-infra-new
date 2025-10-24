@@ -1,4 +1,4 @@
-"""FastAPI service for SpreadJS environment sessions"""
+"""FastAPI service for SpreadJS environment sessions with unified agent proxy routes"""
 
 import asyncio
 import logging
@@ -13,9 +13,12 @@ from urllib.parse import urlencode
 
 from dotenv import load_dotenv
 from fastapi import FastAPI, HTTPException, Response
+from fastapi.middleware.cors import CORSMiddleware
 from playwright.async_api import Browser, Page, async_playwright
 from pydantic import BaseModel
 
+# Import lightweight agent routes for sandbox
+from multicut.webenv.constants import VOLUME_MOUNT_PATH
 from multicut.webenv.server.browser_utils import (
     build_browser_context,
     enter_user_query,
@@ -28,6 +31,7 @@ from multicut.webenv.server.error_utils import (
     capture_error_screenshot,
     handle_error_and_cleanup,
 )
+from multicut.webenv.server.sandbox_agent_routes import agent_router
 
 load_dotenv()
 
@@ -52,7 +56,7 @@ def get_headless():
 
 
 def write_session_metadata(
-    session_id: str, session_data: dict, volume_mount_path: str = "/data"
+    session_id: str, session_data: dict, volume_mount_path: str = VOLUME_MOUNT_PATH
 ):
     """
     Write session metadata to date-based path for tracking and cleanup.
@@ -172,7 +176,37 @@ async def lifespan(app: FastAPI):
     logging.info("Graceful shutdown complete")
 
 
-app = FastAPI(title="SpreadJS Environment Service", lifespan=lifespan)
+app = FastAPI(
+    title="Unified SpreadJS Environment and Agent Proxy Service", lifespan=lifespan
+)
+
+# Add CORS middleware for agent proxy routes
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=[
+        "http://localhost:3000",
+        "https://localhost:3000",  # SpreadJS frontend use https locally
+        "http://localhost:8000",
+        "https://localhost:8000",
+        "https://tryshortcut.ai",
+        "https://staging.tryshortcut.ai",
+        "https://www.tryshortcut.ai",
+        "https://dev.tryshortcut.ai",
+    ],
+    allow_origin_regex=(
+        r"^("
+        r"https://shortcut-full.*\.vercel\.app|"  # Vercel previews
+        r"https://.*\.shortcut\.ai|"  # Shortcut.ai subdomains
+        r"https?://ec2-[\d-]+\.([\w-]+\.)?compute(-[\d]+)?\.amazonaws\.com(:\d+)?"  # EC2 public DNS
+        r")$"
+    ),
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+# Include agent router
+app.include_router(agent_router, tags=["agents"])
 
 
 class StartSessionRequest(BaseModel):
@@ -185,7 +219,8 @@ class StartSessionRequest(BaseModel):
     input_file_uri: str
 
     frontend_url: str
-    agent_url: str
+    # Default to localhost /agents endpoint since agent routes are in the same container
+    agent_url: str = "http://localhost:8000/agents"
 
     record_video: bool = True
     video_dir: str = "session_videos"
@@ -222,7 +257,7 @@ async def _close_session(session_id: str):
             page = session["page"]
             logging.info(f"Closing session {session_id} and downloading xlsx")
             if not page.is_closed():
-                data_dir = session.get("data_dir", f"/data/{session_id}")
+                data_dir = session.get("data_dir", f"{VOLUME_MOUNT_PATH}/{session_id}")
                 logging.info(f"Downloading xlsx to {data_dir}")
                 await download_and_save_xlsx(session_id, page, data_dir, sessions)
             await page.close()
@@ -267,7 +302,7 @@ async def start_session(request: StartSessionRequest):
 
     try:
         # Flat structure - all files directly in /{session_id}/
-        data_dir = f"/data/{request.session_id}"
+        data_dir = f"{VOLUME_MOUNT_PATH}/{request.session_id}"
 
         # Ensure session directory exists
         Path(data_dir).mkdir(parents=True, exist_ok=True, mode=0o755)
@@ -301,8 +336,13 @@ async def start_session(request: StartSessionRequest):
         }
 
         # Build URL with query params
+        # Ensure agent_url ends with /agents for the frontend to connect properly
+        agent_api_url = request.agent_url
+        if not agent_api_url.endswith("/agents"):
+            agent_api_url = f"{agent_api_url.rstrip('/')}/agents"
+
         query_params = {
-            "apiUrl": request.agent_url,
+            "apiUrl": agent_api_url,
             "clientId": request.session_id,
             "bypassToken": "iloveshortcutai",
         }
@@ -653,7 +693,7 @@ async def write_metadata_endpoint(request: WriteMetadataRequest):
         metadata_file = write_session_metadata(
             session_id=request.session_id,
             session_data=request.session_data,
-            volume_mount_path="/data",
+            volume_mount_path=VOLUME_MOUNT_PATH,
         )
 
         return {
@@ -668,7 +708,7 @@ async def write_metadata_endpoint(request: WriteMetadataRequest):
 
 @app.get("/health")
 async def health():
-    """Health check endpoint - verifies browser is ready"""
+    """Health check endpoint - verifies browser and agent routes are ready"""
     global browser
 
     return {

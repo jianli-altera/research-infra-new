@@ -11,12 +11,15 @@ from pathlib import Path
 
 import modal
 
+# Volume mount path (kept independent for CLI utility)
+VOLUME_MOUNT_PATH = "/data"
+
 # Modal app and volume configuration
 app = modal.App("download-session")
 webenv_volume = modal.Volume.from_name("spreadjs_webenv_volume", create_if_missing=True)
 
 
-@app.function(volumes={"/data": webenv_volume})
+@app.function(volumes={VOLUME_MOUNT_PATH: webenv_volume})
 def download_session_files(session_id: str) -> dict:
     """
     Single Modal function that lists and downloads all files from a session.
@@ -29,7 +32,7 @@ def download_session_files(session_id: str) -> dict:
     """
     from pathlib import Path
 
-    session_dir = Path(f"/data/{session_id}")
+    session_dir = Path(f"{VOLUME_MOUNT_PATH}/{session_id}")
 
     if not session_dir.exists():
         raise FileNotFoundError(f"Session directory not found: {session_id}")

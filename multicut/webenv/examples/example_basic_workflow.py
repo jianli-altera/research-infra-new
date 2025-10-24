@@ -21,8 +21,8 @@ async def main():
     # base_url = "http://localhost:8000"
     base_url = (
         # "https://ta-01k7q8caj8gg86t0bnfam27eck-8000.wo-qd7kpl8sbr58k9iph2pocold1.w.modal.host"
-        "https://un43svp0gfy5q2.r447.modal.host"
-        # "http://localhost:8000"
+        # "https://un43svp0gfy5q2.r447.modal.host"
+        "http://localhost:8000"
         # "https://k8txakyzoh81t0.r463.modal.host"
     )
     session_id = "test_session_4"
@@ -36,14 +36,40 @@ async def main():
                 "session_id": session_id,
                 "input_file_uri": "https://shortcut-longdev--benchmark-service-benchmark-api.modal.run/files/task/benchmark_20251012_030817_50f17180/task_102-20_20251011_012353_run_1/outputs/output_20251012_032808.xlsx",
                 "frontend_url": "https://pr-sc-2442.shortcut.ai",
-                "agent_url": "https://fairies-training2--agent-proxy-agent-proxy-api.modal.run/agents",
+                "agent_url": "http://localhost:8000/agents",
                 "record_video": False,
                 "video_dir": "session_videos",
             },
         )
         print(f"Start session response: {response.json()}")
 
-        # 2. Submit a user query
+        # 2. Execute code to set cell A1 to 1
+        print("\nExecuting code to set cell A1 to 1...")
+        response = await client.post(
+            f"{base_url}/agents/{session_id}/events",
+            json={
+                "name": "execute-code",
+                "data": {
+                    "tool_call_id": "call_setcell_a1",
+                    "code": """
+                    async function execute(): Promise<void> {
+                        const sheet = workbook.getActiveSheet();
+                        sheet.setCell("D1", 1);
+                    }""",  # this is spreadjs code
+                },
+            },
+        )
+        print(f"Execute code event posted: {response.json()}")
+
+        # Poll for execution result
+        print("\nWaiting for execution result...")
+        response = await client.get(
+            f"{base_url}/agents/call_setcell_a1/exec",
+            params={"timeout": 90, "session_id": session_id},
+        )
+        print(f"Execution result: {response.json()}")
+
+        # 3. Submit a user query
         print("\nSubmitting user query...")
         response = await client.post(
             f"{base_url}/user_input",
@@ -55,7 +81,7 @@ async def main():
         )
         print(f"User input response: {response.json()}")
 
-        # 3. Download the checkpoint
+        # 4. Download the checkpoint
         if response.json()["status"] == "success":
             print("\nDownloading checkpoint...")
             response = await client.post(
@@ -71,7 +97,7 @@ async def main():
                 print(f"Download checkpoint status code: {response.status_code}")
                 print(f"Download checkpoint failed: {response.json()}")
 
-        # 4. Stop the session
+        # 5. Stop the session
         print("\nStopping session...")
         response = await client.post(
             f"{base_url}/stop_session",

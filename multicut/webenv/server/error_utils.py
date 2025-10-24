@@ -7,6 +7,8 @@ import shutil
 import time
 from typing import Dict, Optional
 
+from multicut.webenv.constants import VOLUME_MOUNT_PATH
+
 
 async def _wait_for_video_stability(video_path: str, session_id: str) -> None:
     """
@@ -117,7 +119,7 @@ async def capture_error_screenshot(
 
     session = sessions[session_id]
     page = session.get("page")
-    data_dir = session.get("data_dir", f"/data/{session_id}")
+    data_dir = session.get("data_dir", f"{VOLUME_MOUNT_PATH}/{session_id}")
 
     screenshot_path = await _capture_screenshot(page, session_id, error_type, data_dir)
     if screenshot_path:
@@ -165,7 +167,7 @@ async def handle_error_and_cleanup(
 
     try:
         # Get session's data directory
-        data_dir = session.get("data_dir", f"/data/{session_id}")
+        data_dir = session.get("data_dir", f"{VOLUME_MOUNT_PATH}/{session_id}")
 
         # 1. Take screenshot first (before closing anything)
         page = session.get("page")

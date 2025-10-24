@@ -18,6 +18,7 @@ from fastapi import APIRouter, FastAPI, HTTPException, Response
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
+from multicut.webenv.constants import VOLUME_MOUNT_PATH
 from multicut.webenv.server.modal_utils import app as sandbox_app
 from multicut.webenv.server.modal_utils import (
     build_sandbox_image,
@@ -131,8 +132,8 @@ class SessionCreateRequest(BaseModel):
     init_file_url: Optional[str] = None  # Optional - initial file to load
     # the spreadsheet api url
     api_url: str = "https://pr-sc-2442.shortcut.ai"
-    # the agent server/proxy api url
-    agent_url: str = "https://longcut-xkfx.onrender.com/"
+    # the agent server/proxy api url (defaults to localhost /agents in unified sandbox)
+    agent_url: str = "http://localhost:8000/agents"
     # Infrastructure params (optional, for advanced use)
     port: int = 8000
     timeout: int = 12 * 60 * 60  # 12 hours
@@ -189,8 +190,8 @@ async def _create_vm_internal(
     # Build VM image
     vm_image = build_sandbox_image()
 
-    # Generate VM name
-    vm_name = f"spreadjs-session-{uuid.uuid4().hex[:8]}"
+    # Use session_id as VM name for easier identification
+    vm_name = session_id
 
     # Create Modal sandbox (VM)
     sandbox = modal.Sandbox.create(
@@ -205,7 +206,7 @@ async def _create_vm_internal(
         timeout=timeout,
         cpu=cpu,
         memory=memory,
-        volumes={"/data": webenv_volume},
+        volumes={VOLUME_MOUNT_PATH: webenv_volume},
         encrypted_ports=[port],
         secrets=[vercel_secret],
         name=vm_name,
@@ -309,12 +310,13 @@ async def create_session(request: SessionCreateRequest):
             "session_id": request.session_id,
             "vm_id": vm_data["vm_id"],
             "tunnel_url": vm_data["tunnel_url"],
+            "agent_url": f"{vm_data['tunnel_url']}/agents",  # Direct URL to sandbox's agent endpoints
             "status": "creating",
             "created_at": datetime.utcnow().isoformat(),
             "spreadsheet_type": request.spreadsheet_type,
             "init_file_url": request.init_file_url,
             "api_url": request.api_url,
-            "agent_url": request.agent_url,
+            "requested_agent_url": request.agent_url,  # Keep original for reference
         }
 
         await sessions.put.aio(request.session_id, session_data)
@@ -327,9 +329,9 @@ async def create_session(request: SessionCreateRequest):
                 "session_id": request.session_id,
                 "input_file_uri": request.init_file_url or "",
                 "frontend_url": request.api_url,
-                "agent_url": request.agent_url,
+                "agent_url": f"{vm_data['tunnel_url']}/agents",  # Use tunnel URL so frontend can reach it
                 "record_video": False,
-                "video_dir": "/data/session_videos",
+                "video_dir": f"{VOLUME_MOUNT_PATH}/session_videos",
             },
         )
         response.raise_for_status()

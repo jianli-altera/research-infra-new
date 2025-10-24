@@ -11,6 +11,7 @@ from datetime import datetime
 import httpx
 import modal
 
+from multicut.webenv.constants import VOLUME_MOUNT_PATH
 from multicut.webenv.server.modal_utils import app as sandbox_app
 from multicut.webenv.server.modal_utils import (
     build_sandbox_image,
@@ -48,7 +49,7 @@ async def create_and_start_sandbox(
     cpu: int = 3,
     memory: int = 2048,
     record_video: bool = False,
-    video_dir: str = "/data/session_videos",
+    video_dir: str = f"{VOLUME_MOUNT_PATH}/session_videos",
 ):
     """
     Create a Modal sandbox and start a browser session in it.
@@ -95,7 +96,7 @@ async def create_and_start_sandbox(
         timeout=timeout,
         cpu=cpu,
         memory=memory,
-        volumes={"/data": webenv_volume},
+        volumes={VOLUME_MOUNT_PATH: webenv_volume},
         encrypted_ports=[port],
         secrets=[vercel_secret],
         name=sandbox_name,
@@ -214,7 +215,7 @@ async def main():
         cpu=3,
         memory=2048,
         record_video=True,  # Enable video recording to debug issues
-        video_dir="/data/session_videos",  # Save to mounted /data volume
+        video_dir=f"{VOLUME_MOUNT_PATH}/session_videos",  # Save to mounted volume
     )
 
     if not result:

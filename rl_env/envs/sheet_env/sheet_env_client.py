@@ -34,8 +34,8 @@ __version__ = "0.1.0"
 # Default service URLs
 DEFAULT_SESSION_URL = (
     # "https://fairies-training2--multicut-server-multicut-server.modal.run"
-    "https://fairies-training2--spreadsheet-session-api-session-api.modal.run"
-    # "https://fairies-dev--spreadsheet-session-api-session-api.modal.run"
+    # "https://fairies-training2--spreadsheet-session-api-session-api.modal.run"
+    "https://fairies-dev--spreadsheet-session-api-session-api.modal.run"
 )
 DEFAULT_AGENT_URL = (
     "https://fairies-training2--agent-proxy-agent-proxy-api.modal.run/agents"
@@ -47,7 +47,7 @@ DEFAULT_VERIFICATION_URL = (
     "https://shortcut-longdev--verification-api-verification-api.modal.run"
 )
 # DEFAULT_API_URL = "https://automation.shortcut.ai" <- this is for excel
-DEFAULT_API_URL = "https://shortcut-full-l45428a45-fundamental.vercel.app"
+DEFAULT_API_URL = "https://pr-sc-2442.shortcut.ai"
 ALLOWED_BEARER_TOKEN = "iloveshortcutai"
 
 
@@ -453,6 +453,7 @@ class SheetSessionClient(BaseHTTPClient):
             payload["init_file_url"] = init_file_url
 
         response = await self._post("sessions", json=payload)
+        print(f"create_session response: {response.text}")
         if not response.is_success:
             logger.error(
                 f"Failed to create session: {response.status_code}\n{response.text}"
@@ -660,6 +661,13 @@ class SpreadsheetEnv:
             )
 
             logger.info(f"Session created: {response}")
+
+            # Use the agent_url returned by the session service (points directly to sandbox)
+            if "agent_url" in response:
+                self.agent_client.base_url = response["agent_url"]
+                logger.info(
+                    f"Agent client updated to use sandbox URL: {response['agent_url']}"
+                )
 
         except Exception as exc:
             logger.error(f"Failed to start session: {exc}")

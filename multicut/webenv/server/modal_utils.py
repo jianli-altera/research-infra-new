@@ -19,11 +19,12 @@ def build_sandbox_image(
     pyproject_path: str = Path(__file__).parent.parent / "pyproject.toml",
 ) -> modal.Image:
     """
-    Build the sandbox image with browser automation capabilities.
+    Build the sandbox image with browser automation and lightweight agent routes.
 
     This image includes:
     - Playwright and Chromium browser
     - FastAPI service for managing browser sessions
+    - Lightweight in-memory agent routes (no Modal Dict/Queue dependencies)
     - All necessary system dependencies for headless browser operation
     """
     image = (
@@ -45,6 +46,7 @@ def build_sandbox_image(
     if additional_env_vars:
         image = image.env(additional_env_vars)
 
+    # Add webenv source
     image = image.add_local_python_source(multicut.webenv.__name__, ignore=["*.md"])
 
     return image

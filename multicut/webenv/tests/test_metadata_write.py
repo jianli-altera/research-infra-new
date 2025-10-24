@@ -18,6 +18,7 @@ from unittest.mock import patch
 import pytest
 from fastapi.testclient import TestClient
 
+from multicut.webenv.constants import VOLUME_MOUNT_PATH
 from multicut.webenv.server.spreadjs_env_app import (
     app,
     write_session_metadata,
@@ -26,7 +27,7 @@ from multicut.webenv.server.spreadjs_env_app import (
 # Test constants
 TEST_STATUS_ACTIVE = "active"
 TEST_STATUS_DELETED = "deleted"
-TEST_VOLUME_MOUNT_PATH = "/data"
+TEST_VOLUME_MOUNT_PATH = VOLUME_MOUNT_PATH
 
 
 class TestMetadataWriteFunction:

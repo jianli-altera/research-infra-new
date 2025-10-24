@@ -34,17 +34,23 @@ async def main():
     # Execute simple code
     code = """async function execute() {
         console.log("Hello from spreadsheet!");
+        const sheet = workbook.getActiveSheet();
+        sheet.setCell("D1", 1);
         return "Hello, world!";
     }
     """
 
     result = await env.execute_code(code)
-    print(f"Status: {result['content']['status']}")
-    print(f"Logs: {result['content'].get('logs', [])}")
+    print(f"result: {result}")
 
     # Get workbook summary
     summary = await env.get_workbook_summary()
     print(f"Workbook summary:\n{summary}")
+
+    checkpoint = await env.get_checkpoint(None)
+    with open("checkpoint.xlsx", "wb") as f:
+        f.write(checkpoint)
+    print("Saved checkpoint to checkpoint.xlsx")
 
     # Cleanup
     await env.teardown()

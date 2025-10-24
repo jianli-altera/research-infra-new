@@ -16,12 +16,15 @@ Usage:
 import modal
 from datetime import datetime, timedelta
 
+# Volume mount path (kept independent for CLI utility)
+VOLUME_MOUNT_PATH = "/data"
+
 # Modal app and volume configuration
 app = modal.App("cleanup-sessions")
 webenv_volume = modal.Volume.from_name("spreadjs_webenv_volume", create_if_missing=True)
 
 
-@app.function(volumes={"/data": webenv_volume})
+@app.function(volumes={VOLUME_MOUNT_PATH: webenv_volume})
 def cleanup_old_sessions_on_volume(cutoff_timestamp: str, date_path: str = None, dry_run: bool = True) -> dict:
     """
     Single Modal function that does all the cleanup work on the volume.
@@ -44,12 +47,12 @@ def cleanup_old_sessions_on_volume(cutoff_timestamp: str, date_path: str = None,
     def list_metadata_files():
         metadata_files = []
         if date_path:
-            search_dir = Path(f"/data/{date_path}")
+            search_dir = Path(f"{VOLUME_MOUNT_PATH}/{date_path}")
             if search_dir.exists():
                 for file in search_dir.glob("*.txt"):
                     metadata_files.append((date_path, file.name))
         else:
-            root = Path("/data")
+            root = Path(VOLUME_MOUNT_PATH)
             for year_dir in root.glob("[0-9][0-9][0-9][0-9]"):
                 for month_dir in year_dir.glob("[0-9][0-9]"):
                     for day_dir in month_dir.glob("[0-9][0-9]"):
@@ -60,13 +63,13 @@ def cleanup_old_sessions_on_volume(cutoff_timestamp: str, date_path: str = None,
 
     # Helper to parse metadata (runs on Modal, not a separate function)
     def parse_metadata(date_path, filename):
-        metadata_file = Path(f"/data/{date_path}/{filename}")
+        metadata_file = Path(f"{VOLUME_MOUNT_PATH}/{date_path}/{filename}")
         with open(metadata_file, "r") as f:
             return json.load(f)
 
     # Helper to delete session data (runs on Modal, not a separate function)
     def delete_session(session_id):
-        session_dir = Path(f"/data/{session_id}")
+        session_dir = Path(f"{VOLUME_MOUNT_PATH}/{session_id}")
         if not session_dir.exists():
             return {"status": "not_found", "deleted_files": 0, "freed_bytes": 0}
 
@@ -87,7 +90,7 @@ def cleanup_old_sessions_on_volume(cutoff_timestamp: str, date_path: str = None,
 
     # Helper to delete metadata file (runs on Modal, not a separate function)
     def delete_metadata(date_path, filename):
-        metadata_file = Path(f"/data/{date_path}/{filename}")
+        metadata_file = Path(f"{VOLUME_MOUNT_PATH}/{date_path}/{filename}")
         if metadata_file.exists() and not dry_run:
             metadata_file.unlink()
             return True
