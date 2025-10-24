@@ -328,7 +328,7 @@ async def start_session(request: StartSessionRequest):
             raise Exception(f"Input file element not found after 10s: {e}")
 
         logging.info(f"Starting file upload for {request.session_id}")
-        await file_upload(page, request.input_file_uri)
+        await file_upload(page, request.input_file_uri, data_dir=data_dir)
 
         # Check if it's a JSON file (snapshot)
         if request.input_file_uri.lower().endswith(".json"):

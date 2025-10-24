@@ -3,6 +3,7 @@
 
 import logging
 import os
+import shutil
 import tempfile
 from pathlib import Path
 from typing import Callable, List
@@ -104,8 +105,14 @@ def _normalize_file_uri(input_file: str) -> str:
 
 
 @page_retry
-async def file_upload(page: Page, input_file: str):
-    """Upload a file from either a local path, file:// URI, or http(s) URL"""
+async def file_upload(page: Page, input_file: str, data_dir: str = None):
+    """Upload a file from either a local path, file:// URI, or http(s) URL
+
+    Args:
+        page: The Playwright page object
+        input_file: The input file URI (local path, file://, or http(s) URL)
+        data_dir: Optional directory to save a copy of the input file
+    """
     local_file_path = input_file
     temp_file_path = None
 
@@ -127,6 +134,21 @@ async def file_upload(page: Page, input_file: str):
             await file_chooser.set_files(local_file_path)
 
         logging.info(f"File uploaded successfully: {local_file_path}")
+
+        # Save a copy to the data directory if provided
+        if data_dir and os.path.exists(local_file_path):
+            try:
+                os.makedirs(data_dir, exist_ok=True)
+
+                # Get the file extension from the local file
+                file_ext = Path(local_file_path).suffix or ".bin"
+                saved_file_path = os.path.join(data_dir, f"input_file{file_ext}")
+
+                # Copy the file to the data directory
+                shutil.copy2(local_file_path, saved_file_path)
+                logging.info(f"Saved copy of input file to {saved_file_path}")
+            except Exception as save_error:
+                logging.warning(f"Failed to save input file copy: {save_error}")
 
     except Exception as e:
         logging.error(f"Error uploading input file: {e}")
