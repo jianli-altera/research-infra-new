@@ -32,10 +32,6 @@ if [ "$ENV" = "prod" ] || [ "$ENV" = "production" ]; then
     fi
 fi
 
-# Get username for display
-USERNAME=$(whoami | tr '[:upper:]' '[:lower:]' | tr ' ' '-' | tr '_' '-')
-echo "Deploying as user: $USERNAME"
-echo "Apps will be prefixed: ${USERNAME}-*"
 echo ""
 
 # Function to deploy with error handling
@@ -74,14 +70,73 @@ echo -e "${GREEN}═════════════════════
 echo -e "${GREEN}  ✓ All services deployed successfully${NC}"
 echo -e "${GREEN}═══════════════════════════════════════════${NC}"
 echo ""
+
+# Get actual app names from Python
 echo "Your deployed apps:"
-echo "  • ${USERNAME}-benchmark-service"
-echo "  • ${USERNAME}-verification-api"
-echo "  • ${USERNAME}-external-benchmark-api"
-echo "  • ${USERNAME}-ocean-kraken"
-echo "  • ${USERNAME}-fundamental-ocean-cron"
-echo "  • ${USERNAME}-fundamental-ocean-validation-cron"
+python3 << 'PYTHON_SCRIPT'
+import os
+import getpass
+
+def get_app_name(base_name):
+    # Check if in Modal container
+    if os.getenv("MODAL_IMAGE_ID"):
+        return base_name
+
+    # Check if in prod mode
+    env = os.getenv("ENV", "dev").lower()
+    if env in ("prod", "production"):
+        return base_name
+
+    # Dev mode: add username prefix
+    username = getpass.getuser().lower().replace(" ", "-").replace("_", "-")
+    return f"{username}-{base_name}"
+
+apps = [
+    "benchmark-service",
+    "verification-api",
+    "external-benchmark-api",
+    "ocean-kraken",
+    "fundamental-ocean-cron",
+    "fundamental-ocean-validation-cron"
+]
+
+for app in apps:
+    print(f"  • {get_app_name(app)}")
+PYTHON_SCRIPT
+
 echo ""
 echo "View logs:"
-echo "  modal profile activate shortcut && modal app logs ${USERNAME}-benchmark-service --env longdev"
-echo "  modal profile activate fairies && modal app logs ${USERNAME}-ocean-kraken --env training2"
+BENCHMARK_APP=$(python3 << 'PYTHON_SCRIPT'
+import os
+import getpass
+
+def get_app_name(base_name):
+    if os.getenv("MODAL_IMAGE_ID"):
+        return base_name
+    env = os.getenv("ENV", "dev").lower()
+    if env in ("prod", "production"):
+        return base_name
+    username = getpass.getuser().lower().replace(" ", "-").replace("_", "-")
+    return f"{username}-{base_name}"
+
+print(get_app_name("benchmark-service"))
+PYTHON_SCRIPT
+)
+KRAKEN_APP=$(python3 << 'PYTHON_SCRIPT'
+import os
+import getpass
+
+def get_app_name(base_name):
+    if os.getenv("MODAL_IMAGE_ID"):
+        return base_name
+    env = os.getenv("ENV", "dev").lower()
+    if env in ("prod", "production"):
+        return base_name
+    username = getpass.getuser().lower().replace(" ", "-").replace("_", "-")
+    return f"{username}-{base_name}"
+
+print(get_app_name("ocean-kraken"))
+PYTHON_SCRIPT
+)
+echo "  modal profile activate shortcut && modal app logs $BENCHMARK_APP --env longdev"
+echo "  modal profile activate fairies && modal app logs $KRAKEN_APP --env training2"
