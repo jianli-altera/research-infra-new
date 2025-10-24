@@ -21,6 +21,8 @@ from fundamental_ocean.analyze.models import (
     KrakenAnalysisResponse,
 )
 from fundamental_ocean.core.ocean import Ocean
+from fundamental_ocean.modal_utils.app_names import get_modal_url
+from fundamental_ocean.modal_utils.constants import OCEAN_KRAKEN
 from fundamental_ocean.analyze.constants import (
     TRACE_COMBINATION_PROMPT,
     TASK_COMBINATION_PROMPT,
@@ -50,7 +52,7 @@ class KrakenAgentClient:
         """Initialize the Kraken Agent Client."""
         self.model_name = model_name
         self.endpoint_url = (
-            endpoint_url or "https://fairies--ocean-kraken-run-analysis.modal.run"
+            endpoint_url or get_modal_url(OCEAN_KRAKEN, "run-analysis")
         )
         self._ocean = None
         self.console = console
