@@ -18,6 +18,7 @@ import { BenchmarkRunsList } from './BenchmarkRunsList';
 import { CreateTestDialog } from './CreateTestDialog';
 import { EditTestDialog } from './EditTestDialog';
 import { NewRunDialog } from './NewRunDialog';
+import { TreeViewLayout } from './TreeViewLayout';
 import { adaptRun } from './unified-adapter';
 
 interface BenchmarkDashboardProps {
@@ -87,6 +88,9 @@ export const BenchmarkDashboard = memo(function BenchmarkDashboard({
   const [testsLoading, setTestsLoading] = useState(initialTestsLoading);
   const [showCreateTestDialog, setShowCreateTestDialog] = useState(false);
   const [showBatchImportDialog, setShowBatchImportDialog] = useState(false);
+
+  // Get view mode from URL params (default to list view)
+  const viewMode = searchParams.get('view') || 'list';
 
   // Get search filter from URL params
   const searchFilter = searchParams.get('search') || '';
@@ -722,6 +726,39 @@ export const BenchmarkDashboard = memo(function BenchmarkDashboard({
     }
   };
 
+  // If tree view mode is enabled, show tree view layout instead
+  if (viewMode === 'tree') {
+    return (
+      <div className="absolute inset-0 flex flex-col bg-white">
+        <div className="flex items-center justify-between border-b bg-white px-6 py-4">
+          <div className="flex items-center gap-3">
+            <h2 className="text-2xl font-bold">Benchmark Runs (Tree View)</h2>
+            <div className="flex items-center gap-2 rounded-md border border-yellow-200 bg-yellow-50 px-3 py-1.5">
+              <span className="text-2xl">🚧</span>
+              <span className="text-sm font-medium text-yellow-800">Under Construction</span>
+            </div>
+          </div>
+          <div className="flex items-center gap-2">
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => {
+                const params = new URLSearchParams(searchParams.toString());
+                params.delete('view');
+                router.push(`${pathname}?${params.toString()}`);
+              }}
+            >
+              Switch to List View
+            </Button>
+          </div>
+        </div>
+        <div className="flex-1 overflow-hidden">
+          <TreeViewLayout apiUrl={apiUrl} />
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="space-y-6">
       <div className="flex items-center justify-between">
@@ -730,6 +767,20 @@ export const BenchmarkDashboard = memo(function BenchmarkDashboard({
         {/* Move existing buttons to the right */}
         {canEdit ? (
           <div className="flex gap-2">
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => {
+                const params = new URLSearchParams(searchParams.toString());
+                params.set('view', 'tree');
+                router.push(`${pathname}?${params.toString()}`);
+              }}
+            >
+              Switch to Tree View
+              <span className="ml-2 rounded-full bg-blue-100 px-2 py-0.5 text-xs font-medium text-blue-700">
+                Preview
+              </span>
+            </Button>
             <Button onClick={() => setShowBatchImportDialog(true)} variant="outline">
               <FolderOpen className="mr-2 h-4 w-4" />
               Batch Import
@@ -745,6 +796,20 @@ export const BenchmarkDashboard = memo(function BenchmarkDashboard({
           </div>
         ) : (
           <div className="flex items-center gap-2">
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => {
+                const params = new URLSearchParams(searchParams.toString());
+                params.set('view', 'tree');
+                router.push(`${pathname}?${params.toString()}`);
+              }}
+            >
+              Switch to Tree View
+              <span className="ml-2 rounded-full bg-blue-100 px-2 py-0.5 text-xs font-medium text-blue-700">
+                Preview
+              </span>
+            </Button>
             <span className="rounded-md bg-gray-100 px-3 py-2 text-sm text-gray-500">
               View-only access • Only @altera.al users can create tests or run benchmarks
             </span>
