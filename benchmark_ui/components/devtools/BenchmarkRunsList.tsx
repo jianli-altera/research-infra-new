@@ -750,7 +750,7 @@ function OldUnifiedCard({
                             <div className="mb-2 flex items-center">
                               <span className="text-xs font-semibold text-blue-800">
                                 Validation Results ({item.verifications.length}/
-                                {item.num_verification_runs || item.verifications.length} runs)
+                                {item.num_verification_runs || item.verifications.length} trials)
                               </span>
                             </div>
                             <div className="space-y-2">

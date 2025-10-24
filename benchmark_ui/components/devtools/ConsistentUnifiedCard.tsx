@@ -874,7 +874,7 @@ const ConsistentUnifiedCard = memo(function ConsistentUnifiedCard({
       {/* Consistent expanded details section */}
       {isDetailsOpen && (
         <div className="rounded bg-gray-50 p-1.5">
-          <div className="mb-0.5 flex items-center gap-1 text-xs font-medium">
+          <div className="mb-2 flex items-center gap-1 text-xs font-medium">
             {run.kind === 'longcut' ? 'Longcut' : 'Shortcut'} Benchmark Details:
             {avgScore > 0 && !isProgrammatic && (
               <ScoreDisplay
@@ -970,34 +970,66 @@ const ConsistentUnifiedCard = memo(function ConsistentUnifiedCard({
             </div>
           ) : null}
           {run.groups.map((taskGroup) => {
+            // Check if this is a single-trial task
+            const isSingleTrial = taskGroup.items.length === 1;
+
             return (
               <div key={taskGroup.id} className="mb-1 border border-gray-200 bg-white p-1">
-                <div className="mb-0 flex flex-row items-center gap-1">
-                  <span className="font-mono text-xs">
-                    {taskGroup.id === 'summary' ? 'Tasks Summary' : taskGroup.id}
-                  </span>
-                  {taskGroup.items.length > 1 && (
-                    <span className="text-xs text-gray-500">({taskGroup.items.length} runs)</span>
-                  )}
-                  {taskGroup.id === 'summary' && taskGroup.items.length === 0 && (
-                    <span className="text-xs text-gray-500 italic">
-                      ({taskGroup.total_items} tasks total - click "View Details" to load)
+                {/* For single trial tasks with items, show compact inline view */}
+                {isSingleTrial && taskGroup.items.length > 0 ? (
+                  <div className="mt-1 mb-2 flex flex-row items-center gap-1">
+                    <span className="font-mono text-xs">
+                      {taskGroup.id === 'summary'
+                        ? 'Tasks Summary'
+                        : taskGroup.id.replace(/_run_\d+$/, '')}
                     </span>
-                  )}
-                  {taskGroup.id !== 'summary' && (
-                    <button
-                      onClick={() => toggleTaskAnalysis(taskGroup.id)}
-                      className="ml-2 flex items-center gap-1 rounded bg-green-100 px-2 py-1 text-xs font-medium text-green-800 transition-opacity hover:opacity-80"
-                    >
-                      Task Analysis
-                      {expandedTaskAnalysis.has(taskGroup.id) ? (
-                        <ChevronUp className="h-3 w-3" />
-                      ) : (
-                        <ChevronDown className="h-3 w-3" />
-                      )}
-                    </button>
-                  )}
-                </div>
+                    {taskGroup.id !== 'summary' && (
+                      <button
+                        onClick={() => toggleTaskAnalysis(taskGroup.id)}
+                        className="ml-2 flex items-center gap-1 rounded bg-green-100 px-2 py-1 text-xs font-medium text-green-800 transition-opacity hover:opacity-80"
+                      >
+                        Task Analysis
+                        {expandedTaskAnalysis.has(taskGroup.id) ? (
+                          <ChevronUp className="h-3 w-3" />
+                        ) : (
+                          <ChevronDown className="h-3 w-3" />
+                        )}
+                      </button>
+                    )}
+                  </div>
+                ) : (
+                  /* Multiple trials or empty summary - show header with trial count */
+                  <div className="mt-1 mb-2 flex flex-row items-center gap-1">
+                    <span className="font-mono text-xs">
+                      {taskGroup.id === 'summary'
+                        ? 'Tasks Summary'
+                        : taskGroup.id.replace(/_run_\d+$/, '')}
+                    </span>
+                    {taskGroup.items.length > 1 && (
+                      <span className="text-xs text-gray-500">
+                        ({taskGroup.items.length} trials)
+                      </span>
+                    )}
+                    {taskGroup.id === 'summary' && taskGroup.items.length === 0 && (
+                      <span className="text-xs text-gray-500 italic">
+                        ({taskGroup.total_items} tasks total - click "View Details" to load)
+                      </span>
+                    )}
+                    {taskGroup.id !== 'summary' && (
+                      <button
+                        onClick={() => toggleTaskAnalysis(taskGroup.id)}
+                        className="ml-2 flex items-center gap-1 rounded bg-green-100 px-2 py-1 text-xs font-medium text-green-800 transition-opacity hover:opacity-80"
+                      >
+                        Task Analysis
+                        {expandedTaskAnalysis.has(taskGroup.id) ? (
+                          <ChevronUp className="h-3 w-3" />
+                        ) : (
+                          <ChevronDown className="h-3 w-3" />
+                        )}
+                      </button>
+                    )}
+                  </div>
+                )}
 
                 {/* Task Analysis Section - Show when task analysis is expanded */}
                 {expandedTaskAnalysis.has(taskGroup.id) &&
@@ -1083,7 +1115,17 @@ const ConsistentUnifiedCard = memo(function ConsistentUnifiedCard({
                         >
                           <div className="flex flex-row items-center justify-between text-xs">
                             <div className="flex flex-row items-center gap-1">
-                              <span className="font-mono text-xs">{item.id}</span>
+                              <span className="font-mono text-xs">
+                                {(() => {
+                                  // For multiple trials, show as "Trial 1:", "Trial 2:", etc.
+                                  if (taskGroup.items.length > 1) {
+                                    const trialMatch = item.id.match(/_run_(\d+)$/);
+                                    return trialMatch ? `Trial ${trialMatch[1]}:` : item.id;
+                                  }
+                                  // For single trial, don't show the item ID at all (already shown in header)
+                                  return null;
+                                })()}
+                              </span>
 
                               {/* Consistent status badge */}
                               <StatusBadge
