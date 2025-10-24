@@ -58,6 +58,7 @@ function TaskCell({
     <Card
       className={`cursor-pointer transition-all duration-200 hover:shadow-md ${isSelected ? 'bg-excelgreen/5 ring-excelgreen ring-2' : ''}`}
       onClick={() => onSelect && onSelect(task)}
+      onDoubleClick={() => onEdit && onEdit(task)}
     >
       <CardContent className="p-2">
         <div className="mb-1 flex items-start gap-2">
