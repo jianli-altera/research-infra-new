@@ -12,7 +12,7 @@ Forcing researchers to install a not matured python package is not a good idea y
 As we learn from the researchers and get to understand the problem space and edge cases better, and
 as the rest of the infrastructure matures, we will move this to a more mature package structure.
 
-The main class is `SheetEnvBase`, which is the high-level environment for interacting with spreadsheet sessions.
+The main class is `SpreadsheetEnv`, which is the high-level environment for interacting with spreadsheet sessions.
 """
 
 import asyncio
@@ -35,6 +35,7 @@ __version__ = "0.1.0"
 DEFAULT_SESSION_URL = (
     # "https://fairies-training2--multicut-server-multicut-server.modal.run"
     "https://fairies-training2--spreadsheet-session-api-session-api.modal.run"
+    # "https://fairies-dev--spreadsheet-session-api-session-api.modal.run"
 )
 DEFAULT_AGENT_URL = (
     "https://fairies-training2--agent-proxy-agent-proxy-api.modal.run/agents"
@@ -511,7 +512,7 @@ class SheetSessionClient(BaseHTTPClient):
 # ==================== Spreadsheet Environment ====================
 
 
-class SheetEnvBase:
+class SpreadsheetEnv:
     """
     High-level environment for interacting with spreadsheet sessions.
 
@@ -986,7 +987,7 @@ class SheetEnvBase:
         benchmark_base_url: str = DEFAULT_BENCHMARK_URL,
         verification_base_url: str = DEFAULT_VERIFICATION_URL,
         bearer_token: Optional[str] = ALLOWED_BEARER_TOKEN,
-    ) -> tuple["SheetEnvBase", TaskDefinition]:
+    ) -> tuple["SpreadsheetEnv", TaskDefinition]:
         """
         Create a SpreadsheetEnv from a task ID.
 
