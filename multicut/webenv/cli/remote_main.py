@@ -105,7 +105,7 @@ def create(
 def start(
     session_id: Annotated[str, typer.Argument(help="Session ID to start")],
     tunnel_url: Annotated[str, typer.Argument(help="VM tunnel URL")],
-    input_file_uri: Annotated[
+    init_file_url: Annotated[
         str,
         typer.Option("--input-file", help="Initial file URI to load"),
     ] = "",
@@ -134,8 +134,8 @@ def start(
                 f"{tunnel_url}/sessions",
                 json={
                     "session_id": session_id,
-                    "input_file_uri": input_file_uri or "",
-                    "frontend_url": api_url,
+                    "init_file_url": init_file_url or "",
+                    "api_url": api_url,
                     "agent_url": agent_url,
                     "record_video": record_video,
                 },

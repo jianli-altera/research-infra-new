@@ -131,22 +131,35 @@ python examples/example_health_check.py
 
 ## API Endpoints
 
-### Direct Sandbox API
+### Session Management API (Bookkeeping Layer)
 
-- `POST /start_session` - Initialize a browser session with a spreadsheet
-- `POST /user_input` - Submit a user query to the agent
-- `POST /download_checkpoint` - Get the current spreadsheet state
-- `POST /stop_session` - Terminate the session
-- `GET /health` - Health check
+**Base URL**: Session API service
 
-### Session Management API
-
-- `POST /vms` - Create a new Modal VM (infrastructure only)
-- `POST /sessions` - Create a new isolated VM session (all-in-one)
-- `GET /sessions` - List all active sessions
+- `POST /sessions` - Create VM + initialize browser session (returns `tunnel_url`)
+- `GET /sessions` - List all sessions with health status
 - `GET /sessions/{session_id}` - Get session details and health status
-- `DELETE /sessions/{session_id}` - Terminate a session and clean up
+- `DELETE /sessions/{session_id}` - Terminate VM and clean up
+- `POST /vms` - Create VM only (no browser session)
 - `GET /health` - Health check
+
+### Direct Sandbox API (Runtime Layer)
+
+**Base URL**: `{tunnel_url}` (obtained from session creation)
+
+- `POST /sessions` - Initialize browser session with spreadsheet
+- `DELETE /sessions/{session_id}` - Stop browser session
+- `POST /sessions/{session_id}/user_input` - Submit user query for execution
+- `POST /sessions/{session_id}/download_checkpoint` - Download current spreadsheet state
+- `GET /sessions` - List active sessions in this sandbox
+- `GET /health` - Health check
+
+### Agent API (Code Execution)
+
+**Base URL**: `{agent_url}` (typically `{tunnel_url}/agents`)
+
+- `POST /agents/{client_id}/events` - Post execute-code events
+- `GET /agents/{tool_call_id}/exec` - Poll for execution results
+- `GET /agents/{client_id}/events` - SSE stream for events
 
 ## Package Info
 

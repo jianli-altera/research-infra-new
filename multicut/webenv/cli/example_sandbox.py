@@ -28,9 +28,8 @@ async def submit_user_query(client: httpx.AsyncClient, base_url: str, session_id
     """Submit a user query to the session"""
     print("\nSubmitting user query...")
     response = await client.post(
-        f"{base_url}/user_input",
+        f"{base_url}/sessions/{session_id}/user_input",
         json={
-            "session_id": session_id,
             "user_query": "create a fibbonaci sequence in column A for 10 numbers",
             "timeout_ms": 60000,
         },
@@ -134,8 +133,8 @@ async def create_and_start_sandbox(
                 f"{tunnel_url}/sessions",
                 json={
                     "session_id": session_id,
-                    "input_file_uri": init_file_url or "",
-                    "frontend_url": api_url,
+                    "init_file_url": init_file_url or "",
+                    "api_url": api_url,
                     "agent_url": agent_url,
                     "record_video": record_video,
                 },

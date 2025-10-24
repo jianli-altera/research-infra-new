@@ -216,9 +216,11 @@ class StartSessionRequest(BaseModel):
     # it may be a file path, such as "file:///path/to/file.xlsx"
     # it may also be a URL, such as "https://example.com/file.xlsx"
     # if it is a file path, it has to be absolute path from the root of the filesystem
-    input_file_uri: str
+    # Can be empty string if no initial file is needed
+    init_file_url: str
 
-    frontend_url: str
+    # Spreadsheet frontend URL (e.g., https://pr-sc-2442.shortcut.ai)
+    api_url: str
     # Default to localhost /agents endpoint since agent routes are in the same container
     agent_url: str = "http://localhost:8000/agents"
 
@@ -230,7 +232,6 @@ class StartSessionRequest(BaseModel):
 
 
 class UserInputRequest(BaseModel):
-    session_id: str
     user_query: str
     file_uploads: Optional[list[str]] = None
     timeout_ms: int = 600000
@@ -326,7 +327,7 @@ async def start_session(request: StartSessionRequest):
         sessions[request.session_id] = {
             "context": context,
             "page": page,
-            "frontend_url": request.frontend_url,
+            "api_url": request.api_url,
             "agent_url": request.agent_url,
             "created_at": time.time(),
             "record_video": request.record_video,
@@ -345,7 +346,7 @@ async def start_session(request: StartSessionRequest):
             "clientId": request.session_id,
             "bypassToken": "iloveshortcutai",
         }
-        benchmark_url = f"{request.frontend_url}/benchmark"
+        benchmark_url = f"{request.api_url}/benchmark"
         if query_params:
             benchmark_url += f"?{urlencode(query_params)}"
 
@@ -367,10 +368,10 @@ async def start_session(request: StartSessionRequest):
             raise Exception(f"Input file element not found after 10s: {e}")
 
         logging.info(f"Starting file upload for {request.session_id}")
-        await file_upload(page, request.input_file_uri, data_dir=data_dir)
+        await file_upload(page, request.init_file_url, data_dir=data_dir)
 
         # Check if it's a JSON file (snapshot)
-        if request.input_file_uri.lower().endswith(".json"):
+        if request.init_file_url.lower().endswith(".json"):
             try:
                 await page.wait_for_selector('text="Snapshot restored!"', timeout=10000)
                 logging.info(f"Snapshot restored for {request.session_id}")
@@ -550,20 +551,20 @@ async def download_checkpoint(session_id: str):
         raise HTTPException(status_code=500, detail=error_detail)
 
 
-@app.post("/user_input")
-async def user_input(request: UserInputRequest):
+@app.post("/sessions/{session_id}/user_input")
+async def user_input(session_id: str, request: UserInputRequest):
     """Submit a user query and execute it"""
-    if request.session_id not in sessions:
+    if session_id not in sessions:
         raise HTTPException(status_code=404, detail="Session not found")
 
-    session = sessions[request.session_id]
+    session = sessions[session_id]
     page: Page = session["page"]
 
     try:
         # Enter user query
         await enter_user_query(page, request.user_query)
         await asyncio.sleep(1)
-        logging.info(f"User query entered for {request.session_id}")
+        logging.info(f"User query entered for {session_id}")
 
         # Click run query button
         @page_retry
@@ -585,7 +586,7 @@ async def user_input(request: UserInputRequest):
         await check_for_running_query()
 
         logging.info(
-            f"Query started for {request.session_id}, waiting for completion..."
+            f"Query started for {session_id}, waiting for completion..."
         )
 
         # Wait for query completion
@@ -595,15 +596,15 @@ async def user_input(request: UserInputRequest):
 
         for attempt in range(max_completion_attempts):
             if time.time() - polling_start_time > request.timeout_ms / 1000:
-                logging.error(f"Query completion timed out for {request.session_id}")
+                logging.error(f"Query completion timed out for {session_id}")
                 return {
                     "status": "timeout",
-                    "session_id": request.session_id,
+                    "session_id": session_id,
                     "message": "Query timed out",
                 }
 
             logging.info(
-                f"Query completion detection attempt {attempt + 1}/{max_completion_attempts} for {request.session_id}..."
+                f"Query completion detection attempt {attempt + 1}/{max_completion_attempts} for {session_id}..."
             )
 
             # Create named tasks
@@ -639,17 +640,17 @@ async def user_input(request: UserInputRequest):
                 if done:
                     completed_task = done.pop()
                     logging.info(
-                        f"Query completion detected via {completed_task.get_name()} for {request.session_id}"
+                        f"Query completion detected via {completed_task.get_name()} for {session_id}"
                     )
                     return {
                         "status": "success",
-                        "session_id": request.session_id,
+                        "session_id": session_id,
                         "message": "Query completed successfully",
                     }
 
             except asyncio.TimeoutError:
                 logging.warning(
-                    f"Query completion attempt {attempt + 1} timed out for {request.session_id}"
+                    f"Query completion attempt {attempt + 1} timed out for {session_id}"
                 )
                 # Cancel both tasks on timeout
                 success_text_task.cancel()
@@ -659,15 +660,15 @@ async def user_input(request: UserInputRequest):
                     await asyncio.sleep(2)
 
         # If we've exhausted all attempts
-        logging.error(f"All query completion attempts failed for {request.session_id}")
+        logging.error(f"All query completion attempts failed for {session_id}")
         return {
             "status": "failed",
-            "session_id": request.session_id,
+            "session_id": session_id,
             "message": "Query failed to complete",
         }
 
     except Exception as e:
-        logging.error(f"Error processing user input for {request.session_id}: {e}")
+        logging.error(f"Error processing user input for {session_id}: {e}")
         raise HTTPException(status_code=500, detail=str(e))
 
 
@@ -715,6 +716,23 @@ async def health():
         "status": "healthy",
         "active_sessions": len(sessions),
         "browser_connected": browser and browser.is_connected(),
+    }
+
+
+@app.get("/sessions/{session_id}")
+async def get_session(session_id: str):
+    """Get details about a specific session"""
+    if session_id not in sessions:
+        raise HTTPException(status_code=404, detail="Session not found")
+
+    session_data = sessions[session_id]
+    return {
+        "session_id": session_id,
+        "status": session_data.get("status", "active"),
+        "created_at": session_data["created_at"],
+        "age_seconds": time.time() - session_data["created_at"],
+        "record_video": session_data.get("record_video", False),
+        "data_dir": session_data.get("data_dir"),
     }
 
 

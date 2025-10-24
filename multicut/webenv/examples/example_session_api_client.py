@@ -11,7 +11,7 @@ This demonstrates how to:
 
 import asyncio
 import os
-from typing import Optional
+import uuid
 
 import httpx
 from dotenv import load_dotenv
@@ -33,8 +33,8 @@ class SessionAPIClient:
         timeout: int = 600,
         cpu: int = 1,
         memory: int = 1024,
-        init_file_url: Optional[str] = None,
-        api_url: str = "https://pr-403.shortcut.ai",
+        init_file_url: str = "https://shortcut-longdev--benchmark-service-benchmark-api.modal.run/files/task/benchmark_20251012_030817_50f17180/task_102-20_20251011_012353_run_1/outputs/output_20251012_032808.xlsx",
+        api_url: str = "https://pr-sc-2442.shortcut.ai",
         agent_url: str = "https://longcut-xkfx.onrender.com/",
     ) -> dict:
         """Create a new session with a Modal sandbox"""
@@ -108,7 +108,7 @@ async def main():
         print("=" * 60)
         print("Note: The API will wait for the tunnel to become healthy...")
         print("This may take 10-60 seconds...")
-        session_id = "test-session-001"
+        session_id = f"test-session-{uuid.uuid4().hex[:8]}"
         session = await client.create_session(
             session_id=session_id,
             port=8000,
@@ -117,37 +117,21 @@ async def main():
             memory=1024,
         )
         print("Session created!")
-        print(f"  Session ID: {session['session_id']}")
-        print(f"  Sandbox ID: {session['sandbox_id']}")
-        print(f"  Sandbox Name: {session['sandbox_name']}")
-        print(f"  Tunnel URL: {session['tunnel_url']}")
-        print(f"  Status: {session['status']}")
-        print(f"  Is Healthy: {session.get('is_healthy', 'N/A')}")
-        print(f"  Is Running: {session.get('is_running', 'N/A')}")
-        print()
+        print("Session details:", session)
 
         # 3. Get session details
         print("=" * 60)
         print("3. Getting session details...")
         print("=" * 60)
         session_details = await client.get_session(session_id)
-        print(f"Session ID: {session_details['session_id']}")
-        print(f"Status: {session_details['status']}")
-        print(f"Is Healthy: {session_details.get('is_healthy', 'N/A')}")
-        print(f"Is Running: {session_details.get('is_running', 'N/A')}")
-        print(f"Tunnel URL: {session_details['tunnel_url']}")
-        print()
+        print("Session details:", session_details)
 
         # 4. List all sessions
         print("=" * 60)
         print("4. Listing all sessions...")
         print("=" * 60)
         all_sessions = await client.list_sessions()
-        print(f"Total sessions: {all_sessions['total']}")
-        for sess in all_sessions["sessions"]:
-            health_status = "✓" if sess.get("is_healthy") else "✗"
-            print(f"  - {sess['session_id']}: {sess['status']} {health_status}")
-        print()
+        print("All sessions:", all_sessions)
 
         # 5. Wait a bit before cleanup
         print("=" * 60)
@@ -160,7 +144,7 @@ async def main():
         print("6. Deleting session...")
         print("=" * 60)
         deleted = await client.delete_session(session_id)
-        print(f"Session deleted: {deleted['message']}")
+        print("Session deleted:", deleted)
         print()
 
         print("=" * 60)

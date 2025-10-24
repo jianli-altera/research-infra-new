@@ -34,8 +34,8 @@ async def main():
             f"{base_url}/sessions",
             json={
                 "session_id": session_id,
-                "input_file_uri": "https://shortcut-longdev--benchmark-service-benchmark-api.modal.run/files/task/benchmark_20251012_030817_50f17180/task_102-20_20251011_012353_run_1/outputs/output_20251012_032808.xlsx",
-                "frontend_url": "https://pr-sc-2442.shortcut.ai",
+                "init_file_url": "https://shortcut-longdev--benchmark-service-benchmark-api.modal.run/files/task/benchmark_20251012_030817_50f17180/task_102-20_20251011_012353_run_1/outputs/output_20251012_032808.xlsx",
+                "api_url": "https://pr-sc-2442.shortcut.ai",
                 "agent_url": "http://localhost:8000/agents",
                 "record_video": False,
             },
@@ -71,9 +71,8 @@ async def main():
         # 3. Submit a user query
         print("\nSubmitting user query...")
         response = await client.post(
-            f"{base_url}/user_input",
+            f"{base_url}/sessions/{session_id}/user_input",
             json={
-                "session_id": session_id,
                 "user_query": "Calculate the sum of column A",
                 "timeout_ms": 60000,
             },

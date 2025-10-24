@@ -485,29 +485,31 @@ class SheetSessionClient(BaseHTTPClient):
             return None
         return response.json()
 
-    async def get_checkpoint(self, session_id: str) -> bytes | None:
+    async def get_checkpoint(self, session_id: str, tunnel_url: str) -> bytes | None:
         """
         Download the current checkpoint file from the session.
         NOTE: this is only supported for spreadjs sessions.
 
         Args:
             session_id: Session identifier
+            tunnel_url: Sandbox tunnel URL for direct access (required)
 
         Returns:
             Checkpoint file bytes (Excel file)
         """
         logger.info(f"Downloading checkpoint for session {session_id}")
-        response = await self._post(f"sessions/{session_id}/download_checkpoint")
-        if not response.is_success:
-            logger.error(
-                f"Failed to download checkpoint: {response.status_code}\n{response.text}"
-            )
-            return None
-        try:
-            # NOTE: do not need to decode with base64
+
+        # Call sandbox directly via tunnel_url
+        url = f"{tunnel_url}/sessions/{session_id}/download_checkpoint"
+        logger.info(f"Calling sandbox directly at {url}")
+        async with httpx.AsyncClient(timeout=self.timeout) as client:
+            response = await client.post(url, headers=self.headers)
+            if not response.is_success:
+                logger.error(
+                    f"Failed to download checkpoint: {response.status_code}\n{response.text}"
+                )
+                return None
             return response.content
-        except Exception as e:
-            raise Exception(f"Failed to parse checkpoint: {e}")
 
 
 # ==================== Spreadsheet Environment ====================
@@ -580,6 +582,7 @@ class SpreadsheetEnv:
         # Session state
         self._session_ready = False
         self.tool_call_sequence = []
+        self.tunnel_url = None  # Sandbox URL for direct access
 
     async def close(self):
         """Close all HTTP clients"""
@@ -662,6 +665,11 @@ class SpreadsheetEnv:
             )
 
             logger.info(f"Session created: {response}")
+
+            # Store tunnel_url for direct sandbox access (download_checkpoint, etc.)
+            if "tunnel_url" in response:
+                self.tunnel_url = response["tunnel_url"]
+                logger.info(f"Tunnel URL stored: {self.tunnel_url}")
 
             # Use the agent_url returned by the session service (points directly to sandbox)
             if "agent_url" in response:
@@ -920,7 +928,10 @@ class SpreadsheetEnv:
             return await self.agent_client.get_checkpoint(checkpoint_id)
         else:
             # NOTE: this is only supported for spreadjs sessions.
-            return await self.session_client.get_checkpoint(self.session_id)
+            # Call sandbox directly using tunnel_url
+            return await self.session_client.get_checkpoint(
+                self.session_id, tunnel_url=self.tunnel_url
+            )
 
     # ==================== Verification Methods ====================
 

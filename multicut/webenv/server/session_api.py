@@ -327,8 +327,8 @@ async def create_session(request: SessionCreateRequest):
             f"{vm_data['tunnel_url']}/sessions",
             json={
                 "session_id": request.session_id,
-                "input_file_uri": request.init_file_url or "",
-                "frontend_url": request.api_url,
+                "init_file_url": request.init_file_url or "",
+                "api_url": request.api_url,
                 "agent_url": f"{vm_data['tunnel_url']}/agents",  # Use tunnel URL so frontend can reach it
                 "record_video": False,
             },
@@ -366,53 +366,6 @@ async def create_session(request: SessionCreateRequest):
         )
     except Exception as e:
         logger.error(f"Error creating session {request.session_id}: {e}")
-        raise HTTPException(status_code=500, detail=str(e))
-
-
-@session_router.post("/{session_id}/download_checkpoint")
-async def download_checkpoint(session_id: str):
-    """
-    Download the current Excel file from the session
-
-    This proxies the request to the sandbox's /download_checkpoint endpoint
-    and returns the Excel file bytes to the user.
-    """
-    if not await sessions.contains.aio(session_id):
-        raise HTTPException(status_code=404, detail=f"Session {session_id} not found")
-
-    session_data = await sessions.get.aio(session_id)
-    tunnel_url = session_data.get("tunnel_url")
-
-    if not tunnel_url:
-        raise HTTPException(
-            status_code=500, detail="Session does not have a tunnel URL"
-        )
-
-    try:
-        # Call the sandbox's POST /sessions/{session_id}/download_checkpoint endpoint
-        logger.info(f"Downloading checkpoint for session {session_id}...")
-        response = await http_client.post(
-            f"{tunnel_url}/sessions/{session_id}/download_checkpoint",
-            timeout=60.0,
-        )
-        response.raise_for_status()
-
-        # Return the Excel file bytes with proper headers
-        return Response(
-            content=response.content,
-            media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-            headers={
-                "Content-Disposition": f"attachment; filename=checkpoint_{session_id}.xlsx"
-            },
-        )
-
-    except httpx.HTTPError as e:
-        logger.error(f"HTTP error downloading checkpoint for {session_id}: {e}")
-        raise HTTPException(
-            status_code=502, detail=f"Failed to download checkpoint: {str(e)}"
-        )
-    except Exception as e:
-        logger.error(f"Error downloading checkpoint for {session_id}: {e}")
         raise HTTPException(status_code=500, detail=str(e))
 
 
