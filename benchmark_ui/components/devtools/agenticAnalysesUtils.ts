@@ -10,8 +10,6 @@ export const fetchAgenticAnalyses = async (runId: string): Promise<AgenticAnalys
     const response = await fetch(`${MODAL_API_BASE_URL}/runs/${runId}/agentic-analyses`);
     if (response.ok) {
       const data = await response.json();
-      console.log('Agentic analyses fetched:', data);
-      console.log('Agentic analyses count:', data.agentic_analyses?.length || 0);
       if (data.agentic_analyses && data.agentic_analyses.length > 0) {
         return data.agentic_analyses;
       }

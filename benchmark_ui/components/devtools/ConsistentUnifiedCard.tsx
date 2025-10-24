@@ -260,10 +260,13 @@ const ConsistentUnifiedCard = memo(function ConsistentUnifiedCard({
   onReverifyRun?: (runId: string) => void;
 }) {
   const [isDetailsOpen, setIsDetailsOpen] = useState(false);
+  const [isSummaryAnalysisOpen, setIsSummaryAnalysisOpen] = useState(false);
   const [selectedGradeRun, setSelectedGradeRun] = useState<string | null>(null);
   const [expandedProgrammaticScores, setExpandedProgrammaticScores] = useState<Set<string>>(
     new Set()
   );
+  const [expandedTraceAnalysis, setExpandedTraceAnalysis] = useState<Set<string>>(new Set());
+  const [expandedTaskAnalysis, setExpandedTaskAnalysis] = useState<Set<string>>(new Set());
   const [expandedVerifications, setExpandedVerifications] = useState<Set<string>>(new Set());
   const [expandedErrors, setExpandedErrors] = useState<Set<string>>(new Set());
   const [isLoadingFullData, setIsLoadingFullData] = useState(false);
@@ -377,6 +380,30 @@ const ConsistentUnifiedCard = memo(function ConsistentUnifiedCard({
     });
   };
 
+  const toggleTraceAnalysis = (itemId: string) => {
+    setExpandedTraceAnalysis((prev) => {
+      const next = new Set(prev);
+      if (next.has(itemId)) {
+        next.delete(itemId);
+      } else {
+        next.add(itemId);
+      }
+      return next;
+    });
+  };
+
+  const toggleTaskAnalysis = (taskId: string) => {
+    setExpandedTaskAnalysis((prev) => {
+      const next = new Set(prev);
+      if (next.has(taskId)) {
+        next.delete(taskId);
+      } else {
+        next.add(taskId);
+      }
+      return next;
+    });
+  };
+
   // Add grading-related functions
   const fetchBenchmarkGradings = async (benchmarkId: string) => {
     try {
@@ -462,7 +489,6 @@ const ConsistentUnifiedCard = memo(function ConsistentUnifiedCard({
         setGradingData((prev) => new Map(prev).set(item.id, existingGrading));
       }
     } catch (error) {
-      console.error('Error loading grading data:', error);
       console.error('Error loading grading data:', error);
     } finally {
       setLoadingGrading(false);
@@ -571,7 +597,6 @@ const ConsistentUnifiedCard = memo(function ConsistentUnifiedCard({
 
       if (response.ok) {
         const result = await response.json();
-        console.log('Benchmark cancelled successfully:', result);
 
         // Refresh the run data by triggering a parent refresh
         // This will cause the component to re-render with updated data
@@ -858,13 +883,73 @@ const ConsistentUnifiedCard = memo(function ConsistentUnifiedCard({
                 label="Avg Score"
               />
             )}
+            <button
+              onClick={() => setIsSummaryAnalysisOpen(!isSummaryAnalysisOpen)}
+              className="ml-2 flex items-center gap-1 rounded bg-blue-100 px-2 py-1 text-xs font-medium text-blue-800 transition-opacity hover:opacity-80"
+            >
+              Summary Analysis
+              {isSummaryAnalysisOpen ? (
+                <ChevronUp className="h-3 w-3" />
+              ) : (
+                <ChevronDown className="h-3 w-3" />
+              )}
+            </button>
           </div>
+
+          {/* Summary Analysis Section */}
+          {isSummaryAnalysisOpen &&
+            (() => {
+              // Find summary analysis - look for task_id that is null (summary) or contains "summary"
+              const summaryAnalysis = agenticAnalyses.find(
+                (a) =>
+                  a.task_id === null ||
+                  a.task_id === 'summary' ||
+                  a.task_id === run.id ||
+                  (a.task_id && a.task_id.toLowerCase().includes('summary'))
+              );
+
+              if (summaryAnalysis) {
+                return (
+                  <div className="mb-2 rounded border border-blue-200 bg-blue-50 p-3">
+                    <div className="mb-2 flex items-center">
+                      <span className="text-xs font-semibold text-blue-800">
+                        Run Summary Analysis
+                      </span>
+                    </div>
+                    <div className="space-y-3">
+                      <div className="rounded border border-blue-100 bg-white p-3">
+                        <div className="mb-2 flex items-center justify-between">
+                          <span className="text-xs text-gray-500">Run: {run.id || 'Unknown'}</span>
+                          <span className="text-xs text-gray-500">
+                            {summaryAnalysis.created_at
+                              ? new Date(summaryAnalysis.created_at).toLocaleString()
+                              : 'N/A'}
+                          </span>
+                        </div>
+                        <div className="prose prose-sm max-h-64 max-w-none overflow-y-auto text-xs text-gray-700">
+                          <ReactMarkdown remarkPlugins={[remarkGfm]}>
+                            {summaryAnalysis.analysis || 'No analysis available'}
+                          </ReactMarkdown>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                );
+              }
+
+              return (
+                <div className="mb-2 rounded border border-gray-200 bg-gray-50 p-4 text-center">
+                  <div className="text-sm text-gray-500">
+                    No summary analysis available for this run.
+                  </div>
+                </div>
+              );
+            })()}
 
           {/* Error display */}
           {loadError && (
             <div className="mb-2 rounded border border-red-200 bg-red-50 p-3">
               <div className="flex items-center gap-2">
-                <span className="text-sm font-medium text-red-600">⚠️ Error Loading Details</span>
                 <span className="text-sm font-medium text-red-600">⚠️ Error Loading Details</span>
               </div>
               <div className="mt-1 text-xs text-red-700">{loadError}</div>
@@ -899,14 +984,76 @@ const ConsistentUnifiedCard = memo(function ConsistentUnifiedCard({
                       ({taskGroup.total_items} tasks total - click "View Details" to load)
                     </span>
                   )}
+                  {taskGroup.id !== 'summary' && (
+                    <button
+                      onClick={() => toggleTaskAnalysis(taskGroup.id)}
+                      className="ml-2 flex items-center gap-1 rounded bg-green-100 px-2 py-1 text-xs font-medium text-green-800 transition-opacity hover:opacity-80"
+                    >
+                      Task Analysis
+                      {expandedTaskAnalysis.has(taskGroup.id) ? (
+                        <ChevronUp className="h-3 w-3" />
+                      ) : (
+                        <ChevronDown className="h-3 w-3" />
+                      )}
+                    </button>
+                  )}
                 </div>
+
+                {/* Task Analysis Section - Show when task analysis is expanded */}
+                {expandedTaskAnalysis.has(taskGroup.id) &&
+                  (() => {
+                    // Find task-level analyses (where trace_ids is null or empty)
+                    const taskAnalysis = agenticAnalyses.find(
+                      (a) =>
+                        a.task_id === taskGroup.id && (!a.trace_ids || a.trace_ids.length === 0)
+                    );
+
+                    if (taskAnalysis) {
+                      return (
+                        <div className="mt-2 ml-3 rounded border border-green-200 bg-green-50 p-3">
+                          <div className="mb-2 flex items-center">
+                            <span className="text-xs font-semibold text-green-800">
+                              Task-Level Analysis
+                            </span>
+                          </div>
+                          <div className="space-y-3">
+                            <div className="rounded border border-green-100 bg-white p-3">
+                              <div className="mb-2 flex items-center justify-between">
+                                <span className="text-xs text-gray-500">
+                                  Task: {taskAnalysis.task_id || 'Unknown'}
+                                </span>
+                                <span className="text-xs text-gray-500">
+                                  {taskAnalysis.created_at
+                                    ? new Date(taskAnalysis.created_at).toLocaleString()
+                                    : 'N/A'}
+                                </span>
+                              </div>
+                              <div className="prose prose-sm max-h-64 max-w-none overflow-y-auto text-xs text-gray-700">
+                                <ReactMarkdown remarkPlugins={[remarkGfm]}>
+                                  {taskAnalysis.analysis || 'No analysis available'}
+                                </ReactMarkdown>
+                              </div>
+                            </div>
+                          </div>
+                        </div>
+                      );
+                    }
+                    return (
+                      <div className="mt-2 ml-3 rounded border border-gray-200 bg-gray-50 p-4 text-center">
+                        <div className="text-sm text-gray-500">
+                          No task-level analysis available for this task.
+                        </div>
+                      </div>
+                    );
+                  })()}
+
                 <div className="space-y-0">
                   {taskGroup.items.length === 0 && taskGroup.id === 'summary' ? (
                     <div className="text-xs text-gray-500 italic">
                       Task details will be loaded when you click "View Details"
                     </div>
                   ) : (
-                    taskGroup.items.map((item) => {
+                    taskGroup.items.map((item, itemIndex) => {
                       // Calculate average score for this item consistently (only valid scores)
                       const itemScores: number[] = [];
                       if (item.verifications) {
@@ -1030,6 +1177,17 @@ const ConsistentUnifiedCard = memo(function ConsistentUnifiedCard({
                                         >
                                           Details
                                           {expandedProgrammaticScores.has(item.id) ? (
+                                            <ChevronUp className="h-3 w-3" />
+                                          ) : (
+                                            <ChevronDown className="h-3 w-3" />
+                                          )}
+                                        </button>
+                                        <button
+                                          onClick={() => toggleTraceAnalysis(item.id)}
+                                          className="ml-2 flex items-center gap-1 rounded bg-purple-100 px-2 py-1 text-xs font-medium text-purple-800 transition-opacity hover:opacity-80"
+                                        >
+                                          Trace Analysis
+                                          {expandedTraceAnalysis.has(item.id) ? (
                                             <ChevronUp className="h-3 w-3" />
                                           ) : (
                                             <ChevronDown className="h-3 w-3" />
@@ -1226,16 +1384,6 @@ const ConsistentUnifiedCard = memo(function ConsistentUnifiedCard({
                                   ))}
                                 </div>
                               </div>
-                            )}
-
-                          {/* Agentic Analysis Section - Show when programmatic scores are expanded */}
-                          {agenticAnalyses.length > 0 &&
-                            expandedProgrammaticScores.has(item.id) &&
-                            hasValidItemVerifications(item, programmaticScores, taskGroup.id) && (
-                              <AgenticAnalysisDisplay
-                                analyses={agenticAnalyses}
-                                taskId={taskGroup.id}
-                              />
                             )}
 
                           {/* Consistent expanded sections - All Verification Details (only for Shortcut runs) */}
@@ -1732,6 +1880,31 @@ const ConsistentUnifiedCard = memo(function ConsistentUnifiedCard({
                                 </div>
                               </div>
                             )}
+
+                          {/* Trace Analysis Section - Show when trace analysis is expanded */}
+                          {expandedTraceAnalysis.has(item.id) && agenticAnalyses.length > 0 && (
+                            <div className="mt-3 ml-6">
+                              <AgenticAnalysisDisplay
+                                analyses={agenticAnalyses}
+                                taskId={taskGroup.id}
+                                runIndex={(() => {
+                                  // Extract run number from item.id (e.g., "LBO_120min_run_1" -> 1)
+                                  // Convert from 1-indexed to 0-indexed for array access
+                                  const trialMatch = item.id.match(/_run_(\d+)$/);
+                                  return trialMatch ? parseInt(trialMatch[1]) - 1 : itemIndex;
+                                })()}
+                              />
+                            </div>
+                          )}
+
+                          {/* Show message when trace analysis is expanded but no analyses available */}
+                          {expandedTraceAnalysis.has(item.id) && agenticAnalyses.length === 0 && (
+                            <div className="mt-3 ml-6 rounded border border-gray-200 bg-gray-50 p-4 text-center">
+                              <div className="text-sm text-gray-500">
+                                No trace analyses available for this run.
+                              </div>
+                            </div>
+                          )}
 
                           {/* Consistent Grading Form */}
                           {selectedGradeRun === item.id && (
