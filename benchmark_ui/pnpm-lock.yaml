@@ -85,6 +85,9 @@ importers:
       next:
         specifier: 15.5.3
         version: 15.5.3(@opentelemetry/api@1.9.0)(react-dom@19.2.0(react@19.2.0))(react@19.2.0)
+      p-limit:
+        specifier: ^7.2.0
+        version: 7.2.0
       pg:
         specifier: ^8.16.3
         version: 8.16.3
@@ -2354,6 +2357,13 @@ packages:
       }
     engines: { node: '>=0.10.0' }
 
+  p-limit@7.2.0:
+    resolution:
+      {
+        integrity: sha512-ATHLtwoTNDloHRFFxFJdHnG6n2WUeFjaR8XQMFdKIv0xkXjrER8/iG9iu265jOM95zXHAfv9oTkqhrfbIzosrQ==
+      }
+    engines: { node: '>=20' }
+
   parse-entities@4.0.2:
     resolution:
       {
@@ -2975,6 +2985,13 @@ packages:
         integrity: sha512-YgvUTfwqyc7UXVMrB+SImsVYSmTS8X/tSrtdNZMImM+n7+QTriRXyXim0mBrTXNeqzVF0KWGgHPeiyViFFrNDw==
       }
     engines: { node: '>=18' }
+
+  yocto-queue@1.2.1:
+    resolution:
+      {
+        integrity: sha512-AyeEbWOu/TAXdxlV9wmGcR0+yh2j3vYPGOECcIj2S7MkrLyC7ne+oye2BKTItt0ii2PHk4cDy+95+LshzbXnGg==
+      }
+    engines: { node: '>=12.20' }
 
   zod@3.25.76:
     resolution:
@@ -4509,6 +4526,10 @@ snapshots:
 
   object-assign@4.1.1: {}
 
+  p-limit@7.2.0:
+    dependencies:
+      yocto-queue: 1.2.1
+
   parse-entities@4.0.2:
     dependencies:
       '@types/unist': 2.0.11
@@ -4910,6 +4931,8 @@ snapshots:
   xtend@4.0.2: {}
 
   yallist@5.0.0: {}
+
+  yocto-queue@1.2.1: {}
 
   zod@3.25.76: {}
 

@@ -2,6 +2,7 @@
 
 import { MODAL_API_BASE_URL } from '@/components/devtools/benchmark-types';
 import { Badge } from '@/components/ui/badge';
+import { BatchOperationProgress } from '@/components/ui/BatchOperationProgress';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -404,6 +405,16 @@ export function BatchTagEditDialog({
               </div>
             </div>
           </div>
+        )}
+
+        {/* Progress Display */}
+        {batchTagEdit.loading && batchTagEdit.progress.total > 0 && (
+          <BatchOperationProgress
+            completed={batchTagEdit.progress.completed}
+            total={batchTagEdit.progress.total}
+            successCount={batchTagEdit.progress.successCount}
+            errorCount={batchTagEdit.progress.errorCount}
+          />
         )}
 
         <DialogFooter className="border-t border-slate-200 pt-4">

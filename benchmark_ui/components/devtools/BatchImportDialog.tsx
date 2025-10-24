@@ -215,62 +215,78 @@ export function BatchImportDialog({
     setLoading(true);
     setUploadProgress({ current: 0, total: testCases.length, taskId: '' });
 
-    const results = [];
     try {
-      for (let i = 0; i < testCases.length; i++) {
-        const testCase = testCases[i];
-        const formData = new FormData();
-        formData.append('task_id', testCase.taskId);
-        formData.append('user_query', testCase.userQuery);
+      // Use batch processor for parallel uploads with controlled concurrency
+      const { createBatchProcessor } = await import('@/lib/utils/batchProcessor');
 
-        if (testCase.initialFile) {
-          formData.append('initial_file', testCase.initialFile);
-        }
+      const result = await createBatchProcessor({
+        items: testCases,
+        concurrency: 5, // Limit concurrent uploads to avoid server overload
+        processor: async (testCase) => {
+          const formData = new FormData();
+          formData.append('task_id', testCase.taskId);
+          formData.append('user_query', testCase.userQuery);
 
-        testCase.supplementaryFiles.forEach((file) => {
-          formData.append('supplementary_files', file);
-        });
+          if (testCase.initialFile) {
+            formData.append('initial_file', testCase.initialFile);
+          }
 
-        if (testCase.goldenFile) {
-          formData.append('golden_file', testCase.goldenFile);
-        }
+          testCase.supplementaryFiles.forEach((file) => {
+            formData.append('supplementary_files', file);
+          });
 
-        if (testCase.goldenQuery) {
-          formData.append('golden_query', testCase.goldenQuery);
-        }
+          if (testCase.goldenFile) {
+            formData.append('golden_file', testCase.goldenFile);
+          }
 
-        // Add test-specific tags plus common tags
-        const allTags = [...testCase.tags, ...commonTags];
-        allTags.forEach((tag) => {
-          formData.append('tags', tag);
-        });
+          if (testCase.goldenQuery) {
+            formData.append('golden_query', testCase.goldenQuery);
+          }
 
-        setUploadProgress({
-          current: i + 1,
-          total: testCases.length,
-          taskId: testCase.taskId
-        });
+          // Add test-specific tags plus common tags
+          const allTags = [...testCase.tags, ...commonTags];
+          allTags.forEach((tag) => {
+            formData.append('tags', tag);
+          });
 
-        try {
           // Use onSave for consistency with CreateTestDialog
           await onSave(formData);
-          results.push({ taskId: testCase.taskId, success: true });
-        } catch (error) {
-          results.push({
-            taskId: testCase.taskId,
-            success: false,
-            error: error instanceof Error ? error.message : String(error)
+          return { taskId: testCase.taskId };
+        },
+        onItemStart: (testCase, index) => {
+          setUploadProgress((prev) => ({
+            ...prev,
+            taskId: testCase.taskId
+          }));
+        },
+        onProgress: (completed, total) => {
+          setUploadProgress({
+            current: completed,
+            total,
+            taskId: '' // Don't overwrite the taskId set by onItemStart
           });
         }
-      }
+      });
 
       // Show summary
-      const successful = results.filter((r) => r.success).length;
-      const failed = results.filter((r) => !r.success).length;
+      const successful = result.successCount;
+      const failed = result.errorCount;
 
       let message = `Batch import complete: ${successful} succeeded`;
       if (failed > 0) {
         message += `, ${failed} failed`;
+
+        // Show detailed error info
+        const errorDetails = result.results
+          .filter((r) => r && !r.success)
+          .map((r) => {
+            const testCase = testCases[r.index];
+            const taskId = testCase?.taskId || `Unknown (index ${r.index})`;
+            const errorMessage = r.error?.message || 'Unknown error';
+            return `${taskId}: ${errorMessage}`;
+          })
+          .join('\n');
+        message += `\n\nFailed tasks:\n${errorDetails}`;
       }
       alert(message);
 

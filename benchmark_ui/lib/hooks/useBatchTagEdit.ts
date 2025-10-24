@@ -23,6 +23,17 @@ export function useBatchTagEdit({ open, selectedTaskIds, apiUrl }: UseBatchTagEd
   const [operation, setOperation] = useState<TagOperation>('add');
   const [error, setError] = useState<string | null>(null);
   const [warnings, setWarnings] = useState<string[]>([]);
+  const [progress, setProgress] = useState<{
+    completed: number;
+    total: number;
+    successCount: number;
+    errorCount: number;
+  }>({
+    completed: 0,
+    total: 0,
+    successCount: 0,
+    errorCount: 0
+  });
 
   // Add tags state
   const [addTagInput, setAddTagInput] = useState('');
@@ -51,6 +62,7 @@ export function useBatchTagEdit({ open, selectedTaskIds, apiUrl }: UseBatchTagEd
     setOperation('add');
     setError(null);
     setWarnings([]);
+    setProgress({ completed: 0, total: 0, successCount: 0, errorCount: 0 });
   }, []);
 
   // Fetch existing tags from selected tasks
@@ -355,34 +367,121 @@ export function useBatchTagEdit({ open, selectedTaskIds, apiUrl }: UseBatchTagEd
         });
       }
 
-      const updatedTasks = [];
-
-      for (const taskId of selectedTaskIds) {
+      // Get only the tasks that will actually be affected
+      const affectedTaskIds = selectedTaskIds.filter((taskId) => {
         const task = tasksCache.get(taskId);
-        if (!task) continue;
+        if (!task) return false;
 
         const currentTags = task.tags || [];
-        const newTags = applyTagOperations(currentTags, operations);
+        let willBeModified = false;
 
-        const response = await fetch(`${apiUrl}/set-test-tags/${taskId}`, {
-          method: 'PUT',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ tags: newTags })
-        });
-
-        if (!response.ok) {
-          const errorText = await response.text();
-          throw new Error(errorText || `Failed to update tags for task ${taskId}`);
+        if (operation === 'add' && tagsToAdd.length > 0) {
+          willBeModified = tagsToAdd.some((tag) => !currentTags.includes(tag));
+        } else if (operation === 'replace' && replaceFrom.trim() && replaceTo.trim()) {
+          willBeModified = currentTags.includes(replaceFrom.trim());
+        } else if (operation === 'remove' && tagsToRemove.length > 0) {
+          willBeModified = tagsToRemove.some((tag) => currentTags.includes(tag));
         }
 
-        const updatedTaskResponse = await fetch(`${apiUrl}/tests/${taskId}`);
-        if (updatedTaskResponse.ok) {
-          const updatedTask = await updatedTaskResponse.json();
-          updatedTasks.push(updatedTask);
+        return willBeModified;
+      });
+
+      // Reset progress with the correct total (affected tasks only)
+      setProgress({ completed: 0, total: affectedTaskIds.length, successCount: 0, errorCount: 0 });
+
+      // Use batch processor for parallel execution
+      const { createBatchProcessor } = await import('@/lib/utils/batchProcessor');
+
+      // Track progress state locally to avoid race conditions
+      let localSuccessCount = 0;
+      let localErrorCount = 0;
+
+      const result = await createBatchProcessor({
+        items: affectedTaskIds,
+        concurrency: 10, // Allow 10 concurrent tag updates
+        processor: async (taskId) => {
+          const task = tasksCache.get(taskId);
+          if (!task) {
+            throw new Error(`Task ${taskId} not found in cache`);
+          }
+
+          const currentTags = task.tags || [];
+          const newTags = applyTagOperations(currentTags, operations);
+
+          // Update tags
+          const response = await fetch(`${apiUrl}/set-test-tags/${taskId}`, {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ tags: newTags })
+          });
+
+          if (!response.ok) {
+            const errorText = await response.text();
+            throw new Error(errorText || `Failed to update tags for task ${taskId}`);
+          }
+
+          // Fetch updated task
+          const updatedTaskResponse = await fetch(`${apiUrl}/tests/${taskId}`);
+          if (!updatedTaskResponse.ok) {
+            throw new Error(`Failed to fetch updated task ${taskId}`);
+          }
+
+          return await updatedTaskResponse.json();
+        },
+        onItemComplete: () => {
+          localSuccessCount++;
+          // Update progress state atomically after each completion
+          setProgress((prev) => ({
+            ...prev,
+            successCount: localSuccessCount,
+            errorCount: localErrorCount
+          }));
+        },
+        onItemError: () => {
+          localErrorCount++;
+          // Update progress state atomically after each error
+          setProgress((prev) => ({
+            ...prev,
+            successCount: localSuccessCount,
+            errorCount: localErrorCount
+          }));
+        },
+        onProgress: (completed, total) => {
+          // Update only the completed count, preserving success/error counts
+          setProgress((prev) => ({
+            ...prev,
+            completed,
+            total
+          }));
         }
+      });
+
+      // Collect successful updates
+      const updatedTasks = result.results.filter((r) => r && r.success).map((r) => r.data);
+
+      // Report errors if any
+      if (result.errorCount > 0) {
+        const errorMessages = result.results
+          .filter((r) => r && !r.success)
+          .map((r) => {
+            const taskId = affectedTaskIds[r.index] || `Unknown (index ${r.index})`;
+            const errorMessage = r.error?.message || 'Unknown error';
+            return `Task ${taskId}: ${errorMessage}`;
+          })
+          .join('\n');
+
+        setError(
+          `Updated ${result.successCount} task(s) successfully, but ${result.errorCount} failed:\n${errorMessages}`
+        );
       }
 
-      return { success: true, updatedTasks };
+      return {
+        success: result.errorCount === 0,
+        updatedTasks,
+        successCount: result.successCount,
+        errorCount: result.errorCount,
+        totalProcessed: affectedTaskIds.length
+      };
     } catch (error) {
       console.error('Error updating tags:', error);
       setError(error instanceof Error ? error.message : 'Failed to update tags');
@@ -439,6 +538,7 @@ export function useBatchTagEdit({ open, selectedTaskIds, apiUrl }: UseBatchTagEd
     setError,
     warnings,
     setWarnings,
+    progress,
 
     // Add tags
     addTagInput,
