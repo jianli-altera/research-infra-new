@@ -297,6 +297,7 @@ class AgentClient(BaseHTTPClient):
         tool_call_id: str,
         session_id: str,
         description: str = "Execute code",
+        timeout: int = 300,
     ) -> ClientToolResult:
         """
         Execute code via the agent.
@@ -306,6 +307,7 @@ class AgentClient(BaseHTTPClient):
             tool_call_id: Unique tool call identifier
             session_id: Session identifier
             description: Optional description
+            timeout: Maximum time to wait for result in seconds (default: 300)
 
         Returns:
             ClientToolResult with execution results
@@ -324,7 +326,7 @@ class AgentClient(BaseHTTPClient):
 
         # Wait for result
         try:
-            result = await self._get_tool_result(tool_call_id, timeout=300)
+            result = await self._get_tool_result(tool_call_id, timeout=timeout)
         except Exception as e:
             logger.error(f"Code execution failed: {e}")
             result = ClientToolResult(
@@ -339,9 +341,16 @@ class AgentClient(BaseHTTPClient):
         return result
 
     async def restore_checkpoint(
-        self, tool_call_id: str, checkpoint_id: str, session_id: str
+        self, tool_call_id: str, checkpoint_id: str, session_id: str, timeout: int = 300
     ) -> ClientToolResult:
-        """Restore a checkpoint"""
+        """Restore a checkpoint
+
+        Args:
+            tool_call_id: Unique tool call identifier
+            checkpoint_id: Checkpoint identifier to restore
+            session_id: Session identifier
+            timeout: Maximum time to wait for result in seconds (default: 300)
+        """
         logger.info(
             f"A new tool call {tool_call_id} is created to restore checkpoint {checkpoint_id}"
         )
@@ -352,7 +361,7 @@ class AgentClient(BaseHTTPClient):
         )
         # Wait for result
         try:
-            result = await self._get_tool_result(tool_call_id, timeout=300)
+            result = await self._get_tool_result(tool_call_id, timeout=timeout)
         except Exception as e:
             logger.error(f"Code execution failed: {e}")
             result = ClientToolResult(
@@ -369,18 +378,64 @@ class AgentClient(BaseHTTPClient):
     async def _get_tool_result(
         self, tool_call_id: str, timeout: int = 300
     ) -> ClientToolResult:
-        """Wait for and get a tool execution result"""
+        """Wait for and get a tool execution result using short polling"""
         logger.info(f"Getting tool result for {tool_call_id}")
 
         url = f"{self.base_url}/{tool_call_id}/exec"
-        response = await self.client.get(
-            url,
-            params={"timeout": timeout},
-            headers=self.headers,
-            timeout=timeout + 5,
-        )
-        response.raise_for_status()
-        return ClientToolResult(**response.json())
+        poll_interval = 1.0  # Poll every 1 second
+        # Request timeout needs to account for:
+        # 1. Server-side polling/waiting time
+        # 2. Serialization of potentially large artifacts (checkpoints)
+        # 3. Network transmission time
+        request_timeout = 10.0
+        start_time = time.time()
+
+        while True:
+            elapsed = time.time() - start_time
+            if elapsed >= timeout:
+                raise Exception(
+                    f"Timeout waiting for code after {elapsed:.1f}s, may make code execution smaller and faster"
+                )
+
+            # Calculate remaining time for this request
+            remaining = timeout - elapsed
+            current_request_timeout = min(request_timeout, remaining)
+
+            try:
+                # Make request with short timeout
+                response = await self.client.get(
+                    url,
+                    params={"timeout": int(current_request_timeout)},
+                    headers=self.headers,
+                    # Add extra buffer for network latency and potential delays
+                    timeout=current_request_timeout + 30.0,
+                )
+
+                if response.is_success:
+                    logger.info(
+                        f"Result received for tool call ID: {tool_call_id} after {elapsed:.1f}s"
+                    )
+                    return ClientToolResult(**response.json())
+                elif response.status_code == 408:
+                    # Timeout from server, retry
+                    logger.debug(
+                        f"Server timeout for {tool_call_id}, retrying... (elapsed: {elapsed:.1f}s)"
+                    )
+                else:
+                    # Other error, raise it
+                    response.raise_for_status()
+
+            except httpx.TimeoutException:
+                # HTTP timeout, retry
+                logger.debug(
+                    f"HTTP timeout for {tool_call_id}, retrying... (elapsed: {elapsed:.1f}s)"
+                )
+            except Exception as e:
+                logger.error(f"Error getting tool result: {e}")
+                raise Exception(f"Error getting tool result: {e}")
+
+            # Wait before next poll
+            await asyncio.sleep(poll_interval)
 
     async def post_custom_event(
         self, client_id: str, event_name: str, event_data: Dict[str, Any]
@@ -561,7 +616,8 @@ class SpreadsheetEnv:
         self.session_client = SheetSessionClient(
             base_url=session_base_url,
             bearer_token=bearer_token,
-            timeout=max(timeout_seconds, 180),  # At least 180 seconds for session creation
+            # At least 180 seconds for session creation
+            timeout=max(timeout_seconds, 180),
         )
         self.agent_client = AgentClient(
             base_url=agent_base_url,
@@ -878,7 +934,7 @@ class SpreadsheetEnv:
     # ==================== Agent Methods ====================
 
     async def execute_code(
-        self, code: str, description: str = "Execute code"
+        self, code: str, description: str = "Execute code", timeout: int = 300
     ) -> ClientToolResult:
         """
         Execute JavaScript code on the spreadsheet.
@@ -886,6 +942,7 @@ class SpreadsheetEnv:
         Args:
             code: JavaScript code to execute
             description: Optional description
+            timeout: Maximum time to wait for result in seconds (default: 300)
 
         Returns:
             ClientToolResult with execution results
@@ -897,6 +954,7 @@ class SpreadsheetEnv:
             tool_call_id=tool_call_id,
             session_id=self.session_id,
             description=description,
+            timeout=timeout,
         )
 
     async def restore_checkpoint(self, checkpoint_id: str):
