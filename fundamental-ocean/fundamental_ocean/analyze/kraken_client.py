@@ -281,8 +281,13 @@ class KrakenAgentClient:
             logger.error(error_msg)
             return error_msg
 
-    def _call_llm_for_analysis(self, prompt: str) -> str:
-        """Call Anthropic LLM to analyze and combine content."""
+    def _call_llm_for_analysis(self, prompt: str, use_caching: bool = True) -> str:
+        """Call Anthropic LLM to analyze and combine content.
+
+        Args:
+            prompt: The prompt to send to the LLM
+            use_caching: Whether to enable prompt caching (default: True)
+        """
         import anthropic
         import os
 
@@ -292,11 +297,24 @@ class KrakenAgentClient:
 
         client = anthropic.Anthropic(api_key=api_key)
 
+        # Structure the message with cache control if enabled
+        if use_caching:
+            # Enable prompt caching by marking the prompt content
+            message_content = [
+                {
+                    "type": "text",
+                    "text": prompt,
+                    "cache_control": {"type": "ephemeral"}
+                }
+            ]
+        else:
+            message_content = prompt
+
         response = client.messages.create(
             model=self.model_name,
             max_tokens=4000,
             temperature=0.1,
-            messages=[{"role": "user", "content": prompt}]
+            messages=[{"role": "user", "content": message_content}]
         )
         return response.content[0].text
 

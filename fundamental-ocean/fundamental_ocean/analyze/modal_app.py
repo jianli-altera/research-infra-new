@@ -3,6 +3,7 @@ from __future__ import annotations
 import traceback
 
 import modal
+import os
 from langsmith import traceable
 
 from fundamental_ocean.analyze.kraken_agent import KrakenAgent

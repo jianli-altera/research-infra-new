@@ -5,6 +5,9 @@ Constants for Kraken Agent analysis system.
 # Error prefix to distinguish Kraken system errors from analysis content
 KRAKEN_ERROR_PREFIX = "[KRAKEN ERROR]"
 
+# Enable prompt caching for cost optimization
+ENABLE_PROMPT_CACHING = True
+
 TRACE_COMBINATION_PROMPT = """
 You are analyzing multiple execution traces for a single task. Below are individual trace analyses for task in benchmark run {benchmark_run_id}.
 
@@ -164,3 +167,20 @@ Begin!
 Question: {input}
 Thought: {agent_scratchpad}
 """
+
+
+def get_kraken_system_prompt_for_agent():
+    """
+    Get the Kraken system prompt with cache control for create_agent.
+
+    Returns:
+        List with cache_control marker if ENABLE_PROMPT_CACHING is True,
+        otherwise returns plain string.
+    """
+    if ENABLE_PROMPT_CACHING:
+        return [{
+            "type": "text",
+            "text": KRAKEN_SYSTEM_PROMPT,
+            "cache_control": {"type": "ephemeral"}
+        }]
+    return KRAKEN_SYSTEM_PROMPT

@@ -18,7 +18,10 @@ from fundamental_ocean.analyze.agent_tools import (
     get_file_tool,
     query_excel_tool,
 )
-from fundamental_ocean.analyze.constants import KRAKEN_SYSTEM_PROMPT, KRAKEN_ERROR_PREFIX
+from fundamental_ocean.analyze.constants import (
+    KRAKEN_ERROR_PREFIX,
+    get_kraken_system_prompt_for_agent,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -32,12 +35,14 @@ class KrakenAgent:
     """
 
     def __init__(self, model_name: str = "claude-sonnet-4-5-20250929"):
-        """Initialize the Kraken agent."""
+        """Initialize the Kraken agent with prompt caching support."""
         self.model_name = model_name
+
+        # Configure ChatAnthropic
         self.llm = ChatAnthropic(
             model=model_name,
             temperature=0.1,
-            max_tokens=4000
+            max_tokens=4000,
         )
 
         # Define the tools list
@@ -45,13 +50,17 @@ class KrakenAgent:
 
         # Configure agent with high recursion limit to allow complex traces
         # Note: LangGraph may still have internal limits, so we handle recursion errors gracefully in analyze()
+        #
+        # Prompt caching: Despite type hints, create_agent accepts list[dict] for system_prompt
+        # which enables Anthropic's cache_control structure. This reduces costs by ~90% on
+        # repeated requests within 5 minutes by caching the system prompt.
         self.agent = create_agent(
             model=self.llm,
             tools=self.tools,
-            system_prompt=KRAKEN_SYSTEM_PROMPT,
+            system_prompt=get_kraken_system_prompt_for_agent(),
         ).with_config({"recursion_limit": 100})
 
-        logger.info(f"KrakenAgent initialized with model: {model_name}")
+        logger.info(f"KrakenAgent initialized with model: {model_name} (prompt caching enabled)")
 
     def _extract_result(self, result: Union[Dict[str, Any], Any]) -> str:
         """
