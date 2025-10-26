@@ -171,10 +171,10 @@ class TestSessionAPIMetadataIntegration:
         assert session_data["session_id"] == session_id
         assert session_data["status"] == "active"
         assert session_data["api_url"] == TEST_API_URL
-        # agent_url now points to sandbox's /agents endpoint (unified architecture)
-        assert session_data["agent_url"] == f"{TEST_TUNNEL_URL}/agents"
-        # Original requested agent_url is preserved for reference
-        assert session_data["requested_agent_url"] == TEST_AGENT_URL
+        # With proxy mode (default), agent_url is the client's provided URL
+        assert session_data["agent_url"] == TEST_AGENT_URL
+        # use_proxy defaults to True
+        assert session_data["use_proxy"] is True
         assert "created_at" in session_data
         assert "vm_id" in session_data
 

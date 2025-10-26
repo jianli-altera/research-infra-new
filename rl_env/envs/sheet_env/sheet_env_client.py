@@ -488,19 +488,30 @@ class SheetSessionClient(BaseHTTPClient):
         vm_id: Optional[str] = None,
         api_url: str = DEFAULT_API_URL,
         agent_url: str = DEFAULT_AGENT_URL,
+        use_proxy: bool = True,
     ) -> Dict[str, Any]:
         """Create a new spreadsheet session
+
+        Args:
+            session_id: Session identifier
+            spreadsheet_type: Type of spreadsheet (spreadjs, excel, etc.)
+            init_file_url: Optional initial file URL
+            vm_id: Optional VM ID to reuse
+            api_url: Spreadsheet API URL
+            agent_url: Agent URL (ignored when use_proxy=True)
+            use_proxy: If True, use session_api proxy URLs. If False, use direct tunnel URLs.
 
         Raises:
             Exception: If the session creation fails
         """
-        logger.info(f"Creating session {session_id}")
+        logger.info(f"Creating session {session_id} (use_proxy={use_proxy})")
 
         payload = {
             "session_id": session_id,
             "spreadsheet_type": spreadsheet_type,
             "api_url": api_url,
             "agent_url": agent_url,
+            "use_proxy": use_proxy,
         }
         if vm_id:
             payload["vm_id"] = vm_id
@@ -540,31 +551,46 @@ class SheetSessionClient(BaseHTTPClient):
             return None
         return response.json()
 
-    async def get_checkpoint(self, session_id: str, tunnel_url: str) -> bytes | None:
+    async def get_checkpoint(self, session_id: str, use_proxy: bool = True) -> bytes | None:
         """
         Download the current checkpoint file from the session.
         NOTE: this is only supported for spreadjs sessions.
 
         Args:
             session_id: Session identifier
-            tunnel_url: Sandbox tunnel URL for direct access (required)
+            use_proxy: If True, use session_api proxy (default). If False, use direct tunnel URL.
 
         Returns:
             Checkpoint file bytes (Excel file)
         """
-        logger.info(f"Downloading checkpoint for session {session_id}")
+        logger.info(f"Downloading checkpoint for session {session_id} (use_proxy={use_proxy})")
 
-        # Call sandbox directly via tunnel_url
-        url = f"{tunnel_url}/sessions/{session_id}/download_checkpoint"
-        logger.info(f"Calling sandbox directly at {url}")
-        async with httpx.AsyncClient(timeout=self.timeout) as client:
-            response = await client.post(url, headers=self.headers)
-            if not response.is_success:
-                logger.error(
-                    f"Failed to download checkpoint: {response.status_code}\n{response.text}"
-                )
+        if use_proxy:
+            # Use proxy route through session API
+            url = f"{self.base_url}/sessions/{session_id}/download_checkpoint"
+            logger.info(f"Using session API proxy at {url}")
+            response = await self._post(url, headers=self.headers)
+        else:
+            # Fallback: Direct tunnel access
+            session = await self.get_session(session_id)
+            if not session:
+                logger.error(f"Session {session_id} not found")
                 return None
-            return response.content
+            tunnel_url = session.get("tunnel_url")
+            if not tunnel_url:
+                logger.error(f"Tunnel URL not available for session {session_id}")
+                return None
+            url = f"{tunnel_url}/sessions/{session_id}/download_checkpoint"
+            logger.info(f"Using direct tunnel URL at {url}")
+            async with httpx.AsyncClient(timeout=self.timeout) as client:
+                response = await client.post(url, headers=self.headers)
+
+        if not response.is_success:
+            logger.error(
+                f"Failed to download checkpoint: {response.status_code}\n{response.text}"
+            )
+            return None
+        return response.content
 
 
 # ==================== Spreadsheet Environment ====================
@@ -593,6 +619,7 @@ class SpreadsheetEnv:
         benchmark_base_url: str = DEFAULT_BENCHMARK_URL,
         verification_base_url: str = DEFAULT_VERIFICATION_URL,
         bearer_token: Optional[str] = ALLOWED_BEARER_TOKEN,
+        use_proxy: bool = True,
     ):
         """
         Initialize the spreadsheet environment.
@@ -606,11 +633,13 @@ class SpreadsheetEnv:
             benchmark_base_url: Base URL for benchmark service
             verification_base_url: Base URL for verification service
             bearer_token: Bearer token for authentication
+            use_proxy: If True, use session_api proxy (default). If False, use direct tunnel URLs.
         """
         self.initial_file_path = initial_file_path
         self.session_id = session_id or f"env-{uuid.uuid4().hex[:8]}"
         self.timeout_seconds = timeout_seconds
         self.spreadsheet_type = spreadsheet_type
+        self.use_proxy = use_proxy
         # Initialize clients
         # Session client needs longer timeout for POST /sessions (browser startup + file upload)
         self.session_client = SheetSessionClient(
@@ -718,20 +747,21 @@ class SpreadsheetEnv:
                 api_url=api_url,
                 agent_url=agent_url,
                 vm_id=vm_id,
+                use_proxy=self.use_proxy,
             )
 
             logger.info(f"Session created: {response}")
 
-            # Store tunnel_url for direct sandbox access (download_checkpoint, etc.)
+            # Store tunnel_url for fallback access if needed
             if "tunnel_url" in response:
                 self.tunnel_url = response["tunnel_url"]
                 logger.info(f"Tunnel URL stored: {self.tunnel_url}")
 
-            # Use the agent_url returned by the session service (points directly to sandbox)
+            # Use the agent_url returned by the session service (points to session_api proxy)
             if "agent_url" in response:
                 self.agent_client.base_url = response["agent_url"]
                 logger.info(
-                    f"Agent client updated to use sandbox URL: {response['agent_url']}"
+                    f"Agent client updated to use proxy URL: {response['agent_url']}"
                 )
 
         except Exception as exc:
@@ -986,9 +1016,9 @@ class SpreadsheetEnv:
             return await self.agent_client.get_checkpoint(checkpoint_id)
         else:
             # NOTE: this is only supported for spreadjs sessions.
-            # Call sandbox directly using tunnel_url
+            # Use proxy or direct tunnel based on use_proxy setting
             return await self.session_client.get_checkpoint(
-                self.session_id, tunnel_url=self.tunnel_url
+                self.session_id, use_proxy=self.use_proxy
             )
 
     # ==================== Verification Methods ====================
@@ -1065,6 +1095,7 @@ class SpreadsheetEnv:
         benchmark_base_url: str = DEFAULT_BENCHMARK_URL,
         verification_base_url: str = DEFAULT_VERIFICATION_URL,
         bearer_token: Optional[str] = ALLOWED_BEARER_TOKEN,
+        use_proxy: bool = True,
     ) -> tuple["SpreadsheetEnv", TaskDefinition]:
         """
         Create a SpreadsheetEnv from a task ID.
@@ -1081,6 +1112,7 @@ class SpreadsheetEnv:
             benchmark_base_url: Base URL for benchmark service
             verification_base_url: Base URL for verification service
             bearer_token: Bearer token for authentication
+            use_proxy: If True, use session_api proxy (default). If False, use direct tunnel URLs.
 
         Returns:
             Tuple of (SpreadsheetEnv, TaskDefinition)
@@ -1111,6 +1143,7 @@ class SpreadsheetEnv:
             benchmark_base_url=benchmark_base_url,
             verification_base_url=verification_base_url,
             bearer_token=bearer_token,
+            use_proxy=use_proxy,
         )
 
         return env, task_def

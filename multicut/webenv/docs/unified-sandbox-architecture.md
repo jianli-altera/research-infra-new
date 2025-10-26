@@ -1,8 +1,8 @@
-# Unified Sandbox Architecture
+# Unified Sandbox Architecture with Proxy Layer
 
 ## Overview
 
-The webenv sandbox includes lightweight agent routes directly in the same container, eliminating the need for a separate agent_proxy deployment. The session API serves as a **bookkeeping layer** for VM lifecycle management, while all runtime operations go **directly to the sandbox**.
+The webenv sandbox includes lightweight agent routes directly in the same container, eliminating the need for a separate agent_proxy deployment. The session API serves as both a **bookkeeping layer** for VM lifecycle management and a **proxy layer** for runtime operations, hiding flaky tunnel URLs from clients.
 
 ## Architecture
 
@@ -14,65 +14,80 @@ The webenv sandbox includes lightweight agent routes directly in the same contai
 │   Responsibilities:                                          │
 │   - Create/terminate Modal VMs (infrastructure lifecycle)   │
 │   - Track session metadata (Modal Dict)                     │
-│   - Return sandbox tunnel URLs to clients                   │
+│   - Proxy agent requests to sandboxes (NEW)                 │
+│   - Return proxy URLs to clients (not tunnel URLs)          │
 │   - Health checks and session listing                       │
 │                                                              │
+│   Proxy Endpoints (NEW):                                    │
+│   - POST /sessions/{id}/agents/{client_id}/events           │
+│   - GET  /sessions/{id}/agents/{tool_call_id}/exec          │
+│   - GET  /sessions/{id}/agents/{checkpoint_id}/checkpoint   │
+│   - POST /sessions/{id}/download_checkpoint                 │
+│                                                              │
 └──────────────────────────────────────────────────────────────┘
-                            │
-                            │ Creates VM + Returns tunnel_url
-                            ▼
-┌─────────────────────────────────────────┐
-│         Modal Sandbox Container         │
-│         (Direct client access)          │
-│                                         │
-│  ┌──────────────────────────────────┐  │
-│  │   SpreadJS Browser Environment   │  │
-│  │   (spreadjs_env_app.py)          │  │
-│  │                                  │  │
-│  │   Runtime Endpoints:             │  │
-│  │   - POST /sessions               │  │
-│  │   - DELETE /sessions/{id}        │  │
-│  │   - POST /sessions/{id}/user_input│ │
+                  │                              ▲
+                  │ Creates VM                   │
+                  │                              │ Client connects to
+                  ▼                              │ STABLE proxy URLs
+┌─────────────────────────────────────────┐     │
+│         Modal Sandbox Container         │     │
+│       (Accessed via session_api)        │     │
+│                                         │     │
+│  ┌──────────────────────────────────┐  │     │
+│  │   SpreadJS Browser Environment   │  │     │
+│  │   (spreadjs_env_app.py)          │  │     │
+│  │                                  │  │     │
+│  │   Runtime Endpoints:             │  │     │
+│  │   - POST /sessions               │  │     │
+│  │   - DELETE /sessions/{id}        │  │     │
+│  │   - POST /sessions/{id}/user_input│ │     │
 │  │   - POST /sessions/{id}/download_checkpoint │
-│  └──────────────────────────────────┘  │
-│                                         │
-│  ┌──────────────────────────────────┐  │
-│  │   Agent Routes (In-Memory)       │  │
-│  │   (sandbox_agent_routes.py)      │  │
-│  │   - POST /agents/{client_id}/events  │
-│  │   - GET  /agents/{tool_call_id}/exec │
-│  │   - GET  /agents/{client_id}/events  │
-│  └──────────────────────────────────┘  │
-│                                         │
-│         All at {tunnel_url}:8000        │
-└─────────────────────────────────────────┘
-                     ▲
-                     │
-                Direct HTTP (no proxy)
-                     │
-          ┌──────────┴──────────┐
-          │                     │
-    Python Client          Browser Frontend
-    (execute_code)        (SSE connection)
+│  └──────────────────────────────────┘  │     │
+│                                         │     │
+│  ┌──────────────────────────────────┐  │     │
+│  │   Agent Routes (In-Memory)       │  │     │
+│  │   (sandbox_agent_routes.py)      │  │     │
+│  │   - POST /agents/{client_id}/events  │     │
+│  │   - GET  /agents/{tool_call_id}/exec │     │
+│  │   - GET  /agents/{client_id}/events  │     │
+│  └──────────────────────────────────┘  │     │
+│                                         │     │
+│    All at {tunnel_url}:8000 (internal) │     │
+└─────────────────────────────────────────┘     │
+                  │                             │
+                  └─Proxied via session_api────┘
+                    (hiding flaky tunnel URL)
+
+          ┌──────────────────────────┐
+          │                          │
+    Python Client              Browser Frontend
+    (uses proxy URLs)          (uses proxy URLs)
 ```
 
 ## Key Components
 
-### 1. Session API (`session_api.py`) - Bookkeeping Layer
+### 1. Session API (`session_api.py`) - Bookkeeping & Proxy Layer
 **Responsibilities:**
 - VM lifecycle: Create, list, get details, terminate Modal VMs
 - Session metadata tracking using Modal Dict
+- **Proxy agent requests to sandboxes (NEW)**
 - Health checks across all sessions
-- Returns `tunnel_url` and `agent_url` to clients
+- Returns `agent_url` pointing to proxy (not direct tunnel URL)
 
-**Endpoints:**
+**Lifecycle Endpoints:**
 - `POST /sessions` - Create VM + initialize browser session
 - `GET /sessions` - List all sessions with health status
 - `GET /sessions/{session_id}` - Get session details
 - `DELETE /sessions/{session_id}` - Terminate VM
 - `POST /vms` - Create VM only (no browser session)
 
-**Key principle:** Session API does NOT proxy runtime operations. It only manages infrastructure.
+**Proxy Endpoints (NEW):**
+- `POST /sessions/{session_id}/agents/{client_id}/events` - Proxy execute-code events
+- `GET /sessions/{session_id}/agents/{tool_call_id}/exec` - Proxy execution results
+- `GET /sessions/{session_id}/agents/{checkpoint_id}/checkpoint` - Proxy checkpoint downloads
+- `POST /sessions/{session_id}/download_checkpoint` - Proxy SpreadJS checkpoint downloads
+
+**Key principle:** Session API now proxies all agent operations, hiding flaky tunnel URLs from clients and providing retry logic.
 
 ### 2. Sandbox SpreadJS Environment (`spreadjs_env_app.py`) - Runtime Layer
 **Responsibilities:**
@@ -105,18 +120,20 @@ The webenv sandbox includes lightweight agent routes directly in the same contai
 - No Modal primitives (avoids authentication issues)
 
 ### 4. Client Pattern
-Clients interact with both layers:
+Clients interact with **Session API only**:
 1. **Session API** for VM lifecycle (create, delete, list)
-2. **Sandbox directly** for all runtime operations (user_input, download, agents)
+2. **Session API proxy** for all runtime operations (agents, checkpoints)
+3. Tunnel URLs are hidden from clients and only used internally by session_api
 
 ## Benefits
 
-1. **Clear separation of concerns** - Bookkeeping vs runtime operations
-2. **Faster** - Direct sandbox access, no proxy hops for runtime operations
-3. **Simpler** - Single container for browser + agents
-4. **No authentication issues** - In-memory agent storage instead of Modal primitives
-5. **Easier debugging** - All runtime logs in one place
-6. **Scalable** - Session API is stateless, sandboxes are isolated
+1. **Reliable** - Proxy hides flaky tunnel URLs, provides retry logic
+2. **Stable endpoints** - Clients connect to session_api, not changing tunnel URLs
+3. **Clear separation of concerns** - Bookkeeping + proxy vs runtime operations
+4. **Simpler** - Single container for browser + agents
+5. **No authentication issues** - In-memory agent storage instead of Modal primitives
+6. **Easier debugging** - All runtime logs in one place, proxy can add logging
+7. **Scalable** - Session API is stateless, sandboxes are isolated
 
 ## Client Usage Flow
 
@@ -144,30 +161,25 @@ session_data = response.json()
 # {
 #   "session_id": "env-abc123",
 #   "vm_id": "sb-abc123",
-#   "tunnel_url": "https://env-abc123.modal.run",
-#   "agent_url": "https://env-abc123.modal.run/agents",
+#   "tunnel_url": "https://env-abc123.modal.run",  # Internal use only
+#   "agent_url": "https://session-api.modal.run/sessions/env-abc123/agents",  # Proxy URL
 #   "status": "active"
 # }
 ```
 
-### 2. Runtime Operations (directly to sandbox via tunnel_url)
+### 2. Runtime Operations (via session_api proxy)
 
 ```python
-tunnel_url = session_data["tunnel_url"]
-agent_url = session_data["agent_url"]
+# All operations use agent_url (proxy), NOT tunnel_url
+agent_url = session_data["agent_url"]  # Points to session_api proxy
 
-# Submit user input
-httpx.post(
-    f"{tunnel_url}/sessions/{session_id}/user_input",
-    json={"user_query": "Sum column A", "timeout_ms": 60000}
-)
-
-# Download checkpoint
-response = httpx.post(f"{tunnel_url}/sessions/{session_id}/download_checkpoint")
+# Download checkpoint (via proxy)
+session_api_base = "https://session-api.modal.run"
+response = httpx.post(f"{session_api_base}/sessions/{session_id}/download_checkpoint")
 with open("output.xlsx", "wb") as f:
     f.write(response.content)
 
-# Execute code via agent
+# Execute code via agent proxy
 httpx.post(
     f"{agent_url}/{session_id}/events",
     json={
@@ -176,8 +188,11 @@ httpx.post(
     }
 )
 
-# Poll for result
+# Poll for result (via proxy)
 result = httpx.get(f"{agent_url}/call_123/exec", params={"timeout": 90})
+
+# Note: tunnel_url is available in session_data but should NOT be used by clients
+# It's only used internally by session_api for proxying requests
 ```
 
 ### 3. Cleanup (via Session API)
@@ -196,15 +211,20 @@ httpx.delete(f"https://session-api.modal.run/sessions/{session_id}")
 | `DELETE /sessions/{id}` | Session API | Terminate VM | Client → Session API |
 | `POST /vms` | Session API | Create VM only | Client → Session API |
 | | | | |
-| `POST /sessions` | Sandbox | Initialize browser | Session API → Sandbox |
-| `DELETE /sessions/{id}` | Sandbox | Stop browser session | Client → Sandbox (direct) |
-| `POST /sessions/{id}/user_input` | Sandbox | Submit user query | Client → Sandbox (direct) |
-| `POST /sessions/{id}/download_checkpoint` | Sandbox | Download Excel file | Client → Sandbox (direct) |
-| `GET /health` | Sandbox | Health check | Any → Sandbox |
+| `POST /sessions/{id}/agents/{client_id}/events` | Session API | Proxy execute-code | Client → Session API (proxy) |
+| `GET /sessions/{id}/agents/{tool_call_id}/exec` | Session API | Proxy poll result | Client → Session API (proxy) |
+| `GET /sessions/{id}/agents/{checkpoint_id}/checkpoint` | Session API | Proxy checkpoint | Client → Session API (proxy) |
+| `POST /sessions/{id}/download_checkpoint` | Session API | Proxy SpreadJS checkpoint | Client → Session API (proxy) |
 | | | | |
-| `POST /agents/{client_id}/events` | Sandbox | Execute code | Client → Sandbox (direct) |
-| `GET /agents/{tool_call_id}/exec` | Sandbox | Poll for result | Client → Sandbox (direct) |
-| `GET /agents/{client_id}/events` | Sandbox | SSE stream | Browser → Sandbox (direct) |
+| `POST /sessions` | Sandbox | Initialize browser | Session API → Sandbox |
+| `DELETE /sessions/{id}` | Sandbox | Stop browser session | Session API → Sandbox |
+| `POST /sessions/{id}/user_input` | Sandbox | Submit user query | Session API → Sandbox |
+| `POST /sessions/{id}/download_checkpoint` | Sandbox | Download Excel file | Session API → Sandbox |
+| `GET /health` | Sandbox | Health check | Session API → Sandbox |
+| | | | |
+| `POST /agents/{client_id}/events` | Sandbox | Execute code | Session API → Sandbox (proxy) |
+| `GET /agents/{tool_call_id}/exec` | Sandbox | Poll for result | Session API → Sandbox (proxy) |
+| `GET /agents/{client_id}/events` | Sandbox | SSE stream | Browser → Session API (proxy) |
 
 ## Request Schema Alignment
 
@@ -212,17 +232,41 @@ Both `session_api.py` and `spreadjs_env_app.py` now use consistent field names:
 
 - ✅ `init_file_url` (not `input_file_uri`)
 - ✅ `session_id` in URL path for RESTful operations
-- ✅ `agent_url` points to `{tunnel_url}/agents`
+- ✅ `agent_url` points to session_api proxy (e.g., `https://session-api.modal.run/sessions/{session_id}/agents`)
+- ✅ `tunnel_url` is stored but only used internally by session_api for proxying
 
 ## Files
 
-- `multicut/webenv/server/session_api.py` - Bookkeeping layer (VM lifecycle)
+- `multicut/webenv/server/session_api.py` - Bookkeeping + proxy layer (VM lifecycle + agent proxying)
 - `multicut/webenv/server/spreadjs_env_app.py` - Runtime layer (browser + agent routes)
 - `multicut/webenv/server/sandbox_agent_routes.py` - In-memory agent routes
 - `rl_env/envs/sheet_env/sheet_env_client.py` - Client implementation
+- `multicut/webenv/cli/modal_session_deployment.py` - Session API deployment config
 
 ## Configuration
 
 The sandbox is named using the session_id for easy identification in Modal dashboard.
 
 Example: session `env-abc123` creates sandbox named `env-abc123`.
+
+**Environment Variables:**
+- `SESSION_API_BASE_URL` - Base URL of the session API for constructing proxy URLs
+  - Default: `https://fairies-dev--spreadsheet-session-api-session-api.modal.run`
+  - Used to construct agent_url: `{SESSION_API_BASE_URL}/sessions/{session_id}/agents`
+
+## Proxy Architecture Benefits
+
+### Problem Solved
+Previously, clients connected directly to sandbox tunnel URLs, which proved unreliable and flaky in production. This caused frequent timeouts and connection errors.
+
+### Solution
+Session API now acts as a proxy layer:
+1. Clients connect to stable session_api URLs
+2. Session API forwards requests to sandboxes using tunnel URLs internally
+3. Retry logic and error handling at proxy layer
+4. Tunnel URL flakiness is isolated from clients
+
+### Trade-offs
+- **Latency**: Small increase due to proxy hop (~10-50ms)
+- **Reliability**: Major improvement due to retry logic and stable endpoints
+- **Maintainability**: All client-facing URLs are stable, easier to debug

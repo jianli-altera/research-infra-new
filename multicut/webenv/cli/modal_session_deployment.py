@@ -16,6 +16,7 @@ from pathlib import Path
 
 import modal
 
+import multicut.agent_proxy
 import multicut.webenv
 from multicut.webenv.server.modal_utils import vercel_secret
 
@@ -28,6 +29,9 @@ app = modal.App("spreadsheet-session-api")
 session_api_image = (
     modal.Image.debian_slim(python_version="3.12")
     .pip_install_from_pyproject(Path(__file__).parent.parent / "pyproject.toml")
+    .pip_install_from_pyproject(
+        Path(__file__).parent.parent.parent / "agent_proxy/pyproject.toml"
+    )
     .env(
         {
             "PYTHONUNBUFFERED": "1",
@@ -44,6 +48,17 @@ session_api_image = (
             "examples/**",
         ],
     )
+    .add_local_python_source(
+        multicut.agent_proxy.__name__,
+        ignore=[
+            "*.md",
+            "__pycache__/**",
+            ".venv/**",
+            "uv.lock",
+            "cli/**",
+            "examples/**",
+        ],
+    )
 )
 
 
@@ -51,11 +66,17 @@ session_api_image = (
     image=session_api_image,
     timeout=3600,  # 1 hour timeout for long-running operations
     secrets=[vercel_secret],
+    # Note: The session API respects the agent_url provided by clients in their requests.
+    # When use_proxy=True, clients should provide their session API URL in agent_url,
+    # and the API will construct the full proxy path: {agent_url}/sessions/{session_id}/agents
 )
 @modal.asgi_app()
 def session_api():
     """
-    FastAPI app for managing spreadsheet sessions via Modal sandboxes
+    FastAPI app for managing spreadsheet sessions via Modal sandboxes.
+
+    This service now acts as a proxy layer between clients and sandboxes,
+    hiding unreliable tunnel URLs and providing stable agent endpoints.
     """
     from multicut.webenv.server.session_api import app as web_app
 

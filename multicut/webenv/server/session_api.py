@@ -7,7 +7,6 @@ Creates and manages Modal sandbox sessions for SpreadJS environments
 
 import asyncio
 import logging
-import uuid
 from contextlib import asynccontextmanager
 from datetime import datetime
 from typing import Literal, Optional
@@ -15,9 +14,11 @@ from typing import Literal, Optional
 import httpx
 import modal
 from fastapi import APIRouter, FastAPI, HTTPException, Response
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
+from multicut.agent_proxy.agent_routes import agent_router
 from multicut.webenv.constants import VOLUME_MOUNT_PATH
 from multicut.webenv.server.modal_utils import app as sandbox_app
 from multicut.webenv.server.modal_utils import (
@@ -57,6 +58,32 @@ async def lifespan(app: FastAPI):
 app = FastAPI(
     title="SpreadJS Session Management API", version="1.0.0", lifespan=lifespan
 )
+
+# Add CORS middleware for agent proxy routes
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=[
+        "http://localhost:3000",
+        "https://localhost:3000",  # SpreadJS frontend use https locally
+        "http://localhost:8000",
+        "https://localhost:8000",
+        "https://tryshortcut.ai",
+        "https://staging.tryshortcut.ai",
+        "https://www.tryshortcut.ai",
+        "https://dev.tryshortcut.ai",
+    ],
+    allow_origin_regex=(
+        r"^("
+        r"https://shortcut-full.*\.vercel\.app|"  # Vercel previews
+        r"https://.*\.shortcut\.ai|"  # Shortcut.ai subdomains
+        r"https?://ec2-[\d-]+\.([\w-]+\.)?compute(-[\d]+)?\.amazonaws\.com(:\d+)?"  # EC2 public DNS
+        r")$"
+    ),
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
 session_router = APIRouter(prefix="/sessions")
 vm_router = APIRouter(prefix="/vms")
 
@@ -134,6 +161,8 @@ class SessionCreateRequest(BaseModel):
     api_url: str = "https://pr-sc-2442.shortcut.ai"
     # the agent server/proxy api url (defaults to localhost /agents in unified sandbox)
     agent_url: str = "http://localhost:8000/agents"
+    # Whether to use proxy URLs (True) or direct tunnel URLs (False)
+    use_proxy: bool = True
     # Infrastructure params (optional, for advanced use)
     port: int = 8000
     timeout: int = 12 * 60 * 60  # 12 hours
@@ -305,12 +334,22 @@ async def create_session(request: SessionCreateRequest):
                     detail="VM created but tunnel not ready. Try again later.",
                 )
 
+        # Determine agent_url based on use_proxy flag
+        if request.use_proxy:
+            # When using proxy, use the agent_url directly
+            # The agent_router is mounted at /agents/, so clients hit /agents/* directly
+            agent_url_for_clients = request.agent_url
+        else:
+            # When not using proxy, use direct tunnel URL
+            agent_url_for_clients = f"{vm_data['tunnel_url']}/agents"
+
         # Store session data
         session_data = {
             "session_id": request.session_id,
             "vm_id": vm_data["vm_id"],
-            "tunnel_url": vm_data["tunnel_url"],
-            "agent_url": f"{vm_data['tunnel_url']}/agents",  # Direct URL to sandbox's agent endpoints
+            "tunnel_url": vm_data["tunnel_url"],  # Always store for internal use
+            "agent_url": agent_url_for_clients,  # Proxy URL or direct tunnel URL
+            "use_proxy": request.use_proxy,  # Store flag for reference
             "status": "creating",
             "created_at": datetime.utcnow().isoformat(),
             "spreadsheet_type": request.spreadsheet_type,
@@ -322,14 +361,17 @@ async def create_session(request: SessionCreateRequest):
         await sessions.put.aio(request.session_id, session_data)
 
         # Step 3: Call the VM's POST /sessions endpoint
-        logger.info(f"Calling POST /sessions on VM for {request.session_id}...")
+        # Pass the appropriate agent_url based on use_proxy setting
+        logger.info(
+            f"Calling POST /sessions on VM for {request.session_id} (use_proxy={request.use_proxy})..."
+        )
         response = await http_client.post(
             f"{vm_data['tunnel_url']}/sessions",
             json={
                 "session_id": request.session_id,
                 "init_file_url": request.init_file_url or "",
                 "api_url": request.api_url,
-                "agent_url": f"{vm_data['tunnel_url']}/agents",  # Use tunnel URL so frontend can reach it
+                "agent_url": agent_url_for_clients,  # Use computed URL
                 "record_video": False,
             },
         )
@@ -491,6 +533,54 @@ async def delete_session(session_id: str):
         raise HTTPException(status_code=500, detail=str(e))
 
 
+@session_router.post("/{session_id}/download_checkpoint")
+async def download_checkpoint(session_id: str):
+    """
+    Download SpreadJS checkpoint (proxy to sandbox).
+
+    Downloads the current state of the SpreadJS spreadsheet as an Excel file.
+    This endpoint proxies the request to the sandbox.
+    """
+    if not await sessions.contains.aio(session_id):
+        raise HTTPException(status_code=404, detail=f"Session {session_id} not found")
+
+    session_data = await sessions.get.aio(session_id)
+    tunnel_url = session_data.get("tunnel_url")
+
+    if not tunnel_url:
+        raise HTTPException(
+            status_code=503, detail="Tunnel URL not available for session"
+        )
+
+    spreadjs_checkpoint_url = f"{tunnel_url}/sessions/{session_id}/download_checkpoint"
+
+    try:
+        logger.info(
+            f"Forwarding spreadjs checkpoint download to sandbox: {spreadjs_checkpoint_url}"
+        )
+        response = await http_client.post(spreadjs_checkpoint_url, timeout=60.0)
+        response.raise_for_status()
+
+        return Response(
+            content=response.content,
+            media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            headers={
+                "Content-Disposition": f"attachment; filename=checkpoint_{session_id}.xlsx"
+            },
+        )
+    except httpx.TimeoutException as e:
+        logger.error(f"SpreadJS checkpoint download timed out: {e}")
+        raise HTTPException(
+            status_code=504,
+            detail=f"Request timed out while downloading spreadjs checkpoint: {str(e)}",
+        )
+    except httpx.HTTPError as e:
+        logger.error(f"Failed to forward spreadjs checkpoint download: {e}")
+        raise HTTPException(
+            status_code=502, detail=f"Failed to download spreadjs checkpoint: {str(e)}"
+        )
+
+
 # Health check endpoint
 @app.get("/health")
 async def health():
@@ -499,5 +589,6 @@ async def health():
 
 
 # Mount routers
-app.include_router(session_router)
-app.include_router(vm_router)
+app.include_router(session_router, tags=["session"])
+app.include_router(vm_router, tags=["vm"])
+app.include_router(agent_router, tags=["agent"])
