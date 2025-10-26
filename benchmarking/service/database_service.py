@@ -8,6 +8,7 @@ import json
 import logging
 import os
 from datetime import datetime
+from enum import Enum
 from typing import Dict, List
 
 import asyncpg
@@ -18,6 +19,14 @@ logging.basicConfig(
     datefmt="%Y-%m-%d %H:%M:%S",
 )
 logger = logging.getLogger(__name__)
+
+
+class AllowedIncrementField(str, Enum):
+    """Allowed fields for increment operations to prevent SQL injection"""
+    COMPLETED_STAGE1 = "completed_stage1"
+    FAILED_STAGE1 = "failed_stage1"
+    COMPLETED_VERIFICATIONS = "completed_verifications"
+    COMPLETED_PROGRAMMATIC = "completed_programmatic"
 
 
 # Global connection pool
@@ -550,6 +559,13 @@ class DatabaseServiceImpl:
         increment = params.get("increment", 1)
         run_id = params["run_id"]
 
+        # Validate field name against allowlist to prevent SQL injection
+        # Field names cannot be parameterized in PostgreSQL, so we use validation
+        allowed_fields = {e.value for e in AllowedIncrementField}
+        if field not in allowed_fields:
+            raise ValueError(f"Invalid field name: {field}. Must be one of: {allowed_fields}")
+
+        # Use validated field name in query (safe because it's from allowlist)
         result = await conn.fetchrow(
             f"""
             UPDATE benchmark_runs
@@ -652,10 +668,18 @@ class DatabaseServiceImpl:
         hours = params.get("hours", 48)
         benchmark_type = params.get("benchmark_type")
 
+        # Validate hours as numeric and within reasonable bounds
+        hours = int(hours)
+        hours = max(1, min(hours, 8760))  # Cap between 1 hour and 1 year
+
         query_params = []
         param_count = 1
 
-        time_filter = f"created_at >= NOW() - INTERVAL '{hours} hours'"
+        # Use parameterized INTERVAL with make_interval function
+        time_filter = f"created_at >= NOW() - make_interval(hours => ${param_count})"
+        query_params.append(hours)
+        param_count += 1
+
         if benchmark_type:
             where_sql = f"{time_filter} AND benchmark_type = ${param_count}"
             query_params.append(benchmark_type)

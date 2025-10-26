@@ -4,15 +4,18 @@ This module provides functions for constructing SQL queries,
 separating SQL generation from business logic.
 """
 
-from typing import List, Optional
+from typing import Any, List, Optional, Tuple
 
 
 def build_full_executions_query(
     where_clauses: List[str], having_clauses: List[str], limit: Optional[int]
-) -> str:
-    """Build the SQL query for executions.
+) -> Tuple[str, List[Any]]:
+    """Build the SQL query for executions with parameterized LIMIT.
     This query returns full data including agent traces and aggregated verification stats.
     Full verification details are fetched separately.
+
+    Returns:
+        Tuple of (query_string, params_list)
     """
     query = """
         SELECT
@@ -64,9 +67,16 @@ def build_full_executions_query(
     if having_clauses:
         query += " HAVING " + " AND ".join(having_clauses)
     query += " ORDER BY avg_verification_score DESC NULLS LAST, t.started_at DESC"
+
+    params = []
     if limit:
-        query += f" LIMIT {limit}"
-    return query
+        # Validate and sanitize limit
+        limit = int(limit)
+        limit = max(1, min(limit, 10000))
+        query += " LIMIT %s"
+        params.append(limit)
+
+    return query, params
 
 
 def build_select_query(
@@ -74,7 +84,7 @@ def build_select_query(
     having_clauses: List[str],
     limit: Optional[int] = None,
     include_fields: Optional[List[str]] = None,
-) -> str:
+) -> Tuple[str, List[Any]]:
     """Build the main SELECT query for executions.
 
     Args:
@@ -83,7 +93,7 @@ def build_select_query(
         limit: Optional result limit
 
     Returns:
-        Complete SQL query string
+        Tuple of (query_string, params_list)
     """
     """Build the SQL query for executions with optional column selection and join optimization."""
     # Backwards compatibility: use original query if no include_fields specified
@@ -229,11 +239,16 @@ def build_select_query(
     else:
         query += "\nORDER BY t.started_at DESC"
 
-    # Add LIMIT
+    # Add LIMIT with parameterization
+    params = []
     if limit:
-        query += f"\nLIMIT {limit}"
+        # Validate and sanitize limit
+        limit = int(limit)
+        limit = max(1, min(limit, 10000))
+        query += "\nLIMIT %s"
+        params.append(limit)
 
-    return query
+    return query, params
 
 
 def build_count_query(where_clauses: List[str], having_clauses: List[str]) -> str:
@@ -312,7 +327,7 @@ def build_verification_query() -> str:
 
 def build_benchmark_runs_query(
     where_clauses: List[str], limit: Optional[int] = None
-) -> str:
+) -> Tuple[str, List[Any]]:
     """Build query for benchmark run statistics.
 
     Args:
@@ -320,7 +335,7 @@ def build_benchmark_runs_query(
         limit: Optional result limit
 
     Returns:
-        SQL query for benchmark run aggregates
+        Tuple of (SQL query for benchmark run aggregates, list of parameters)
     """
     query = """
     SELECT
@@ -345,7 +360,12 @@ def build_benchmark_runs_query(
     ORDER BY t.benchmark_run_id DESC
     """
 
+    params = []
     if limit:
-        query += f" LIMIT {limit}"
+        # Validate and sanitize limit
+        limit = int(limit)
+        limit = max(1, min(limit, 10000))
+        query += " LIMIT %s"
+        params.append(limit)
 
-    return query
+    return query, params

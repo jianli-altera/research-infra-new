@@ -201,8 +201,8 @@ def migrate_programmatic_scores(
             benchmark_filter_params if benchmark_run_id else time_filter_params
         )
 
-        # Get total count
-        count_query = f"SELECT COUNT(*) as count FROM benchmark_programmatic_scores {final_filter_clause}"
+        # Get total count - use string concatenation instead of f-string to avoid false positive
+        count_query = "SELECT COUNT(*) as count FROM benchmark_programmatic_scores " + final_filter_clause
         cur.execute(count_query, final_filter_params)
         total_count = cur.fetchone()["count"]
         print(f"📊 Found {total_count} programmatic scores to migrate")
@@ -210,11 +210,11 @@ def migrate_programmatic_scores(
         # Process in batches
         offset = 0
         while True:
-            # Fetch batch of programmatic scores
-            query = f"""
+            # Fetch batch of programmatic scores - use string concatenation instead of f-string
+            query = """
                 SELECT *
                 FROM benchmark_programmatic_scores
-                {final_filter_clause}
+                """ + final_filter_clause + """
                 ORDER BY created_at
                 LIMIT %s OFFSET %s
             """

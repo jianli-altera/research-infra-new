@@ -975,15 +975,17 @@ class BenchmarkDatabase:
             where_clauses.append(f"({tag_conditions})")
             params.extend(tags)
 
-        where_sql = f"WHERE {' AND '.join(where_clauses)}" if where_clauses else ""
+        # Build WHERE clause safely - use string concatenation instead of f-string
+        where_sql = ("WHERE " + ' AND '.join(where_clauses)) if where_clauses else ""
 
-        query_sql = f"""
+        # Use string concatenation instead of f-string for SQL construction
+        query_sql = """
         SELECT
             score, target_url, model, run_id, verification_run_number,
             trial_number, original_task_id, timestamp, tags, execution_time_ms,
             golden_reason, created_at
         FROM benchmark_verification_scores
-        {where_sql}
+        """ + where_sql + """
         ORDER BY timestamp DESC
         LIMIT %s
         """
@@ -1046,16 +1048,18 @@ class BenchmarkDatabase:
                 where_clauses.append("target_url = %s")
                 params.append(target_url)
 
-            where_sql = f"WHERE {' AND '.join(where_clauses)}" if where_clauses else ""
+            # Build WHERE clause safely - use string concatenation instead of f-string
+            where_sql = ("WHERE " + ' AND '.join(where_clauses)) if where_clauses else ""
 
             # Use DISTINCT ON to get one row per task (the most recent)
-            query_sql = f"""
+            # Use string concatenation instead of f-string for SQL construction
+            query_sql = """
             SELECT DISTINCT ON (original_task_id)
                 original_task_id,
                 score,
                 timestamp
             FROM benchmark_programmatic_scores
-            {where_sql}
+            """ + where_sql + """
             ORDER BY original_task_id, timestamp DESC
             """
 

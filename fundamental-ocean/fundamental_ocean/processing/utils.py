@@ -92,12 +92,11 @@ def fetch_dataset_from_manifest(
         if not ids:
             return []
 
-        # Batch fetch using raw SQL with IN clause
+        # Batch fetch using parameterized SQL with ANY operator
         if query_type == "executions":
             # Query by agent_traces.trace_id (TEXT), not traces.id (UUID)
-            ids_str = ",".join(f"'{id}'" for id in ids)
-            query = f"""
-            SELECT 
+            query = """
+            SELECT
                 t.id as trace_id,
                 t.trace_type,
                 t.task_id,
@@ -124,23 +123,21 @@ def fetch_dataset_from_manifest(
             FROM traces t
             LEFT JOIN agent_traces at ON t.agent_trace_id = at.id
             LEFT JOIN verification_results vr ON t.id = vr.trace_id
-            WHERE at.trace_id IN ({ids_str})
+            WHERE at.trace_id = ANY(%s)
             GROUP BY t.id, t.trace_type, t.task_id, t.benchmark_run_id, t.agent_trace_id,
                      t.code_execution_environment, t.started_at, t.ended_at, t.duration_ms,
                      t.source, t.verification_ids, at.id, at.agent_name, at.trace_id,
                      at.message_history, at.tools, at.model, at.langgraph_trace, at.created_at
             """
-            results = ocean.db.execute(query)
+            results = ocean.db.execute(query, (ids,))
 
         elif query_type == "tasks":
-            ids_str = ",".join(f"'{id}'" for id in ids)
-            query = f"SELECT * FROM benchmark_test_cases WHERE task_id IN ({ids_str})"
-            results = ocean.db.execute(query)
+            query = "SELECT * FROM benchmark_test_cases WHERE task_id = ANY(%s)"
+            results = ocean.db.execute(query, (ids,))
 
         elif query_type == "verifications":
-            ids_str = ",".join(f"'{id}'" for id in ids)
-            query = f"""
-            SELECT 
+            query = """
+            SELECT
                 vr.verification_id,
                 vr.trace_id,
                 vr.task_id,
@@ -149,9 +146,9 @@ def fetch_dataset_from_manifest(
                 vr.score,
                 vr.reason
             FROM verification_results vr
-            WHERE vr.verification_id IN ({ids_str})
+            WHERE vr.verification_id = ANY(%s)
             """
-            results = ocean.db.execute(query)
+            results = ocean.db.execute(query, (ids,))
 
         else:
             raise ValueError(f"Unknown query type: {query_type}")

@@ -130,7 +130,7 @@ class ExecutionQueries:
             )
         """
         # Build WHERE and HAVING clauses using filter builder
-        where_clauses, having_clauses = filter_builder.build_filters(
+        where_clauses, having_clauses, filter_params = filter_builder.build_filters(
             benchmark_run_id=benchmark_run_id,
             task_id=task_id,
             agent_name=agent_name,
@@ -147,12 +147,15 @@ class ExecutionQueries:
             filter=filter,
         )
         # Build the query using query builder
-        query = query_builder.build_select_query(
+        query, query_params = query_builder.build_select_query(
             where_clauses, having_clauses, limit, include_fields
         )
 
+        # Combine filter params and query params
+        all_params = filter_params + query_params
+
         # Execute main query
-        results = self.db.execute(query)
+        results = self.db.execute(query, tuple(all_params) if all_params else ())
 
         # Fetch full verification details for each execution using verification_ids
         for result in results:
@@ -189,10 +192,77 @@ class ExecutionQueries:
         """
         if not execution_id and not trace_id:
             raise ValueError("Must specify either execution_id or trace_id")
-        if trace_id:
-            results = self.query(filter=f"t.id = '{trace_id}'", limit=1)
-        else:
-            results = self.query(filter=f"t.id = '{execution_id}'", limit=1)
+
+        # Build parameterized query directly instead of using filter escape hatch
+        id_value = trace_id if trace_id else execution_id
+
+        where_clauses = ["(t.benchmark_run_id IS NOT NULL AND t.benchmark_run_id != '')", "t.id = %s"]
+        params = [id_value]
+
+        # Build query using query_builder pattern
+        query = """
+            SELECT
+                t.id as trace_id,
+                t.id as execution_id,
+                t.trace_type,
+                t.task_id,
+                t.benchmark_run_id,
+                t.agent_trace_id,
+                t.code_execution_environment,
+                t.output_files,
+                t.metadata,
+                t.execution_context,
+                t.started_at,
+                t.ended_at,
+                t.duration_ms,
+                t.source,
+                t.verification_ids,
+                jsonb_build_object(
+                    'id', at.id,
+                    'agent_trace_id', at.id,
+                    'agent_name', at.agent_name,
+                    'trace_id', at.trace_id,
+                    'message_history', at.message_history,
+                    'tools', at.tools,
+                    'model', at.model,
+                    'langgraph_trace', at.langgraph_trace,
+                    'created_at', at.created_at
+                ) as agent_trace,
+                ROUND(AVG(vr.score)::numeric, 2) as avg_verification_score,
+                COUNT(vr.verification_id) as verification_count,
+                ROUND(MIN(vr.score)::numeric, 2) as min_verification_score,
+                ROUND(MAX(vr.score)::numeric, 2) as max_verification_score
+            FROM traces t
+            LEFT JOIN agent_traces at ON t.agent_trace_id = at.id
+            LEFT JOIN verification_results vr ON t.id = vr.trace_id
+            WHERE """ + " AND ".join(where_clauses) + """
+            GROUP BY t.id, t.trace_type, t.task_id, t.benchmark_run_id, t.agent_trace_id,
+                     t.code_execution_environment, t.output_files, t.metadata, t.execution_context,
+                     t.started_at, t.ended_at, t.duration_ms, t.source, t.verification_ids,
+                     at.id, at.agent_name, at.trace_id, at.message_history, at.tools, at.model,
+                     at.langgraph_trace, at.created_at
+            LIMIT 1
+        """
+
+        execution_results = self.db.execute(query, tuple(params))
+
+        if not execution_results:
+            return None
+
+        # Fetch full verification details for the execution
+        for result in execution_results:
+            if result.get("verification_ids"):
+                # Fetch only the verifications listed in verification_ids
+                verifications = verification_operations.fetch_verifications(
+                    self.db, result["execution_id"]
+                )
+                result["verifications"] = verifications if verifications else []
+            else:
+                result["verifications"] = []
+
+        # Convert to response model using existing helper
+        from fundamental_ocean.db.helpers.model_converter import to_response_models
+        results = to_response_models(execution_results, self.db, analyses_queries=self.analyses)
         return results[0] if results else None
 
     def count(self, **kwargs) -> int:
@@ -215,12 +285,12 @@ class ExecutionQueries:
         kwargs_copy.pop("limit", None)  # Remove limit if present
 
         # Build WHERE and HAVING clauses using filter builder
-        where_clauses, having_clauses = filter_builder.build_filters(**kwargs_copy)
+        where_clauses, having_clauses, filter_params = filter_builder.build_filters(**kwargs_copy)
 
         # Build COUNT query using query builder
         query = query_builder.build_count_query(where_clauses, having_clauses)
 
-        result = self.db.execute(query)
+        result = self.db.execute(query, tuple(filter_params) if filter_params else ())
         return result[0]["count"] if result else 0
 
     def create(
@@ -721,21 +791,27 @@ class ExecutionQueries:
         # Calculate the start date based on hours parameter
         start_date = datetime.now() - timedelta(hours=hours)
 
-        # Build WHERE clauses
+        # Build WHERE clauses with parameters
         where_clauses = [
             "t.trace_type = 'benchmark'",
-            f"(t.created_at >= '{start_date.isoformat()}')",
+            "t.created_at >= %s",
         ]
+        params = [start_date]
 
         if benchmark_run_id:
-            where_clauses.append(f"t.benchmark_run_id = '{benchmark_run_id}'")
+            where_clauses.append("t.benchmark_run_id = %s")
+            params.append(benchmark_run_id)
 
         if task_id:
-            where_clauses.append(f"t.task_id = '{task_id}'")
+            where_clauses.append("t.task_id = %s")
+            params.append(task_id)
 
-        # Build and execute query using query builder
-        query = query_builder.build_benchmark_runs_query(where_clauses, limit)
-        results = self.db.execute(query)
+        # Build query using query builder
+        query, query_params = query_builder.build_benchmark_runs_query(where_clauses, limit)
+
+        # Combine filter params and query params
+        all_params = params + query_params
+        results = self.db.execute(query, tuple(all_params) if all_params else ())
 
         # Convert to list of dictionaries for easier consumption
         return results

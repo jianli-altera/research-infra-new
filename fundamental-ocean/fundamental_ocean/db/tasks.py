@@ -67,16 +67,21 @@ class TaskQueries:
             )
         """
         where_clauses = []
+        params = []
 
         if task_id:
-            where_clauses.append(f"task_id = '{task_id}'")
+            where_clauses.append("task_id = %s")
+            params.append(task_id)
         if source:
-            where_clauses.append(f"source = '{source}'")
+            where_clauses.append("source = %s")
+            params.append(source)
         # Note: split column may not exist in all deployments
         # Only add if explicitly filtering by it
         if split and split != "train":  # Don't filter if using default
-            where_clauses.append(f"split = '{split}'")
+            where_clauses.append("split = %s")
+            params.append(split)
         if filter:
+            # WARNING: filter is an escape hatch - use with trusted input only
             where_clauses.append(filter)
 
         # Build query
@@ -91,9 +96,13 @@ class TaskQueries:
         query += " ORDER BY created_at DESC"
 
         if limit:
-            query += f" LIMIT {limit}"
+            # Validate and sanitize limit
+            limit = int(limit)
+            limit = max(1, min(limit, 10000))
+            query += " LIMIT %s"
+            params.append(limit)
 
-        results = self.db.execute(query)
+        results = self.db.execute(query, tuple(params))
 
         # Convert datetime objects to strings for Pydantic validation
         processed_results = []
@@ -208,6 +217,7 @@ class TaskQueries:
             return []
 
         where_clauses = []
+        params = []
 
         # Build tag filter
         if require_all:
@@ -215,23 +225,27 @@ class TaskQueries:
             tag_conditions = []
             for tag in tags:
                 tag_conditions.append(
-                    f"EXISTS (SELECT 1 FROM jsonb_array_elements_text(tags) AS tag WHERE tag = '{tag}')"
+                    "EXISTS (SELECT 1 FROM jsonb_array_elements_text(tags) AS tag WHERE tag = %s)"
                 )
+                params.append(tag)
             where_clauses.append("(" + " AND ".join(tag_conditions) + ")")
         else:
-            # OR logic: task must have ANY tag
-            tag_list = "', '".join(tags)
+            # OR logic: task must have ANY tag using PostgreSQL ANY operator
             where_clauses.append(
-                f"EXISTS (SELECT 1 FROM jsonb_array_elements_text(tags) AS tag WHERE tag = ANY(ARRAY['{tag_list}']))"
+                "EXISTS (SELECT 1 FROM jsonb_array_elements_text(tags) AS tag WHERE tag = ANY(%s))"
             )
+            params.append(tags)
 
         # Add other filters
         if task_id:
-            where_clauses.append(f"task_id = '{task_id}'")
+            where_clauses.append("task_id = %s")
+            params.append(task_id)
         if source:
-            where_clauses.append(f"source = '{source}'")
+            where_clauses.append("source = %s")
+            params.append(source)
         if split and split != "train":
-            where_clauses.append(f"split = '{split}'")
+            where_clauses.append("split = %s")
+            params.append(split)
 
         # Build query
         query = """
@@ -245,9 +259,13 @@ class TaskQueries:
         query += " ORDER BY created_at DESC"
 
         if limit:
-            query += f" LIMIT {limit}"
+            # Validate and sanitize limit
+            limit = int(limit)
+            limit = max(1, min(limit, 10000))
+            query += " LIMIT %s"
+            params.append(limit)
 
-        results = self.db.execute(query)
+        results = self.db.execute(query, tuple(params))
 
         # Convert datetime objects to strings for Pydantic validation
         processed_results = []
@@ -330,6 +348,7 @@ class TaskQueries:
             return 0
 
         where_clauses = []
+        params = []
 
         # Build tag filter
         if require_all:
@@ -337,30 +356,34 @@ class TaskQueries:
             tag_conditions = []
             for tag in tags:
                 tag_conditions.append(
-                    f"EXISTS (SELECT 1 FROM jsonb_array_elements_text(tags) AS tag WHERE tag = '{tag}')"
+                    "EXISTS (SELECT 1 FROM jsonb_array_elements_text(tags) AS tag WHERE tag = %s)"
                 )
+                params.append(tag)
             where_clauses.append("(" + " AND ".join(tag_conditions) + ")")
         else:
-            # OR logic: task must have ANY tag
-            tag_list = "', '".join(tags)
+            # OR logic: task must have ANY tag using PostgreSQL ANY operator
             where_clauses.append(
-                f"EXISTS (SELECT 1 FROM jsonb_array_elements_text(tags) AS tag WHERE tag = ANY(ARRAY['{tag_list}']))"
+                "EXISTS (SELECT 1 FROM jsonb_array_elements_text(tags) AS tag WHERE tag = ANY(%s))"
             )
+            params.append(tags)
 
         # Add other filters
         if task_id:
-            where_clauses.append(f"task_id = '{task_id}'")
+            where_clauses.append("task_id = %s")
+            params.append(task_id)
         if source:
-            where_clauses.append(f"source = '{source}'")
+            where_clauses.append("source = %s")
+            params.append(source)
         if split and split != "train":
-            where_clauses.append(f"split = '{split}'")
+            where_clauses.append("split = %s")
+            params.append(split)
 
         query = "SELECT COUNT(*) as count FROM benchmark_test_cases"
 
         if where_clauses:
             query += " WHERE " + " AND ".join(where_clauses)
 
-        result = self.db.execute(query)
+        result = self.db.execute(query, tuple(params))
         return result[0]["count"] if result else 0
 
     def count(self, **kwargs) -> int:
@@ -373,15 +396,20 @@ class TaskQueries:
             Integer count
         """
         where_clauses = []
+        params = []
 
         if kwargs.get("task_id"):
-            where_clauses.append(f"task_id = '{kwargs['task_id']}'")
+            where_clauses.append("task_id = %s")
+            params.append(kwargs["task_id"])
         if kwargs.get("source"):
-            where_clauses.append(f"source = '{kwargs['source']}'")
+            where_clauses.append("source = %s")
+            params.append(kwargs["source"])
         # Note: split column may not exist in all deployments
         if kwargs.get("split") and kwargs.get("split") != "train":
-            where_clauses.append(f"split = '{kwargs['split']}'")
+            where_clauses.append("split = %s")
+            params.append(kwargs["split"])
         if kwargs.get("filter"):
+            # WARNING: filter is an escape hatch - use with trusted input only
             where_clauses.append(kwargs["filter"])
 
         query = "SELECT COUNT(*) as count FROM benchmark_test_cases"
@@ -389,5 +417,5 @@ class TaskQueries:
         if where_clauses:
             query += " WHERE " + " AND ".join(where_clauses)
 
-        result = self.db.execute(query)
+        result = self.db.execute(query, tuple(params))
         return result[0]["count"] if result else 0

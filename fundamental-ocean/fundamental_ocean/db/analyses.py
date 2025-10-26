@@ -197,29 +197,42 @@ class ExecutionAnalysisQueries:
             )
         """
         where_clauses = []
+        params = []
 
         # Only add filters if parameters are explicitly provided
         # Don't add IS NULL clauses when parameters are omitted (None)
         if benchmark_run_id is not None:
-            where_clauses.append(f"benchmark_run_id = '{benchmark_run_id}'")
+            where_clauses.append("benchmark_run_id = %s")
+            params.append(benchmark_run_id)
 
         if task_id is not None:
-            where_clauses.append(f"task_id = '{task_id}'")
+            where_clauses.append("task_id = %s")
+            params.append(task_id)
 
         if trace_ids is not None:
             import json
             # Use exact equality for trace_ids when checking for existing rows
-            where_clauses.append(f"trace_ids = '{json.dumps(trace_ids)}'::jsonb")
+            where_clauses.append("trace_ids = %s::jsonb")
+            params.append(json.dumps(trace_ids))
 
         if created_after:
-            where_clauses.append(f"created_at >= '{created_after.isoformat()}'")
+            where_clauses.append("created_at >= %s")
+            params.append(created_after)
+
         if created_before:
-            where_clauses.append(f"created_at <= '{created_before.isoformat()}'")
+            where_clauses.append("created_at <= %s")
+            params.append(created_before)
+
         if updated_after:
-            where_clauses.append(f"updated_at >= '{updated_after.isoformat()}'")
+            where_clauses.append("updated_at >= %s")
+            params.append(updated_after)
+
         if updated_before:
-            where_clauses.append(f"updated_at <= '{updated_before.isoformat()}'")
+            where_clauses.append("updated_at <= %s")
+            params.append(updated_before)
+
         if filter:
+            # WARNING: filter is an escape hatch - use with trusted input only
             where_clauses.append(filter)
 
         # Build query
@@ -235,9 +248,13 @@ class ExecutionAnalysisQueries:
         query += " ORDER BY created_at DESC"
 
         if limit:
-            query += f" LIMIT {limit}"
+            # Validate and sanitize limit
+            limit = int(limit)
+            limit = max(1, min(limit, 10000))
+            query += " LIMIT %s"
+            params.append(limit)
 
-        results = self.db.execute(query)
+        results = self.db.execute(query, tuple(params))
 
         return convert_execution_analyses(results)
 
@@ -374,22 +391,39 @@ class ExecutionAnalysisQueries:
             )
         """
         where_clauses = []
+        params = []
 
         if kwargs.get("benchmark_run_id"):
-            where_clauses.append(f"benchmark_run_id = '{kwargs['benchmark_run_id']}'")
+            where_clauses.append("benchmark_run_id = %s")
+            params.append(kwargs["benchmark_run_id"])
+
         if kwargs.get("task_id"):
-            where_clauses.append(f"task_id = '{kwargs['task_id']}'")
+            where_clauses.append("task_id = %s")
+            params.append(kwargs["task_id"])
+
         if kwargs.get("trace_ids"):
-            where_clauses.append(f"trace_ids @> '\"{kwargs['trace_ids']}\"'::jsonb")
+            where_clauses.append("trace_ids @> %s::jsonb")
+            import json
+            params.append(json.dumps(kwargs["trace_ids"]))
+
         if kwargs.get("created_after"):
-            where_clauses.append(f"created_at >= '{kwargs['created_after'].isoformat()}'")
+            where_clauses.append("created_at >= %s")
+            params.append(kwargs["created_after"])
+
         if kwargs.get("created_before"):
-            where_clauses.append(f"created_at <= '{kwargs['created_before'].isoformat()}'")
+            where_clauses.append("created_at <= %s")
+            params.append(kwargs["created_before"])
+
         if kwargs.get("updated_after"):
-            where_clauses.append(f"updated_at >= '{kwargs['updated_after'].isoformat()}'")
+            where_clauses.append("updated_at >= %s")
+            params.append(kwargs["updated_after"])
+
         if kwargs.get("updated_before"):
-            where_clauses.append(f"updated_at <= '{kwargs['updated_before'].isoformat()}'")
+            where_clauses.append("updated_at <= %s")
+            params.append(kwargs["updated_before"])
+
         if kwargs.get("filter"):
+            # WARNING: filter is an escape hatch - use with trusted input only
             where_clauses.append(kwargs["filter"])
 
         query = "SELECT COUNT(*) as count FROM execution_analysis"
@@ -397,7 +431,7 @@ class ExecutionAnalysisQueries:
         if where_clauses:
             query += " WHERE " + " AND ".join(where_clauses)
 
-        result = self.db.execute(query)
+        result = self.db.execute(query, tuple(params))
         return result[0]["count"] if result else 0
 
     def list_recent(
