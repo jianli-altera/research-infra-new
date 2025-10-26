@@ -8,6 +8,34 @@ KRAKEN_ERROR_PREFIX = "[KRAKEN ERROR]"
 # Enable prompt caching for cost optimization
 ENABLE_PROMPT_CACHING = True
 
+# Query Excel code generation prompt template
+QUERY_EXCEL_CODE_GENERATION_PROMPT_TEMPLATE = """Convert this natural language query to Python code using openpyxl, and classify the query complexity.
+
+Query: {query}
+
+Workbook info:
+- Sheet names: {sheet_names}
+- Active sheet dimensions: {dimensions}
+
+First, classify the query as ONE of:
+- metadata: Simple queries about structure (sheet names, dimensions, counts)
+- sample: Queries that display/show data (first N rows, specific cells, formulas)
+- analysis: Complex queries that compare, find differences, or analyze patterns
+- unknown: Default for unclear queries
+
+Then generate Python code that:
+1. Uses the workbook object 'wb' that's already loaded
+2. Analyzes the Excel file according to the query
+3. Prints the results clearly
+4. Is safe and doesn't modify the file
+
+Format your response EXACTLY as:
+COMPLEXITY: [metadata|sample|analysis|unknown]
+CODE:
+[python code here]
+
+Return ONLY this format, no other text."""
+
 TRACE_COMBINATION_PROMPT = """
 You are analyzing multiple execution traces for a single task. Below are individual trace analyses for task in benchmark run {benchmark_run_id}.
 
