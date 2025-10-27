@@ -1,10 +1,38 @@
-# Spreadsheet Environment Client
+# Spreadsheet Environment SDK
 
-A standalone Python client for interacting with spreadsheet environments through multiple backend services.
+A standalone Python SDK for interacting with spreadsheet environments through multiple backend services.
+
+## Installation
+
+### From GitHub (Recommended)
+
+```bash
+pip install git+https://github.com/lyfegame/research-infra.git#subdirectory=rl_env/envs/sheet_env/sheet_env_sdk
+```
+
+### From Local Source
+
+```bash
+cd rl_env/envs/sheet_env/sheet_env_sdk
+pip install -e .
+```
+
+### From PyPI (Coming Soon)
+
+```bash
+pip install sheet-env-sdk
+```
+
+### Requirements
+
+- Python 3.8+
+- `httpx` - Async HTTP client
+- `pydantic` - Data validation
+- `aiofiles` - Async file operations
 
 ## Overview
 
-The `sheet_env_client.py` provides a unified interface to:
+The SDK provides a unified interface to:
 
 ### 1. Session Management
 Create and manage spreadsheet sessions
@@ -101,14 +129,25 @@ High-level environment combining all services.
 
 Lower-level clients for specific services:
 
-- `BenchmarkClient` - Task definitions
-- `VerificationClient` - Output verification
-- `AgentClient` - Code execution
-- `SheetSessionClient` - Session management
+- [`AgentClient`](docs/clients/agent_client.md) - Code execution and checkpoint management
+- [`SheetSessionClient`](docs/clients/session_client.md) - Session lifecycle management
+- [`BenchmarkClient`](docs/clients/benchmark_client.md) - Task definitions and file access
+- [`VerificationClient`](docs/clients/verification_client.md) - Output verification against golden files
 
 ### 3. Helper Functions
 
 - `get_task_info(task_id)` - Fetch task without creating environment
+
+## Client Documentation
+
+**📚 [Client Documentation Hub](docs/clients/README.md)** - Start here for installation, quick start, and client overview
+
+Individual client docs with detailed API references, usage patterns, and examples:
+
+- **[AgentClient](docs/clients/agent_client.md)** - Execute JavaScript code, manage checkpoints
+- **[SheetSessionClient](docs/clients/session_client.md)** - Create and manage sessions
+- **[BenchmarkClient](docs/clients/benchmark_client.md)** - Fetch task definitions and files
+- **[VerificationClient](docs/clients/verification_client.md)** - Verify outputs against golden files
 
 ## Architecture
 
