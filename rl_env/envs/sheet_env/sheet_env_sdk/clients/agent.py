@@ -1,0 +1,273 @@
+"""Client for agent service operations."""
+
+import asyncio
+import logging
+import time
+from typing import Any, Dict, Optional
+
+import httpx
+
+from sheet_env_sdk.clients.base import BaseHTTPClient
+from sheet_env_sdk.exceptions import ExecutionError, NetworkError
+from sheet_env_sdk.models import ClientToolResult, ToolCallContent
+
+logger = logging.getLogger(__name__)
+
+
+class AgentClient(BaseHTTPClient):
+    """Client for agent service operations.
+
+    Handles:
+    - Executing JavaScript code in spreadsheet environment
+    - Restoring checkpoints
+    - Retrieving checkpoint files
+    - Posting custom events
+    """
+
+    async def execute_code(
+        self,
+        code: str,
+        tool_call_id: str,
+        session_id: str,
+        description: str = "Execute code",
+        timeout: int = 300,
+    ) -> ClientToolResult:
+        """Execute JavaScript code via the agent.
+
+        Args:
+            code: JavaScript code to execute (must define async execute() function)
+            tool_call_id: Unique tool call identifier
+            session_id: Session identifier
+            description: Optional description of what the code does
+            timeout: Maximum time to wait for result in seconds (default: 300)
+
+        Returns:
+            ClientToolResult with execution results
+
+        Raises:
+            ExecutionError: If code execution fails or times out
+        """
+        logger.info(f"Executing code for session {session_id} (tool_call_id: {tool_call_id})")
+
+        try:
+            # Post the execute code event
+            await self.post_custom_event(
+                client_id=session_id,
+                event_name="execute-code",
+                event_data={
+                    "tool_call_id": tool_call_id,
+                    "code": code,
+                },
+            )
+
+            # Wait for result
+            result = await self._get_tool_result(tool_call_id, timeout=timeout)
+
+            logger.info(
+                f"Code execution completed for {tool_call_id}: status={result.content.status}"
+            )
+
+            return result
+
+        except Exception as e:
+            logger.error(f"Code execution failed for {tool_call_id}: {e}")
+            return ClientToolResult(
+                content=ToolCallContent(
+                    status="ERROR",
+                    detail=f"Code execution failed: {str(e)}",
+                    logs=[],
+                ),
+                artifact=None,
+            )
+
+    async def restore_checkpoint(
+        self,
+        tool_call_id: str,
+        checkpoint_id: str,
+        session_id: str,
+        timeout: int = 300,
+    ) -> ClientToolResult:
+        """Restore a checkpoint.
+
+        Args:
+            tool_call_id: Unique tool call identifier for this restore operation
+            checkpoint_id: Checkpoint identifier to restore (previous tool_call_id)
+            session_id: Session identifier
+            timeout: Maximum time to wait for result in seconds (default: 300)
+
+        Returns:
+            ClientToolResult with restore results
+
+        Raises:
+            ExecutionError: If restore fails
+        """
+        logger.info(
+            f"Restoring checkpoint {checkpoint_id} for session {session_id} "
+            f"(tool_call_id: {tool_call_id})"
+        )
+
+        try:
+            await self.post_custom_event(
+                client_id=session_id,
+                event_name="restore",
+                event_data={
+                    "tool_call_id": tool_call_id,
+                    "checkpoint_id": checkpoint_id,
+                },
+            )
+
+            # Wait for result
+            result = await self._get_tool_result(tool_call_id, timeout=timeout)
+
+            logger.info(f"Checkpoint restore completed for {tool_call_id}")
+
+            return result
+
+        except Exception as e:
+            logger.error(f"Checkpoint restore failed for {tool_call_id}: {e}")
+            return ClientToolResult(
+                content=ToolCallContent(
+                    status="ERROR",
+                    detail=f"Checkpoint restore failed: {str(e)}",
+                    logs=[],
+                ),
+                artifact=None,
+            )
+
+    async def _get_tool_result(
+        self,
+        tool_call_id: str,
+        timeout: int = 300,
+    ) -> ClientToolResult:
+        """Wait for and get a tool execution result using polling.
+
+        Args:
+            tool_call_id: Tool call identifier to poll for
+            timeout: Maximum time to wait in seconds
+
+        Returns:
+            ClientToolResult with execution results
+
+        Raises:
+            ExecutionError: If timeout is reached
+        """
+        logger.info(f"Polling for tool result: {tool_call_id}")
+
+        poll_interval = 1.0  # Poll every 1 second
+        request_timeout = 10.0  # Individual request timeout
+        start_time = time.time()
+
+        while True:
+            elapsed = time.time() - start_time
+
+            if elapsed >= timeout:
+                raise ExecutionError(
+                    f"Timeout waiting for tool result after {elapsed:.1f}s. "
+                    f"Consider making code execution smaller/faster or increasing timeout."
+                )
+
+            # Calculate remaining time for this request
+            remaining = timeout - elapsed
+            current_request_timeout = min(request_timeout, remaining)
+
+            try:
+                # Make request with timeout parameter
+                response = await self.client.get(
+                    f"{self.base_url}/{tool_call_id}/exec",
+                    params={"timeout": int(current_request_timeout)},
+                    headers=self.headers,
+                    timeout=httpx.Timeout(current_request_timeout + 30.0),
+                )
+
+                if response.is_success:
+                    logger.info(
+                        f"Tool result received for {tool_call_id} after {elapsed:.1f}s"
+                    )
+                    data = response.json()
+                    return ClientToolResult(**data)
+
+                elif response.status_code == 408:
+                    # Server timeout, retry
+                    logger.debug(
+                        f"Server timeout for {tool_call_id}, retrying... "
+                        f"(elapsed: {elapsed:.1f}s)"
+                    )
+
+                else:
+                    # Other HTTP error
+                    response.raise_for_status()
+
+            except httpx.TimeoutException:
+                # HTTP client timeout, retry
+                logger.debug(
+                    f"HTTP timeout for {tool_call_id}, retrying... "
+                    f"(elapsed: {elapsed:.1f}s)"
+                )
+
+            except httpx.HTTPStatusError as e:
+                # Non-408 HTTP error
+                logger.error(f"HTTP error getting tool result for {tool_call_id}: {e}")
+                raise NetworkError(
+                    f"Failed to get tool result: {e.response.status_code}"
+                ) from e
+
+            except Exception as e:
+                logger.error(f"Unexpected error getting tool result for {tool_call_id}: {e}")
+                raise ExecutionError(
+                    f"Failed to get tool result: {str(e)}"
+                ) from e
+
+            # Wait before next poll
+            await asyncio.sleep(poll_interval)
+
+    async def post_custom_event(
+        self,
+        client_id: str,
+        event_name: str,
+        event_data: Dict[str, Any],
+    ) -> Dict[str, Any]:
+        """Post a custom event to the agent.
+
+        Args:
+            client_id: Client/session identifier
+            event_name: Name of the event (e.g., "execute-code", "restore")
+            event_data: Event payload data
+
+        Returns:
+            Response data from the agent
+
+        Raises:
+            NetworkError: If request fails
+        """
+        logger.info(f"Posting custom event '{event_name}' for client {client_id}")
+
+        event = {
+            "name": event_name,
+            "data": event_data,
+        }
+
+        response = await self._post(
+            f"{client_id}/events",
+            json=event,
+        )
+
+        return response.json()
+
+    async def get_checkpoint(self, checkpoint_id: str) -> Optional[bytes]:
+        """Get a checkpoint file.
+
+        Args:
+            checkpoint_id: Checkpoint identifier (corresponds to tool_call_id)
+
+        Returns:
+            Checkpoint file bytes, or None if not found
+        """
+        logger.info(f"Getting checkpoint {checkpoint_id}")
+
+        try:
+            response = await self._get(f"{checkpoint_id}/checkpoint")
+            return response.content
+
+        except NetworkError as e:
+            logger.error(f"Failed to get checkpoint {checkpoint_id}: {e}")
+            return None

@@ -24,6 +24,7 @@ class ClientToolResult(BaseModel):
     """Result container for tool execution."""
 
     content: ToolCallContent = Field(..., description="Execution content")
+    artifact: Optional[Any] = Field(default=None, description="Optional artifact data")
 
     @property
     def is_success(self) -> bool:
