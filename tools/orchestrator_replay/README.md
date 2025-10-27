@@ -1,6 +1,6 @@
 # Orchestrator Replay (Archived)
 
-This directory has been archived and its contents removed.
+This directory has been archived and its contents removed as of commit `5a0fab3e`.
 
 ## What was this?
 
@@ -15,20 +15,19 @@ Orchestrator Replay was a comprehensive tool for managing and replaying Jupyter 
 
 If you need to access the historical implementation, you can:
 
-1. Check out the git history to find when it was removed:
+1. Restore the files from before the removal:
+   ```bash
+   git checkout 5a0fab3e^ -- tools/orchestrator_replay
+   ```
+
+2. View the files at the last commit before removal:
+   ```bash
+   git show 5a0fab3e^:tools/orchestrator_replay/
+   ```
+
+3. Check the full git history:
    ```bash
    git log -- tools/orchestrator_replay
    ```
 
-2. Restore the files from before the removal:
-   ```bash
-   # First, find the commit hash from the log above
-   git checkout <commit-hash>^ -- tools/orchestrator_replay
-   ```
-
-3. View the files at a specific point in time:
-   ```bash
-   git show <commit-hash>^:tools/orchestrator_replay/
-   ```
-
-For questions about this change, please refer to the pull request that removed this directory.
+For questions about this change, please refer to PR #345.
