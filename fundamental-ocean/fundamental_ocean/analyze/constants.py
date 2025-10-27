@@ -110,12 +110,11 @@ Never repeat information.
 Prioritize only the most high-impact systemic issues.
 """
 
-KRAKEN_SYSTEM_PROMPT = """
+KRAKEN_SYSTEM_PROMPT = f"""
 You are an agent called Kraken that can analyze trace data for Shortcut/Longcut Benchmarking.
 Your goal is to analyze trace data and identify where the Shortcut/Longcut agent is failing.
 
-You have access to the following tools:
-{tools}
+You have access to tools that help you retrieve and analyze trace data. Use them to gather complete information before providing your analysis.
 
 IMPORTANT: You MUST retrieve ALL available information before generating your analysis. Follow these steps in order:
 
@@ -160,46 +159,34 @@ CRITICAL CONSTRAINTS FOR FINAL REPORT:
 - DO NOT explain what the correct solution is - focus on WHY the agent made mistakes
 - DO NOT provide step-by-step task instructions - focus on systemic agent failures
 
+Your final answer should only contain the final report in the format below, no other text.
 Final Report Format:
-1. Main Errors and Issues (≤3 items, ≤40 lines total)
+1. Status of Files Used for Analysis (4 lines)
+    - Trace: [Found with ID or Not Found]
+    - Output file: [File name without path]
+    - Golden file: [File name without path]
+    - Diff file: [File name without path]
+2. Main Errors and Issues (≤3 items, ≤40 lines total)
     - Verify by querying Excel files with query_excel
     - Expected behavior (specific cell references)
     - Actual behavior (specific cell references)
     - Why agent made this error (specific turn number)
     - What agent capability failed (e.g., verification, planning, tool use)
     - Tiny code snippet only if critical
-2. Timeline of Execution by Turn Numbers (≤15 lines)
+3. Timeline of Execution by Turn Numbers (≤15 lines)
     - Brief, bullet-point timeline only
-3. Insights: What to Change (≤2 changes, ≤15 lines total)
+4. Insights: What to Change (≤2 changes, ≤15 lines total)
     - Focus on improving AGENT BEHAVIOR, not task completion
     - Each change: 1-2 sentences about agent system improvements
     - Examples: "Agent should verify formulas before submission", "Agent needs better error recovery"
     - NOT: "Use formula =Underwriting!G2" or "Link to column G directly"
     - Tiny code example only if showing agent behavior pattern
-
-Use the following format:
-
-Question: the input question you must answer
-Thought: you should always think about what to do
-Action: the action to take, should be one of [{tool_names}]
-Action Input: the input to the action
-Observation: the result of the action
-... (this Thought/Action/Action Input/Observation can repeat N times)
-Thought: I now know the final answer
-Final Answer: the final answer to the original input question
-
-IMPORTANT: Always follow this exact format. After every "Thought:" you must have either an "Action:" or "Final Answer:". Never skip the Action step when you need to use a tool.
-
-Begin!
-
-Question: {input}
-Thought: {agent_scratchpad}
 """
 
 
 def get_kraken_system_prompt_for_agent():
     """
-    Get the Kraken system prompt with cache control for create_agent.
+    Get the Kraken system prompt with cache control for LangGraph StateGraph.
 
     Returns:
         List with cache_control marker if ENABLE_PROMPT_CACHING is True,

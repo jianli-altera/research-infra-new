@@ -2,15 +2,17 @@
 """
 Kraken Agent
 
-This module implements a simple Kraken agent using LangChain's create_agent
-pattern with tools for retrieving agent traces, running on Modal.
+This module implements a Kraken agent using LangGraph StateGraph
+for analyzing agent execution traces, running on Modal.
 """
 
 import logging
-from typing import Any, Dict, List, Union
+from typing import Annotated, Any, Dict, List, Literal, TypedDict
 from langchain_anthropic import ChatAnthropic
-from langchain.agents import create_agent
-from langchain_core.prompts import PromptTemplate
+from langchain_core.messages import BaseMessage, AIMessage, HumanMessage, ToolMessage, SystemMessage
+from langgraph.graph import StateGraph, END
+from langgraph.graph.message import add_messages
+from langgraph.prebuilt import ToolNode
 from langsmith import traceable
 
 from fundamental_ocean.analyze.agent_tools import (
@@ -26,16 +28,27 @@ from fundamental_ocean.analyze.constants import (
 logger = logging.getLogger(__name__)
 
 
+# Define the state schema for the graph
+class AgentState(TypedDict):
+    """State schema for the Kraken agent graph.
+
+    Uses Annotated with add_messages to append messages rather than replace them.
+    This is critical for Anthropic's tool calling - tool_result must immediately
+    follow the assistant message with the corresponding tool_use.
+    """
+    messages: Annotated[List[BaseMessage], add_messages]
+
+
 class KrakenAgent:
     """
-    Simple Kraken agent using create_agent pattern.
+    Kraken agent using LangGraph StateGraph.
 
-    This is a single agent system that can analyze agent execution traces
-    using the Ocean SDK to retrieve trace data, running on Modal.
+    This agent analyzes agent execution traces using the Ocean SDK,
+    with explicit state management and graph structure.
     """
 
     def __init__(self, model_name: str = "claude-sonnet-4-5-20250929"):
-        """Initialize the Kraken agent with prompt caching support."""
+        """Initialize the Kraken agent with LangGraph StateGraph."""
         self.model_name = model_name
 
         # Configure ChatAnthropic
@@ -48,54 +61,77 @@ class KrakenAgent:
         # Define the tools list
         self.tools = [get_trace_tool, get_file_tool, query_excel_tool]
 
-        # Configure agent with high recursion limit to allow complex traces
-        # Note: LangGraph may still have internal limits, so we handle recursion errors gracefully in analyze()
-        #
-        # Prompt caching: Despite type hints, create_agent accepts list[dict] for system_prompt
-        # which enables Anthropic's cache_control structure. This reduces costs by ~90% on
-        # repeated requests within 5 minutes by caching the system prompt.
-        self.agent = create_agent(
-            model=self.llm,
-            tools=self.tools,
-            system_prompt=get_kraken_system_prompt_for_agent(),
-        ).with_config({"recursion_limit": 100})
+        # Bind tools to the model with cache control
+        # The last tool in the list will have cache_control to cache all tools
+        self.llm_with_tools = self.llm.bind_tools(
+            self.tools,
+            cache_control={"type": "ephemeral"}  # This enables caching for all tools
+        )
 
-        logger.info(f"KrakenAgent initialized with model: {model_name} (prompt caching enabled)")
+        # Build the graph
+        self.graph = self._build_graph()
 
-    def _extract_result(self, result: Union[Dict[str, Any], Any]) -> str:
+        logger.info(f"KrakenAgent initialized with model: {model_name} (StateGraph with prompt caching)")
+
+    def _build_graph(self) -> StateGraph:
+        """Build the LangGraph StateGraph for the agent."""
+        # Create the StateGraph
+        workflow = StateGraph(AgentState)
+
+        # Define nodes
+        workflow.add_node("call_model", self._call_model)
+        workflow.add_node("execute_tools", ToolNode(self.tools))
+
+        # Set entry point
+        workflow.set_entry_point("call_model")
+
+        # Add conditional edges
+        workflow.add_conditional_edges(
+            "call_model",
+            self._should_continue,
+            {
+                "continue": "execute_tools",
+                "end": END,
+            }
+        )
+
+        # Add edge from tools back to model
+        workflow.add_edge("execute_tools", "call_model")
+
+        # Compile the graph with recursion limit
+        return workflow.compile()
+
+    def _call_model(self, state: AgentState) -> AgentState:
         """
-        Extract the final message content from an agent response.
+        Call the model with the current state.
 
-        Args:
-            result: The agent response object (typically a dict with 'messages' key)
+        The system message should already be in the state from initialization.
+        """
+        messages = state["messages"]
+        response = self.llm_with_tools.invoke(messages)
+        return {"messages": [response]}
+
+    def _should_continue(self, state: AgentState) -> Literal["continue", "end"]:
+        """
+        Determine whether to continue with tool calls or end.
 
         Returns:
-            The extracted content as a string
+            "continue" if there are tool calls to execute
+            "end" if the model has finished (no tool calls)
         """
-        if isinstance(result, dict):
-            # Check if result has 'messages' key
-            if 'messages' in result:
-                messages = result['messages']
-                if messages and len(messages) > 0:
-                    # Get the last message (should be the final response)
-                    last_message = messages[-1]
-                    if hasattr(last_message, 'content'):
-                        return last_message.content
-                    elif isinstance(last_message, dict) and 'content' in last_message:
-                        return last_message['content']
+        last_message = state["messages"][-1]
 
-            # Try other common locations
-            output = result.get("output") or result.get("final") or result.get("response")
-            if output:
-                return output
+        # If the last message has tool calls, continue to execute them
+        if hasattr(last_message, "tool_calls") and last_message.tool_calls:
+            return "continue"
 
-        # Fallback: stringify the result
-        return str(result)
+        # Otherwise, we're done
+        return "end"
 
     @traceable(name="Kraken Agent Analysis", run_type="chain")
     def analyze(self, query: str, max_retries: int = 3) -> str:
         """
-        Analyze a query using the ReAct agent.
+        Analyze a query using the StateGraph agent.
 
         Args:
             query: The question or task to analyze
@@ -112,8 +148,48 @@ class KrakenAgent:
                 else:
                     logger.info(f"Analyzing query: {query}")
 
-                result = self.agent.invoke({"messages": [{"role": "user", "content": query}]})
-                return self._extract_result(result)
+                # Get system prompt
+                system_prompt_content = get_kraken_system_prompt_for_agent()
+
+                # Handle both string and cache control format
+                if isinstance(system_prompt_content, list):
+                    # Cache control format - extract the text
+                    system_text = system_prompt_content[0]["text"]
+                    # Create SystemMessage with cache control in additional_kwargs
+                    system_message = SystemMessage(
+                        content=system_text,
+                        additional_kwargs={"cache_control": {"type": "ephemeral"}}
+                    )
+                else:
+                    # Plain string format
+                    system_message = SystemMessage(content=system_prompt_content)
+
+                # Create initial state with system message and user message
+                initial_state = {
+                    "messages": [
+                        system_message,
+                        HumanMessage(content=query)
+                    ]
+                }
+
+                # Invoke the graph with recursion limit
+                config = {"recursion_limit": 15}
+                final_state = self.graph.invoke(initial_state, config=config)
+
+                # Get the content of the last message (which will be the final AI response)
+                content = final_state["messages"][-1].content
+
+                # Extract only the content after "Final Report" if present
+                # Handle various formats: "Final Report", "Final Report:", "**Final Report**", etc.
+                # TODO: Explore using a more robust approach to extract the final report (non-regex)
+                import re
+                match = re.search(r'Final Report[:\s]*', content, re.IGNORECASE)
+                if match:
+                    # Return everything after the "Final Report" marker and any trailing colons/whitespace
+                    return content[match.end():].lstrip()
+
+                # If no "Final Report" marker found, return the full content
+                return content
 
             except Exception as e:
                 error_msg = str(e)

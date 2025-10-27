@@ -1,6 +1,6 @@
 # Kraken Agent - AI-Powered Benchmark Run Analysis
 
-The Kraken Agent is a single-agent system using create_agent for analyzing agent execution traces, featuring Modal cloud deployment for scalable analysis operations.
+The Kraken Agent is an agent system using LangGraph StateGraph for analyzing agent execution traces, featuring Modal cloud deployment for scalable analysis operations.
 
 ### Prerequisites
 
@@ -84,10 +84,12 @@ ocean analyze trace a97e826e-2524-4fa1-9174-afa3b186b8db
 ## Technical Architecture
 
 ### Core Components
-- **KrakenAgent**: Main orchestrator with research and report phases
+- **KrakenAgent**: Main agent using LangGraph StateGraph for trace analysis
+  - **AgentState**: State schema managing message history throughout execution
+  - **call_model**: Node that invokes the LLM with tools bound
+  - **execute_tools**: Node that executes tool calls using ToolNode
+  - **Conditional routing**: Determines whether to continue with tool execution or end
 - **KrakenAgentClient**: Local client interface for calling Modal functions
-- **ResearchAgentLoop**: Multi-agent system for benchmark summary analysis and data collection
-- **ReportAgentLoop**: Multi-agent system for professional report generation
 
 ### Modal Cloud Deployment
 - **Pre-deployed App**: Kraken Agent runs on Modal's cloud infrastructure (already deployed)
@@ -110,7 +112,7 @@ ocean analyze benchmark-task <benchmark_id> <task_id>
 ## Development
 
 The Kraken Agent is built with:
-- **LangGraph**: Multi-agent workflow orchestration
+- **LangGraph StateGraph**: Explicit state management and graph-based agent orchestration
 - **Modal**: Cloud deployment and persistent storage
 - **LangChain**: LLM integration and tool calling
 - **Ocean SDK**: Database queries and data access
@@ -118,8 +120,45 @@ The Kraken Agent is built with:
 - **PostgreSQL**: Data storage and querying
 
 ### Key Files
-- `kraken_agent.py`: Main single-agent system using create_agent
+- `kraken_agent.py`: Main agent system using LangGraph StateGraph
+  - `AgentState`: TypedDict defining the state schema with message history
+  - `_build_graph()`: Constructs the StateGraph with nodes and edges
+  - `_call_model()`: Node for invoking the LLM with bound tools
+  - `_should_continue()`: Conditional routing logic for tool execution
+  - `analyze()`: Main entry point that invokes the graph
 - `kraken_client.py`: Local client interface for Modal functions
-- `agent_tools.py`: Core tools for trace analysis (get_trace, get_golden_file, get_output_file, get_diff_file)
+- `agent_tools.py`: Core tools for trace analysis (get_trace, get_file, query_excel)
 - `commands_analyze.py`: CLI command interface with trace analysis
 - `modal_app.py`: Modal deployment configuration with trace analysis endpoint
+
+### Graph Structure
+
+The Kraken Agent uses a simple but effective graph structure:
+
+```
+[START] → call_model → {has tool calls?}
+                           ↓ yes
+                       execute_tools → call_model (loop)
+                           ↓ no
+                         [END]
+```
+
+**Nodes:**
+1. **call_model**: Invokes the LLM with tools, adding system prompt on first call
+2. **execute_tools**: Executes any tool calls from the model using LangGraph's ToolNode
+
+**Edges:**
+- Conditional edge from `call_model`: Routes to `execute_tools` if tool calls exist, otherwise ends
+- Direct edge from `execute_tools` back to `call_model` to continue the loop
+
+**State Management:**
+- State is a TypedDict with a `messages` field containing the conversation history
+- Messages include HumanMessage, AIMessage, and ToolMessage types
+- The graph automatically accumulates messages as it executes
+
+**Benefits of StateGraph:**
+- Explicit control flow with clear node definitions
+- Built-in tool execution via ToolNode
+- Native message handling without ReAct formatting
+- Easy to extend with additional nodes or routing logic
+- Better observability and debugging
