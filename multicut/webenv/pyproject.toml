@@ -3,6 +3,20 @@ name = "spreadjs-webenv-sandbox"
 version = "0.1.0"
 description = "SpreadJS web environment service for browser-based spreadsheet sessions (sandbox dependencies)"
 requires-python = ">=3.10"
+readme = "README.md"
+license = {text = "MIT"}
+authors = [
+    {name = "Altera Research Team"}
+]
+keywords = ["spreadjs", "playwright", "fastapi", "browser-automation", "spreadsheet"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Intended Audience :: Developers",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+]
 
 # Dependencies installed into the SANDBOX image.
 #
@@ -26,10 +40,19 @@ dependencies = [
     "python-dotenv>=1.1.1",
 ]
 
+[project.scripts]
+spreadjs-server = "multicut.webenv.cli.main:main"
+
+[project.urls]
+Homepage = "https://github.com/yourusername/research-infra"
+Issues = "https://github.com/yourusername/research-infra/issues"
+
 [build-system]
 requires = ["hatchling"]
 build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.wheel]
-packages = ["webenv"]
+# Map current directory to preserve multicut.webenv import structure
+[tool.hatch.build.targets.wheel.sources]
+"." = "multicut/webenv"
 

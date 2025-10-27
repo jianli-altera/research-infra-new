@@ -2,6 +2,49 @@
 
 A Modal-based service for managing browser-automated SpreadJS sessions. Provides isolated sandboxes with Playwright for programmatic interaction with SpreadJS frontends.
 
+## Installation
+
+### For End Users (Recommended)
+
+Install directly from the Git repository:
+
+```bash
+# Install from main branch
+pip install git+https://github.com/your-org/research-infra.git@main#subdirectory=multicut/webenv
+
+# Or install from a specific commit for reproducibility
+pip install git+https://github.com/your-org/research-infra.git@d3856a13#subdirectory=multicut/webenv
+
+# With SSH (if you have SSH keys configured)
+pip install git+ssh://git@github.com/your-org/research-infra.git@main#subdirectory=multicut/webenv
+```
+
+After installation, install Playwright browsers:
+
+```bash
+playwright install chromium
+```
+
+### Run the Server
+
+Once installed, start the server with:
+
+```bash
+spreadjs-server
+```
+
+The server will start on `http://0.0.0.0:8000` by default.
+
+### Alternative: Install from Wheel File
+
+If you have a pre-built wheel file:
+
+```bash
+pip install spreadjs_webenv_sandbox-0.1.0-py3-none-any.whl
+playwright install chromium
+spreadjs-server
+```
+
 ## Quick Start
 
 ### Using the Service
@@ -71,7 +114,7 @@ All examples are in [`examples/`](./examples/):
 # Install uv (if not already installed)
 curl -LsSf https://astral.sh/uv/install.sh | sh
 
-# Install dependencies
+# Install dependencies in editable mode
 cd multicut/webenv
 uv pip install -e .
 
@@ -83,9 +126,30 @@ playwright install chromium
 
 **Start the local Playwright Service:**
 ```bash
-cd multicut/webenv
+# Option 1: Using the installed command
+spreadjs-server
+
+# Option 2: Using Python module directly
 python -m multicut.webenv.cli.main
 ```
+
+### Building for Distribution
+
+To build a wheel for distribution:
+
+```bash
+# Install build tools
+pip install build
+
+# Build the package
+cd multicut/webenv
+python -m build
+
+# The wheel will be created in dist/
+# dist/spreadjs_webenv_sandbox-0.1.0-py3-none-any.whl
+```
+
+You can then share this wheel file with users or upload it to a private package registry.
 
 **Start a remote Playwright Service:**
 ```bash
