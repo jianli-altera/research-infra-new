@@ -99,6 +99,29 @@ function hasValidItemVerifications(
   return Boolean(hasAnyProgrammaticScore);
 }
 
+// Helper function to check if trace analyses are available for a specific task
+function hasTraceAnalysesForTask(
+  agenticAnalyses: AgenticAnalysis[],
+  taskGroupId?: string
+): boolean {
+  if (!agenticAnalyses || agenticAnalyses.length === 0 || !taskGroupId) {
+    return false;
+  }
+
+  // Extract base task ID (without _run_N suffix)
+  const baseTaskId = taskGroupId.replace(/_run_\d+$/, '');
+
+  // Filter trace-level analyses for this specific task (same logic as AgenticAnalysisDisplay)
+  const traceAnalyses = agenticAnalyses.filter(
+    (analysis) =>
+      (analysis.task_id === taskGroupId || analysis.task_id === baseTaskId) &&
+      analysis.trace_ids &&
+      analysis.trace_ids.length > 0
+  );
+
+  return traceAnalyses.length > 0;
+}
+
 // Consistent score display component
 function ScoreDisplay({
   score,
@@ -913,13 +936,15 @@ const ConsistentUnifiedCard = memo(function ConsistentUnifiedCard({
                   <div className="mb-2 rounded border border-blue-200 bg-blue-50 p-3">
                     <div className="mb-2 flex items-center">
                       <span className="text-xs font-semibold text-blue-800">
-                        Run Summary Analysis
+                        Benchmark Summary Analysis
                       </span>
                     </div>
                     <div className="space-y-3">
                       <div className="rounded border border-blue-100 bg-white p-3">
                         <div className="mb-2 flex items-center justify-between">
-                          <span className="text-xs text-gray-500">Run: {run.id || 'Unknown'}</span>
+                          <span className="text-xs text-gray-500">
+                            Benchmark Run ID: {run.id || 'Unknown'}
+                          </span>
                           <span className="text-xs text-gray-500">
                             {summaryAnalysis.created_at
                               ? new Date(summaryAnalysis.created_at).toLocaleString()
@@ -940,7 +965,7 @@ const ConsistentUnifiedCard = memo(function ConsistentUnifiedCard({
               return (
                 <div className="mb-2 rounded border border-gray-200 bg-gray-50 p-4 text-center">
                   <div className="text-sm text-gray-500">
-                    No summary analysis available for this run.
+                    No summary analysis available for this benchmark.
                   </div>
                 </div>
               );
@@ -1224,6 +1249,39 @@ const ConsistentUnifiedCard = memo(function ConsistentUnifiedCard({
                                             <ChevronDown className="h-3 w-3" />
                                           )}
                                         </button>
+                                        {/* Only show Trace Analysis button if analyses exist for this task */}
+                                        {hasTraceAnalysesForTask(agenticAnalyses, taskGroup.id) && (
+                                          <button
+                                            onClick={() => toggleTraceAnalysis(item.id)}
+                                            className="ml-2 flex items-center gap-1 rounded bg-purple-100 px-2 py-1 text-xs font-medium text-purple-800 transition-opacity hover:opacity-80"
+                                          >
+                                            Trace Analysis
+                                            {expandedTraceAnalysis.has(item.id) ? (
+                                              <ChevronUp className="h-3 w-3" />
+                                            ) : (
+                                              <ChevronDown className="h-3 w-3" />
+                                            )}
+                                          </button>
+                                        )}
+                                      </>
+                                    );
+                                  }
+                                }
+
+                                // Show "No Scores Found" with Trace Analysis button if there's no valid verification data
+                                // But still show trace analysis if Kraken analysis is available for this specific task
+                                // TODO: If no scores are found, specify the error (infra/user)
+                                if (
+                                  item.state === 'SUCCESS' &&
+                                  !hasValidItemVerifications(item, programmaticScores, taskGroup.id)
+                                ) {
+                                  // Show trace analysis button only if we have trace analyses for this specific task
+                                  if (hasTraceAnalysesForTask(agenticAnalyses, taskGroup.id)) {
+                                    return (
+                                      <>
+                                        <span className="rounded bg-red-100 px-2 py-0.5 text-xs font-medium text-red-800">
+                                          No Scores Found
+                                        </span>
                                         <button
                                           onClick={() => toggleTraceAnalysis(item.id)}
                                           className="ml-2 flex items-center gap-1 rounded bg-purple-100 px-2 py-1 text-xs font-medium text-purple-800 transition-opacity hover:opacity-80"
@@ -1237,18 +1295,33 @@ const ConsistentUnifiedCard = memo(function ConsistentUnifiedCard({
                                         </button>
                                       </>
                                     );
+                                  } else {
+                                    // No scores and no trace analysis available for this task
+                                    return (
+                                      <span className="rounded bg-red-100 px-2 py-0.5 text-xs font-medium text-red-800">
+                                        No Scores Found
+                                      </span>
+                                    );
                                   }
                                 }
 
-                                // Show "No Scores Found" if there's no valid verification data to display
+                                // Show Trace Analysis button if verifier is still processing but Kraken analysis is done
                                 if (
-                                  item.state === 'SUCCESS' &&
-                                  !hasValidItemVerifications(item, programmaticScores, taskGroup.id)
+                                  item.state === 'verifying' &&
+                                  hasTraceAnalysesForTask(agenticAnalyses, taskGroup.id)
                                 ) {
                                   return (
-                                    <span className="rounded bg-red-100 px-2 py-0.5 text-xs font-medium text-red-800">
-                                      No Scores Found
-                                    </span>
+                                    <button
+                                      onClick={() => toggleTraceAnalysis(item.id)}
+                                      className="ml-2 flex items-center gap-1 rounded bg-purple-100 px-2 py-1 text-xs font-medium text-purple-800 transition-opacity hover:opacity-80"
+                                    >
+                                      Trace Analysis
+                                      {expandedTraceAnalysis.has(item.id) ? (
+                                        <ChevronUp className="h-3 w-3" />
+                                      ) : (
+                                        <ChevronDown className="h-3 w-3" />
+                                      )}
+                                    </button>
                                   );
                                 }
 
@@ -1943,7 +2016,7 @@ const ConsistentUnifiedCard = memo(function ConsistentUnifiedCard({
                           {expandedTraceAnalysis.has(item.id) && agenticAnalyses.length === 0 && (
                             <div className="mt-3 ml-6 rounded border border-gray-200 bg-gray-50 p-4 text-center">
                               <div className="text-sm text-gray-500">
-                                No trace analyses available for this run.
+                                No trace analysis available for this trial.
                               </div>
                             </div>
                           )}

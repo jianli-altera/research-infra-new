@@ -53,7 +53,7 @@ export const AgenticAnalysisDisplay: React.FC<AgenticAnalysisDisplayProps> = ({
         <div className="space-y-3">
           <div className="rounded border border-purple-100 bg-white p-3">
             <div className="py-2 text-center text-xs text-gray-500">
-              Analysis not available for run {runIndex + 1}
+              Trace analysis not available for trial {runIndex + 1}
             </div>
           </div>
         </div>
@@ -76,12 +76,7 @@ export const AgenticAnalysisDisplay: React.FC<AgenticAnalysisDisplayProps> = ({
               <span className="text-xs text-gray-500">Task: {analysis!.task_id}</span>
               {analysis!.trace_ids && analysis!.trace_ids.length > 0 && (
                 <span className="text-xs text-gray-400">
-                  Traces:{' '}
-                  {analysis!.trace_ids
-                    .filter((id) => id)
-                    .map((id) => id.substring(0, 8))
-                    .join(', ')}
-                  ...
+                  Trace: {analysis!.trace_ids.filter((id) => id).join(', ')}
                 </span>
               )}
             </div>
