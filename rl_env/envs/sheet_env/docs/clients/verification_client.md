@@ -20,29 +20,13 @@
 
 ## Quick Start
 
-```python
-from sheet_env_sdk.clients.verification import VerificationClient
+**[basic_usage.py](../../examples/clients/verification/basic_usage.py)** - This example demonstrates:
+- Verifying an output file against a golden file
+- Interpreting the verification score (0.0 to 1.0)
+- Checking the success status
+- Understanding verification types
 
-verification = VerificationClient(
-    base_url="https://shortcut-longdev--verification-service-verification-api.modal.run",
-    bearer_token="iloveshortcutai"
-)
-
-# Verify a file
-result = await verification.verify_with_file(
-    task_id="task-001",
-    file_path="output.xlsx"
-)
-
-print(f"Score: {result.score}")
-print(f"Success: {result.success}")
-print(f"Type: {result.verification_type}")
-
-if result.error:
-    print(f"Error: {result.error}")
-
-await verification.close()
-```
+The example includes configuration constants for the verification service URL, task ID, and output file path.
 
 ## Core Methods
 
@@ -50,80 +34,27 @@ await verification.close()
 
 Verify output file against golden file. See [implementation](../../sheet_env_sdk/clients/verification.py:98).
 
-```python
-result = await verification.verify_with_file(
-    task_id: str,                           # Task to verify against
-    file_path: Union[str, Path],            # Output file path
-    benchmark_id: Optional[str] = None,     # Optional tracking ID
-    summarize: bool = False,                # AI summary (slow, expensive)
-    annotate_file_path: Optional[Union[str, Path]] = None  # Save annotated file
-) -> VerificationResponse
-```
+**Parameters:**
+- `task_id` - Task to verify against
+- `file_path` - Path to output file to verify
+- `benchmark_id` - Optional tracking ID
+- `summarize` - Generate AI summary (default: False, slow & expensive)
+- `annotate_file_path` - Optional path to save annotated file with differences
 
-Returns [`VerificationResponse`](../../sheet_env_sdk/models.py) with `score`, `success`, `verification_type`, `error`.
-
-**Example:**
-```python
-# Basic verification
-result = await verification.verify_with_file(
-    task_id="task-001",
-    file_path="output.xlsx"
-)
-print(f"Score: {result.score}")  # 0.85
-
-# With benchmark tracking
-result = await verification.verify_with_file(
-    task_id="task-001",
-    file_path="output.xlsx",
-    benchmark_id="experiment-123"
-)
-
-# With annotated output (highlights differences)
-result = await verification.verify_with_file(
-    task_id="task-001",
-    file_path="output.xlsx",
-    annotate_file_path="annotated_output.xlsx"
-)
-print("Check annotated_output.xlsx for differences")
-
-# With AI summary (slow)
-result = await verification.verify_with_file(
-    task_id="task-001",
-    file_path="output.xlsx",
-    summarize=True
-)
-```
+**Returns:** [`VerificationResponse`](../../sheet_env_sdk/models.py) with `score`, `success`, `verification_type`, `error`
 
 ### verify_with_bytes()
 
 Verify in-memory file bytes (no disk I/O). See [implementation](../../sheet_env_sdk/clients/verification.py:26).
 
-```python
-result = await verification.verify_with_bytes(
-    task_id: str,
-    file_bytes: bytes,
-    benchmark_id: Optional[str] = None,
-    summarize: bool = False,
-    annotate_file_path: Optional[Union[str, Path]] = None
-) -> VerificationResponse
-```
+**Parameters:**
+- `task_id` - Task to verify against
+- `file_bytes` - File bytes to verify
+- `benchmark_id` - Optional tracking ID
+- `summarize` - Generate AI summary (default: False)
+- `annotate_file_path` - Optional path to save annotated file
 
-**Example:**
-```python
-# Get checkpoint from agent
-from sheet_env_sdk.clients.agent import AgentClient
-
-agent = AgentClient(base_url="...", bearer_token="...")
-checkpoint_bytes = await agent.get_checkpoint("tool-call-123")
-
-# Verify without saving to disk
-result = await verification.verify_with_bytes(
-    task_id="task-001",
-    file_bytes=checkpoint_bytes
-)
-
-print(f"Score: {result.score}")
-```
+**Returns:** [`VerificationResponse`](../../sheet_env_sdk/models.py)
 
 ## Understanding Scores
 
@@ -150,188 +81,39 @@ print(f"Score: {result.score}")
 
 ### 1. Complete Task Workflow
 
-```python
-from sheet_env_sdk.clients.benchmark import BenchmarkClient
-from sheet_env_sdk.clients.session import SheetSessionClient
-from sheet_env_sdk.clients.agent import AgentClient
-from sheet_env_sdk.clients.verification import VerificationClient
+See [complete_task_workflow.py](../../examples/clients/workflows/complete_task_workflow.py) for a complete runnable example.
 
-# 1. Get task
-benchmark = BenchmarkClient(base_url="...", bearer_token="...")
-task = await benchmark.get_task_definition("task-001")
+### 2. Verify with Annotation
 
-# 2. Create session
-session_client = SheetSessionClient(base_url="...", bearer_token="...")
-init_url = benchmark.get_file_url(task.initial_file)
-await session_client.create_session(
-    session_id="task-001-solve",
-    spreadsheet_type="spreadjs",
-    init_file_url=init_url
-)
-await session_client.wait_for_ready("task-001-solve")
+**[with_annotation.py](../../examples/clients/verification/with_annotation.py)** - This example demonstrates:
+- Generating an annotated file highlighting differences
+- Saving the annotated output for manual review
+- Using the `annotate_file_path` parameter
 
-# 3. Execute solution
-agent = AgentClient(base_url="...", bearer_token="...")
-result = await agent.execute_code(
-    code="...",  # Your solution
-    tool_call_id="solution-1",
-    session_id="task-001-solve"
-)
+Useful for debugging why verification scores are not 1.0.
 
-# 4. Get output
-output_bytes = await agent.get_checkpoint("solution-1")
+### 3. Verify Checkpoint from Agent
 
-# 5. Verify
-verification = VerificationClient(base_url="...", bearer_token="...")
-verify_result = await verification.verify_with_bytes(
-    task_id="task-001",
-    file_bytes=output_bytes,
-    annotate_file_path="annotated.xlsx"
-)
+**[with_checkpoint.py](../../examples/clients/verification/with_checkpoint.py)** - This example demonstrates:
+- Fetching a checkpoint directly from AgentClient
+- Verifying in-memory bytes without saving to disk
+- Using `verify_with_bytes()` for efficiency
 
-print(f"Score: {verify_result.score}")
-print(f"Success: {verify_result.success}")
+Useful for immediate verification without intermediate file I/O.
 
-# 6. Clean up
-await session_client.delete_session("task-001-solve")
-await benchmark.close()
-await session_client.close()
-await agent.close()
-await verification.close()
-```
+### 4. Batch Verification
 
-### 2. Batch Verification
+**[batch.py](../../examples/clients/verification/batch.py)** - This example demonstrates:
+- Verifying multiple tasks concurrently
+- Calculating aggregate metrics (average score, success rate)
+- Handling verification errors gracefully
+- Displaying results in a summary table
 
-```python
-import asyncio
-
-async def verify_task(verification, task_id, file_path):
-    try:
-        result = await verification.verify_with_file(task_id, file_path)
-        return (task_id, result)
-    except Exception as e:
-        return (task_id, VerificationResponse(
-            score=0.0,
-            verification_type="error",
-            success=False,
-            error=str(e)
-        ))
-
-# Verify multiple tasks
-tasks = [
-    ("task-001", "outputs/task-001.xlsx"),
-    ("task-002", "outputs/task-002.xlsx"),
-    ("task-003", "outputs/task-003.xlsx"),
-]
-
-results = await asyncio.gather(*[
-    verify_task(verification, tid, fpath)
-    for tid, fpath in tasks
-])
-
-# Summarize
-total_score = sum(r.score for _, r in results)
-avg_score = total_score / len(results)
-success_count = sum(1 for _, r in results if r.success)
-
-print(f"Average Score: {avg_score:.2f}")
-print(f"Success Rate: {success_count}/{len(results)}")
-
-for task_id, result in results:
-    print(f"{task_id}: {result.score:.2f} {'✓' if result.success else '✗'}")
-```
-
-### 3. Iterative Verification
-
-```python
-# Try multiple approaches, pick the best
-approaches = [
-    ("approach-1", "output_v1.xlsx"),
-    ("approach-2", "output_v2.xlsx"),
-    ("approach-3", "output_v3.xlsx"),
-]
-
-best_score = 0.0
-best_approach = None
-
-for name, file_path in approaches:
-    result = await verification.verify_with_file(
-        task_id="task-001",
-        file_path=file_path
-    )
-    print(f"{name}: {result.score:.2f}")
-
-    if result.score > best_score:
-        best_score = result.score
-        best_approach = name
-
-print(f"Best: {best_approach} (score: {best_score:.2f})")
-```
-
-### 4. Verification with Retry
-
-```python
-async def verify_with_retry(verification, task_id, file_path, max_retries=3):
-    for attempt in range(max_retries):
-        try:
-            return await verification.verify_with_file(task_id, file_path)
-        except Exception as e:
-            if attempt < max_retries - 1:
-                wait_time = 2 ** attempt
-                print(f"Retry in {wait_time}s...")
-                await asyncio.sleep(wait_time)
-            else:
-                raise
-
-result = await verify_with_retry(verification, "task-001", "output.xlsx")
-```
-
-### 5. Benchmark Tracking
-
-```python
-# Track multiple runs
-benchmark_id = "gpt-4-turbo-run-001"
-
-tasks = ["task-001", "task-002", "task-003"]
-results = []
-
-for task_id in tasks:
-    result = await verification.verify_with_file(
-        task_id=task_id,
-        file_path=f"outputs/{task_id}.xlsx",
-        benchmark_id=benchmark_id
-    )
-    results.append((task_id, result))
-
-avg_score = sum(r.score for _, r in results) / len(results)
-print(f"Benchmark {benchmark_id}: avg = {avg_score:.2f}")
-```
+Useful for evaluating agent performance across multiple tasks.
 
 ## Error Handling
 
-```python
-from sheet_env_sdk.exceptions import VerificationError
-
-try:
-    result = await verification.verify_with_file(
-        task_id="task-001",
-        file_path="output.xlsx"
-    )
-
-    if result.error:
-        print(f"Verification error: {result.error}")
-    elif result.success:
-        print(f"Success! Score: {result.score}")
-    else:
-        print(f"Failed. Score: {result.score}")
-
-except FileNotFoundError:
-    print("Output file not found")
-except VerificationError as e:
-    print(f"Service error: {e}")
-except Exception as e:
-    print(f"Unexpected error: {e}")
-```
+The SDK provides `VerificationError` for verification failures. Always check the `result.error` field for verification-specific errors. File not found errors will raise `FileNotFoundError`.
 
 ## Best Practices
 

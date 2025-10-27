@@ -20,113 +20,62 @@
 
 ## Quick Start
 
-```python
-from sheet_env_sdk.clients.agent import AgentClient
+**[basic_execution.py](../../examples/clients/agent/basic_execution.py)** - This example demonstrates how to:
+- Create a spreadsheet session
+- Execute JavaScript code that writes "Hello World" to cell A1
+- Check the execution status
+- Clean up resources
 
-agent = AgentClient(
-    base_url="https://fairies-training2--agent-proxy-agent-proxy-api.modal.run",
-    bearer_token="iloveshortcutai"
-)
-
-result = await agent.execute_code(
-    code="""
-    async function execute() {
-        const sheet = await workbook.getActiveSheet();
-        await sheet.getCell('A1').setValue('Hello World');
-        return 'success';
-    }
-    """,
-    tool_call_id="task-1",
-    session_id="my-session"
-)
-
-print(f"Status: {result.content.status}")
-await agent.close()
-```
+The example includes all configuration constants at the top for easy customization of service URLs, bearer token, and session settings.
 
 ## Core Methods
 
 ### execute_code()
 
-Execute JavaScript code. See [implementation](../../sheet_env_sdk/clients/agent.py:27).
+Execute JavaScript code in a spreadsheet environment. See [implementation](../../sheet_env_sdk/clients/agent.py:27).
 
-```python
-result = await agent.execute_code(
-    code: str,              # JavaScript with async execute() function
-    tool_call_id: str,      # Unique identifier (used for checkpoints)
-    session_id: str,        # Session identifier
-    description: str = "Execute code",  # Optional description
-    timeout: int = 300      # Timeout in seconds
-) -> ClientToolResult
-```
+**Parameters:**
+- `code` - JavaScript string containing an `async execute()` function
+- `tool_call_id` - Unique identifier (also used as checkpoint ID)
+- `session_id` - Session identifier
+- `description` - Optional description (default: "Execute code")
+- `timeout` - Timeout in seconds (default: 300)
 
-Returns [`ClientToolResult`](../../sheet_env_sdk/models.py) with `content.status`, `content.detail`, `content.logs`.
-
-**Example:**
-```python
-code = """
-async function execute() {
-    const sheet = await workbook.getActiveSheet();
-    const value = await sheet.getCell('A1').getValue();
-    console.log('Value:', value);
-    await sheet.getCell('B1').setValue(value * 2);
-    return 'Calculation complete';
-}
-"""
-result = await agent.execute_code(code, "calc-1", "session-123", timeout=60)
-```
+**Returns:** [`ClientToolResult`](../../sheet_env_sdk/models.py) with `content.status`, `content.detail`, `content.logs`
 
 ### restore_checkpoint()
 
-Restore to previous checkpoint. See [implementation](../../sheet_env_sdk/clients/agent.py:83).
+Restore spreadsheet to a previous checkpoint state. See [implementation](../../sheet_env_sdk/clients/agent.py:83).
 
-```python
-result = await agent.restore_checkpoint(
-    tool_call_id: str,      # New unique ID for restore operation
-    checkpoint_id: str,     # Previous tool_call_id to restore
-    session_id: str,
-    timeout: int = 300
-) -> ClientToolResult
-```
+**Parameters:**
+- `tool_call_id` - New unique ID for this restore operation
+- `checkpoint_id` - Previous tool_call_id to restore from
+- `session_id` - Session identifier
+- `timeout` - Timeout in seconds (default: 300)
 
-**Example:**
-```python
-await agent.execute_code(code1, "step-1", "session-123")
-await agent.execute_code(code2, "step-2", "session-123")
-# Restore to step-1
-await agent.restore_checkpoint("restore-1", "step-1", "session-123")
-```
+**Returns:** [`ClientToolResult`](../../sheet_env_sdk/models.py)
 
 ### get_checkpoint()
 
-Download checkpoint file. See [implementation](../../sheet_env_sdk/clients/agent.py:256).
+Download a checkpoint file as bytes. See [implementation](../../sheet_env_sdk/clients/agent.py:256).
 
-```python
-checkpoint_bytes = await agent.get_checkpoint(checkpoint_id: str) -> Optional[bytes]
-```
+**Parameters:**
+- `checkpoint_id` - The tool_call_id of the checkpoint to download
 
-**Example:**
-```python
-result = await agent.execute_code(code, "important-step", "session-123")
-checkpoint_bytes = await agent.get_checkpoint("important-step")
-if checkpoint_bytes:
-    with open("checkpoint.xlsx", "wb") as f:
-        f.write(checkpoint_bytes)
-```
+**Returns:** `Optional[bytes]` - The spreadsheet file bytes, or `None` if not found
 
 ### post_custom_event()
 
-Post custom event (low-level). See [implementation](../../sheet_env_sdk/clients/agent.py:223).
+Post custom event to agent service (low-level API). See [implementation](../../sheet_env_sdk/clients/agent.py:223).
 
-```python
-response = await agent.post_custom_event(
-    client_id: str,
-    event_name: str,
-    event_data: Dict[str, Any]
-) -> Dict[str, Any]
-```
+**Parameters:**
+- `client_id` - Client identifier
+- `event_name` - Name of the event
+- `event_data` - Dictionary of event data
 
-Typically used internally by `execute_code()` and `restore_checkpoint()`.
+**Returns:** `Dict[str, Any]` - Response from server
+
+**Note:** Typically used internally by `execute_code()` and `restore_checkpoint()`.
 
 ## JavaScript API
 
@@ -172,71 +121,28 @@ console.log('Starting operation');  // Appears in result.content.logs
 ## Common Patterns
 
 ### 1. Execute with Validation
-```python
-code = """
-async function execute() {
-    const sheet = await workbook.getActiveSheet();
-    const value = await sheet.getCell('A1').getValue();
-    if (typeof value !== 'number') {
-        throw new Error('Cell A1 must contain a number');
-    }
-    await sheet.getCell('B1').setValue(value * 2);
-    return `Calculated: ${value} * 2 = ${value * 2}`;
-}
-"""
-result = await agent.execute_code(code, "calc-1", "session-123")
-```
+
+**[with_validation.py](../../examples/clients/agent/with_validation.py)** - This example demonstrates:
+- Validating cell input types before processing
+- Using JavaScript error handling with `throw new Error()`
+- Performing calculations based on validated inputs
+- Properly handling execution status and error messages
 
 ### 2. Checkpoint Management
-```python
-checkpoints = []
-result1 = await agent.execute_code(code1, "step-1", session_id)
-checkpoints.append("step-1")
 
-result2 = await agent.execute_code(code2, "step-2", session_id)
-checkpoints.append("step-2")
-
-# Restore if needed
-if result2.content.status == "ERROR":
-    await agent.restore_checkpoint("restore-1", checkpoints[-2], session_id)
-```
-
-### 3. Iterative Processing
-```python
-for i in range(10):
-    code = f"""
-    async function execute() {{
-        const sheet = await workbook.getActiveSheet();
-        await sheet.getCell('A{i+1}').setValue({i});
-        return 'Row {i+1} completed';
-    }}
-    """
-    result = await agent.execute_code(code, f"row-{i}", session_id)
-    if result.content.status == "ERROR":
-        break
-```
+**[checkpoint_management.py](../../examples/clients/agent/checkpoint_management.py)** - This example demonstrates:
+- Creating checkpoints after each execution step
+- Tracking checkpoint IDs in a list
+- Downloading checkpoint files to disk
+- Conditionally restoring to previous checkpoints on errors
 
 ## Error Handling
 
-```python
-from sheet_env_sdk.exceptions import ExecutionError, NetworkError
+The SDK provides custom exceptions for different failure modes:
+- `ExecutionError` - Code execution failures (timeout, runtime errors)
+- `NetworkError` - HTTP/network communication failures
 
-try:
-    result = await agent.execute_code(code, "task-1", "session-123", timeout=60)
-
-    if result.content.status == "ERROR":
-        print(f"Execution error: {result.content.detail}")
-        print(f"Logs: {result.content.logs}")
-    else:
-        print(f"Success: {result.content.detail}")
-
-except ExecutionError as e:
-    print(f"Execution timeout: {e}")
-except NetworkError as e:
-    print(f"Network error: {e}")
-finally:
-    await agent.close()
-```
+Check `result.content.status` for execution outcome ("SUCCESS" or "ERROR"). On error, `result.content.detail` contains the error message and `result.content.logs` contains console output.
 
 ## Best Practices
 

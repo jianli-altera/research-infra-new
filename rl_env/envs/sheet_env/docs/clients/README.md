@@ -43,100 +43,20 @@ pip install sheet-env-sdk
 
 ### 1. Basic Code Execution
 
-```python
-from sheet_env_sdk.clients.agent import AgentClient
-from sheet_env_sdk.clients.session import SheetSessionClient
-
-# Create session
-session = SheetSessionClient(
-    base_url="https://fairies-training2--multicut-server-multicut-server.modal.run",
-    bearer_token="iloveshortcutai"
-)
-
-await session.create_session(
-    session_id="my-session",
-    spreadsheet_type="spreadjs"
-)
-await session.wait_for_ready("my-session")
-
-# Execute code
-agent = AgentClient(
-    base_url="https://fairies-training2--agent-proxy-agent-proxy-api.modal.run",
-    bearer_token="iloveshortcutai"
-)
-
-result = await agent.execute_code(
-    code="""
-    async function execute() {
-        const sheet = await workbook.getActiveSheet();
-        await sheet.getCell('A1').setValue('Hello World');
-        return 'success';
-    }
-    """,
-    tool_call_id="task-1",
-    session_id="my-session"
-)
-
-print(f"Status: {result.content.status}")
-
-# Clean up
-await session.delete_session("my-session")
-await agent.close()
-await session.close()
-```
+**[basic_code_execution.py](../../examples/clients/workflows/basic_code_execution.py)** - Demonstrates the simplest workflow:
+- Create a spreadsheet session
+- Execute JavaScript code to write "Hello World" to a cell
+- Check execution status
+- Clean up resources
 
 ### 2. Task-Based Workflow
 
-```python
-from sheet_env_sdk.clients.benchmark import BenchmarkClient
-from sheet_env_sdk.clients.verification import VerificationClient
-
-# Fetch task
-benchmark = BenchmarkClient(
-    base_url="https://shortcut-longdev--benchmark-service-benchmark-api.modal.run",
-    bearer_token="iloveshortcutai"
-)
-
-task = await benchmark.get_task_definition("task-001")
-init_url = benchmark.get_file_url(task.initial_file)
-
-# Create session with task file
-await session.create_session(
-    session_id="task-session",
-    spreadsheet_type="spreadjs",
-    init_file_url=init_url
-)
-await session.wait_for_ready("task-session")
-
-# Execute solution
-result = await agent.execute_code(
-    code="...",  # Your solution
-    tool_call_id="solution-1",
-    session_id="task-session"
-)
-
-# Get output
-output_bytes = await agent.get_checkpoint("solution-1")
-
-# Verify
-verification = VerificationClient(
-    base_url="https://shortcut-longdev--verification-service-verification-api.modal.run",
-    bearer_token="iloveshortcutai"
-)
-
-verify_result = await verification.verify_with_bytes(
-    task_id="task-001",
-    file_bytes=output_bytes
-)
-
-print(f"Score: {verify_result.score}")
-print(f"Success: {verify_result.success}")
-
-# Clean up
-await session.delete_session("task-session")
-await benchmark.close()
-await verification.close()
-```
+**[task_based_workflow.py](../../examples/clients/workflows/task_based_workflow.py)** - Demonstrates a complete task workflow:
+- Fetch a task definition from the benchmark service
+- Create a session with the task's initial file
+- Execute solution code
+- Get the output checkpoint
+- Verify the output against the golden file
 
 ## Client Details
 
@@ -243,33 +163,11 @@ Verify spreadsheet outputs against golden files.
 
 ### Default Service URLs
 
-```python
-# Session Service
-SESSION_URL = "https://fairies-training2--multicut-server-multicut-server.modal.run"
-
-# Agent Service
-AGENT_URL = "https://fairies-training2--agent-proxy-agent-proxy-api.modal.run"
-
-# Benchmark Service
-BENCHMARK_URL = "https://shortcut-longdev--benchmark-service-benchmark-api.modal.run"
-
-# Verification Service
-VERIFICATION_URL = "https://shortcut-longdev--verification-service-verification-api.modal.run"
-
-# Authentication
-BEARER_TOKEN = "iloveshortcutai"
-```
+All examples use these default service URLs and bearer token. These are configurable constants at the top of each example file.
 
 ### Custom Configuration
 
-```python
-# Override defaults
-client = AgentClient(
-    base_url="https://custom-agent-url.example.com",
-    bearer_token="your-custom-token",
-    timeout=120.0  # HTTP timeout
-)
-```
+To use custom service URLs or tokens, simply modify the configuration constants at the top of any example file.
 
 ## Common Workflows
 
@@ -282,7 +180,7 @@ client = AgentClient(
 5. **Verify** - Use `VerificationClient` to check correctness
 6. **Clean up** - Delete session
 
-See [VerificationClient docs](./verification_client.md#common-patterns) for full example.
+See [complete_task_workflow.py](../../examples/clients/workflows/complete_task_workflow.py) for a full runnable example.
 
 ### Checkpoint Management
 
@@ -291,7 +189,7 @@ See [VerificationClient docs](./verification_client.md#common-patterns) for full
 3. **Restore if needed** - Use `restore_checkpoint()` to revert
 4. **Branch workflows** - Restore to earlier checkpoint and try different approach
 
-See [AgentClient docs](./agent_client.md#common-patterns) for examples.
+See [checkpoint_management.py](../../examples/clients/agent/checkpoint_management.py) for a runnable example.
 
 ### Batch Processing
 
@@ -301,7 +199,7 @@ See [AgentClient docs](./agent_client.md#common-patterns) for examples.
 4. **Verify all** - Batch verify outputs
 5. **Analyze results** - Aggregate scores and success rates
 
-See [BenchmarkClient](./benchmark_client.md#common-patterns) and [VerificationClient](./verification_client.md#common-patterns) docs for examples.
+See [fetch_multiple.py](../../examples/clients/benchmark/fetch_multiple.py) and [batch.py](../../examples/clients/verification/batch.py) for runnable examples.
 
 ## Best Practices
 
@@ -318,23 +216,11 @@ See [BenchmarkClient](./benchmark_client.md#common-patterns) and [VerificationCl
 All clients use custom exceptions from [`sheet_env_sdk.exceptions`](../../sheet_env_sdk/exceptions.py):
 
 - `SessionError` - Session creation/management failures
-- `ExecutionError` - Code execution failures
+- `ExecutionError` - Code execution failures (timeout, runtime errors)
 - `NetworkError` - HTTP/network failures
 - `VerificationError` - Verification service failures
 
-```python
-from sheet_env_sdk.exceptions import SessionError, ExecutionError, NetworkError
-
-try:
-    # Your code here
-    pass
-except SessionError as e:
-    print(f"Session error: {e}")
-except ExecutionError as e:
-    print(f"Execution error: {e}")
-except NetworkError as e:
-    print(f"Network error: {e}")
-```
+See individual client documentation for specific error handling patterns.
 
 ## Troubleshooting
 
