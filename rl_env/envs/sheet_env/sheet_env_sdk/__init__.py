@@ -3,6 +3,8 @@
 from importlib.metadata import version
 
 from sheet_env_sdk.config import Config
+from sheet_env_sdk.v0.core import SpreadsheetEnv
+from sheet_env_sdk.v0 import from_task, get_task_info
 from sheet_env_sdk.exceptions import (
     SheetEnvError,
     ConfigError,
@@ -25,6 +27,9 @@ __version__ = version("sheet-env-sdk")
 
 __all__ = [
     "Config",
+    "SpreadsheetEnv",
+    "from_task",
+    "get_task_info",
     "SheetEnvError",
     "ConfigError",
     "SessionError",

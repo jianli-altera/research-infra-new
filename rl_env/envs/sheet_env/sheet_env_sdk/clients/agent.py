@@ -171,7 +171,7 @@ class AgentClient(BaseHTTPClient):
             current_request_timeout = min(request_timeout, remaining)
 
             try:
-                # Make request with timeout parameter
+                # Direct client call (not _get) because 408 needs special handling
                 response = await self.client.get(
                     f"{self.base_url}/{tool_call_id}/exec",
                     params={"timeout": int(current_request_timeout)},
