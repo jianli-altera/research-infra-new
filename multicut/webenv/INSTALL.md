@@ -6,13 +6,20 @@ This guide is for end users who want to install and run the SpreadJS server loca
 
 ```bash
 # 1. Install the package from Git
-pip install git+https://github.com/your-org/research-infra.git@main#subdirectory=multicut/webenv
+uv pip install git+https://github.com/lyfegame/research-infra.git@main#subdirectory=multicut/webenv
 
 # 2. Install Playwright browsers (required)
 playwright install chromium
 
-# 3. Run the server
+# 3. if running locally, you need to set a mnt path so all files for each session will stored there
+export VOLUME_MOUNT_PATH=/tmp
+# you can also do `export VOLUME_MOUNT_PATH=$(pwd)/data
+
+# 4. Run the server
 spreadjs-server
+
+# 5. a simple test under research infra
+uv run multicut/webenv/examples/example_basic_workflow.py
 ```
 
 The server will start at `http://0.0.0.0:8000`
@@ -23,17 +30,17 @@ The server will start at `http://0.0.0.0:8000`
 
 **Install from main branch:**
 ```bash
-pip install git+https://github.com/your-org/research-infra.git@main#subdirectory=multicut/webenv
+pip install git+https://github.com/lyfegame/research-infra.git@main#subdirectory=multicut/webenv
 ```
 
 **Install from a specific version/commit:**
 ```bash
-pip install git+https://github.com/your-org/research-infra.git@d3856a13#subdirectory=multicut/webenv
+pip install git+https://github.com/lyfegame/research-infra.git@d3856a13#subdirectory=multicut/webenv
 ```
 
 **Install with SSH (if you have SSH keys configured):**
 ```bash
-pip install git+ssh://git@github.com/your-org/research-infra.git@main#subdirectory=multicut/webenv
+pip install git+ssh://git@github.com/lyfegame/research-infra.git@main#subdirectory=multicut/webenv
 ```
 
 ### Option 2: Install from Wheel File
@@ -68,7 +75,7 @@ playwright install chromium
 
 This downloads the Chromium browser that the service uses for automation.
 
-### Optional: Environment Variables
+### Optional: Environment Variables (not needed for local)
 
 Create a `.env` file in your working directory if you need to configure:
 
@@ -142,7 +149,7 @@ If you see import errors like `ModuleNotFoundError: No module named 'multicut'`,
 
 ```bash
 pip uninstall spreadjs-webenv-sandbox
-pip install --no-cache-dir git+https://github.com/your-org/research-infra.git@main#subdirectory=multicut/webenv
+pip install --no-cache-dir git+https://github.com/lyfegame/research-infra.git@main#subdirectory=multicut/webenv
 ```
 
 ## Updating
@@ -150,7 +157,7 @@ pip install --no-cache-dir git+https://github.com/your-org/research-infra.git@ma
 To update to the latest version:
 
 ```bash
-pip install --upgrade --force-reinstall git+https://github.com/your-org/research-infra.git@main#subdirectory=multicut/webenv
+pip install --upgrade --force-reinstall git+https://github.com/lyfegame/research-infra.git@main#subdirectory=multicut/webenv
 ```
 
 ## Uninstalling

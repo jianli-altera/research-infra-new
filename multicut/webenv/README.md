@@ -10,13 +10,13 @@ Install directly from the Git repository:
 
 ```bash
 # Install from main branch
-pip install git+https://github.com/your-org/research-infra.git@main#subdirectory=multicut/webenv
+pip install git+https://github.com/lyfegame/research-infra.git@main#subdirectory=multicut/webenv
 
 # Or install from a specific commit for reproducibility
-pip install git+https://github.com/your-org/research-infra.git@d3856a13#subdirectory=multicut/webenv
+pip install git+https://github.com/lyfegame/research-infra.git@d3856a13#subdirectory=multicut/webenv
 
 # With SSH (if you have SSH keys configured)
-pip install git+ssh://git@github.com/your-org/research-infra.git@main#subdirectory=multicut/webenv
+pip install git+ssh://git@github.com/lyfegame/research-infra.git@main#subdirectory=multicut/webenv
 ```
 
 After installation, install Playwright browsers:
