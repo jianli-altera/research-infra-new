@@ -430,6 +430,26 @@ async function execute() {
        f.write(checkpoint_bytes)
    ```
 
+## Development
+
+### Running Tests
+
+From the repository root:
+
+```bash
+# Sync dependencies (including dev dependencies)
+uv sync --extra dev
+
+# Run all tests
+uv run --extra dev pytest rl_env/envs/sheet_env
+
+# Run specific test file
+uv run --extra dev pytest rl_env/envs/sheet_env/tests/unit/clients/test_agent_client.py
+
+# Run with coverage
+uv run --extra dev pytest rl_env/envs/sheet_env --cov=sheet_env_sdk --cov-report=term-missing
+```
+
 ## Examples
 
 See `examples.py` for comprehensive examples including:
