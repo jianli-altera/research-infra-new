@@ -321,7 +321,19 @@ export function BenchmarkTree({
                             const agent_failed = run.execution_summary.agent_failed || 0;
                             const verification_failed =
                               run.execution_summary.verification_failed || 0;
-                            const cancelled = run.execution_summary.cancelled || 0;
+                            let cancelled = run.execution_summary.cancelled || 0;
+
+                            // Calculate unaccounted executions for cancelled runs
+                            if (cancelled === 0 && run.status.toLowerCase() === 'cancelled') {
+                              const accountedExecutions = Object.values(
+                                run.execution_summary
+                              ).reduce((sum: number, count: number) => sum + (count || 0), 0);
+                              const unaccountedExecutions =
+                                run.total_executions - accountedExecutions;
+                              if (unaccountedExecutions > 0) {
+                                cancelled = unaccountedExecutions;
+                              }
+                            }
 
                             const in_progress = agent_running + verifying + analysing;
                             const failed = agent_failed + verification_failed;

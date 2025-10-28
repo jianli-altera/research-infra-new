@@ -6,7 +6,8 @@
  * Uses v1 API endpoints exclusively
  */
 
-import { Loader2 } from 'lucide-react';
+import { FastTooltip } from '@/components/ui/FastTooltip';
+import { ChevronDown, ChevronRight, Loader2 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 
 interface BenchmarkRunDetail {
@@ -23,6 +24,7 @@ interface BenchmarkRunDetail {
   metadata: { [key: string]: any };
   status_by_execution_id?: { [key: string]: string };
   execution_summary: { [key: string]: number };
+  total_executions: number;
 }
 
 interface BenchmarkDetailPaneProps {
@@ -44,6 +46,7 @@ export function BenchmarkDetailPane({
 }: BenchmarkDetailPaneProps) {
   const [runDetail, setRunDetail] = useState<BenchmarkRunDetail | null>(null);
   const [loading, setLoading] = useState(false);
+  const [isMetadataExpanded, setIsMetadataExpanded] = useState(false);
 
   useEffect(() => {
     if (!benchmarkRunId) {
@@ -232,132 +235,152 @@ export function BenchmarkDetailPane({
   }
 
   // Show benchmark run details
+  // Calculate the sum of all execution statuses in execution_summary
+  const accountedExecutions = Object.values(runDetail.execution_summary).reduce(
+    (sum: number, count: number) => sum + (count || 0),
+    0
+  );
+
+  // Calculate unaccounted executions (likely cancelled or not yet started)
+  const unaccountedExecutions = runDetail.total_executions - accountedExecutions;
+
   return (
     <div className="space-y-6 p-6">
+      {/* Header with benchmark run ID as title */}
       <div>
-        <h2 className="text-2xl font-bold text-gray-900">Benchmark Run Details</h2>
-        <p className="mt-1 text-sm text-gray-500">{benchmarkRunId}</p>
+        <h2 className="font-mono text-2xl font-bold text-gray-900">{benchmarkRunId}</h2>
       </div>
 
-      {/* Overview */}
+      {/* Compact Overview & Execution Summary */}
       <div className="rounded-lg border bg-white p-4">
-        <h3 className="mb-3 text-sm font-semibold text-gray-700">Overview</h3>
-        <dl className="grid grid-cols-2 gap-4 text-sm">
-          <div>
-            <dt className="text-gray-500">Status</dt>
-            <dd className={getStatusColor(runDetail.status)}>{runDetail.status}</dd>
-          </div>
-          {runDetail.created_by && (
-            <div>
-              <dt className="text-gray-500">Created By</dt>
-              <dd>{runDetail.created_by}</dd>
-            </div>
-          )}
-          <div>
-            <dt className="text-gray-500">Created</dt>
-            <dd>
-              {runDetail.created_at ? new Date(runDetail.created_at).toLocaleString() : 'N/A'}
-            </dd>
-          </div>
-          <div>
-            <dt className="text-gray-500">Updated</dt>
-            <dd>
-              {runDetail.updated_at ? new Date(runDetail.updated_at).toLocaleString() : 'N/A'}
-            </dd>
-          </div>
-          {runDetail.agent_commit_id && (
-            <div>
-              <dt className="text-gray-500">Agent Commit</dt>
-              <dd className="font-mono text-xs">{runDetail.agent_commit_id}</dd>
-            </div>
-          )}
-          {runDetail.description && (
-            <div className="col-span-2">
-              <dt className="text-gray-500">Description</dt>
-              <dd>{runDetail.description}</dd>
-            </div>
-          )}
-        </dl>
-      </div>
-
-      {/* Execution Summary */}
-      <div className="rounded-lg border bg-white p-4">
-        <h3 className="mb-3 text-sm font-semibold text-gray-700">Execution Summary</h3>
-        <dl className="grid grid-cols-4 gap-4 text-sm">
-          <div>
-            <dt className="text-gray-500">Total Executions</dt>
-            <dd className="text-lg font-semibold">
-              {Object.values(runDetail.execution_summary).reduce(
-                (sum: number, count: number) => sum + count,
-                0
+        <div className="space-y-4">
+          {/* Key Stats Row */}
+          <div className="flex flex-wrap items-center justify-between gap-6">
+            <div className="flex flex-wrap items-center gap-6">
+              <div>
+                <span className="text-sm text-gray-500">Status:</span>{' '}
+                <span className={getStatusColor(runDetail.status)}>{runDetail.status}</span>
+              </div>
+              {runDetail.created_by && (
+                <div>
+                  <span className="text-sm text-gray-500">Created By:</span>{' '}
+                  <span className="text-sm">{runDetail.created_by}</span>
+                </div>
               )}
-            </dd>
+              {runDetail.updated_at ? (
+                <FastTooltip
+                  content={`Updated: ${new Date(runDetail.updated_at).toLocaleString()}`}
+                >
+                  <div>
+                    <span className="text-sm text-gray-500">Created:</span>{' '}
+                    <span className="text-sm">
+                      {runDetail.created_at
+                        ? new Date(runDetail.created_at).toLocaleString()
+                        : 'N/A'}
+                    </span>
+                  </div>
+                </FastTooltip>
+              ) : (
+                <div>
+                  <span className="text-sm text-gray-500">Created:</span>{' '}
+                  <span className="text-sm">
+                    {runDetail.created_at ? new Date(runDetail.created_at).toLocaleString() : 'N/A'}
+                  </span>
+                </div>
+              )}
+            </div>
+            <div className="flex items-center gap-4">
+              {runDetail.agent_server_url && (
+                <FastTooltip content={runDetail.agent_server_url}>
+                  <a
+                    href={runDetail.agent_server_url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="text-sm text-blue-600 underline hover:text-blue-800"
+                  >
+                    Agent Server
+                  </a>
+                </FastTooltip>
+              )}
+              {runDetail.api_url && (
+                <FastTooltip content={runDetail.api_url}>
+                  <a
+                    href={runDetail.api_url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="text-sm text-blue-600 underline hover:text-blue-800"
+                  >
+                    API URL
+                  </a>
+                </FastTooltip>
+              )}
+            </div>
           </div>
-          <div>
-            <dt className="text-gray-500">Completed</dt>
-            <dd className="text-lg font-semibold text-green-600">
-              {runDetail.execution_summary.completed || 0}
-            </dd>
-          </div>
-          <div>
-            <dt className="text-gray-500">Agent Failed</dt>
-            <dd className="text-lg font-semibold text-red-600">
-              {runDetail.execution_summary.agent_failed || 0}
-            </dd>
-          </div>
-          <div>
-            <dt className="text-gray-500">Verification Failed</dt>
-            <dd className="text-lg font-semibold text-orange-600">
-              {runDetail.execution_summary.verification_failed || 0}
-            </dd>
-          </div>
-          <div>
-            <dt className="text-gray-500">Running</dt>
-            <dd className="text-lg font-semibold text-blue-600">
-              {runDetail.execution_summary.agent_running || 0}
-            </dd>
-          </div>
-          <div>
-            <dt className="text-gray-500">Verifying</dt>
-            <dd className="text-lg font-semibold text-blue-600">
-              {runDetail.execution_summary.verifying || 0}
-            </dd>
-          </div>
-          <div>
-            <dt className="text-gray-500">Analysing</dt>
-            <dd className="text-lg font-semibold text-blue-600">
-              {runDetail.execution_summary.analysing || 0}
-            </dd>
-          </div>
-          <div>
-            <dt className="text-gray-500">Cancelled</dt>
-            <dd className="text-lg font-semibold text-gray-600">
-              {runDetail.execution_summary.cancelled || 0}
-            </dd>
-          </div>
-        </dl>
-      </div>
 
-      {/* Agent Configuration */}
-      {(runDetail.agent_server_url || runDetail.api_url) && (
-        <div className="rounded-lg border bg-white p-4">
-          <h3 className="mb-3 text-sm font-semibold text-gray-700">Configuration</h3>
-          <dl className="space-y-2 text-sm">
-            {runDetail.agent_server_url && (
-              <div>
-                <dt className="text-gray-500">Agent Server URL</dt>
-                <dd className="font-mono text-xs break-all">{runDetail.agent_server_url}</dd>
+          {/* Execution Stats */}
+          <div className="border-t pt-3">
+            <div className="flex flex-wrap items-center gap-4 text-sm">
+              <div className="font-semibold text-gray-700">
+                Total: <span className="text-base">{runDetail.total_executions}</span>
               </div>
-            )}
-            {runDetail.api_url && (
-              <div>
-                <dt className="text-gray-500">API URL</dt>
-                <dd className="font-mono text-xs break-all">{runDetail.api_url}</dd>
-              </div>
-            )}
-          </dl>
+              {(runDetail.execution_summary.completed || 0) > 0 && (
+                <div className="font-medium text-green-600">
+                  Completed: {runDetail.execution_summary.completed}
+                </div>
+              )}
+              {(runDetail.execution_summary.agent_running || 0) > 0 && (
+                <div className="font-medium text-blue-600">
+                  Running: {runDetail.execution_summary.agent_running}
+                </div>
+              )}
+              {(runDetail.execution_summary.verifying || 0) > 0 && (
+                <div className="font-medium text-blue-600">
+                  Verifying: {runDetail.execution_summary.verifying}
+                </div>
+              )}
+              {(runDetail.execution_summary.analysing || 0) > 0 && (
+                <div className="font-medium text-blue-600">
+                  Analysing: {runDetail.execution_summary.analysing}
+                </div>
+              )}
+              {(runDetail.execution_summary.agent_failed || 0) > 0 && (
+                <div className="font-medium text-red-600">
+                  Agent Failed: {runDetail.execution_summary.agent_failed}
+                </div>
+              )}
+              {(runDetail.execution_summary.verification_failed || 0) > 0 && (
+                <div className="font-medium text-orange-600">
+                  Verification Failed: {runDetail.execution_summary.verification_failed}
+                </div>
+              )}
+              {((runDetail.execution_summary.cancelled || 0) > 0 ||
+                (unaccountedExecutions > 0 && runDetail.status.toLowerCase() === 'cancelled')) && (
+                <div className="font-medium text-gray-600">
+                  Cancelled: {runDetail.execution_summary.cancelled || unaccountedExecutions}
+                </div>
+              )}
+            </div>
+          </div>
+
+          {/* Additional Info */}
+          {(runDetail.agent_commit_id || runDetail.description) && (
+            <div className="space-y-2 border-t pt-3">
+              {runDetail.agent_commit_id && (
+                <div className="text-sm">
+                  <span className="text-gray-500">Agent Commit:</span>{' '}
+                  <span className="font-mono text-xs">{runDetail.agent_commit_id}</span>
+                </div>
+              )}
+              {runDetail.description && (
+                <div className="text-sm">
+                  <span className="text-gray-500">Description:</span>{' '}
+                  <span>{runDetail.description}</span>
+                </div>
+              )}
+            </div>
+          )}
         </div>
-      )}
+      </div>
 
       {/* Tasks */}
       <div className="rounded-lg border bg-white p-4">
@@ -386,11 +409,27 @@ export function BenchmarkDetailPane({
 
       {/* Metadata */}
       {runDetail.metadata && Object.keys(runDetail.metadata).length > 0 && (
-        <div className="rounded-lg border bg-white p-4">
-          <h3 className="mb-3 text-sm font-semibold text-gray-700">Metadata</h3>
-          <pre className="max-h-96 overflow-x-auto rounded bg-gray-50 p-3 text-xs">
-            {JSON.stringify(runDetail.metadata, null, 2)}
-          </pre>
+        <div className="rounded-lg border bg-white">
+          <button
+            onClick={() => setIsMetadataExpanded(!isMetadataExpanded)}
+            className="flex w-full items-center justify-between p-4 text-left transition-colors hover:bg-gray-50"
+          >
+            <h3 className="text-sm font-semibold text-gray-700">
+              Metadata ({Object.keys(runDetail.metadata).length})
+            </h3>
+            {isMetadataExpanded ? (
+              <ChevronDown className="h-4 w-4 text-gray-500" />
+            ) : (
+              <ChevronRight className="h-4 w-4 text-gray-500" />
+            )}
+          </button>
+          {isMetadataExpanded && (
+            <div className="px-4 pb-4">
+              <pre className="max-h-96 overflow-x-auto rounded bg-gray-50 p-3 text-xs">
+                {JSON.stringify(runDetail.metadata, null, 2)}
+              </pre>
+            </div>
+          )}
         </div>
       )}
     </div>
