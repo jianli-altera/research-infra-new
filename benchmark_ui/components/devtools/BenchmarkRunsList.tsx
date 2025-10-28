@@ -1113,6 +1113,7 @@ interface BenchmarkRunsListProps {
   loadingProgrammaticScores?: Set<string>;
   userEmail?: string;
   onReverifyRun?: (runId: string, targetUrl?: string) => Promise<void>;
+  onAnalyzeBenchmark?: (runId: string) => Promise<void>;
   hoursToFetch?: number;
   onHoursChange?: (hours: number) => void;
 }
@@ -1129,6 +1130,7 @@ export const BenchmarkRunsList = memo(function BenchmarkRunsList({
   loadingProgrammaticScores,
   userEmail,
   onReverifyRun,
+  onAnalyzeBenchmark,
   hoursToFetch,
   onHoursChange
 }: BenchmarkRunsListProps) {
@@ -1440,6 +1442,7 @@ export const BenchmarkRunsList = memo(function BenchmarkRunsList({
                 loadingProgrammaticScores={loadingProgrammaticScores}
                 userEmail={userEmail}
                 onReverifyRun={handleReverifyRun}
+                onAnalyzeBenchmark={onAnalyzeBenchmark}
               />
             ))}
           </div>

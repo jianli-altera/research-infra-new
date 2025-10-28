@@ -153,6 +153,7 @@ class DatabaseServiceImpl:
             "get_all_benchmark_runs": self._get_all_benchmark_runs,
             # Metadata Operations
             "add_cancelled_function_ids": self._add_cancelled_function_ids,
+            "update_benchmark_metadata": self._update_benchmark_metadata,
         }
 
         handler = operation_handlers.get(operation)
@@ -739,4 +740,17 @@ class DatabaseServiceImpl:
                 )
             WHERE run_id = $2
         """, json.dumps(function_ids), run_id)
+        return True
+
+    async def _update_benchmark_metadata(self, conn, params: Dict):
+        """Update the entire metadata field for a benchmark run"""
+        run_id = params["run_id"]
+        metadata = params["metadata"]
+
+        # Replace the entire metadata field
+        await conn.execute("""
+            UPDATE benchmark_runs
+            SET metadata = $1::jsonb
+            WHERE run_id = $2
+        """, json.dumps(metadata), run_id)
         return True

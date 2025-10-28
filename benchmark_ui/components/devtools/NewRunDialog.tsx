@@ -4,6 +4,7 @@ import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { Switch } from '@/components/ui/switch';
 import { AGENT_NAMES } from '@/lib/constants/agent-names';
 import { MODEL_NAMES } from '@/lib/constants/models';
 import { ChevronLeft, ChevronRight, Play, RefreshCw, Search, X } from 'lucide-react';
@@ -18,14 +19,16 @@ interface NewRunDialogProps {
   onLongcutTest: (
     tasks: Record<string, number>,
     taskType: 'name' | 'tag',
-    agentUrl: string
+    agentUrl: string,
+    triggerAnalysis?: boolean
   ) => Promise<void>;
   onStartRun: (
     tests: Record<string, number>,
     targetUrl: string,
     prLink: string,
     model: string,
-    agentMode?: string
+    agentMode?: string,
+    triggerAnalysis?: boolean
   ) => Promise<void>;
   loading?: boolean;
   // Pagination props
@@ -46,6 +49,7 @@ interface NewRunForm {
   trialsPerTest: number;
   runMode: 'shortcut' | 'longcut'; // Which mode to use
   runsPerTask?: { [key: string]: number };
+  triggerAnalysis: boolean;
 }
 
 // Helper function to validate URL
@@ -87,7 +91,8 @@ export function NewRunDialog({
     selectedAgentMode: AGENT_NAMES.MEDIUM_ACTION,
     trialsPerTest: 1,
     runMode: 'shortcut',
-    runsPerTask: {}
+    runsPerTask: {},
+    triggerAnalysis: false
   });
 
   const [urlError, setUrlError] = useState('');
@@ -159,7 +164,14 @@ export function NewRunDialog({
         tests[testId] = newRun.trialsPerTest;
       });
 
-      await onStartRun(tests, newRun.targetUrl, '', newRun.selectedModel, newRun.selectedAgentMode);
+      await onStartRun(
+        tests,
+        newRun.targetUrl,
+        '',
+        newRun.selectedModel,
+        newRun.selectedAgentMode,
+        newRun.triggerAnalysis
+      );
     } else {
       // Longcut mode
       const tasks = Array.from(newRun.selectedTests.values()).reduce(
@@ -170,7 +182,7 @@ export function NewRunDialog({
         {} as Record<string, number>
       );
 
-      await onLongcutTest(tasks, 'name', newRun.agentUrl);
+      await onLongcutTest(tasks, 'name', newRun.agentUrl, newRun.triggerAnalysis);
     }
 
     resetForm();
@@ -185,7 +197,8 @@ export function NewRunDialog({
       selectedAgentMode: AGENT_NAMES.MEDIUM_ACTION,
       trialsPerTest: 1,
       runMode: 'shortcut',
-      runsPerTask: {}
+      runsPerTask: {},
+      triggerAnalysis: false
     });
     setSelectedTagFilters(new Set());
     setTagSearchText('');
@@ -732,6 +745,18 @@ export function NewRunDialog({
             <Button variant="outline" onClick={() => onOpenChange(false)}>
               Cancel
             </Button>
+            {/* Benchmark Analysis Toggle */}
+            <div className="flex h-9 items-center gap-2 rounded-md border bg-white px-3">
+              <Label htmlFor="triggerAnalysis" className="cursor-pointer text-sm font-medium">
+                Enable Analysis
+              </Label>
+              <Switch
+                id="triggerAnalysis"
+                checked={newRun.triggerAnalysis}
+                onCheckedChange={(checked) => setNewRun({ ...newRun, triggerAnalysis: checked })}
+                className="data-[state=checked]:bg-blue-500 [&>span]:data-[state=unchecked]:bg-blue-500"
+              />
+            </div>
             <Button
               onClick={handleStartRun}
               disabled={loading || !!urlError || newRun.selectedTests.size === 0}

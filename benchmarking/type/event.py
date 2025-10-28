@@ -33,6 +33,7 @@ class TaskDefinition(BaseModel):
     programmatic_only: bool = (
         False  # If True, run only programmatic verification (skip agentic)
     )
+    trigger_analysis: bool = False  # If True, run Kraken analysis after verification
 
 
 class LongcutPrompt(BaseModel):
@@ -99,6 +100,7 @@ class LongcutRunDefinition(BaseModel):
     programmatic_only: bool = (
         False  # If True, run only programmatic verification (skip agentic)
     )
+    trigger_analysis: bool = False  # If True, run Kraken analysis after verification
 
 
 class ScoreDataPoint(TaskDefinition):

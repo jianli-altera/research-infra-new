@@ -14,6 +14,7 @@ class _StartBenchmarkRunRequest(BaseModel, ABC):
     bypass_rate_limit: bool = False
     description: Optional[str] = None
     agent_commit_id: str = ""
+    trigger_analysis: bool = False
 
 
 class StartBenchmarkRunByTagsRequest(_StartBenchmarkRunRequest):
@@ -47,6 +48,7 @@ class StartBenchmarkRequest(BaseModel):
     programmatic_only: bool = (
         False  # If True, run only programmatic verification (skip agentic)
     )
+    trigger_analysis: bool = False  # If True, run Kraken analysis after verification
     created_at: datetime | None = None
     existing_run_id: Optional[str] = None  # For reverification
 
@@ -89,3 +91,6 @@ class StartLongcutBenchmarkRequest(BaseModel):
 
     # if true, run only programmatic verification (skip agentic)
     programmatic_only: Optional[bool] = False
+
+    # if true, run Kraken analysis after verification
+    trigger_analysis: Optional[bool] = False

@@ -470,6 +470,26 @@ class BenchmarkDatabase:
         logger.error(f"Failed to add cancelled function IDs: {result.get('error')}")
         return False
 
+    async def update_benchmark_metadata(
+        self, run_id: str, metadata: Dict
+    ) -> bool:
+        """
+        Update the metadata field for a benchmark run.
+
+        Args:
+            run_id: Benchmark run ID
+            metadata: New metadata dictionary to set
+
+        Returns:
+            True if successfully updated
+        """
+        result = await self._execute_operation(params=self._build_params(**locals()))
+        if result["success"]:
+            logger.info(f"Updated metadata for benchmark run {run_id}")
+            return result["data"]
+        logger.error(f"Failed to update benchmark metadata: {result.get('error')}")
+        return False
+
 
 async def safe_track_benchmark(
     db: BenchmarkDatabase,

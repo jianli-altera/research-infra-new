@@ -82,6 +82,9 @@ async def execute_benchmark_run(
         run_metadata["username"] = username
     if spawned_functions:
         run_metadata["spawned_functions"] = spawned_functions
+    # Add trigger_analysis flag to metadata so UI can show analysis dropdowns
+    if request.trigger_analysis:
+        run_metadata["trigger_analysis"] = True
 
     with Ocean() as ocean:
         benchmark_run = BenchmarkRun(

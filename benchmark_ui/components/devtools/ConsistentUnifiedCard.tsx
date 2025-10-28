@@ -28,6 +28,7 @@ import {
   MoreHorizontal,
   RefreshCw,
   Share2,
+  Sparkles,
   Video
 } from 'lucide-react';
 import React, { memo, useState } from 'react';
@@ -97,29 +98,6 @@ function hasValidItemVerifications(
 
   // Return true only if there's a programmatic score (other verification types are optional)
   return Boolean(hasAnyProgrammaticScore);
-}
-
-// Helper function to check if trace analyses are available for a specific task
-function hasTraceAnalysesForTask(
-  agenticAnalyses: AgenticAnalysis[],
-  taskGroupId?: string
-): boolean {
-  if (!agenticAnalyses || agenticAnalyses.length === 0 || !taskGroupId) {
-    return false;
-  }
-
-  // Extract base task ID (without _run_N suffix)
-  const baseTaskId = taskGroupId.replace(/_run_\d+$/, '');
-
-  // Filter trace-level analyses for this specific task (same logic as AgenticAnalysisDisplay)
-  const traceAnalyses = agenticAnalyses.filter(
-    (analysis) =>
-      (analysis.task_id === taskGroupId || analysis.task_id === baseTaskId) &&
-      analysis.trace_ids &&
-      analysis.trace_ids.length > 0
-  );
-
-  return traceAnalyses.length > 0;
 }
 
 // Consistent score display component
@@ -270,7 +248,8 @@ const ConsistentUnifiedCard = memo(function ConsistentUnifiedCard({
   onLoadProgrammaticScores,
   loadingProgrammaticScores,
   userEmail,
-  onReverifyRun
+  onReverifyRun,
+  onAnalyzeBenchmark
 }: {
   run: UnifiedRun;
   availableTests: TestCase[];
@@ -281,6 +260,7 @@ const ConsistentUnifiedCard = memo(function ConsistentUnifiedCard({
   loadingProgrammaticScores?: Set<string>;
   userEmail?: string;
   onReverifyRun?: (runId: string) => void;
+  onAnalyzeBenchmark?: (runId: string) => Promise<void>;
 }) {
   const [isDetailsOpen, setIsDetailsOpen] = useState(false);
   const [isSummaryAnalysisOpen, setIsSummaryAnalysisOpen] = useState(false);
@@ -291,11 +271,15 @@ const ConsistentUnifiedCard = memo(function ConsistentUnifiedCard({
   const [expandedTraceAnalysis, setExpandedTraceAnalysis] = useState<Set<string>>(new Set());
   const [expandedTaskAnalysis, setExpandedTaskAnalysis] = useState<Set<string>>(new Set());
   const [expandedVerifications, setExpandedVerifications] = useState<Set<string>>(new Set());
+  const [isAnalyzing, setIsAnalyzing] = useState(false);
   const [expandedErrors, setExpandedErrors] = useState<Set<string>>(new Set());
   const [isLoadingFullData, setIsLoadingFullData] = useState(false);
   const [agenticAnalyses, setAgenticAnalyses] = useState<AgenticAnalysis[]>([]);
   const [isLoadingAgenticAnalyses, setIsLoadingAgenticAnalyses] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
+
+  // Check if analysis was requested for this run
+  const analysisRequested = run.meta?.trigger_analysis === true;
 
   // Add state for grading functionality
   const [loadingGrading, setLoadingGrading] = useState(false);
@@ -888,6 +872,40 @@ const ConsistentUnifiedCard = memo(function ConsistentUnifiedCard({
                   Reverify
                 </button>
               )}
+              {/* Analyze button - show when completed, not running, and analysis was NOT initially requested */}
+              {runningRuns === 0 &&
+                completedRuns > 0 &&
+                onAnalyzeBenchmark &&
+                !analysisRequested && (
+                  <button
+                    className="flex items-center rounded border px-3 py-1 text-sm hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-50"
+                    onClick={async () => {
+                      setIsAnalyzing(true);
+                      try {
+                        await onAnalyzeBenchmark(run.id);
+                        // The analyze handler will update the run metadata
+                        // The button will automatically hide when the run is updated
+                      } catch (error) {
+                        console.error('Failed to analyze benchmark:', error);
+                      } finally {
+                        setIsAnalyzing(false);
+                      }
+                    }}
+                    disabled={isAnalyzing}
+                  >
+                    {isAnalyzing ? (
+                      <>
+                        <RefreshCw className="mr-1 h-3 w-3 animate-spin" />
+                        Analyzing...
+                      </>
+                    ) : (
+                      <>
+                        <Sparkles className="mr-1 h-3 w-3" />
+                        Analyze
+                      </>
+                    )}
+                  </button>
+                )}
             </div>
             <div className="text-xs text-gray-500">{isoToLocalTimestamp(run.timestamp)}</div>
           </div>
@@ -906,17 +924,19 @@ const ConsistentUnifiedCard = memo(function ConsistentUnifiedCard({
                 label="Avg Score"
               />
             )}
-            <button
-              onClick={() => setIsSummaryAnalysisOpen(!isSummaryAnalysisOpen)}
-              className="ml-2 flex items-center gap-1 rounded bg-blue-100 px-2 py-1 text-xs font-medium text-blue-800 transition-opacity hover:opacity-80"
-            >
-              Summary Analysis
-              {isSummaryAnalysisOpen ? (
-                <ChevronUp className="h-3 w-3" />
-              ) : (
-                <ChevronDown className="h-3 w-3" />
-              )}
-            </button>
+            {analysisRequested && (
+              <button
+                onClick={() => setIsSummaryAnalysisOpen(!isSummaryAnalysisOpen)}
+                className="ml-2 flex items-center gap-1 rounded bg-blue-100 px-2 py-1 text-xs font-medium text-blue-800 transition-opacity hover:opacity-80"
+              >
+                Summary Analysis
+                {isSummaryAnalysisOpen ? (
+                  <ChevronUp className="h-3 w-3" />
+                ) : (
+                  <ChevronDown className="h-3 w-3" />
+                )}
+              </button>
+            )}
           </div>
 
           {/* Summary Analysis Section */}
@@ -1008,7 +1028,7 @@ const ConsistentUnifiedCard = memo(function ConsistentUnifiedCard({
                         ? 'Tasks Summary'
                         : taskGroup.id.replace(/_run_\d+$/, '')}
                     </span>
-                    {taskGroup.id !== 'summary' && (
+                    {taskGroup.id !== 'summary' && analysisRequested && (
                       <button
                         onClick={() => toggleTaskAnalysis(taskGroup.id)}
                         className="ml-2 flex items-center gap-1 rounded bg-green-100 px-2 py-1 text-xs font-medium text-green-800 transition-opacity hover:opacity-80"
@@ -1040,7 +1060,7 @@ const ConsistentUnifiedCard = memo(function ConsistentUnifiedCard({
                         ({taskGroup.total_items} tasks total - click "View Details" to load)
                       </span>
                     )}
-                    {taskGroup.id !== 'summary' && (
+                    {taskGroup.id !== 'summary' && analysisRequested && (
                       <button
                         onClick={() => toggleTaskAnalysis(taskGroup.id)}
                         className="ml-2 flex items-center gap-1 rounded bg-green-100 px-2 py-1 text-xs font-medium text-green-800 transition-opacity hover:opacity-80"
@@ -1249,8 +1269,8 @@ const ConsistentUnifiedCard = memo(function ConsistentUnifiedCard({
                                             <ChevronDown className="h-3 w-3" />
                                           )}
                                         </button>
-                                        {/* Only show Trace Analysis button if analyses exist for this task */}
-                                        {hasTraceAnalysesForTask(agenticAnalyses, taskGroup.id) && (
+                                        {/* Show Trace Analysis button if analysis was requested */}
+                                        {analysisRequested && (
                                           <button
                                             onClick={() => toggleTraceAnalysis(item.id)}
                                             className="ml-2 flex items-center gap-1 rounded bg-purple-100 px-2 py-1 text-xs font-medium text-purple-800 transition-opacity hover:opacity-80"
@@ -1269,14 +1289,14 @@ const ConsistentUnifiedCard = memo(function ConsistentUnifiedCard({
                                 }
 
                                 // Show "No Scores Found" with Trace Analysis button if there's no valid verification data
-                                // But still show trace analysis if Kraken analysis is available for this specific task
+                                // Show trace analysis if analysis was requested
                                 // TODO: If no scores are found, specify the error (infra/user)
                                 if (
                                   item.state === 'SUCCESS' &&
                                   !hasValidItemVerifications(item, programmaticScores, taskGroup.id)
                                 ) {
-                                  // Show trace analysis button only if we have trace analyses for this specific task
-                                  if (hasTraceAnalysesForTask(agenticAnalyses, taskGroup.id)) {
+                                  // Show trace analysis button if analysis was requested
+                                  if (analysisRequested) {
                                     return (
                                       <>
                                         <span className="rounded bg-red-100 px-2 py-0.5 text-xs font-medium text-red-800">
@@ -1296,7 +1316,7 @@ const ConsistentUnifiedCard = memo(function ConsistentUnifiedCard({
                                       </>
                                     );
                                   } else {
-                                    // No scores and no trace analysis available for this task
+                                    // No scores and no trace analysis requested
                                     return (
                                       <span className="rounded bg-red-100 px-2 py-0.5 text-xs font-medium text-red-800">
                                         No Scores Found
@@ -1305,11 +1325,8 @@ const ConsistentUnifiedCard = memo(function ConsistentUnifiedCard({
                                   }
                                 }
 
-                                // Show Trace Analysis button if verifier is still processing but Kraken analysis is done
-                                if (
-                                  item.state === 'verifying' &&
-                                  hasTraceAnalysesForTask(agenticAnalyses, taskGroup.id)
-                                ) {
+                                // Show Trace Analysis button if verifier is still processing and analysis was requested
+                                if (item.state === 'verifying' && analysisRequested) {
                                   return (
                                     <button
                                       onClick={() => toggleTraceAnalysis(item.id)}

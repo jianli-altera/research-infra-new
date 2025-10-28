@@ -1008,6 +1008,18 @@ async def get_benchmark_run(
     # Get database metadata to include username and cancelled function IDs
     db_status = await db.get_benchmark_run_status(run_id)
     db_metadata = db_status.get("metadata", {}) if db_status else {}
+
+    # Merge file-based metadata with database metadata (file takes precedence)
+    # This ensures that fields like trigger_analysis that are updated in the file are reflected
+    if metadata:
+        try:
+            file_metadata_dict = metadata.model_dump() if hasattr(metadata, "model_dump") else {}
+            # Only merge specific fields that should come from file metadata
+            # Avoid overwriting complex database fields like spawned_functions, cancelled_function_ids
+            if "trigger_analysis" in file_metadata_dict:
+                db_metadata["trigger_analysis"] = file_metadata_dict["trigger_analysis"]
+        except Exception as e:
+            logging.warning(f"Could not merge file metadata: {e}")
     cancelled_function_ids = set(db_metadata.get("cancelled_function_ids", []))
     spawned_functions = db_metadata.get("spawned_functions", [])
 
@@ -1349,6 +1361,7 @@ async def start_longcut(
                 golden_diff=test_data["golden_diff"],
                 api_url=request.api_url,
                 programmatic_only=request.programmatic_only,  # Pass programmatic_only from request
+                trigger_analysis=request.trigger_analysis,  # Pass trigger_analysis from request
             )
 
             try:
@@ -1397,6 +1410,9 @@ async def start_longcut(
         run_metadata["username"] = username
     if spawned_runs:
         run_metadata["spawned_runs"] = spawned_runs
+    # Add trigger_analysis flag to metadata so UI can show analysis dropdowns
+    if request.trigger_analysis:
+        run_metadata["trigger_analysis"] = True
 
     await db.create_benchmark_run(
         run_id=benchmark_id,
@@ -1624,6 +1640,7 @@ async def start_benchmark(
                 if request.agent_commit_id
                 else None,
                 agent_mode=request.agent_mode,
+                trigger_analysis=request.trigger_analysis,
             )
 
             try:
@@ -1664,6 +1681,9 @@ async def start_benchmark(
         run_metadata["username"] = username
     if spawned_functions:
         run_metadata["spawned_functions"] = spawned_functions
+    # Add trigger_analysis flag to metadata so UI can show analysis dropdowns
+    if request.trigger_analysis:
+        run_metadata["trigger_analysis"] = True
 
     await db.create_benchmark_run(
         run_id=request_id,
@@ -1797,3 +1817,143 @@ async def cancel_benchmark(run_id: str):
         response["warning"] = f"{len(failed_cancellations)} functions failed to cancel"
 
     return JSONResponse(status_code=200, content=response)
+
+
+@benchmark_router.post("/analyze_benchmark/{run_id}")
+async def analyze_benchmark(run_id: str):
+    """
+    Trigger Kraken analysis for a completed benchmark run.
+
+    This endpoint triggers analysis for all executions in a benchmark run,
+    generating trace, task, and summary analyses.
+
+    Args:
+        run_id: The benchmark run ID to analyze
+
+    Returns:
+        {
+            "run_id": "...",
+            "status": "started",
+            "message": "Analysis started for benchmark run"
+        }
+    """
+    try:
+        # Update file-based metadata to mark that analysis has been triggered
+        # Try both shortcut and longcut paths
+        shortcut_path = f"/data/task/{run_id}/metadata.json"
+        longcut_path = f"/data/benchmark_runs/{run_id}/metadata.json"
+
+        metadata_path = None
+        if os.path.exists(shortcut_path):
+            metadata_path = shortcut_path
+        elif os.path.exists(longcut_path):
+            metadata_path = longcut_path
+
+        if metadata_path:
+            try:
+                with open(metadata_path, "r") as f:
+                    metadata = json.load(f)
+
+                # Set trigger_analysis to true in metadata
+                metadata["trigger_analysis"] = True
+
+                with open(metadata_path, "w") as f:
+                    json.dump(metadata, f, indent=2, default=str)
+
+                logging.info(f"Updated file metadata at {metadata_path} for {run_id} to mark analysis as triggered")
+            except Exception as e:
+                logging.warning(f"Could not update file metadata for {run_id}: {e}")
+                # Continue anyway - analysis can still run
+
+        # Update PostgreSQL database metadata to ensure the flag is persisted
+        try:
+            db_status = await db.get_benchmark_run_status(run_id)
+            if db_status:
+                db_metadata = db_status.get("metadata", {})
+                db_metadata["trigger_analysis"] = True
+                await db.update_benchmark_metadata(run_id, db_metadata)
+                logging.info(f"Updated PostgreSQL metadata for {run_id} to mark analysis as triggered")
+        except Exception as e:
+            logging.warning(f"Could not update PostgreSQL metadata for {run_id}: {e}")
+            # Continue anyway - analysis can still run
+
+        # Update Ocean database metadata using JSON merge
+        try:
+            with Ocean() as ocean:
+                # Use raw SQL to merge the trigger_analysis flag into existing metadata
+                # This preserves other metadata fields while adding/updating trigger_analysis
+                ocean.db.execute(
+                    """
+                    UPDATE ocean_benchmark_runs
+                    SET metadata = COALESCE(metadata, '{}'::jsonb) || '{"trigger_analysis": true}'::jsonb,
+                        updated_at = %s
+                    WHERE run_id = %s
+                    """,
+                    (datetime.now(), run_id)
+                )
+                logging.info(f"Updated Ocean database metadata for {run_id} to mark analysis as triggered")
+        except Exception as e:
+            logging.warning(f"Could not update Ocean database metadata for {run_id}: {e}")
+            # Continue anyway - analysis can still run
+
+        # Import dependencies
+        from fundamental_ocean.analyze.kraken_client import KrakenAgentClient
+        from fundamental_ocean.models import ExecutionStatus
+        from benchmarking.service.utils import update_benchmark_status
+        import asyncio
+
+        logging.info(f"Starting Kraken analysis for benchmark run: {run_id}")
+
+        # Create background task wrapper that handles status updates
+        async def run_analysis_with_status():
+            """Run Kraken analysis with proper status tracking"""
+            # Use a special execution_id for manual analysis triggers
+            execution_id = f"manual_analysis_{run_id}"
+
+            try:
+                # Update status to ANALYSING before starting
+                update_benchmark_status(
+                    benchmark_run_id=run_id,
+                    execution_id=execution_id,
+                    status=ExecutionStatus.ANALYSING,
+                )
+
+                # Run Kraken analysis (blocking operation)
+                kraken_client = KrakenAgentClient()
+                kraken_result = await asyncio.to_thread(
+                    kraken_client.summary_process,
+                    benchmark_run_id=run_id
+                )
+                logging.info(f"Kraken analysis completed for {run_id}: {kraken_result}")
+
+            except Exception as e:
+                logging.error(f"Kraken analysis failed for {run_id}: {e}")
+
+            finally:
+                # Always set status back to COMPLETED
+                update_benchmark_status(
+                    benchmark_run_id=run_id,
+                    execution_id=execution_id,
+                    status=ExecutionStatus.COMPLETED,
+                )
+
+        # Start background task with status tracking
+        asyncio.create_task(run_analysis_with_status())
+
+        return JSONResponse(
+            status_code=200,
+            content={
+                "run_id": run_id,
+                "status": "started",
+                "message": f"Analysis started for benchmark run {run_id}"
+            }
+        )
+
+    except Exception as e:
+        logging.error(f"Failed to start analysis for {run_id}: {e}")
+        return JSONResponse(
+            status_code=500,
+            content={
+                "error": f"Failed to start analysis: {str(e)}"
+            }
+        )

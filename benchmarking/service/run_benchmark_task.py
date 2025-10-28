@@ -281,6 +281,7 @@ async def run_benchmark_task_impl(
                 verification_type=verifier_type,
                 agent_output_files=[result.output_file],
                 execution_id=ocean_execution_id,
+                trigger_analysis=request.trigger_analysis,
             )
             golden_handles.append(handle)
 

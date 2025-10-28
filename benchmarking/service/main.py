@@ -601,6 +601,7 @@ async def run_shortcut_impl(
                     task_definition=task_def,
                     agent_output_files=[result.output_file],
                     execution_id=ocean_execution_id,
+                    trigger_analysis=task_definition.trigger_analysis,
                 )
             ]
         else:
@@ -628,6 +629,7 @@ async def run_shortcut_impl(
                     task_definition=task_def,
                     agent_output_files=[result.output_file],
                     execution_id=ocean_execution_id,
+                    trigger_analysis=task_definition.trigger_analysis,
                 )
                 golden_handles.append(handle)
 
@@ -897,6 +899,7 @@ async def run_longcut_impl(
                 agent_output_files=[f"{outdir}/output.xlsx"],
                 task_definition=task_def,
                 execution_id=ocean_execution_id,
+                trigger_analysis=run_definition.trigger_analysis,
             )
         )
 

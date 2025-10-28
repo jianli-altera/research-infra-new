@@ -300,11 +300,12 @@ async def run_verification(
     verification_type: VerificationType | None = None,
     summarize: bool = False,
     execution_id: Optional[str] = None,
+    trigger_analysis: bool = False,
 ) -> dict:
     """Run verification. Implementation in verifier.py"""
 
     result = await run_verification_impl(
-        agent_output_files, task_definition, verification_type, summarize, execution_id
+        agent_output_files, task_definition, verification_type, summarize, execution_id, trigger_analysis
     )
     return result.model_dump(mode="json")  # Serialize enums to strings
 

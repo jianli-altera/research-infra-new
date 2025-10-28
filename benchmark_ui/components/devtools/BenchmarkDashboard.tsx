@@ -498,7 +498,8 @@ export const BenchmarkDashboard = memo(function BenchmarkDashboard({
     targetUrl: string,
     prLink: string,
     model: string,
-    agentMode?: string
+    agentMode?: string,
+    triggerAnalysis?: boolean
   ) => {
     try {
       setLoading(true);
@@ -511,7 +512,8 @@ export const BenchmarkDashboard = memo(function BenchmarkDashboard({
         model: model,
         num_verification_runs: 0, // Always 0 for programmatic only
         programmatic_only: true, // Always true
-        agent_mode: agentMode
+        agent_mode: agentMode,
+        trigger_analysis: triggerAnalysis ?? false
       };
 
       // Prepare headers with authorization if available
@@ -551,7 +553,8 @@ export const BenchmarkDashboard = memo(function BenchmarkDashboard({
   const handleLongcutTest = async (
     tasks: Record<string, number>,
     taskType: 'name' | 'tag',
-    agentUrl: string
+    agentUrl: string,
+    triggerAnalysis?: boolean
   ) => {
     try {
       setLoading(true);
@@ -570,7 +573,8 @@ export const BenchmarkDashboard = memo(function BenchmarkDashboard({
         api_url: agentUrl,
         programmatic_only: true, // Always true
         large: false,
-        verify_only: false
+        verify_only: false,
+        trigger_analysis: triggerAnalysis ?? false
       };
 
       // Prepare headers with authorization if available
@@ -726,6 +730,28 @@ export const BenchmarkDashboard = memo(function BenchmarkDashboard({
     }
   };
 
+  const handleAnalyzeBenchmark = async (runId: string) => {
+    try {
+      const response = await fetch(`${apiUrl}/analyze_benchmark/${runId}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' }
+      });
+
+      const data = await response.json();
+
+      if (!response.ok) {
+        throw new Error(data.error || 'Failed to start analysis');
+      }
+
+      // Refresh the runs list to pick up the updated metadata with trigger_analysis flag
+      // This will cause the analyze button to hide and the analysis dropdowns to show
+      onRunsUpdate();
+    } catch (error) {
+      console.error('Error starting analysis:', error);
+      throw error;
+    }
+  };
+
   // If tree view mode is enabled, show tree view layout instead
   if (viewMode === 'tree') {
     return (
@@ -872,6 +898,7 @@ export const BenchmarkDashboard = memo(function BenchmarkDashboard({
         loadingProgrammaticScores={loadingProgrammaticScores}
         userEmail={userEmail}
         onReverifyRun={handleReverifyRun}
+        onAnalyzeBenchmark={handleAnalyzeBenchmark}
         hoursToFetch={hoursToFetch}
         onHoursChange={onHoursChange}
       />

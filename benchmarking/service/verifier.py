@@ -16,7 +16,7 @@ from benchmarking.programmatic_verification.verifier_models import (
     VERIFICATION_TYPE_TO_VERIFIER,
 )
 from benchmarking.service.constants import SHORTCUT_RUNNER_APP_NAME
-from benchmarking.service.database import BenchmarkDatabase, safe_track_benchmark
+from benchmarking.service.database import BenchmarkDatabase
 from benchmarking.service.utils import (
     save_programmatic_verification,
     update_benchmark_status,
@@ -31,6 +31,7 @@ async def run_verification_impl(
     verification_type: VerificationType | str | None = None,
     summarize: bool = False,
     execution_id: Optional[str] = None,
+    trigger_analysis: bool = False,
 ) -> VerificationResponse:
     print(f"Task definition: {task_definition}")
     print(f"Agent output files: {agent_output_files}")
@@ -79,38 +80,66 @@ async def run_verification_impl(
         print(f"🔵 Saving to database for execution ID: {execution_id}")
         await save_programmatic_verification(result, task_definition, execution_id)
 
-        await safe_track_benchmark(
-            BenchmarkDatabase(), "programmatic", benchmark_run_id
-        )
+        # Track benchmark completion - returns True if benchmark is newly complete
+        # Use try-catch to prevent verification failure if database tracking fails
+        db = BenchmarkDatabase()
+        benchmark_newly_complete = False
+        try:
+            benchmark_newly_complete = await db.increment_programmatic_complete(
+                benchmark_run_id
+            )
+        except Exception as e:
+            # Log warning but don't crash verification if tracking fails
+            logging.warning(
+                f"Failed to track programmatic completion for {benchmark_run_id}: {e}"
+            )
 
-        # Lazy import to work around Modal limitation that this file is imported
-        # during deployment, before fundamental_ocean is installed
-        # TODO: Figure out a better way to handle this
-        from fundamental_ocean.analyze.kraken_client import KrakenAgentClient
+        # Trigger Kraken analysis ONCE when the last verification completes
+        # This is safe because increment_programmatic_complete is atomic and
+        # only returns True for the FIRST verification that completes the benchmark
+        if benchmark_newly_complete and trigger_analysis:
+            print(
+                f"🔵 Benchmark {benchmark_run_id} is now complete. Triggering Kraken analysis..."
+            )
+            try:
+                # Lazy import to work around Modal limitation
+                from fundamental_ocean.analyze.kraken_client import KrakenAgentClient
 
-        update_benchmark_status(
-            benchmark_run_id=benchmark_run_id,
-            execution_id=execution_id,
-            status=ExecutionStatus.ANALYSING,
-        )
+                # Update status to ANALYSING before starting analysis
+                update_benchmark_status(
+                    benchmark_run_id=benchmark_run_id,
+                    execution_id=execution_id,
+                    status=ExecutionStatus.ANALYSING,
+                )
 
-        kraken_client = KrakenAgentClient()
-        kraken_client_result = kraken_client.task_process(
-            benchmark_run_id=benchmark_run_id,
-            task_id=task_definition.task_id,
-        )
-        # TODO: Figure out where to move summary process
-        kraken_client.summary_process(
-            benchmark_run_id=benchmark_run_id,
-        )
-        print(f"🔵 Kraken Agent result: {kraken_client_result}")
+                kraken_client = KrakenAgentClient()
+                # Call summary_process which will generate all analyses:
+                # - Trace analyses for all traces in all tasks
+                # - Task analyses for all tasks
+                # - Summary analysis combining all tasks
+                kraken_result = kraken_client.summary_process(
+                    benchmark_run_id=benchmark_run_id,
+                )
+                print(f"🔵 Kraken analysis completed: {kraken_result}")
 
-        # Update status to COMPLETED after all verification work is done
-        update_benchmark_status(
-            benchmark_run_id=benchmark_run_id,
-            execution_id=execution_id,
-            status=ExecutionStatus.COMPLETED,
-        )
+            except Exception as e:
+                print(f"⚠️ Kraken analysis failed: {e}")
+                logger.error(f"Kraken analysis failed for {benchmark_run_id}: {e}")
+
+            finally:
+                # Always set status back to COMPLETED, whether analysis succeeded or failed
+                update_benchmark_status(
+                    benchmark_run_id=benchmark_run_id,
+                    execution_id=execution_id,
+                    status=ExecutionStatus.COMPLETED,
+                )
+        else:
+            # No analysis triggered, just mark verification as completed
+            update_benchmark_status(
+                benchmark_run_id=benchmark_run_id,
+                execution_id=execution_id,
+                status=ExecutionStatus.COMPLETED,
+            )
 
     # Generate AI summary if annotated output exists
     if (
