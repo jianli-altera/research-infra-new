@@ -611,6 +611,7 @@ def link_langsmith_trace_to_benchmark_execution(
         f"Fetching traces for {benchmark_run_id} from {datetime.now(timezone.utc) - timedelta(minutes=30)} to {datetime.now(timezone.utc)}"
     )
     fetch_traces_from_langsmith(
+        client_id_pattern=benchmark_run_id,
         start_time=datetime.now(timezone.utc) - timedelta(minutes=30),
         project="longcut-benchmark",
         save_to_db=True,
