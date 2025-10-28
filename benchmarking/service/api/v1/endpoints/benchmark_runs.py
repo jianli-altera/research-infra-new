@@ -23,8 +23,8 @@ from fastapi.responses import JSONResponse, StreamingResponse
 from fundamental_ocean import Ocean
 
 from benchmarking.service.api.v1.models import (
+    BenchmarkRunBase,
     BenchmarkRunDetail,
-    BenchmarkRunListItem,
     BenchmarkRunListResponse,
 )
 
@@ -78,7 +78,7 @@ async def list_benchmark_runs(
             run_items = []
             for run in runs:
                 run_items.append(
-                    BenchmarkRunListItem(
+                    BenchmarkRunBase(
                         benchmark_run_id=run.benchmark_run_id,
                         status=run.status.value if run.status else "unknown",
                         created_at=run.created_at,
