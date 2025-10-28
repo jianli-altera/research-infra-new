@@ -1,23 +1,19 @@
 import os
 from dotenv import load_dotenv
+from benchmarking.deployment.modal_constants import BENCHMARK_SERVICE, VERIFICATION_API
+from benchmarking.deployment.modal_utils import get_app_name
 
 load_dotenv()
 
 
 def get_shortcut_runner_app_name():
     """Get the shortcut runner app name dynamically (for runtime usage)."""
-    from fundamental_ocean.modal_utils.app_names import get_app_name
-    from fundamental_ocean.modal_utils.constants import BENCHMARK_SERVICE
-
     # Allow environment variable override for CI/test environments
     return os.getenv("SHORTCUT_RUNNER_APP_NAME") or get_app_name(BENCHMARK_SERVICE)
 
 
 def get_verification_app_name():
     """Get the verification app name dynamically (for runtime usage)."""
-    from fundamental_ocean.modal_utils.app_names import get_app_name
-    from fundamental_ocean.modal_utils.constants import VERIFICATION_API
-
     # Allow environment variable override for CI/test environments
     return os.getenv("VERIFICATION_APP_NAME") or get_app_name(VERIFICATION_API)
 

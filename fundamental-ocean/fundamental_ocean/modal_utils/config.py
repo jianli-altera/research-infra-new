@@ -15,13 +15,9 @@ class WorkspaceConfig(TypedDict):
     environment: str
 
 
-# Workspace and environment mapping for all Modal apps
+# Workspace and environment mapping for ocean Modal apps
 # This is the single source of truth for Modal deployment configuration
 WORKSPACE_CONFIG: Dict[str, WorkspaceConfig] = {
-    # Benchmarking apps go to shortcut workspace
-    "benchmark-service": {"workspace": "shortcut", "environment": "longdev"},
-    "verification-api": {"workspace": "shortcut", "environment": "longdev"},
-    "external-benchmark-api": {"workspace": "shortcut", "environment": "longdev"},
     # Ocean apps
     "ocean-kraken": {"workspace": "fairies", "environment": "training2"},
     "ocean-processing": {"workspace": "shortcut", "environment": "longdev"},

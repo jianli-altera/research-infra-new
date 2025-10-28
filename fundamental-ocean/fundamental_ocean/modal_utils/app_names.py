@@ -72,20 +72,20 @@ def get_app_name(base_name: str) -> str:
     Get the appropriate Modal app name with optional username prefix.
 
     Args:
-        base_name: Base app name (e.g., "benchmark-service")
+        base_name: Base app name (e.g., "ocean-kraken")
 
     Returns:
         App name, prefixed with username if in dev mode (default)
 
     Examples:
         # Dev mode (default, or ENV=dev) - local machine
-        get_app_name("benchmark-service") -> "roshni-benchmark-service"
+        get_app_name("ocean-kraken") -> "roshni-ocean-kraken"
 
         # Production (ENV=prod)
-        get_app_name("benchmark-service") -> "benchmark-service"
+        get_app_name("ocean-kraken") -> "ocean-kraken"
 
         # Inside Modal container (any environment)
-        get_app_name("benchmark-service") -> "benchmark-service"
+        get_app_name("ocean-kraken") -> "ocean-kraken"
 
     Environment Variables:
         ENV: Set to 'prod' or 'production' for production mode
@@ -119,8 +119,8 @@ def get_workspace(base_name: str) -> str:
         KeyError: If app name not found in WORKSPACE_CONFIG
 
     Examples:
-        get_workspace("benchmark-service") -> "shortcut"
         get_workspace("ocean-kraken") -> "fairies"
+        get_workspace("ocean-processing") -> "shortcut"
     """
     if base_name not in WORKSPACE_CONFIG:
         raise KeyError(
@@ -148,8 +148,8 @@ def get_modal_environment(base_name: str) -> str:
         KeyError: If app name not found in WORKSPACE_CONFIG
 
     Examples:
-        get_modal_environment("benchmark-service") -> "longdev"
         get_modal_environment("ocean-kraken") -> "training2"
+        get_modal_environment("ocean-processing") -> "longdev"
     """
     if base_name not in WORKSPACE_CONFIG:
         raise KeyError(
@@ -169,23 +169,23 @@ def get_modal_url(base_name: str, function_name: str) -> str:
     URL Format: https://{workspace}-{environment}--{app-name}-{function-name}.modal.run
 
     Args:
-        base_name: Base app name (e.g., "benchmark-service")
-        function_name: Modal function name (e.g., "benchmark-api")
+        base_name: Base app name (e.g., "ocean-kraken")
+        function_name: Modal function name (e.g., "run-analysis")
 
     Returns:
         Full Modal URL for the service endpoint
 
     Examples:
         # In dev (username=alice):
-        get_modal_url("benchmark-service", "benchmark-api")
-        -> "https://shortcut-longdev--alice-benchmark-service-benchmark-api.modal.run"
+        get_modal_url("ocean-kraken", "run-analysis")
+        -> "https://fairies-training2--alice-ocean-kraken-run-analysis.modal.run"
 
         # In prod:
-        get_modal_url("benchmark-service", "benchmark-api")
-        -> "https://shortcut-longdev--benchmark-service-benchmark-api.modal.run"
-
         get_modal_url("ocean-kraken", "run-analysis")
         -> "https://fairies-training2--ocean-kraken-run-analysis.modal.run"
+
+        get_modal_url("ocean-processing", "process-data")
+        -> "https://shortcut-longdev--ocean-processing-process-data.modal.run"
     """
     app_name = get_app_name(base_name)
     workspace = get_workspace(base_name)
@@ -213,8 +213,8 @@ def create_env_secret(*secrets: modal.Secret, **extra_vars: str) -> list[modal.S
 
         # With additional app-specific environment variables
         secrets = create_env_secret(
-            SHORTCUT_RUNNER_APP_NAME="benchmark-service",
-            VERIFICATION_APP_NAME="verification-api"
+            PROCESSING_MODE="batch",
+            MAX_WORKERS="10"
         )
 
         # With other Modal secrets included
@@ -222,7 +222,7 @@ def create_env_secret(*secrets: modal.Secret, **extra_vars: str) -> list[modal.S
         secrets = create_env_secret(
             ANTHROPIC_SECRET,
             GCS_SECRET,
-            SHORTCUT_RUNNER_APP_NAME="benchmark-service"
+            PROCESSING_MODE="batch"
         )
     """
     env_dict = {"ENV": os.getenv("ENV", "dev")}
