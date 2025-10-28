@@ -36,6 +36,7 @@ interface BenchmarkTreeProps {
   onScroll?: (event: React.UIEvent<HTMLDivElement>) => void;
   refreshTrigger?: number;
   loadingRunId?: string | null;
+  createdByFilter?: string;
 }
 
 export function BenchmarkTree({
@@ -48,7 +49,8 @@ export function BenchmarkTree({
   onSelectExecution,
   onScroll,
   refreshTrigger,
-  loadingRunId
+  loadingRunId,
+  createdByFilter
 }: BenchmarkTreeProps) {
   const [runs, setRuns] = useState<BenchmarkRun[]>([]);
   const [loading, setLoading] = useState(true);
@@ -64,12 +66,17 @@ export function BenchmarkTree({
   // Ref to prevent concurrent loads (synchronous guard since state updates are async)
   const loadingRef = useRef(false);
 
-  // Fetch benchmark runs list
+  // Fetch benchmark runs list (refetch when filter changes)
   useEffect(() => {
     const fetchRuns = async () => {
       try {
         setLoading(true);
-        const response = await fetch(`${apiUrl}/v1/benchmark-runs?page=1&page_size=20`);
+        // Build URL with optional created_by filter
+        const params = new URLSearchParams({ page: '1', page_size: '20' });
+        if (createdByFilter) {
+          params.append('created_by', createdByFilter);
+        }
+        const response = await fetch(`${apiUrl}/v1/benchmark-runs?${params}`);
         const data = await response.json();
         console.log('Initial fetch response:', data);
         console.log('has_more:', data.has_more, 'total runs:', data.runs?.length);
@@ -88,7 +95,7 @@ export function BenchmarkTree({
     };
 
     fetchRuns();
-  }, [apiUrl]);
+  }, [apiUrl, createdByFilter]);
 
   // Load more runs when scrolling
   const loadMoreRuns = async () => {
@@ -101,7 +108,12 @@ export function BenchmarkTree({
 
     try {
       const nextPage = currentPage + 1;
-      const response = await fetch(`${apiUrl}/v1/benchmark-runs?page=${nextPage}&page_size=20`);
+      // Build URL with optional created_by filter
+      const params = new URLSearchParams({ page: String(nextPage), page_size: '20' });
+      if (createdByFilter) {
+        params.append('created_by', createdByFilter);
+      }
+      const response = await fetch(`${apiUrl}/v1/benchmark-runs?${params}`);
       const data = await response.json();
       console.log(`Page ${nextPage} fetch response:`, data);
 
@@ -222,7 +234,11 @@ export function BenchmarkTree({
     <div className="h-full overflow-y-auto border-r bg-white p-2" onScroll={handleScroll}>
       <div className="space-y-1">
         {runs.length === 0 ? (
-          <p className="text-sm text-gray-500">No benchmark runs found</p>
+          <p className="text-sm text-gray-500">
+            {createdByFilter
+              ? `No runs found for creator "${createdByFilter}"`
+              : 'No benchmark runs found'}
+          </p>
         ) : (
           <>
             {runs.map((run) => {

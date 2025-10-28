@@ -199,4 +199,8 @@ export interface ModalFunctionDetailsResponse {
   status?: string; // Optional status field for SSE control messages (e.g., 'closed')
 }
 
+export interface CreatorsResponse {
+  creators: string[];
+}
+
 export const MODAL_API_BASE_URL = env.NEXT_PUBLIC_MODAL_API_BASE_URL;

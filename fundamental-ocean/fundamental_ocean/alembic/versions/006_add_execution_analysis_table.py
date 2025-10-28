@@ -32,9 +32,11 @@ def upgrade() -> None:
         )
     """)
 
-    # Create unique index that handles NULLs properly
+    # Create non-unique index for query performance
+    # Note: Changed from UNIQUE to allow multiple analyses for the same combination
+    # The application handles duplicates via upsert() logic in analyses.py
     op.execute("""
-        CREATE UNIQUE INDEX IF NOT EXISTS execution_analysis_unique_idx
+        CREATE INDEX IF NOT EXISTS execution_analysis_lookup_idx
         ON execution_analysis (benchmark_run_id, COALESCE(task_id, ''), COALESCE(trace_ids::text, ''))
     """)
 

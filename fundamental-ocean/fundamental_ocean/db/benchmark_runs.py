@@ -165,10 +165,21 @@ class BenchmarkRunQueries:
     def list(
         self,
         status: Optional[BenchmarkRunStatus] = None,
+        created_by: Optional[str] = None,
         limit: int = 20,
         offset: int = 0,
     ) -> List[BenchmarkRunResponse]:
-        """List benchmark runs with optional filtering."""
+        """List benchmark runs with optional filtering.
+
+        Args:
+            status: Filter by benchmark run status
+            created_by: Filter by creator username (metadata->>'username')
+            limit: Maximum number of results to return
+            offset: Number of results to skip
+
+        Returns:
+            List of BenchmarkRunResponse objects matching the filters
+        """
         where_conditions = []
         params = []
 
@@ -176,12 +187,16 @@ class BenchmarkRunQueries:
             where_conditions.append("status = %s")
             params.append(status.value)
 
+        if created_by:
+            where_conditions.append("metadata->>'username' = %s")
+            params.append(created_by)
+
         where_clause = ""
         if where_conditions:
             where_clause = "WHERE " + " AND ".join(where_conditions)
 
         query = f"""
-        SELECT 
+        SELECT
             run_id,
             task_runs,
             agent_server_url,
@@ -193,7 +208,7 @@ class BenchmarkRunQueries:
             metadata,
             status,
             status_by_execution_id
-        FROM ocean_benchmark_runs 
+        FROM ocean_benchmark_runs
         {where_clause}
         ORDER BY created_at DESC
         LIMIT %s OFFSET %s
@@ -473,3 +488,29 @@ class BenchmarkRunQueries:
     def get_completed_runs(self, limit: int = 20) -> List[BenchmarkRunResponse]:
         """Get completed benchmark runs."""
         return self.list(status=BenchmarkRunStatus.COMPLETED, limit=limit)
+
+    def get_distinct_creators(self) -> List[str]:
+        """Get list of distinct creators from benchmark runs metadata.
+
+        Note: This query performs a DISTINCT on a JSONB field extraction. An expression
+        index on (metadata->>'username') has been added via Alembic migration 007 to
+        optimize this query.
+
+        See: alembic/versions/007_add_metadata_username_index_to_benchmark_runs.py
+
+        Returns:
+            List of unique usernames who have created benchmark runs.
+        """
+        query = """
+        SELECT DISTINCT metadata->>'username' as created_by
+        FROM ocean_benchmark_runs
+        WHERE metadata->>'username' IS NOT NULL
+        ORDER BY created_by
+        """
+
+        try:
+            result = self.db.execute(query)
+            return [row["created_by"] for row in result if row["created_by"]]
+        except Exception as e:
+            print(f"Error getting distinct creators: {e}")
+            return []

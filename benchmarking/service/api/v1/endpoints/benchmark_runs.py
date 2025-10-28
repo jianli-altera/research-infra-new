@@ -26,6 +26,7 @@ from benchmarking.service.api.v1.models import (
     BenchmarkRunBase,
     BenchmarkRunDetail,
     BenchmarkRunListResponse,
+    CreatorsListResponse,
 )
 
 logger = logging.getLogger(__name__)
@@ -45,12 +46,13 @@ async def list_benchmark_runs(
     page: int = Query(1, ge=1, description="Page number (1-indexed)"),
     page_size: int = Query(20, ge=1, le=100, description="Items per page"),
     status: Optional[str] = Query(None, description="Filter by status"),
+    created_by: Optional[str] = Query(None, description="Filter by creator username"),
 ):
     """
     List all benchmark runs with pagination.
 
     Returns a paginated list of benchmark runs from the Ocean data lake.
-    Supports filtering by status and pagination using page/page_size query parameters.
+    Supports filtering by status, creator, and pagination using page/page_size query parameters.
 
     **REST API Conventions:**
     - GET method for reading/retrieving resources
@@ -64,9 +66,12 @@ async def list_benchmark_runs(
         offset = (page - 1) * page_size
 
         with Ocean() as ocean:
-            # Query benchmark runs using Ocean SDK
+            # Query benchmark runs using Ocean SDK with filtering at database level
             runs = ocean.benchmark_runs.list(
-                status=status, limit=page_size + 1, offset=offset  # Get one extra to check has_more
+                status=status,
+                created_by=created_by,
+                limit=page_size + 1,  # Get one extra to check has_more
+                offset=offset
             )
 
             # Check if there are more results
@@ -108,6 +113,32 @@ async def list_benchmark_runs(
         return JSONResponse(
             status_code=500,
             content={"error": "Failed to list benchmark runs", "detail": str(e)},
+        )
+
+
+@router.get("/creators", response_model=CreatorsListResponse)
+async def list_creators() -> CreatorsListResponse:
+    """
+    Get list of distinct creators who have created benchmark runs.
+
+    Returns a list of unique usernames extracted from benchmark run metadata.
+    Useful for populating filter dropdowns in the UI.
+
+    **REST API Conventions:**
+    - GET method for reading/retrieving resources
+    - Collection endpoint for aggregated data
+    - Returns 200 with list of creators
+    """
+    try:
+        with Ocean() as ocean:
+            creators = ocean.benchmark_runs.get_distinct_creators()
+            return CreatorsListResponse(creators=creators)
+
+    except Exception as e:
+        logger.error(f"Error listing creators: {e}", exc_info=True)
+        return JSONResponse(
+            status_code=500,
+            content={"error": "Failed to list creators", "detail": str(e)},
         )
 
 
@@ -228,11 +259,11 @@ async def get_benchmark_run(
 def _extract_created_by(metadata: dict) -> Optional[str]:
     """Extract username from metadata.
 
-    Looks for 'username' or 'user' keys in metadata.
+    Looks for 'username' key in metadata.
     """
     if not metadata:
         return None
-    return metadata.get("username") or metadata.get("user")
+    return metadata.get("username")
 
 
 def _generate_csv_response(run, benchmark_run_id: str, execution_summary: dict):

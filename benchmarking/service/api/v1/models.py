@@ -61,3 +61,11 @@ class BenchmarkRunDetail(BenchmarkRunBase):
     status_by_execution_id: Optional[Dict[str, str]] = Field(
         None, description="Execution status by execution ID"
     )
+
+
+class CreatorsListResponse(BaseModel):
+    """Response model for list of creators."""
+
+    creators: List[str] = Field(
+        default_factory=list, description="List of unique usernames who have created benchmark runs"
+    )
