@@ -3,6 +3,8 @@
 from typing import Any, Dict, List, Literal, Optional
 from pydantic import BaseModel, Field, field_validator
 
+from sheet_env_sdk import constants
+
 
 class TaskDefinition(BaseModel):
     """Task definition from benchmark service."""
@@ -29,12 +31,12 @@ class ClientToolResult(BaseModel):
     @property
     def is_success(self) -> bool:
         """Check if execution was successful."""
-        return self.content.status == "SUCCESS"
+        return self.content.status == constants.ExecutionStatus.SUCCESS.value
 
     @property
     def is_error(self) -> bool:
         """Check if execution failed."""
-        return self.content.status == "ERROR"
+        return self.content.status == constants.ExecutionStatus.ERROR.value
 
 
 class VerificationResponse(BaseModel):
@@ -60,7 +62,7 @@ class SessionInfo(BaseModel):
     @property
     def is_ready(self) -> bool:
         """Check if session is ready for use."""
-        return self.status == "active" and self.is_alive
+        return self.status == constants.SessionStatus.ACTIVE.value and self.is_alive
 
 
 class SessionCreateRequest(BaseModel):
@@ -68,11 +70,11 @@ class SessionCreateRequest(BaseModel):
 
     session_id: str = Field(..., min_length=1, description="Session identifier")
     spreadsheet_type: Literal["spreadjs", "excel"] = Field(
-        default="spreadjs",
+        default=constants.DEFAULT_SPREADSHEET_TYPE,
         description="Spreadsheet type",
     )
     init_file_url: Optional[str] = Field(default=None, description="Initial file URL")
     vm_id: Optional[str] = Field(default=None, description="VM ID to pin to")
     api_url: str = Field(..., description="Spreadsheet API URL")
     agent_url: str = Field(..., description="Agent service URL")
-    use_proxy: bool = Field(default=True, description="Use proxy for agent")
+    use_proxy: bool = Field(default=constants.DEFAULT_USE_PROXY, description="Use proxy for agent")

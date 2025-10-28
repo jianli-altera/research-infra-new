@@ -8,6 +8,7 @@ from typing import Any, Dict, Optional, Union
 
 import aiofiles
 
+from sheet_env_sdk import constants
 from sheet_env_sdk.clients.base import BaseHTTPClient
 from sheet_env_sdk.exceptions import VerificationError
 from sheet_env_sdk.models import VerificationResponse
@@ -52,7 +53,7 @@ class VerificationClient(BaseHTTPClient):
             # Prepare multipart form data
             files = {
                 "output_file": (
-                    "output.xlsx",
+                    constants.DEFAULT_OUTPUT_FILENAME,
                     io.BytesIO(file_bytes),
                     "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
                 )

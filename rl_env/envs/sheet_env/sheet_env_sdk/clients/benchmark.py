@@ -8,6 +8,7 @@ from typing import Optional
 
 import httpx
 
+from sheet_env_sdk import constants
 from sheet_env_sdk.clients.base import BaseHTTPClient
 from sheet_env_sdk.exceptions import NetworkError
 from sheet_env_sdk.models import TaskDefinition
@@ -90,7 +91,7 @@ class BenchmarkClient(BaseHTTPClient):
             # If no destination path provided, create a temporary file
             if dest_path is None:
                 # Extract file extension from file path
-                extension = Path(file_path).suffix if file_path else ".xlsx"
+                extension = Path(file_path).suffix if file_path else constants.FILE_EXTENSION_XLSX
 
                 # Create temporary file with appropriate extension
                 fd, dest_path = tempfile.mkstemp(suffix=extension, prefix="download_")
@@ -99,7 +100,7 @@ class BenchmarkClient(BaseHTTPClient):
 
             # Download the file using httpx
             try:
-                with httpx.Client(timeout=30.0) as client:
+                with httpx.Client(timeout=constants.DEFAULT_DOWNLOAD_TIMEOUT) as client:
                     response = client.get(url)
                     response.raise_for_status()
 

@@ -7,6 +7,7 @@ from typing import Any, Dict, Optional
 
 import httpx
 
+from sheet_env_sdk import constants
 from sheet_env_sdk.clients.base import BaseHTTPClient
 from sheet_env_sdk.exceptions import SessionError
 from sheet_env_sdk.models import SessionCreateRequest, SessionInfo
@@ -30,9 +31,9 @@ class SheetSessionClient(BaseHTTPClient):
         spreadsheet_type: str,
         init_file_url: Optional[str] = None,
         vm_id: Optional[str] = None,
-        api_url: str = "https://pr-sc-2442.shortcut.ai",
-        agent_url: str = "https://fairies-training2--agent-proxy-agent-proxy-api.modal.run/agents",
-        use_proxy: bool = True,
+        api_url: str = constants.DEFAULT_API_URL,
+        agent_url: str = constants.DEFAULT_AGENT_URL,
+        use_proxy: bool = constants.DEFAULT_USE_PROXY,
     ) -> Dict[str, Any]:
         """Create a new spreadsheet session.
 
@@ -130,8 +131,8 @@ class SheetSessionClient(BaseHTTPClient):
     async def wait_for_ready(
         self,
         session_id: str,
-        timeout_seconds: int = 120,
-        poll_interval: float = 5.0,
+        timeout_seconds: int = constants.SESSION_READY_TIMEOUT,
+        poll_interval: float = constants.SESSION_READY_POLL_INTERVAL,
     ) -> bool:
         """Wait for session to become ready.
 
@@ -206,7 +207,7 @@ class SheetSessionClient(BaseHTTPClient):
     async def get_checkpoint(
         self,
         session_id: str,
-        use_proxy: bool = True,
+        use_proxy: bool = constants.DEFAULT_USE_PROXY,
     ) -> Optional[bytes]:
         """Download the current checkpoint file from the session.
 

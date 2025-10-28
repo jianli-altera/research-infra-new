@@ -11,6 +11,7 @@ from tenacity import (
     retry_if_exception_type,
 )
 
+from sheet_env_sdk import constants
 from sheet_env_sdk.exceptions import NetworkError
 
 logger = logging.getLogger(__name__)
@@ -39,11 +40,11 @@ class BaseHTTPClient:
         self,
         base_url: str,
         bearer_token: str,
-        timeout: float = 60.0,
-        max_connections: int = 10,
-        max_retries: int = 3,
-        retry_min_wait: float = 2.0,
-        retry_max_wait: float = 10.0,
+        timeout: float = constants.DEFAULT_TIMEOUT,
+        max_connections: int = constants.DEFAULT_MAX_CONNECTIONS,
+        max_retries: int = constants.DEFAULT_MAX_RETRIES,
+        retry_min_wait: float = constants.DEFAULT_RETRY_MIN_WAIT,
+        retry_max_wait: float = constants.DEFAULT_RETRY_MAX_WAIT,
     ):
         self.base_url = base_url.rstrip("/")
         self.timeout = timeout
@@ -62,7 +63,7 @@ class BaseHTTPClient:
 
         # Create async client
         self.client = httpx.AsyncClient(
-            timeout=httpx.Timeout(timeout, connect=min(10.0, timeout)),
+            timeout=httpx.Timeout(timeout, connect=min(constants.DEFAULT_CONNECT_TIMEOUT, timeout)),
             headers=self.headers,
             limits=limits,
             follow_redirects=True,
@@ -85,7 +86,7 @@ class BaseHTTPClient:
         return retry(
             stop=stop_after_attempt(self.max_retries),
             wait=wait_exponential(
-                multiplier=1,
+                multiplier=constants.RETRY_MULTIPLIER,
                 min=self.retry_min_wait,
                 max=self.retry_max_wait,
             ),
@@ -137,11 +138,11 @@ class BaseHTTPClient:
             except httpx.HTTPStatusError as e:
                 # HTTP error (4xx, 5xx)
                 logger.error(
-                    f"{method} {endpoint} failed: {e.response.status_code} - {e.response.text[:200]}"
+                    f"{method} {endpoint} failed: {e.response.status_code} - {e.response.text[:constants.LOG_CHAR_LIMIT]}"
                 )
                 raise NetworkError(
                     f"{method} {endpoint} failed with status {e.response.status_code}: "
-                    f"{e.response.text[:200]}"
+                    f"{e.response.text[:constants.LOG_CHAR_LIMIT]}"
                 ) from e
 
             except (httpx.TimeoutException, httpx.ReadTimeout) as e:

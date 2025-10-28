@@ -7,6 +7,7 @@ from typing import Any, Dict, Optional
 
 import httpx
 
+from sheet_env_sdk import constants
 from sheet_env_sdk.clients.base import BaseHTTPClient
 from sheet_env_sdk.exceptions import ExecutionError, NetworkError
 from sheet_env_sdk.models import ClientToolResult, ToolCallContent
@@ -30,7 +31,7 @@ class AgentClient(BaseHTTPClient):
         tool_call_id: str,
         session_id: str,
         description: str = "Execute code",
-        timeout: int = 300,
+        timeout: int = constants.DEFAULT_CODE_EXECUTION_TIMEOUT,
     ) -> ClientToolResult:
         """Execute JavaScript code via the agent.
 
@@ -85,7 +86,7 @@ class AgentClient(BaseHTTPClient):
         tool_call_id: str,
         checkpoint_id: str,
         session_id: str,
-        timeout: int = 300,
+        timeout: int = constants.DEFAULT_CHECKPOINT_RESTORE_TIMEOUT,
     ) -> ClientToolResult:
         """Restore a checkpoint.
 
@@ -137,7 +138,7 @@ class AgentClient(BaseHTTPClient):
     async def _get_tool_result(
         self,
         tool_call_id: str,
-        timeout: int = 300,
+        timeout: int = constants.DEFAULT_CODE_EXECUTION_TIMEOUT,
     ) -> ClientToolResult:
         """Wait for and get a tool execution result using polling.
 
@@ -153,8 +154,8 @@ class AgentClient(BaseHTTPClient):
         """
         logger.info(f"Polling for tool result: {tool_call_id}")
 
-        poll_interval = 1.0  # Poll every 1 second
-        request_timeout = 10.0  # Individual request timeout
+        poll_interval = constants.DEFAULT_POLL_INTERVAL
+        request_timeout = constants.DEFAULT_POLL_REQUEST_TIMEOUT
         start_time = time.time()
 
         while True:
@@ -186,7 +187,7 @@ class AgentClient(BaseHTTPClient):
                     data = response.json()
                     return ClientToolResult(**data)
 
-                elif response.status_code == 408:
+                elif response.status_code == constants.HTTP_STATUS_TIMEOUT:
                     # Server timeout, retry
                     logger.debug(
                         f"Server timeout for {tool_call_id}, retrying... "

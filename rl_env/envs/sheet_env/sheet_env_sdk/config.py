@@ -4,6 +4,8 @@ from typing import Optional
 from pydantic import Field, HttpUrl
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+from sheet_env_sdk import constants
+
 
 class Config(BaseSettings):
     """SDK configuration with automatic environment variable loading.
@@ -14,96 +16,96 @@ class Config(BaseSettings):
 
     # Service URLs
     session_url: HttpUrl = Field(
-        default="https://fairies-dev--spreadsheet-session-api-session-api.modal.run",
+        default=constants.DEFAULT_SESSION_URL,
         description="Session service base URL",
     )
 
     agent_url: HttpUrl = Field(
-        default="https://fairies-training2--agent-proxy-agent-proxy-api.modal.run/agents",
+        default=constants.DEFAULT_AGENT_URL,
         description="Agent service base URL",
     )
 
     benchmark_url: HttpUrl = Field(
-        default="https://shortcut-longdev--benchmark-service-benchmark-api.modal.run",
+        default=constants.DEFAULT_BENCHMARK_URL,
         description="Benchmark service base URL",
     )
 
     verification_url: HttpUrl = Field(
-        default="https://shortcut-longdev--verification-api-verification-api.modal.run",
+        default=constants.DEFAULT_VERIFICATION_URL,
         description="Verification service base URL",
     )
 
     api_url: HttpUrl = Field(
-        default="https://pr-sc-2442.shortcut.ai",
+        default=constants.DEFAULT_API_URL,
         description="Spreadsheet API URL (frontend)",
     )
 
     # Authentication
     bearer_token: str = Field(
-        default="iloveshortcutai",
+        default=constants.DEFAULT_BEARER_TOKEN,
         description="Authentication bearer token",
         min_length=1,
     )
 
     # Timeouts and limits
     default_timeout: float = Field(
-        default=60.0,
-        ge=1.0,
-        le=600.0,
+        default=constants.DEFAULT_TIMEOUT,
+        ge=constants.MIN_TIMEOUT,
+        le=constants.MAX_TIMEOUT,
         description="Default request timeout in seconds",
     )
 
     session_timeout: float = Field(
-        default=180.0,
-        ge=30.0,
-        le=600.0,
+        default=constants.SESSION_TIMEOUT,
+        ge=constants.MIN_SESSION_TIMEOUT,
+        le=constants.MAX_SESSION_TIMEOUT,
         description="Session creation timeout in seconds (includes browser startup)",
     )
 
     max_connections: int = Field(
-        default=10,
-        ge=1,
-        le=100,
+        default=constants.DEFAULT_MAX_CONNECTIONS,
+        ge=constants.MIN_CONNECTIONS,
+        le=constants.MAX_CONNECTIONS,
         description="Maximum number of concurrent HTTP connections",
     )
 
     # Retry configuration
     max_retries: int = Field(
-        default=3,
-        ge=0,
-        le=10,
+        default=constants.DEFAULT_MAX_RETRIES,
+        ge=constants.MIN_RETRIES,
+        le=constants.MAX_RETRIES,
         description="Maximum number of retry attempts for transient errors",
     )
 
     retry_min_wait: float = Field(
-        default=2.0,
-        ge=0.1,
-        le=30.0,
+        default=constants.DEFAULT_RETRY_MIN_WAIT,
+        ge=constants.MIN_RETRY_WAIT,
+        le=constants.RETRY_MIN_WAIT_UPPER_BOUND,
         description="Minimum wait time between retries in seconds",
     )
 
     retry_max_wait: float = Field(
-        default=10.0,
-        ge=1.0,
-        le=60.0,
+        default=constants.DEFAULT_RETRY_MAX_WAIT,
+        ge=constants.RETRY_MAX_WAIT_LOWER_BOUND,
+        le=constants.RETRY_MAX_WAIT_UPPER_BOUND,
         description="Maximum wait time between retries in seconds",
     )
 
     # Session defaults
     default_spreadsheet_type: str = Field(
-        default="spreadjs",
+        default=constants.DEFAULT_SPREADSHEET_TYPE,
         description="Default spreadsheet type (spreadjs or excel)",
     )
 
     use_proxy: bool = Field(
-        default=True,
+        default=constants.DEFAULT_USE_PROXY,
         description="Use session_api proxy URLs for agent communication",
     )
 
     model_config = SettingsConfigDict(
-        env_prefix="SHEET_ENV_",
-        env_file=".env",
-        env_file_encoding="utf-8",
+        env_prefix=constants.ENV_PREFIX,
+        env_file=constants.ENV_FILE,
+        env_file_encoding=constants.ENV_FILE_ENCODING,
         case_sensitive=False,
         extra="ignore",  # Ignore extra fields
     )
@@ -116,7 +118,7 @@ class Config(BaseSettings):
         """
         return {
             "timeout": self.default_timeout,
-            "connect": min(10.0, self.default_timeout),
+            "connect": min(constants.DEFAULT_CONNECT_TIMEOUT, self.default_timeout),
         }
 
     def get_limits_config(self) -> dict:
