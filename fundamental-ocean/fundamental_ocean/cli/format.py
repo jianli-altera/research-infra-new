@@ -39,6 +39,8 @@ def format_output(
         Formatted string ready for printing
     """
     if not data:
+        if output_format == "json":
+            return "[]"
         return "No results found."
 
     if output_format == "json":

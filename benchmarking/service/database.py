@@ -12,7 +12,7 @@ from typing import Dict, List, Optional
 
 import modal
 
-from benchmarking.service.constants import SHORTCUT_RUNNER_APP_NAME
+from benchmarking.service.constants import get_shortcut_runner_app_name
 from benchmarking.type.event import ScoreDataPoint
 
 logger = logging.getLogger(__name__)
@@ -76,7 +76,7 @@ class BenchmarkDatabase:
             # Reference the deployed Modal class using Cls.from_name
             # This properly hydrates the class with Modal metadata
             DatabaseService = modal.Cls.from_name(
-                SHORTCUT_RUNNER_APP_NAME, "DatabaseService"
+                get_shortcut_runner_app_name(), "DatabaseService"
             )
 
             # Create an instance and call the method remotely

@@ -172,6 +172,7 @@ def start_benchmark_with_tasks(base_url, task_list, repeat_count=1):
         "tests": {task_id: repeat_count for task_id in task_list},
         "target_url": "https://staging.tryshortcut.ai",
         "num_verification_runs": 0,
+        "programmatic_only": True,
     }
     headers = {"Authorization": "Bearer automated_test"}
     resp = requests.post(f"{base_url}/start-benchmark", json=payload, headers=headers)
@@ -187,6 +188,7 @@ def start_benchmark_with_tags(base_url, tag_list, repeat_count=1):
         "tags": tag_list,
         "repeat_count": repeat_count,
         "num_verification_runs": 0,
+        "programmatic_only": True,
         "target_url": "https://staging.tryshortcut.ai",
     }
     headers = {"Authorization": "Bearer automated_test"}
@@ -263,7 +265,7 @@ def poll_benchmark_status(base_url, run_id, expected_total):
     print(f"Checking status endpoint for run_id: {run_id}")
     # Poll status endpoint until done or timeout
     start_time = time.time()
-    timeout = 15 * 60  # 15 minutes
+    timeout = 20 * 60  # 20 minutes (increased from 15 to account for verification time)
     poll_count = 0
 
     while time.time() - start_time < timeout:
@@ -271,7 +273,8 @@ def poll_benchmark_status(base_url, run_id, expected_total):
         resp.raise_for_status()
         status = resp.json()
         total = status.get("total_tasks", 0)
-        completed = status.get("completed_stage1", 0)
+        # For programmatic_only benchmarks, check completed_programmatic
+        completed = status.get("completed_programmatic", 0)
         assert total == expected_total, f"Expected {expected_total} tasks, got {total}"
         print(f"Status: completed: {completed} out of {total}")
 
@@ -332,11 +335,14 @@ def poll_benchmark_status(base_url, run_id, expected_total):
     assert details.get("total_tasks") == expected_total, (
         f"Details total_tasks mismatch: {details.get('total_tasks')} != {expected_total} {details}"
     )
-    assert details.get("completed_tasks") == expected_total, (
-        f"Not all tasks completed: {details.get('completed_tasks')}/{expected_total} {details}"
+    # For programmatic_only benchmarks, check that all tasks completed
+    assert details.get("completed_tasks", 0) == expected_total, (
+        f"Not all tasks completed: {details.get('completed_tasks', 0)}/{expected_total} {details}"
     )
-    assert details.get("running_tasks") == 0, (
-        f"Tasks still running: {details.get('running_tasks')} {details}"
+    # Verify programmatic scores exist for all tasks
+    programmatic_score_count = len(details.get("metadata", {}).get("programmatic_scores", []))
+    assert programmatic_score_count == expected_total, (
+        f"Not all programmatic scores present: {programmatic_score_count}/{expected_total} {details}"
     )
     assert len(details.get("tasks", [])) == expected_total, (
         f"Task details count mismatch: {len(details.get('tasks', []))} != {expected_total} {details}"

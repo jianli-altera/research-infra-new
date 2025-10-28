@@ -208,19 +208,21 @@ class TestVerifierTracePersistence:
         fetched = ocean.executions.get(created_id)
         v = fetched.verifications[0]
 
-        assert (
-            v.started_at == "2025-01-13T12:00:00Z"
-            or v.started_at == "2025-01-13T12:00:00+00:00"
-        )
-        assert (
-            v.ended_at == "2025-01-13T12:05:30Z"
-            or v.ended_at == "2025-01-13T12:05:30+00:00"
-        )
-        assert v.duration_ms == 330000.0
-
         # Verify they're strings, not datetime objects
         assert isinstance(v.started_at, str), "started_at should be a string"
         assert isinstance(v.ended_at, str), "ended_at should be a string"
+        assert v.duration_ms == 330000.0
+
+        # Parse timestamps to compare (handle any timezone)
+        from datetime import datetime
+        started_dt = datetime.fromisoformat(v.started_at.replace('Z', '+00:00'))
+        ended_dt = datetime.fromisoformat(v.ended_at.replace('Z', '+00:00'))
+        expected_start = datetime.fromisoformat("2025-01-13T12:00:00+00:00")
+        expected_end = datetime.fromisoformat("2025-01-13T12:05:30+00:00")
+
+        # Compare as datetime objects (handles timezone conversion)
+        assert started_dt == expected_start, f"Expected {expected_start}, got {started_dt}"
+        assert ended_dt == expected_end, f"Expected {expected_end}, got {ended_dt}"
 
     def test_verifier_trace_with_all_fields(
         self, ocean, test_execution_data, unique_id, cleanup_execution

@@ -1,5 +1,6 @@
 from logging.config import fileConfig
 import os
+import re
 from dotenv import load_dotenv
 
 from sqlalchemy import engine_from_config, create_engine
@@ -24,6 +25,11 @@ except ImportError:
     # Fallback if env_utils not available (e.g., during initial setup)
     env = os.getenv("ENV", "dev").lower()
     target_schema = "public" if env == "prod" else "dev"
+
+# Validate schema name to prevent SQL injection
+# PostgreSQL identifiers must start with letter/underscore, contain only alphanumeric/underscore
+if not re.match(r'^[a-zA-Z_][a-zA-Z0-9_]*$', target_schema):
+    raise ValueError(f"Invalid schema name: {target_schema}. Must be a valid PostgreSQL identifier.")
 
 # Get database URL from environment or config
 database_url = os.getenv("DATABASE_URL")
@@ -98,6 +104,20 @@ def run_migrations_online() -> None:
     )
 
     with connectable.connect() as connection:
+        # Create schema if it doesn't exist (needed for dev/test environments)
+        # This must happen before alembic tries to create the version table
+        # Note: PostgreSQL doesn't support parameterized schema names in CREATE SCHEMA
+        # or SET search_path because schema names must be identifiers, not values.
+        # We validate target_schema above using regex to prevent SQL injection.
+        from sqlalchemy import text
+        connection.execute(text(f"CREATE SCHEMA IF NOT EXISTS {target_schema}"))
+        connection.commit()
+
+        # Set search_path to target schema for the connection
+        # This ensures all DDL operations happen in the correct schema
+        connection.execute(text(f"SET search_path TO {target_schema}, public"))
+        connection.commit()
+
         context.configure(
             connection=connection,
             target_metadata=target_metadata,

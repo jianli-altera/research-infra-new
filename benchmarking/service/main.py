@@ -18,10 +18,8 @@ from fundamental_ocean import Ocean
 from fundamental_ocean.models import AgentTrace, BenchmarkExecution
 from modal import current_function_call_id
 
-from benchmarking.service.constants import (
-    MAX_CONCURRENT_QUERIES,
-    SHORTCUT_RUNNER_APP_NAME,
-)
+from benchmarking.service.constants import get_shortcut_runner_app_name
+from benchmarking.service.constants import MAX_CONCURRENT_QUERIES
 from benchmarking.service.database import BenchmarkDatabase, safe_track_benchmark
 from benchmarking.service.utils import compute_average_programmatic_score
 from benchmarking.type.event import LongcutRunDefinition, TaskDefinition
@@ -46,7 +44,7 @@ def get_playwright_queue():
     try:
         queues = modal.Queue.objects.list()
         for queue in queues:
-            if BASE_QUEUE_NAME in queue.name and SHORTCUT_RUNNER_APP_NAME in queue.name:
+            if BASE_QUEUE_NAME in queue.name and get_shortcut_runner_app_name() in queue.name:
                 return modal.Queue.from_name(queue.name)
     except Exception as e:
         print(f"Failed to get playwright queue: {e}")
@@ -71,7 +69,7 @@ def initialize_playwright_queue_impl():
     # List all queues and find ones matching our pattern
     all_queues = modal.Queue.objects.list()
     for queue in all_queues:
-        if BASE_QUEUE_NAME in queue.name and SHORTCUT_RUNNER_APP_NAME in queue.name:
+        if BASE_QUEUE_NAME in queue.name and get_shortcut_runner_app_name() in queue.name:
             try:
                 modal.Queue.delete(queue.name)
                 print(f"🔧 Deleted old queue: {queue.name}")
@@ -79,7 +77,7 @@ def initialize_playwright_queue_impl():
                 print("Failed to delete queue")
 
     new_queue_name = (
-        f"{BASE_QUEUE_NAME}-{SHORTCUT_RUNNER_APP_NAME}-{uuid.uuid4().hex[:8]}"
+        f"{BASE_QUEUE_NAME}-{get_shortcut_runner_app_name()}-{uuid.uuid4().hex[:8]}"
     )
     # Create a new queue with UUID suffix
     fresh_queue = modal.Queue.from_name(new_queue_name, create_if_missing=True)
@@ -268,7 +266,7 @@ def get_modal_url():
     # https://modal.com/docs/reference/modal.App#lookup
     try:
         deployed_app = modal.App.lookup(
-            SHORTCUT_RUNNER_APP_NAME, environment_name=environment
+            get_shortcut_runner_app_name(), environment_name=environment
         )
         app_id = deployed_app.app_id
         logger.info(f"Successfully looked up app_id: {app_id}")
@@ -288,7 +286,7 @@ def get_modal_url():
         # Fallback to app name if app ID is not available
         logger.debug("Using app name fallback URL")
         return (
-            f"https://modal.com/apps/{workspace}/{environment}/deployed/{SHORTCUT_RUNNER_APP_NAME}"
+            f"https://modal.com/apps/{workspace}/{environment}/deployed/{get_shortcut_runner_app_name()}"
             f"?fcId={current_function_call_id()}&activeTab=logs"
         )
 
@@ -596,7 +594,7 @@ async def run_shortcut_impl(
 
             golden_handles = [
                 modal.Function.from_name(
-                    SHORTCUT_RUNNER_APP_NAME, "run_verification"
+                    get_shortcut_runner_app_name(), "run_verification"
                 ).spawn(
                     task_definition=task_def,
                     agent_output_files=[result.output_file],
@@ -624,7 +622,7 @@ async def run_shortcut_impl(
 
                 # Use spawn for non-blocking parallel execution
                 handle = modal.Function.from_name(
-                    SHORTCUT_RUNNER_APP_NAME, "run_verification"
+                    get_shortcut_runner_app_name(), "run_verification"
                 ).spawn(
                     task_definition=task_def,
                     agent_output_files=[result.output_file],
@@ -894,7 +892,7 @@ async def run_longcut_impl(
     for v in range(run_definition.num_verification_runs):
         verification_results.append(
             modal.Function.from_name(
-                SHORTCUT_RUNNER_APP_NAME, "run_verification"
+                get_shortcut_runner_app_name(), "run_verification"
             ).spawn(
                 agent_output_files=[f"{outdir}/output.xlsx"],
                 task_definition=task_def,

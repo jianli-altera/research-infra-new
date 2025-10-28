@@ -15,7 +15,7 @@ from benchmarking.programmatic_verification.verification_core import (
 from benchmarking.programmatic_verification.verifier_models import (
     VERIFICATION_TYPE_TO_VERIFIER,
 )
-from benchmarking.service.constants import SHORTCUT_RUNNER_APP_NAME
+from benchmarking.service.constants import get_shortcut_runner_app_name
 from benchmarking.service.database import BenchmarkDatabase
 from benchmarking.service.utils import (
     save_programmatic_verification,
@@ -333,7 +333,7 @@ async def add_summary(
     task_definition: Task | None = None,
 ) -> VerificationResponse:
     modal_func = modal.Function.from_name(
-        SHORTCUT_RUNNER_APP_NAME, "summarize_programmatic_score"
+        get_shortcut_runner_app_name(), "summarize_programmatic_score"
     )
 
     # Wrap Modal function to make it async callable

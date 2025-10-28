@@ -14,13 +14,15 @@ class Database:
     This is Layer 1 of the Ocean SDK - provides direct SQL access.
     """
 
-    def __init__(self, connection_string: str):
+    def __init__(self, connection_string: str, search_path: str = None):
         """Initialize database connection.
 
         Args:
             connection_string: PostgreSQL connection string
+            search_path: Optional PostgreSQL search_path to set for this connection
         """
         self.connection_string = connection_string
+        self.search_path = search_path
         self.conn: Optional[psycopg2.extensions.connection] = None
 
     def connect(self):
@@ -30,6 +32,13 @@ class Database:
 
         try:
             self.conn = psycopg2.connect(self.connection_string)
+
+            # Set search_path BEFORE enabling autocommit to ensure it persists
+            if self.search_path:
+                with self.conn.cursor() as cursor:
+                    cursor.execute(f"SET search_path TO {self.search_path}")
+                self.conn.commit()
+
             self.conn.autocommit = True
         except Exception as e:
             raise ConnectionError(f"Failed to connect to database: {e}")

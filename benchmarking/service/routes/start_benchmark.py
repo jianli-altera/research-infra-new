@@ -6,9 +6,7 @@ from fastapi.responses import JSONResponse
 from fundamental_ocean import Ocean
 from fundamental_ocean.models import BenchmarkRun, TaskRun
 
-from benchmarking.service.constants import (
-    SHORTCUT_RUNNER_APP_NAME,
-)
+from benchmarking.service.constants import get_shortcut_runner_app_name
 from benchmarking.service.request_models import (
     StartBenchmarkRunByTagsRequest,
     StartBenchmarkRunByTaskIdsRequest,
@@ -61,7 +59,7 @@ async def execute_benchmark_run(
         for trial_number in range(task_run.task_repeat_count):
             try:
                 function_call = modal.Function.from_name(
-                    SHORTCUT_RUNNER_APP_NAME, "run_benchmark_task"
+                    get_shortcut_runner_app_name(), "run_benchmark_task"
                 ).spawn(
                     benchmark_run_id,
                     task,

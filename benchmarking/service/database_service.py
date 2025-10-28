@@ -44,20 +44,17 @@ class DatabaseServiceImpl:
             return
 
         # Get database configuration from centralized config
-        from fundamental_ocean.config import CLOUDSQL_CONFIG, get_schema
+        from fundamental_ocean.config import get_database_url, get_schema
 
         schema = get_schema()
+        database_url = get_database_url()
 
         try:
             logger.info(
                 f"Creating async database connection pool (schema: {schema})..."
             )
             _pool = await asyncpg.create_pool(
-                host=CLOUDSQL_CONFIG["host"],
-                port=CLOUDSQL_CONFIG["port"],
-                database=CLOUDSQL_CONFIG["database"],
-                user=CLOUDSQL_CONFIG["user"],
-                password=CLOUDSQL_CONFIG["password"],
+                database_url,
                 ssl="prefer",
                 min_size=2,
                 max_size=20,

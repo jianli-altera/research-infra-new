@@ -57,14 +57,29 @@ class Ocean:
 
         Example:
             results = ocean.db.execute("SELECT * FROM traces WHERE ...")
+
+        Note:
+            If the DSN in config.toml doesn't contain schema routing parameters,
+            this will inject them dynamically based on the current ENV variable.
+            This ensures test environments query their own schema (dev) rather
+            than production (public).
         """
         if self._database is None:
             if not self.profile_config.registry:
                 raise ValueError(
                     f"Profile '{self.profile}' has no registry configuration"
                 )
-            self._database = Database(self.profile_config.registry.dsn)
+
+            dsn = self.profile_config.registry.dsn
+
+            # Set search_path based on ENV to route queries to correct schema
+            from fundamental_ocean.env_utils import get_environment, get_schema
+            schema = get_schema(get_environment())
+
+            # Create database with search_path (will be used for all connections)
+            self._database = Database(dsn, search_path=f"{schema}, public")
             self._database.connect()
+
         return self._database
 
     @property

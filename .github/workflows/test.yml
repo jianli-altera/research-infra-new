@@ -41,9 +41,19 @@ jobs:
         source .venv/bin/activate
         uv sync
 
+    - name: Setup test database schema
+      env:
+        DATABASE_URL: postgresql://postgres:postgres@localhost:5432/ocean_test
+        ENV: dev
+      run: |
+        # Run migrations targeting dev schema (migrations will create schema if needed)
+        cd fundamental-ocean/fundamental_ocean
+        uv run alembic upgrade head
+
     - name: Run tests
       env:
         DATABASE_URL: postgresql://postgres:postgres@localhost:5432/ocean_test
+        ENV: dev
         OCEAN__DEFAULT_PROFILE: test
         OCEAN__PROFILES__TEST__REGISTRY__DSN: postgresql://postgres:postgres@localhost:5432/ocean_test
       run: |

@@ -9,10 +9,10 @@ from fastapi import APIRouter, Body, File, Form, Query, UploadFile
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
+from benchmarking.service.constants import get_shortcut_runner_app_name
 from benchmarking.service.constants import (
     DEFAULT_PAGE_SIZE,
     MAX_PAGE_SIZE,
-    SHORTCUT_RUNNER_APP_NAME,
 )
 from benchmarking.service.database import BenchmarkDatabase
 
@@ -831,7 +831,7 @@ async def regenerate_golden_diffs(test_ids: Optional[List[str]] = Form(None)):
 
     # Spawn all Modal functions in parallel
     modal_func = modal.Function.from_name(
-        SHORTCUT_RUNNER_APP_NAME, "process_golden_diff_for_task"
+        get_shortcut_runner_app_name(), "process_golden_diff_for_task"
     )
     handles = []
 

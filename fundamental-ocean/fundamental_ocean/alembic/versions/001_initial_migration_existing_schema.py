@@ -81,13 +81,13 @@ def upgrade() -> None:
             created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
             updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
             CONSTRAINT user_trace_requirements CHECK (
-                (trace_type = 'user' AND initial_files IS NOT NULL) OR 
+                (trace_type = 'user' AND initial_files IS NOT NULL) OR
                 (trace_type = 'benchmark')
             ),
             CONSTRAINT benchmark_trace_requirements CHECK (
-                (trace_type = 'benchmark' AND benchmark_run_id IS NOT NULL AND task_id IS NOT NULL) OR 
+                (trace_type = 'benchmark' AND benchmark_run_id IS NOT NULL AND task_id IS NOT NULL) OR
                 (trace_type = 'user')
-            ),
+            )
         )
     """)
 

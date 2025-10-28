@@ -27,21 +27,89 @@ from fundamental_ocean.env_utils import get_environment as _get_environment, get
 
 # Module-level constants computed once at import
 ENVIRONMENT = _get_environment()
-SCHEMA = _get_schema(ENVIRONMENT)
 
 # ============================================================================
 # DATABASE CONFIGURATION
 # ============================================================================
 
-# Fixed default configuration values
-# These will be used if no config.toml exists or specific values are not set
-DEFAULT_CLOUDSQL_CONFIG = {
-    "host": "34.169.139.232",
-    "port": 5432,
-    "database": "postgres",
-    "user": "postgres",
-    "password": "J|erJ;t{3o}IE,}V",
-}
+# Default CloudSQL configuration
+# Read credentials from Modal secret (gcp-credentials)
+def _fetch_modal_secret(key: str, default: str = None) -> str:
+    """Fetch a secret from Modal using the fetch_modal_secret.py script.
+
+    Fetches from workspace 'shortcut', environment 'longdev', secret 'gcp-credentials'.
+
+    Args:
+        key: Secret key name (validated to prevent injection)
+        default: Default value if secret fetch fails
+    """
+    import subprocess
+    import shlex
+
+    # Validate key to prevent command injection
+    # Only allow alphanumeric, underscore, and hyphen characters
+    if not key or not all(c.isalnum() or c in ('_', '-') for c in key):
+        raise ValueError(f"Invalid secret key format: {key}")
+
+    repo_root = Path(__file__).parent.parent.parent
+
+    try:
+        # Activate shortcut profile (suppress output)
+        subprocess.run(
+            ["modal", "profile", "activate", "shortcut"],
+            capture_output=True,
+            check=True,
+            cwd=repo_root
+        )
+
+        # Run fetch script with properly escaped arguments
+        result = subprocess.run(
+            [
+                "modal", "run", "--env", "longdev", "--quiet",
+                "scripts/fetch_modal_secret.py",
+                "--secret-name", "gcp-credentials",
+                "--key", key
+            ],
+            capture_output=True,
+            text=True,
+            check=True,
+            cwd=repo_root
+        )
+        return result.stdout.strip()
+    except subprocess.CalledProcessError as e:
+        if default is not None:
+            return default
+        raise ValueError(
+            f"Failed to fetch Modal secret key '{key}' from gcp-credentials: {e.stderr}"
+        )
+
+
+# Lazy-load DEFAULT_CLOUDSQL_CONFIG to avoid fetching Modal secrets at import time
+_DEFAULT_CLOUDSQL_CONFIG = None
+
+def _get_cloudsql_config() -> Dict[str, Any]:
+    """Get CloudSQL config from environment variables or Modal secret.
+
+    Reads from environment variables or fetches from Modal secret 'gcp-credentials'
+    (workspace 'shortcut', environment 'longdev').
+
+    Only called if DATABASE_URL is not set and config.toml doesn't exist.
+    Results are cached to avoid repeated Modal secret fetches.
+    """
+    global _DEFAULT_CLOUDSQL_CONFIG
+    if _DEFAULT_CLOUDSQL_CONFIG is None:
+        def get_config_value(key: str, default: str = None) -> str:
+            """Get config value from env or Modal secret."""
+            return os.getenv(key) or _fetch_modal_secret(key, default)
+
+        _DEFAULT_CLOUDSQL_CONFIG = {
+            "host": get_config_value("POSTGRES_HOST", "localhost"),
+            "port": int(get_config_value("POSTGRES_PORT", "5432")),
+            "database": get_config_value("POSTGRES_DB", "postgres"),
+            "user": get_config_value("POSTGRES_USER", "postgres"),
+            "password": get_config_value("POSTGRES_PASSWORD", "postgres"),
+        }
+    return _DEFAULT_CLOUDSQL_CONFIG
 
 # ============================================================================
 # GCS CONFIGURATION
@@ -69,37 +137,55 @@ def _load_config() -> Dict[str, Any]:
 # Load configuration once at module import
 _config = _load_config()
 
-# Extract CloudSQL configuration from TOML or use defaults
-_cloudsql_section = _config.get("cloudsql", {})
-CLOUDSQL_CONFIG = {
-    "host": _cloudsql_section.get("host", DEFAULT_CLOUDSQL_CONFIG["host"]),
-    "port": _cloudsql_section.get("port", DEFAULT_CLOUDSQL_CONFIG["port"]),
-    "database": _cloudsql_section.get("database", DEFAULT_CLOUDSQL_CONFIG["database"]),
-    "user": _cloudsql_section.get("user", DEFAULT_CLOUDSQL_CONFIG["user"]),
-    "password": _cloudsql_section.get("password", DEFAULT_CLOUDSQL_CONFIG["password"]),
-}
+# Lazy-load CLOUDSQL_CONFIG to avoid fetching Modal secrets at import time
+_CLOUDSQL_CONFIG = None
+
+def _get_full_cloudsql_config() -> Dict[str, Any]:
+    """Get full CloudSQL config from TOML or defaults."""
+    global _CLOUDSQL_CONFIG
+    if _CLOUDSQL_CONFIG is None:
+        _cloudsql_section = _config.get("cloudsql", {})
+        defaults = _get_cloudsql_config()
+        _CLOUDSQL_CONFIG = {
+            "host": _cloudsql_section.get("host", defaults["host"]),
+            "port": _cloudsql_section.get("port", defaults["port"]),
+            "database": _cloudsql_section.get("database", defaults["database"]),
+            "user": _cloudsql_section.get("user", defaults["user"]),
+            "password": _cloudsql_section.get("password", defaults["password"]),
+        }
+    return _CLOUDSQL_CONFIG
 
 # Build connection string with schema-specific search_path
 # The search_path ensures queries automatically target the correct schema
 # Format: schema,public (so extensions in public schema remain accessible)
-def _build_connection_string() -> str:
-    """Build PostgreSQL connection string with schema routing."""
+def _build_connection_string(schema: str | None = None) -> str:
+    """Build PostgreSQL connection string with schema routing.
+
+    Args:
+        schema: Optional schema name. If None, computes dynamically from ENV.
+
+    Returns:
+        PostgreSQL connection URL with schema routing if applicable
+    """
+    if schema is None:
+        # Compute schema dynamically based on current ENV
+        schema = _get_schema(_get_environment())
+
+    config = _get_full_cloudsql_config()
     base_url = (
-        f"postgresql://{CLOUDSQL_CONFIG['user']}:{CLOUDSQL_CONFIG['password']}"
-        f"@{CLOUDSQL_CONFIG['host']}:{CLOUDSQL_CONFIG['port']}/{CLOUDSQL_CONFIG['database']}"
+        f"postgresql://{config['user']}:{config['password']}"
+        f"@{config['host']}:{config['port']}/{config['database']}"
     )
 
     # Add search_path parameter for non-public schemas
-    if SCHEMA != "public":
+    if schema != "public":
         # URL-encode the search_path: schema,public
         # %3D is '=', %2C is ','
-        search_path = f"{SCHEMA},public"
+        search_path = f"{schema},public"
         return f"{base_url}?options=-csearch_path%3D{search_path.replace(',', '%2C')}"
 
     return base_url
 
-
-CLOUDSQL_CONNECTION_STRING = _build_connection_string()
 
 # Extract GCS configuration from TOML or use defaults
 _gcs_section = _config.get("gcs", {})
@@ -117,16 +203,27 @@ else:
 
 def get_database_url() -> str:
     """
-    Get database connection URL.
+    Get database connection URL with dynamic schema routing.
+
+    Computes the schema based on the current ENV variable, ensuring
+    test environments query their own schema (dev) rather than production (public).
 
     Returns:
-        Database URL string from config.toml or defaults
+        Database URL string with appropriate schema routing
 
     Note:
-        This reads from ~/.ocean/config.toml if it exists,
-        otherwise returns the default connection string.
+        Checks DATABASE_URL environment variable first, then falls back to
+        ~/.ocean/config.toml, then uses built-in defaults.
+        Always computes schema dynamically from current ENV variable.
     """
-    return CLOUDSQL_CONNECTION_STRING
+    # Check if DATABASE_URL is set in environment (e.g., in CI)
+    database_url = os.getenv("DATABASE_URL")
+    if database_url:
+        # Use the provided DATABASE_URL as-is (schema routing handled by connection)
+        return database_url
+
+    # Otherwise compute from config with schema routing
+    return _build_connection_string(schema=None)
 
 
 def get_gcs_bucket() -> str:
@@ -178,12 +275,12 @@ def get_environment() -> str:
 
 def get_schema() -> str:
     """
-    Get current database schema.
+    Get current database schema dynamically based on ENV.
 
     Returns:
         'dev' or 'public'
     """
-    return SCHEMA
+    return _get_schema(_get_environment())
 
 
 def get_environment_info() -> Dict[str, Any]:
@@ -198,14 +295,15 @@ def get_environment_info() -> Dict[str, Any]:
         >>> print(info['environment'])  # 'dev' or 'prod'
         >>> print(info['schema'])       # 'dev' or 'public'
     """
+    config = _get_full_cloudsql_config()
     return {
         "environment": ENVIRONMENT,
-        "schema": SCHEMA,
+        "schema": get_schema(),
         "database": {
-            "host": CLOUDSQL_CONFIG["host"],
-            "port": CLOUDSQL_CONFIG["port"],
-            "database": CLOUDSQL_CONFIG["database"],
-            "user": CLOUDSQL_CONFIG["user"],
+            "host": config["host"],
+            "port": config["port"],
+            "database": config["database"],
+            "user": config["user"],
             # Don't expose password
         },
         "gcs": {

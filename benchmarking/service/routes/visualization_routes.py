@@ -178,7 +178,7 @@ def _get_modal_function_stats():
     """
     import modal
 
-    from benchmarking.service.constants import SHORTCUT_RUNNER_APP_NAME
+    from benchmarking.service.constants import get_shortcut_runner_app_name
 
     # List of modal functions to track
     function_names = [
@@ -193,7 +193,7 @@ def _get_modal_function_stats():
 
     for name in function_names:
         try:
-            f = modal.Function.from_name(SHORTCUT_RUNNER_APP_NAME, name)
+            f = modal.Function.from_name(get_shortcut_runner_app_name(), name)
             stats = f.get_current_stats()
 
             # Convert FunctionStats object to dict

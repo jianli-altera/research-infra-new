@@ -15,7 +15,7 @@ from fundamental_ocean import Ocean
 from fundamental_ocean.models import BenchmarkRunStatus
 from google.cloud import storage
 
-from benchmarking.service.constants import SHORTCUT_RUNNER_APP_NAME
+from benchmarking.service.constants import get_shortcut_runner_app_name
 from benchmarking.service.database import BenchmarkDatabase
 from benchmarking.service.request_models import (
     StartBenchmarkRequest,
@@ -1304,7 +1304,7 @@ async def start_longcut(
 
     # Spawn workers for each benchmark and each repeat
     print(f"Spawning run_longcut workers for {len(tasks_to_run)} tasks")
-    runner = modal.Function.from_name(SHORTCUT_RUNNER_APP_NAME, "run_longcut")
+    runner = modal.Function.from_name(get_shortcut_runner_app_name(), "run_longcut")
     spawned_runs = []
     failed_spawns = []
 
@@ -1595,7 +1595,7 @@ async def start_benchmark(
         )
 
     # Get the Modal function
-    runner = modal.Function.from_name(SHORTCUT_RUNNER_APP_NAME, "run_shortcut")
+    runner = modal.Function.from_name(get_shortcut_runner_app_name(), "run_shortcut")
 
     # Process each selected test with repeat count
     spawned = []

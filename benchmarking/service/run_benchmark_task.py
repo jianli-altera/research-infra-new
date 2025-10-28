@@ -15,7 +15,7 @@ from fundamental_ocean.models import (
 )
 
 from benchmarking.runners.playwright_runner import ShortcutRunner
-from benchmarking.service.constants import SHORTCUT_RUNNER_APP_NAME
+from benchmarking.service.constants import get_shortcut_runner_app_name
 from benchmarking.service.main import get_cookie, get_modal_url, renew_cookie_impl
 from benchmarking.service.request_models import (
     StartBenchmarkRunByTagsRequest,
@@ -275,7 +275,7 @@ async def run_benchmark_task_impl(
             )
             # Use spawn for non-blocking parallel execution
             handle = modal.Function.from_name(
-                SHORTCUT_RUNNER_APP_NAME, "run_verification"
+                get_shortcut_runner_app_name(), "run_verification"
             ).spawn(
                 task=task,
                 verification_type=verifier_type,
