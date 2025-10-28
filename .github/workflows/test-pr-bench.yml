@@ -52,7 +52,7 @@ jobs:
           echo "verification_app_name=${{ env.VERIFICATION_APP_NAME }}" >> $GITHUB_OUTPUT
 
   test-unit:
-    name: Test Unit Tests
+    name: Unit Tests
     runs-on: ubuntu-latest
 
     steps:
@@ -65,29 +65,10 @@ jobs:
           version: "latest"
 
       - name: Run unit tests
-        run: uv run --directory benchmarking pytest tests/test_dual_write.py -v --tb=short
+        run: uv run --directory benchmarking pytest tests/ -v --tb=short -m unit
 
-  test-task-management:
-    name: Test Task Management
-    runs-on: ubuntu-latest
-    needs: deploy
-
-    steps:
-      - name: Checkout code
-        uses: actions/checkout@v4
-
-      - name: Install the latest version of uv
-        uses: astral-sh/setup-uv@v6
-        with:
-          version: "latest"
-
-      - name: Run task management tests
-        env:
-          TEST_BASE_URL: ${{ needs.deploy.outputs.test_url }}
-        run: uv run --directory benchmarking pytest tests/test_task_management.py -v --tb=short
-
-  test-benchmark-management:
-    name: Test Benchmark Management
+  test-integration:
+    name: Integration Tests
     runs-on: ubuntu-latest
     needs: deploy
     env:
@@ -104,54 +85,22 @@ jobs:
         with:
           version: "latest"
 
-      - name: Run benchmark management tests
+      - name: Set up Modal
+        run: |
+          pip install modal
+          modal token set --token-id ${{ secrets.MODAL_TOKEN_ID }} --token-secret ${{ secrets.MODAL_TOKEN_SECRET }}
+
+      - name: Run integration tests
         env:
           TEST_BASE_URL: ${{ needs.deploy.outputs.test_url }}
-        run: uv run --directory benchmarking pytest tests/test_benchmark_management.py -v --tb=short
-
-  test-verification:
-    name: Test Verification API
-    runs-on: ubuntu-latest
-    needs: deploy
-
-    steps:
-      - name: Checkout code
-        uses: actions/checkout@v4
-
-      - name: Install the latest version of uv
-        uses: astral-sh/setup-uv@v6
-        with:
-          version: "latest"
-
-      - name: Run verification tests
-        env:
-          TEST_VERIFICATION_URL: https://shortcut-longdev--${{ needs.deploy.outputs.verification_app_name }}-verification-api.modal.run
-        run: uv run --directory benchmarking pytest tests/test_verification.py -v --tb=short
-
-  test-e2e:
-    name: Test End-to-End Benchmark
-    runs-on: ubuntu-latest
-    needs: deploy
-    if: github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch'
-
-    steps:
-      - name: Checkout code
-        uses: actions/checkout@v4
-
-      - name: Install the latest version of uv
-        uses: astral-sh/setup-uv@v6
-        with:
-          version: "latest"
-
-      - name: Run end-to-end benchmark test
-        env:
           TEST_BENCHMARK_URL: ${{ needs.deploy.outputs.test_url }}
-        run: uv run --directory benchmarking pytest tests/test_benchmark_e2e.py -v --tb=short
+          TEST_VERIFICATION_URL: https://shortcut-longdev--${{ needs.deploy.outputs.verification_app_name }}-verification-api.modal.run
+        run: uv run --directory benchmarking pytest tests/ -v --tb=short -m "not unit and not skip_ci" -n 2
 
   teardown:
     name: Teardown Test Services
     runs-on: ubuntu-latest
-    needs: [deploy, test-unit, test-task-management, test-benchmark-management, test-verification, test-e2e]
+    needs: [deploy, test-unit, test-integration]
     # Always run teardown if deployment succeeded, even if tests fail, to clean up test resources
     if: always() && needs.deploy.result == 'success'
     env:

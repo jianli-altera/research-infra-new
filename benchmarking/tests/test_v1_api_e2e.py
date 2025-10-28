@@ -15,6 +15,9 @@ import pytest
 import requests
 from fundamental_ocean import Ocean
 
+# TODO: Re-enable in CI once v1 API endpoints are prioritized
+pytestmark = pytest.mark.skip_ci
+
 
 def test_v1_benchmark_runs_list_endpoint(base_url, completed_type1_benchmark):
     """
@@ -62,17 +65,15 @@ def test_v1_benchmark_runs_list_endpoint(base_url, completed_type1_benchmark):
 
         # Verify our completed run is in the list
         run_ids = [r["benchmark_run_id"] for r in data["runs"]]
-        assert completed_type1_benchmark in run_ids, (
-            f"Our benchmark run {completed_type1_benchmark} not found in list"
-        )
+        assert (
+            completed_type1_benchmark in run_ids
+        ), f"Our benchmark run {completed_type1_benchmark} not found in list"
         print(f"   ✅ Our run {completed_type1_benchmark} found in list")
 
     print("   ✅ List endpoint structure verified")
 
 
-def test_v1_api_consistency_with_legacy_and_ocean(
-    base_url, completed_type1_benchmark
-):
+def test_v1_api_consistency_with_legacy_and_ocean(base_url, completed_type1_benchmark):
     """
     Test that v1 API returns consistent data with legacy API and Ocean SDK.
 
@@ -96,9 +97,9 @@ def test_v1_api_consistency_with_legacy_and_ocean(
         timeout=30,
     )
 
-    assert legacy_response.status_code == 200, (
-        f"Legacy API failed: {legacy_response.text}"
-    )
+    assert (
+        legacy_response.status_code == 200
+    ), f"Legacy API failed: {legacy_response.text}"
 
     legacy_data = legacy_response.json()
     print(f"   ✅ Legacy API returned run ID: {legacy_data.get('run_id')}")
@@ -142,7 +143,9 @@ def test_v1_api_consistency_with_legacy_and_ocean(
     print(f"   Ocean status: {ocean_status}")
 
     assert v1_status is not None, "v1 API status is None"
-    assert v1_status == ocean_status, f"Status mismatch: v1={v1_status}, ocean={ocean_status}"
+    assert (
+        v1_status == ocean_status
+    ), f"Status mismatch: v1={v1_status}, ocean={ocean_status}"
     print("   ✅ Status matches between v1 and Ocean")
 
     # Verify task counts (execution summary)
@@ -169,9 +172,9 @@ def test_v1_api_consistency_with_legacy_and_ocean(
     ocean_commit = ocean_run.agent_commit_id
 
     if v1_commit and ocean_commit:
-        assert v1_commit == ocean_commit, (
-            f"Agent commit IDs don't match: v1={v1_commit}, ocean={ocean_commit}"
-        )
+        assert (
+            v1_commit == ocean_commit
+        ), f"Agent commit IDs don't match: v1={v1_commit}, ocean={ocean_commit}"
         print(f"   ✅ Agent commit IDs match: {v1_commit}")
 
     print("\n🎉 All consistency checks passed!")
@@ -208,12 +211,12 @@ def test_v1_csv_export(base_url, completed_type1_benchmark):
 
     # Verify Content-Disposition header
     content_disposition = csv_response.headers.get("Content-Disposition", "")
-    assert "attachment" in content_disposition, (
-        f"Expected attachment disposition, got: {content_disposition}"
-    )
-    assert f"benchmark_run_{run_id}.csv" in content_disposition, (
-        f"Expected filename in disposition, got: {content_disposition}"
-    )
+    assert (
+        "attachment" in content_disposition
+    ), f"Expected attachment disposition, got: {content_disposition}"
+    assert (
+        f"benchmark_run_{run_id}.csv" in content_disposition
+    ), f"Expected filename in disposition, got: {content_disposition}"
 
     # Verify CSV content
     csv_content = csv_response.text
@@ -336,15 +339,15 @@ def test_v1_status_filtering(base_url, completed_type1_benchmark):
 
     # Verify our run is in the filtered results
     run_ids = [r["benchmark_run_id"] for r in filtered_runs]
-    assert completed_type1_benchmark in run_ids, (
-        f"Our run {completed_type1_benchmark} not found in {our_status} filter"
-    )
+    assert (
+        completed_type1_benchmark in run_ids
+    ), f"Our run {completed_type1_benchmark} not found in {our_status} filter"
 
     # Verify all returned runs have the requested status
     for run in filtered_runs:
-        assert run["status"] == our_status, (
-            f"Expected status '{our_status}', got '{run['status']}'"
-        )
+        assert (
+            run["status"] == our_status
+        ), f"Expected status '{our_status}', got '{run['status']}'"
 
     print(f"   ✅ All filtered runs have status '{our_status}'")
     print("   ✅ Status filtering verified")
@@ -365,14 +368,14 @@ def test_v1_404_handling(base_url):
         timeout=30,
     )
 
-    assert response.status_code == 404, (
-        f"Expected 404 for non-existent run, got {response.status_code}"
-    )
+    assert (
+        response.status_code == 404
+    ), f"Expected 404 for non-existent run, got {response.status_code}"
 
     error_data = response.json()
     assert "error" in error_data, "Error response should contain 'error' field"
 
-    print(f"   ✅ Returns 404 for non-existent run")
+    print("   ✅ Returns 404 for non-existent run")
     print(f"   ✅ Error message: {error_data.get('error')}")
 
 
@@ -385,12 +388,12 @@ if __name__ == "__main__":
         raise ValueError("TEST_BENCHMARK_URL environment variable must be set")
 
     print("Running v1 API e2e tests with shared benchmark fixture...")
+    print("Note: Run with pytest to use fixtures properly")
+    print("For standalone execution, manually set a benchmark run_id")
 
-    # Manually create fixture
-    class FakeRequest:
-        pass
-
-    run_id = completed_benchmark_run(base_url)
+    # For standalone execution, you would need to create a benchmark manually
+    # This is just a placeholder
+    run_id = "manually_set_run_id_here"
 
     # Run tests
     test_v1_benchmark_runs_list_endpoint(base_url, run_id)

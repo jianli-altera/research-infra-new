@@ -62,15 +62,15 @@ def test_verify_accuracy(verification_base_url):
     assert result["success"] is True, f"Verification failed: {result.get('error')}"
 
     # Assert verification type matches
-    assert result["verification_type"] == "accuracy_verification", (
-        f"Expected accuracy_verification, got {result['verification_type']}"
-    )
+    assert (
+        result["verification_type"] == "accuracy_verification"
+    ), f"Expected accuracy_verification, got {result['verification_type']}"
 
     # Assert score is reasonable (between 0 and 10)
     score = result["score"]
-    assert isinstance(score, (int, float)), (
-        f"Score should be numeric, got {type(score)}"
-    )
+    assert isinstance(
+        score, (int, float)
+    ), f"Score should be numeric, got {type(score)}"
     assert 0 <= score <= 10, f"Score {score} should be between 0 and 10"
 
     # For type_1 with this specific output, we expect a high score (~9.73)
@@ -79,5 +79,3 @@ def test_verify_accuracy(verification_base_url):
     print("✅ Verification successful!")
     print(f"   Score: {score:.2f}/10.0")
     print(f"   Type: {result['verification_type']}")
-
-    return result

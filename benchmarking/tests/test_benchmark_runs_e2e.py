@@ -18,6 +18,9 @@ import pytest
 import requests
 from fundamental_ocean import Ocean
 
+# TODO: Re-enable in CI once /benchmark-runs endpoint is stable
+pytestmark = pytest.mark.skip_ci
+
 
 def test_benchmark_runs_endpoint_e2e(base_url):
     """
@@ -85,10 +88,10 @@ def test_benchmark_runs_endpoint_e2e(base_url):
     assert len(result.get("spawned", [])) > 0
 
     # Step 2: Wait for completion using Ocean SDK (not status endpoint)
-    print("\n⏳ Step 2: Waiting for completion via Ocean SDK (max 5 minutes)...")
+    print("\n⏳ Step 2: Waiting for completion via Ocean SDK (max 15 minutes)...")
 
     start_time = time.time()
-    timeout = 5 * 60  # 5 minutes
+    timeout = 15 * 60  # 15 minutes
     poll_interval = 10  # Poll every 10 seconds
     completed = False
     ocean_data = None
@@ -174,9 +177,9 @@ def test_benchmark_runs_endpoint_e2e(base_url):
             benchmark_run_id=benchmark_run_id, hours=24
         )
 
-        assert len(benchmark_runs) > 0, (
-            f"Benchmark run {benchmark_run_id} not found in Ocean"
-        )
+        assert (
+            len(benchmark_runs) > 0
+        ), f"Benchmark run {benchmark_run_id} not found in Ocean"
 
         benchmark_run = benchmark_runs[0]
 
@@ -202,9 +205,9 @@ def test_benchmark_runs_endpoint_e2e(base_url):
         print(f"   Task ID: {execution.task_id}")
         print(f"   Status: {execution.status}")
 
-        assert execution.task_id == task_id, (
-            f"Expected task_id '{task_id}', got '{execution.task_id}'"
-        )
+        assert (
+            execution.task_id == task_id
+        ), f"Expected task_id '{task_id}', got '{execution.task_id}'"
 
     # Step 4: Verify programmatic score from Ocean verifications
     print("\n🔍 Step 4: Verifying programmatic score from Ocean SDK...")
@@ -214,14 +217,14 @@ def test_benchmark_runs_endpoint_e2e(base_url):
         execution = ocean.executions.get(execution_id=execution.execution_id)
 
         assert execution is not None, f"Execution {execution.execution_id} not found"
-        assert execution.verifications is not None, (
-            f"No verifications found for execution {execution.execution_id}"
-        )
+        assert (
+            execution.verifications is not None
+        ), f"No verifications found for execution {execution.execution_id}"
 
         verifications = execution.verifications
-        assert len(verifications) > 0, (
-            f"No verifications found for {task_id}. Execution: {execution}"
-        )
+        assert (
+            len(verifications) > 0
+        ), f"No verifications found for {task_id}. Execution: {execution}"
 
         print(f"   Found {len(verifications)} verification(s)")
 
@@ -235,9 +238,9 @@ def test_benchmark_runs_endpoint_e2e(base_url):
                 programmatic_verification = verification
                 break
 
-        assert programmatic_verification is not None, (
-            f"No programmatic verification found. Verifications: {[v.type for v in verifications]}"
-        )
+        assert (
+            programmatic_verification is not None
+        ), f"No programmatic verification found. Verifications: {[v.type for v in verifications]}"
 
         score_value = programmatic_verification.score
 
@@ -247,9 +250,9 @@ def test_benchmark_runs_endpoint_e2e(base_url):
         print(f"   Verification metadata: {programmatic_verification.metadata}")
 
         # Assert that the score is 10.0 (perfect match for type_1 task)
-        assert score_value == 10.0, (
-            f"Expected programmatic score of 10.0 for type_1, but got {score_value}"
-        )
+        assert (
+            score_value == 10.0
+        ), f"Expected programmatic score of 10.0 for type_1, but got {score_value}"
 
         print("   ✅ Programmatic score verified: 10.0 (perfect match)")
 

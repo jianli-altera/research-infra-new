@@ -1,7 +1,9 @@
 """Unit tests for dual_write helper functions."""
 
 import pytest
-from unittest.mock import Mock, patch, AsyncMock
+from unittest.mock import Mock, patch
+
+pytestmark = pytest.mark.unit
 
 
 @pytest.mark.asyncio
@@ -15,7 +17,9 @@ async def test_write_to_ocean_benchmark_runs_success():
     mock_ocean.__enter__ = Mock(return_value=mock_ocean)
     mock_ocean.__exit__ = Mock(return_value=False)
 
-    with patch("benchmarking.service.helpers.dual_write.Ocean", return_value=mock_ocean):
+    with patch(
+        "benchmarking.service.helpers.dual_write.Ocean", return_value=mock_ocean
+    ):
         result = await write_to_ocean_benchmark_runs(
             run_id="test_run_123",
             benchmark_type="shortcut",
@@ -39,7 +43,9 @@ async def test_write_to_ocean_benchmark_runs_duplicate():
     mock_ocean.__enter__ = Mock(return_value=mock_ocean)
     mock_ocean.__exit__ = Mock(return_value=False)
 
-    with patch("benchmarking.service.helpers.dual_write.Ocean", return_value=mock_ocean):
+    with patch(
+        "benchmarking.service.helpers.dual_write.Ocean", return_value=mock_ocean
+    ):
         result = await write_to_ocean_benchmark_runs(
             run_id="duplicate_run",
             benchmark_type="shortcut",
@@ -62,7 +68,9 @@ async def test_write_to_ocean_benchmark_runs_error():
     mock_ocean.__enter__ = Mock(return_value=mock_ocean)
     mock_ocean.__exit__ = Mock(return_value=False)
 
-    with patch("benchmarking.service.helpers.dual_write.Ocean", return_value=mock_ocean):
+    with patch(
+        "benchmarking.service.helpers.dual_write.Ocean", return_value=mock_ocean
+    ):
         # Should not raise - just log and return False
         result = await write_to_ocean_benchmark_runs(
             run_id="error_run",
@@ -91,7 +99,9 @@ async def test_write_to_ocean_benchmark_runs_converts_format():
     mock_ocean.__enter__ = Mock(return_value=mock_ocean)
     mock_ocean.__exit__ = Mock(return_value=False)
 
-    with patch("benchmarking.service.helpers.dual_write.Ocean", return_value=mock_ocean):
+    with patch(
+        "benchmarking.service.helpers.dual_write.Ocean", return_value=mock_ocean
+    ):
         await write_to_ocean_benchmark_runs(
             run_id="test_conversion",
             benchmark_type="longcut",

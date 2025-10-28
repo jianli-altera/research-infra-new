@@ -48,6 +48,8 @@ dependencies = [
 dev-dependencies = [
     "pytest>=7.0.0",
  "pytest-asyncio>=0.21.0",
+ "pytest-xdist>=3.0.0",
+ "filelock>=3.0.0",
  "black>=23.0.0",
  "ruff>=0.1.0",
  "modal>=1.1.4",
@@ -64,4 +66,6 @@ include = ["*.py", "*.json", "*.md", "*.txt"]
 [tool.pytest.ini_options]
 markers = [
     "slow: marks tests as slow (deselect with '-m \"not slow\"')",
+    "unit: marks tests as unit tests that don't require deployment",
+    "skip_ci: marks tests to skip in CI (deselect with '-m \"not skip_ci\"')",
 ]

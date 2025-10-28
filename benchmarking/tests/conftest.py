@@ -26,6 +26,7 @@ from pathlib import Path
 
 import pytest
 import requests
+from filelock import FileLock
 
 DEFAULT_BASE_URL = "https://shortcut-longdev--benchmark-service-benchmark-api.modal.run"
 
@@ -48,7 +49,7 @@ def empty_file_path():
 
 
 @pytest.fixture(scope="session")
-def completed_type1_benchmark(base_url):
+def completed_type1_benchmark(base_url, tmp_path_factory):
     """
     Start a type_1 benchmark ONCE and share across ALL test files.
 
@@ -66,80 +67,98 @@ def completed_type1_benchmark(base_url):
     - Runs ONCE per test session (not per file, not per test)
     - Saves ~3 minutes per additional test file using it
     - Consistent test data across all tests
+    - Works with pytest-xdist using file-based locking
 
     Returns:
         str: The benchmark_run_id of the completed run
     """
-    print("\n" + "="*80)
-    print("🚀 [SESSION FIXTURE] Starting shared type_1 benchmark")
-    print("   This benchmark will be shared across ALL test files")
-    print("="*80)
+    # Use file-based locking to ensure only one worker creates the benchmark
+    root_tmp_dir = tmp_path_factory.getbasetemp().parent
+    lock_file = root_tmp_dir / "benchmark_fixture.lock"
+    data_file = root_tmp_dir / "benchmark_run_id.txt"
 
-    # Start benchmark with type_1 task
-    payload = {
-        "tests": {"type_1": 1},  # Single type_1 task
-        "target_url": "https://staging.tryshortcut.ai",
-        "num_verification_runs": 1,  # Enable programmatic verification
-        "programmatic_only": True,  # Skip AI verification for speed
-        "repeat_count": 1,
-    }
-
-    headers = {"Authorization": "Bearer PR e2e check"}
-
-    response = requests.post(
-        f"{base_url}/start-benchmark",
-        json=payload,
-        headers=headers,
-        timeout=30,
-    )
-
-    assert response.status_code == 200, f"Failed to start benchmark: {response.text}"
-
-    result = response.json()
-    benchmark_run_id = result["request_id"]
-
-    print(f"\n   ✅ Started benchmark: {benchmark_run_id}")
-    print("   ⏳ Waiting for completion (max 5 minutes)...")
-
-    # Wait for completion
-    start_time = time.time()
-    timeout = 5 * 60  # 5 minutes
-    poll_interval = 10  # Poll every 10 seconds
-    completed = False
-
-    while time.time() - start_time < timeout:
-        try:
-            status_response = requests.get(
-                f"{base_url}/runs/{benchmark_run_id}/status",
-                timeout=30,
+    with FileLock(str(lock_file)):
+        # Check if another worker already created the benchmark
+        if data_file.exists():
+            benchmark_run_id = data_file.read_text().strip()
+            print(
+                f"\n   📦 [SESSION FIXTURE] Reusing shared benchmark: {benchmark_run_id}"
             )
+            return benchmark_run_id
 
-            if status_response.status_code == 200:
-                status = status_response.json()
-                completed_stage1 = status.get("completed_stage1", 0)
-                completed_programmatic = status.get("completed_programmatic", 0)
+        print("\n" + "=" * 80)
+        print("🚀 [SESSION FIXTURE] Starting shared type_1 benchmark")
+        print("   This benchmark will be shared across ALL test files and workers")
+        print("=" * 80)
 
-                elapsed = int(time.time() - start_time)
+        # Start benchmark with type_1 task
+        payload = {
+            "tests": {"type_1": 1},  # Single type_1 task
+            "target_url": "https://staging.tryshortcut.ai",
+            "num_verification_runs": 1,  # Enable programmatic verification
+            "programmatic_only": True,  # Skip AI verification for speed
+            "repeat_count": 1,
+        }
 
-                # Check if everything is done
-                if completed_stage1 >= 1 and completed_programmatic >= 1:
-                    completed = True
-                    print(f"\n   ✅ Benchmark completed in {elapsed}s")
-                    break
+        headers = {"Authorization": "Bearer PR e2e check"}
 
-        except requests.exceptions.RequestException as e:
-            print(f"   ⚠️  Status check failed: {e}")
+        response = requests.post(
+            f"{base_url}/start-benchmark",
+            json=payload,
+            headers=headers,
+            timeout=120,  # 2 minutes for starting benchmark
+        )
 
-        time.sleep(poll_interval)
+        assert (
+            response.status_code == 200
+        ), f"Failed to start benchmark: {response.text}"
 
-    # Assert completion
-    assert completed, (
-        f"Benchmark did not complete within {timeout}s"
-    )
+        result = response.json()
+        benchmark_run_id = result["request_id"]
 
-    print(f"\n   ✅ [SESSION FIXTURE] Shared benchmark ready: {benchmark_run_id}")
-    print("   📦 This run will be used by multiple test files")
-    print("="*80 + "\n")
+        print(f"\n   ✅ Started benchmark: {benchmark_run_id}")
+        print("   ⏳ Waiting for completion (max 15 minutes)...")
 
-    # Return run_id for all tests to use
-    return benchmark_run_id
+        # Wait for completion
+        start_time = time.time()
+        timeout = 15 * 60  # 15 minutes
+        poll_interval = 10  # Poll every 10 seconds
+        completed = False
+
+        while time.time() - start_time < timeout:
+            try:
+                status_response = requests.get(
+                    f"{base_url}/runs/{benchmark_run_id}/status",
+                    timeout=60,  # 1 minute for status checks
+                )
+
+                if status_response.status_code == 200:
+                    status = status_response.json()
+                    completed_stage1 = status.get("completed_stage1", 0)
+                    completed_programmatic = status.get("completed_programmatic", 0)
+
+                    elapsed = int(time.time() - start_time)
+
+                    # Check if everything is done
+                    if completed_stage1 >= 1 and completed_programmatic >= 1:
+                        completed = True
+                        print(f"\n   ✅ Benchmark completed in {elapsed}s")
+                        break
+
+            except requests.exceptions.RequestException as e:
+                print(f"   ⚠️  Status check failed: {e}")
+
+            time.sleep(poll_interval)
+
+        # Assert completion
+        assert completed, f"Benchmark did not complete within {timeout}s"
+
+        print(f"\n   ✅ [SESSION FIXTURE] Shared benchmark ready: {benchmark_run_id}")
+        print("   📦 This run will be used by multiple test files and workers")
+        print("=" * 80 + "\n")
+
+        # Save run_id to file for other workers to use
+        data_file.write_text(benchmark_run_id)
+
+        # Return run_id for all tests to use
+        return benchmark_run_id
