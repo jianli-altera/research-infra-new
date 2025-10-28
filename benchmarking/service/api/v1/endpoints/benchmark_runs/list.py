@@ -1,0 +1,149 @@
+"""List and collection endpoints for benchmark runs."""
+
+import logging
+from typing import Optional
+
+from fastapi import APIRouter, Query
+from fastapi.responses import JSONResponse
+from fundamental_ocean import Ocean
+
+from benchmarking.service.api.v1.models import (
+    AgentServerUrlsListResponse,
+    BenchmarkRunBase,
+    BenchmarkRunListResponse,
+    CreatorsListResponse,
+)
+from .helpers import extract_created_by
+
+logger = logging.getLogger(__name__)
+
+router = APIRouter()
+
+
+@router.get("/", response_model=BenchmarkRunListResponse)
+async def list_benchmark_runs(
+    page: int = Query(1, ge=1, description="Page number (1-indexed)"),
+    page_size: int = Query(20, ge=1, le=100, description="Items per page"),
+    status: Optional[str] = Query(None, description="Filter by status"),
+    created_by: Optional[str] = Query(None, description="Filter by creator username"),
+    agent_server_url: Optional[str] = Query(None, description="Filter by agent server URL"),
+):
+    """
+    List all benchmark runs with pagination.
+
+    Returns a paginated list of benchmark runs from the Ocean data lake.
+    Supports filtering by status, creator, agent server URL, and pagination using page/page_size query parameters.
+
+    **REST API Conventions:**
+    - GET method for reading/retrieving resources
+    - Plural noun for collection (/benchmark-runs)
+    - Lowercase with hyphens for multi-word paths
+    - Query parameters for filtering and pagination
+    - Returns appropriate HTTP status codes (200 for success)
+    """
+    try:
+        # Calculate offset from page number
+        offset = (page - 1) * page_size
+
+        with Ocean() as ocean:
+            # Query benchmark runs using Ocean SDK with filtering at database level
+            runs = ocean.benchmark_runs.list(
+                status=status,
+                created_by=created_by,
+                agent_server_url=agent_server_url,
+                limit=page_size + 1,  # Get one extra to check has_more
+                offset=offset
+            )
+
+            # Check if there are more results
+            has_more = len(runs) > page_size
+            if has_more:
+                runs = runs[:page_size]  # Remove the extra item
+
+            # Transform to response model
+            run_items = []
+            for run in runs:
+                run_items.append(
+                    BenchmarkRunBase(
+                        benchmark_run_id=run.benchmark_run_id,
+                        status=run.status.value if run.status else "unknown",
+                        created_at=run.created_at,
+                        updated_at=run.updated_at,
+                        agent_commit_id=run.agent_commit_id,
+                        description=run.description,
+                        created_by=extract_created_by(run.metadata or {}),
+                        total_executions=run.total_executions or 0,
+                        execution_summary=run.execution_summary or {},
+                    )
+                )
+
+            # Calculate total (approximation based on current page)
+            # For exact total, we'd need a separate count query
+            total = offset + len(run_items) + (1 if has_more else 0)
+
+            return BenchmarkRunListResponse(
+                runs=run_items,
+                total=total,
+                page=page,
+                page_size=page_size,
+                has_more=has_more,
+            )
+
+    except Exception as e:
+        logger.error(f"Error listing benchmark runs: {e}", exc_info=True)
+        return JSONResponse(
+            status_code=500,
+            content={"error": "Failed to list benchmark runs", "detail": str(e)},
+        )
+
+
+@router.get("/creators", response_model=CreatorsListResponse)
+async def list_creators() -> CreatorsListResponse:
+    """
+    Get list of distinct creators who have created benchmark runs.
+
+    Returns a list of unique usernames extracted from benchmark run metadata.
+    Useful for populating filter dropdowns in the UI.
+
+    **REST API Conventions:**
+    - GET method for reading/retrieving resources
+    - Collection endpoint for aggregated data
+    - Returns 200 with list of creators
+    """
+    try:
+        with Ocean() as ocean:
+            creators = ocean.benchmark_runs.get_distinct_creators()
+            return CreatorsListResponse(creators=creators)
+
+    except Exception as e:
+        logger.error(f"Error listing creators: {e}", exc_info=True)
+        return JSONResponse(
+            status_code=500,
+            content={"error": "Failed to list creators", "detail": str(e)},
+        )
+
+
+@router.get("/agent-server-urls", response_model=AgentServerUrlsListResponse)
+async def list_agent_server_urls() -> AgentServerUrlsListResponse:
+    """
+    Get list of distinct agent server URLs from benchmark runs.
+
+    Returns a list of unique agent server URLs from benchmark runs.
+    Useful for populating filter dropdowns in the UI.
+
+    **REST API Conventions:**
+    - GET method for reading/retrieving resources
+    - Collection endpoint for aggregated data
+    - Returns 200 with list of agent server URLs
+    """
+    try:
+        with Ocean() as ocean:
+            agent_server_urls = ocean.benchmark_runs.get_distinct_agent_server_urls()
+            return AgentServerUrlsListResponse(agent_server_urls=agent_server_urls)
+
+    except Exception as e:
+        logger.error(f"Error listing agent server URLs: {e}", exc_info=True)
+        return JSONResponse(
+            status_code=500,
+            content={"error": "Failed to list agent server URLs", "detail": str(e)},
+        )

@@ -77,3 +77,43 @@ class AgentServerUrlsListResponse(BaseModel):
     agent_server_urls: List[str] = Field(
         default_factory=list, description="List of unique agent server URLs from benchmark runs"
     )
+
+
+class TaskExecutionDetail(BaseModel):
+    """Detailed execution information for a specific task in a benchmark run."""
+
+    benchmark_run_id: str = Field(..., description="Benchmark run ID")
+    task_id: str = Field(..., description="Task ID")
+    task_description: Optional[str] = Field(None, description="Task description/user query")
+    task_tags: Optional[List[str]] = Field(None, description="Task tags")
+    task_source: Optional[str] = Field(None, description="Task source (e.g., snorkel, richard)")
+    task_repeat_count: int = Field(..., description="Number of times this task was executed")
+    verifier_repeat_counts: Dict[str, int] = Field(
+        default_factory=dict, description="Map of verifier name to repeat count"
+    )
+    executions: List[Dict[str, Any]] = Field(
+        default_factory=list, description="List of execution details"
+    )
+    execution_summary: Dict[str, int] = Field(
+        default_factory=dict, description="Count of executions by status"
+    )
+    avg_verification_score: Optional[float] = Field(
+        None, description="Average verification score across all executions"
+    )
+    min_verification_score: Optional[float] = Field(
+        None, description="Minimum verification score"
+    )
+    max_verification_score: Optional[float] = Field(
+        None, description="Maximum verification score"
+    )
+    earliest_execution_start: Optional[str] = Field(
+        None, description="Earliest execution start time (ISO format)"
+    )
+    latest_execution_end: Optional[str] = Field(
+        None, description="Latest execution end time (ISO format)"
+    )
+    total_duration_ms: Optional[float] = Field(
+        None, description="Total duration across all executions in milliseconds"
+    )
+    agent_commit_id: Optional[str] = Field(None, description="Git commit ID of the agent")
+    agent_server_url: Optional[str] = Field(None, description="Agent server URL")
