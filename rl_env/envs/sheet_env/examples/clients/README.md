@@ -113,10 +113,10 @@ Verify spreadsheet outputs against golden files:
 All examples use these default service URLs:
 
 ```python
-SESSION_BASE_URL = "https://fairies-training2--multicut-server-multicut-server.modal.run"
+SESSION_BASE_URL = "https://fairies-training2--spreadsheet-session-api-session-api.modal.run"
 AGENT_BASE_URL = "https://fairies-training2--agent-proxy-agent-proxy-api.modal.run"
 BENCHMARK_BASE_URL = "https://shortcut-longdev--benchmark-service-benchmark-api.modal.run"
-VERIFICATION_BASE_URL = "https://shortcut-longdev--verification-service-verification-api.modal.run"
+VERIFICATION_BASE_URL = "https://shortcut-longdev--verification-api-verification-api.modal.run"
 BEARER_TOKEN = "iloveshortcutai"
 ```
 

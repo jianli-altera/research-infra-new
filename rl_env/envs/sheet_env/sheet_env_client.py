@@ -33,19 +33,13 @@ __version__ = "0.1.0"
 
 # Default service URLs
 DEFAULT_SESSION_URL = (
-    # "https://fairies-training2--multicut-server-multicut-server.modal.run"
     # "https://fairies-training2--spreadsheet-session-api-session-api.modal.run"
+    # ""https://fairies-training2--spreadsheet-session-api-session-api.modal.run""
     "https://fairies-dev--spreadsheet-session-api-session-api.modal.run"
 )
-DEFAULT_AGENT_URL = (
-    "https://fairies-training2--agent-proxy-agent-proxy-api.modal.run/agents"
-)
-DEFAULT_BENCHMARK_URL = (
-    "https://shortcut-longdev--benchmark-service-benchmark-api.modal.run"
-)
-DEFAULT_VERIFICATION_URL = (
-    "https://shortcut-longdev--verification-api-verification-api.modal.run"
-)
+DEFAULT_AGENT_URL = "https://fairies-training2--agent-proxy-agent-proxy-api.modal.run/agents"
+DEFAULT_BENCHMARK_URL = "https://shortcut-longdev--benchmark-service-benchmark-api.modal.run"
+DEFAULT_VERIFICATION_URL = "https://shortcut-longdev--verification-api-verification-api.modal.run"
 # DEFAULT_API_URL = "https://automation.shortcut.ai" <- this is for excel
 DEFAULT_API_URL = "https://pr-sc-2442.shortcut.ai"
 ALLOWED_BEARER_TOKEN = "iloveshortcutai"
@@ -375,9 +369,7 @@ class AgentClient(BaseHTTPClient):
 
         return result
 
-    async def _get_tool_result(
-        self, tool_call_id: str, timeout: int = 300
-    ) -> ClientToolResult:
+    async def _get_tool_result(self, tool_call_id: str, timeout: int = 300) -> ClientToolResult:
         """Wait for and get a tool execution result using short polling"""
         logger.info(f"Getting tool result for {tool_call_id}")
 
@@ -463,9 +455,7 @@ class AgentClient(BaseHTTPClient):
         logger.info(f"Getting checkpoint {checkpoint_id}")
         response = await self._get(f"{checkpoint_id}/checkpoint")
         if not response.is_success:
-            logger.error(
-                f"Failed to get checkpoint: {response.status_code}\n{response.text}"
-            )
+            logger.error(f"Failed to get checkpoint: {response.status_code}\n{response.text}")
             return None
         try:
             # NOTE: do not need to decode with base64
@@ -521,12 +511,8 @@ class SheetSessionClient(BaseHTTPClient):
         response = await self._post("sessions", json=payload)
         print(f"create_session response: {response.text}")
         if not response.is_success:
-            logger.error(
-                f"Failed to create session: {response.status_code}\n{response.text}"
-            )
-            raise Exception(
-                f"Failed to create session: {response.status_code}\n{response.text}"
-            )
+            logger.error(f"Failed to create session: {response.status_code}\n{response.text}")
+            raise Exception(f"Failed to create session: {response.status_code}\n{response.text}")
         return response.json()
 
     async def get_session(self, session_id: str) -> Dict[str, Any] | None:
@@ -534,9 +520,7 @@ class SheetSessionClient(BaseHTTPClient):
         logger.info(f"Getting session {session_id}")
         response = await self._get(f"sessions/{session_id}")
         if not response.is_success:
-            logger.error(
-                f"Failed to get session: {response.status_code}\n{response.text}"
-            )
+            logger.error(f"Failed to get session: {response.status_code}\n{response.text}")
             return None
         return response.json()
 
@@ -545,9 +529,7 @@ class SheetSessionClient(BaseHTTPClient):
         logger.info(f"Deleting session {session_id}")
         response = await self._delete(f"sessions/{session_id}")
         if not response.is_success:
-            logger.error(
-                f"Failed to delete session: {response.status_code}\n{response.text}"
-            )
+            logger.error(f"Failed to delete session: {response.status_code}\n{response.text}")
             return None
         return response.json()
 
@@ -586,9 +568,7 @@ class SheetSessionClient(BaseHTTPClient):
                 response = await client.post(url, headers=self.headers)
 
         if not response.is_success:
-            logger.error(
-                f"Failed to download checkpoint: {response.status_code}\n{response.text}"
-            )
+            logger.error(f"Failed to download checkpoint: {response.status_code}\n{response.text}")
             return None
         return response.content
 
@@ -736,9 +716,7 @@ class SpreadsheetEnv:
                 if self.initial_file_path.startswith("http"):
                     init_file_url = self.initial_file_path
                 else:
-                    init_file_url = self.benchmark_client.get_file_url(
-                        self.initial_file_path
-                    )
+                    init_file_url = self.benchmark_client.get_file_url(self.initial_file_path)
 
             response = await self.session_client.create_session(
                 session_id=self.session_id,
@@ -760,9 +738,7 @@ class SpreadsheetEnv:
             # Use the agent_url returned by the session service (points to session_api proxy)
             if "agent_url" in response:
                 self.agent_client.base_url = response["agent_url"]
-                logger.info(
-                    f"Agent client updated to use proxy URL: {response['agent_url']}"
-                )
+                logger.info(f"Agent client updated to use proxy URL: {response['agent_url']}")
 
         except Exception as exc:
             logger.error(f"Failed to start session: {exc}")
@@ -793,9 +769,7 @@ class SpreadsheetEnv:
 
         self.tool_call_sequence = []
 
-    async def wait_for_session(
-        self, timeout_seconds: int = 30, poll_seconds: int = 5
-    ) -> bool:
+    async def wait_for_session(self, timeout_seconds: int = 30, poll_seconds: int = 5) -> bool:
         """
         Wait for the session to become ready.
 
@@ -866,8 +840,7 @@ class SpreadsheetEnv:
         elapsed = time.time() - start_time
         if not session:
             logger.error(
-                f"✗ Session {self.session_id} not found after {elapsed:.1f}s "
-                f"({attempt} attempts)"
+                f"✗ Session {self.session_id} not found after {elapsed:.1f}s ({attempt} attempts)"
             )
         else:
             logger.error(

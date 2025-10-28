@@ -3,22 +3,22 @@ Download task files example using BenchmarkClient.
 
 This example demonstrates how to download task files to local disk.
 """
+
 import asyncio
+
 import httpx
+
 from sheet_env_sdk.clients.benchmark import BenchmarkClient
 
 # Configuration - modify these to use different services
 BENCHMARK_BASE_URL = "https://shortcut-longdev--benchmark-service-benchmark-api.modal.run"
 BEARER_TOKEN = "iloveshortcutai"
-TASK_ID = "task-001"
+TASK_ID = "Task_3"
 OUTPUT_DIR = "."  # Directory to save downloaded files
 
 
 async def main():
-    benchmark = BenchmarkClient(
-        base_url=BENCHMARK_BASE_URL,
-        bearer_token=BEARER_TOKEN
-    )
+    benchmark = BenchmarkClient(base_url=BENCHMARK_BASE_URL, bearer_token=BEARER_TOKEN)
 
     task = await benchmark.get_task_definition(TASK_ID)
     print(f"Downloading files for task: {TASK_ID}")
@@ -26,7 +26,7 @@ async def main():
     # Download initial file
     init_url = benchmark.get_file_url(task.initial_file)
     async with httpx.AsyncClient() as client:
-        print(f"\nDownloading initial file...")
+        print("\nDownloading initial file...")
         response = await client.get(init_url)
         response.raise_for_status()
 

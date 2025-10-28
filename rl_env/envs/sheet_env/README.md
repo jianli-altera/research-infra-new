@@ -106,7 +106,138 @@ asyncio.run(main())
   - [BenchmarkClient](docs/clients/benchmark-client.md) - Task definitions
   - [VerificationClient](docs/clients/verification-client.md) - Output verification
 
-## Examples
+# Get output file
+checkpoint_id = env.tool_call_sequence[-1]
+output_bytes = await env.get_checkpoint(checkpoint_id)
+
+# Save and verify
+with open("output.xlsx", "wb") as f:
+    f.write(output_bytes)
+
+result = await env.verify_with_file(
+    task_id="task-001",
+    file_path="output.xlsx"
+)
+
+print(f"Score: {result['score']}")
+print(f"Success: {result['success']}")
+
+await env.teardown()
+await env.close()
+```
+
+### Workflow 3: Checkpoint Management
+
+```python
+async with SpreadsheetEnv() as env:
+    await env.setup()
+    
+    # Operation 1 (creates checkpoint)
+    await env.execute_code("...")
+    checkpoint_1 = env.tool_call_sequence[-1]
+    
+    # Operation 2 (creates checkpoint)
+    await env.execute_code("...")
+    checkpoint_2 = env.tool_call_sequence[-1]
+    
+    # Restore to checkpoint 1
+    await env.restore_checkpoint(checkpoint_1)
+    
+    # Continue from checkpoint 1
+    await env.execute_code("...")
+    
+    await env.teardown()
+```
+
+## Configuration
+
+### Default Service URLs
+
+```python
+DEFAULT_SESSION_URL = "https://fairies-training2--spreadsheet-session-api-session-api.modal.run"
+DEFAULT_AGENT_URL = "https://fairies-training2--agent-proxy-agent-proxy-api.modal.run"
+DEFAULT_BENCHMARK_URL = "https://shortcut-longdev--benchmark-service-benchmark-api.modal.run"
+DEFAULT_VERIFICATION_URL = "https://shortcut-longdev--verification-api-verification-api.modal.run"
+DEFAULT_API_URL = "https://pr-403.shortcut.ai"  # Excel
+DEFAULT_API_URL = "https://pr-sc-2442.shortcut.ai"  # SpreadJS
+ALLOWED_BEARER_TOKEN = "iloveshortcutai"
+```
+
+### Custom Configuration
+
+```python
+env = SpreadsheetEnv(
+    initial_file_path="data.xlsx",
+    session_id="custom-session-id",
+    timeout_seconds=60,
+    session_base_url="https://custom-session.example.com",
+    agent_base_url="https://custom-agent.example.com",
+    benchmark_base_url="https://custom-benchmark.example.com",
+    verification_base_url="https://custom-verification.example.com",
+    bearer_token="your-bearer-token",
+)
+```
+
+## Data Models
+
+### TaskDefinition
+
+```python
+class TaskDefinition(TypedDict):
+    user_query: str              # Task description
+    file_uploads: list[str]      # Additional files
+    initial_file: str            # Starting spreadsheet
+```
+
+### ClientToolResult
+
+```python
+class ClientToolResult(TypedDict):
+    content: Dict[str, Any]      # Execution results
+    artifact: Optional[Dict[str, Any]]  # Optional artifacts
+```
+
+Content structure:
+```python
+{
+    "status": "SUCCESS" | "ERROR",
+    "detail": str,               # Details or error message
+    "logs": List[str],           # Console logs
+    "details": Optional[str],    # Additional details
+}
+```
+
+### VerificationResponse
+
+```python
+class VerificationResponse(BaseModel):
+    score: float                 # 0.0 to 1.0
+    verification_type: str       # Type of verification
+    success: bool                # Overall success
+    error: Optional[str]         # Error message if any
+```
+
+## Error Handling
+
+The client uses async/await and raises exceptions for HTTP errors. Always use try/except:
+
+```python
+try:
+    await env.setup(timeout_seconds=120)
+    result = await env.execute_code(code)
+    
+    if result['content']['status'] == 'ERROR':
+        print(f"Execution error: {result['content']['detail']}")
+        
+except httpx.HTTPStatusError as e:
+    print(f"HTTP error: {e}")
+except asyncio.TimeoutError:
+    print("Operation timed out")
+except Exception as e:
+    print(f"Unexpected error: {e}")
+finally:
+    await env.teardown()
+```
 
 See [examples/clients/](examples/clients/) for working examples:
 

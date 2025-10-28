@@ -3,7 +3,9 @@ Fetch multiple tasks concurrently using BenchmarkClient.
 
 This example demonstrates how to fetch multiple task definitions in parallel.
 """
+
 import asyncio
+
 from sheet_env_sdk.clients.benchmark import BenchmarkClient
 
 # Configuration - modify these to use different services
@@ -23,19 +25,13 @@ async def fetch_task(benchmark: BenchmarkClient, task_id: str):
 
 
 async def main():
-    benchmark = BenchmarkClient(
-        base_url=BENCHMARK_BASE_URL,
-        bearer_token=BEARER_TOKEN
-    )
+    benchmark = BenchmarkClient(base_url=BENCHMARK_BASE_URL, bearer_token=BEARER_TOKEN)
 
     # Fetch multiple tasks in parallel
-    task_ids = [f"task-{i:03d}" for i in range(TASK_ID_START, TASK_ID_END + 1)]
+    task_ids = [f"Task_{i}" for i in range(TASK_ID_START, TASK_ID_END + 1)]
 
     print(f"Fetching {len(task_ids)} tasks in parallel...")
-    results = await asyncio.gather(*[
-        fetch_task(benchmark, task_id)
-        for task_id in task_ids
-    ])
+    results = await asyncio.gather(*[fetch_task(benchmark, task_id) for task_id in task_ids])
 
     # Separate successful and failed
     successful = [(tid, task) for tid, task, err in results if task]
@@ -46,7 +42,9 @@ async def main():
     if successful:
         print("\nSuccessful tasks:")
         for task_id, task in successful:
-            query_preview = task.user_query[:60] + "..." if len(task.user_query) > 60 else task.user_query
+            query_preview = (
+                task.user_query[:60] + "..." if len(task.user_query) > 60 else task.user_query
+            )
             print(f"  {task_id}: {query_preview}")
 
     if failed:

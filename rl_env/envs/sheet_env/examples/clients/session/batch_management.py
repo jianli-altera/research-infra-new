@@ -3,11 +3,13 @@ Batch session management example using SheetSessionClient.
 
 This example demonstrates how to create and manage multiple sessions concurrently.
 """
+
 import asyncio
+
 from sheet_env_sdk.clients.session import SheetSessionClient
 
 # Configuration - modify these to use different services
-SESSION_BASE_URL = "https://fairies-training2--multicut-server-multicut-server.modal.run"
+SESSION_BASE_URL = "https://fairies-training2--spreadsheet-session-api-session-api.modal.run"
 BEARER_TOKEN = "iloveshortcutai"
 SPREADSHEET_TYPE = "spreadjs"
 NUM_SESSIONS = 5
@@ -16,24 +18,21 @@ TIMEOUT_SECONDS = 120
 
 
 async def main():
-    session_client = SheetSessionClient(
-        base_url=SESSION_BASE_URL,
-        bearer_token=BEARER_TOKEN
-    )
+    session_client = SheetSessionClient(base_url=SESSION_BASE_URL, bearer_token=BEARER_TOKEN)
 
     # Create multiple sessions
     session_ids = [f"{SESSION_PREFIX}-{i}" for i in range(NUM_SESSIONS)]
 
     print(f"Creating {NUM_SESSIONS} sessions...")
+    create_tasks = [session_client.create_session(sid, SPREADSHEET_TYPE) for sid in session_ids]
+    await asyncio.gather(*create_tasks)
     for sid in session_ids:
-        await session_client.create_session(sid, SPREADSHEET_TYPE)
         print(f"Created {sid}")
 
     # Wait for all to be ready
-    print(f"\nWaiting for sessions to be ready...")
+    print("\nWaiting for sessions to be ready...")
     ready_tasks = [
-        session_client.wait_for_ready(sid, timeout_seconds=TIMEOUT_SECONDS)
-        for sid in session_ids
+        session_client.wait_for_ready(sid, timeout_seconds=TIMEOUT_SECONDS) for sid in session_ids
     ]
     results = await asyncio.gather(*ready_tasks)
 
@@ -48,9 +47,10 @@ async def main():
     # (your code here)
 
     # Clean up all
-    print(f"\nCleaning up sessions...")
+    print("\nCleaning up sessions...")
+    delete_tasks = [session_client.delete_session(sid) for sid in session_ids]
+    await asyncio.gather(*delete_tasks)
     for sid in session_ids:
-        await session_client.delete_session(sid)
         print(f"Deleted {sid}")
 
     await session_client.close()
