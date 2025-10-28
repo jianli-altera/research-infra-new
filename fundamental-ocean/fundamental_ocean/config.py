@@ -53,13 +53,19 @@ def _fetch_modal_secret(key: str, default: str = None) -> str:
 
     repo_root = Path(__file__).parent.parent.parent
 
+    # Explicitly pass environment variables to subprocess
+    # Ensures MODAL_TOKEN_ID and MODAL_TOKEN_SECRET are available for Modal CLI authentication
+    env = os.environ.copy()
+
     try:
         # Activate shortcut profile (suppress output)
+        # Note: This may fail if no profile exists (when using env var auth), which is expected
         subprocess.run(
             ["modal", "profile", "activate", "shortcut"],
             capture_output=True,
-            check=True,
-            cwd=repo_root
+            check=False,  # Don't raise on failure - profile may not exist when using env vars
+            cwd=repo_root,
+            env=env
         )
 
         # Run fetch script with properly escaped arguments
@@ -73,7 +79,8 @@ def _fetch_modal_secret(key: str, default: str = None) -> str:
             capture_output=True,
             text=True,
             check=True,
-            cwd=repo_root
+            cwd=repo_root,
+            env=env
         )
         return result.stdout.strip()
     except subprocess.CalledProcessError as e:

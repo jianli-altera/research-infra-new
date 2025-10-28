@@ -4,6 +4,7 @@ on:
   pull_request:
     paths:
       - "benchmarking/**"
+      - ".github/workflows/test-pr-bench.yml"
   workflow_dispatch:
     inputs:
       branch:
@@ -91,6 +92,8 @@ jobs:
     needs: deploy
     env:
       ENV: dev  # Use dev schema for Ocean SDK
+      MODAL_TOKEN_ID: ${{ secrets.MODAL_TOKEN_ID }}
+      MODAL_TOKEN_SECRET: ${{ secrets.MODAL_TOKEN_SECRET }}
 
     steps:
       - name: Checkout code
@@ -100,14 +103,6 @@ jobs:
         uses: astral-sh/setup-uv@v6
         with:
           version: "latest"
-
-      - name: Set up Modal
-        run: |
-          pip install modal
-          modal token set --token-id ${{ secrets.MODAL_TOKEN_ID }} --token-secret ${{ secrets.MODAL_TOKEN_SECRET }}
-        env:
-          MODAL_TOKEN_ID: ${{ secrets.MODAL_TOKEN_ID }}
-          MODAL_TOKEN_SECRET: ${{ secrets.MODAL_TOKEN_SECRET }}
 
       - name: Run benchmark management tests
         env:

@@ -33,30 +33,17 @@ jobs:
         uses: astral-sh/setup-uv@v5
         with:
           enable-cache: true
-      
-      - name: Install project dependencies
-        run: |
-          uv venv
-          source .venv/bin/activate
-          uv sync
-      
-      - name: Authenticate with Modal
-        run: |
-          source .venv/bin/activate
-          modal token set --token-id ${{ secrets.MODAL_TOKEN_ID }} --token-secret ${{ secrets.MODAL_TOKEN_SECRET }}
-        env:
-          MODAL_TOKEN_ID: ${{ secrets.MODAL_TOKEN_ID }}
-          MODAL_TOKEN_SECRET: ${{ secrets.MODAL_TOKEN_SECRET }}
-      
+
       - name: Deploy all cron jobs
+        working-directory: fundamental-ocean
         run: |
-          source .venv/bin/activate
-          cd fundamental-ocean
-          modal deploy -m fundamental_ocean.migration.modal_cron_jobs.modal_app
-          modal deploy -m fundamental_ocean.validation.modal_app
-          modal deploy -m fundamental_ocean.analyze.modal_app
+          uv run modal deploy -m fundamental_ocean.migration.modal_cron_jobs.modal_app
+          uv run modal deploy -m fundamental_ocean.validation.modal_app
+          uv run modal deploy -m fundamental_ocean.analyze.modal_app
         env:
           ENV: prod  # Explicit production mode - disables username prefix
+          MODAL_TOKEN_ID: ${{ secrets.MODAL_TOKEN_ID }}
+          MODAL_TOKEN_SECRET: ${{ secrets.MODAL_TOKEN_SECRET }}
       
       - name: Deployment summary
         if: always()
