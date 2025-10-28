@@ -18,6 +18,8 @@ export function TreeViewLayout({ apiUrl }: TreeViewLayoutProps) {
   const [selectedBenchmarkRunId, setSelectedBenchmarkRunId] = useState<string | null>(null);
   const [selectedTaskId, setSelectedTaskId] = useState<string | null>(null);
   const [selectedExecutionId, setSelectedExecutionId] = useState<string | null>(null);
+  const [refreshTrigger, setRefreshTrigger] = useState(0);
+  const [loadingRunId, setLoadingRunId] = useState<string | null>(null);
 
   return (
     <div className="h-full w-full">
@@ -30,6 +32,8 @@ export function TreeViewLayout({ apiUrl }: TreeViewLayoutProps) {
               selectedBenchmarkRunId={selectedBenchmarkRunId}
               selectedTaskId={selectedTaskId}
               selectedExecutionId={selectedExecutionId}
+              refreshTrigger={refreshTrigger}
+              loadingRunId={loadingRunId}
               onSelectBenchmarkRun={(runId) => {
                 setSelectedBenchmarkRunId(runId);
                 setSelectedTaskId(null);
@@ -59,6 +63,10 @@ export function TreeViewLayout({ apiUrl }: TreeViewLayoutProps) {
               benchmarkRunId={selectedBenchmarkRunId}
               taskId={selectedTaskId}
               executionId={selectedExecutionId}
+              onDataFetched={() => setRefreshTrigger((prev) => prev + 1)}
+              onLoadingChange={(loading) => {
+                setLoadingRunId(loading ? selectedBenchmarkRunId : null);
+              }}
             />
           </div>
         </ResizablePanel>

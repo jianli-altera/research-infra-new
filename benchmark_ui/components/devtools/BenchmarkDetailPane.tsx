@@ -18,10 +18,10 @@ interface BenchmarkRunDetail {
   agent_server_url?: string;
   api_url?: string;
   description?: string;
+  created_by?: string;
   task_runs: { [key: string]: any };
   metadata: { [key: string]: any };
   status_by_execution_id?: { [key: string]: string };
-  completion_percentage?: number;
   execution_summary: { [key: string]: number };
 }
 
@@ -30,13 +30,17 @@ interface BenchmarkDetailPaneProps {
   benchmarkRunId: string | null;
   taskId: string | null;
   executionId: string | null;
+  onDataFetched?: () => void;
+  onLoadingChange?: (loading: boolean) => void;
 }
 
 export function BenchmarkDetailPane({
   apiUrl,
   benchmarkRunId,
   taskId,
-  executionId
+  executionId,
+  onDataFetched,
+  onLoadingChange
 }: BenchmarkDetailPaneProps) {
   const [runDetail, setRunDetail] = useState<BenchmarkRunDetail | null>(null);
   const [loading, setLoading] = useState(false);
@@ -44,24 +48,38 @@ export function BenchmarkDetailPane({
   useEffect(() => {
     if (!benchmarkRunId) {
       setRunDetail(null);
+      if (onLoadingChange) {
+        onLoadingChange(false);
+      }
       return;
     }
 
     const fetchRunDetail = async () => {
       try {
         setLoading(true);
+        if (onLoadingChange) {
+          onLoadingChange(true);
+        }
         const response = await fetch(`${apiUrl}/v1/benchmark-runs/${benchmarkRunId}`);
         const data = await response.json();
         setRunDetail(data);
+        // Notify parent that data was fetched
+        if (onDataFetched) {
+          onDataFetched();
+        }
       } catch (error) {
         console.error('Failed to fetch run details:', error);
         setRunDetail(null);
       } finally {
         setLoading(false);
+        if (onLoadingChange) {
+          onLoadingChange(false);
+        }
       }
     };
 
     fetchRunDetail();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [apiUrl, benchmarkRunId]);
 
   if (!benchmarkRunId) {
@@ -229,14 +247,12 @@ export function BenchmarkDetailPane({
             <dt className="text-gray-500">Status</dt>
             <dd className={getStatusColor(runDetail.status)}>{runDetail.status}</dd>
           </div>
-          <div>
-            <dt className="text-gray-500">Completion</dt>
-            <dd>
-              {runDetail.completion_percentage != null
-                ? `${runDetail.completion_percentage.toFixed(1)}%`
-                : 'N/A'}
-            </dd>
-          </div>
+          {runDetail.created_by && (
+            <div>
+              <dt className="text-gray-500">Created By</dt>
+              <dd>{runDetail.created_by}</dd>
+            </div>
+          )}
           <div>
             <dt className="text-gray-500">Created</dt>
             <dd>
@@ -267,23 +283,56 @@ export function BenchmarkDetailPane({
       {/* Execution Summary */}
       <div className="rounded-lg border bg-white p-4">
         <h3 className="mb-3 text-sm font-semibold text-gray-700">Execution Summary</h3>
-        <dl className="grid grid-cols-3 gap-4 text-sm">
+        <dl className="grid grid-cols-4 gap-4 text-sm">
           <div>
-            <dt className="text-gray-500">Total Tasks</dt>
+            <dt className="text-gray-500">Total Executions</dt>
             <dd className="text-lg font-semibold">
-              {runDetail.execution_summary.total_tasks || 0}
+              {Object.values(runDetail.execution_summary).reduce(
+                (sum: number, count: number) => sum + count,
+                0
+              )}
             </dd>
           </div>
           <div>
             <dt className="text-gray-500">Completed</dt>
             <dd className="text-lg font-semibold text-green-600">
-              {runDetail.execution_summary.completed_tasks || 0}
+              {runDetail.execution_summary.completed || 0}
             </dd>
           </div>
           <div>
-            <dt className="text-gray-500">Failed</dt>
+            <dt className="text-gray-500">Agent Failed</dt>
             <dd className="text-lg font-semibold text-red-600">
-              {runDetail.execution_summary.failed_tasks || 0}
+              {runDetail.execution_summary.agent_failed || 0}
+            </dd>
+          </div>
+          <div>
+            <dt className="text-gray-500">Verification Failed</dt>
+            <dd className="text-lg font-semibold text-orange-600">
+              {runDetail.execution_summary.verification_failed || 0}
+            </dd>
+          </div>
+          <div>
+            <dt className="text-gray-500">Running</dt>
+            <dd className="text-lg font-semibold text-blue-600">
+              {runDetail.execution_summary.agent_running || 0}
+            </dd>
+          </div>
+          <div>
+            <dt className="text-gray-500">Verifying</dt>
+            <dd className="text-lg font-semibold text-blue-600">
+              {runDetail.execution_summary.verifying || 0}
+            </dd>
+          </div>
+          <div>
+            <dt className="text-gray-500">Analysing</dt>
+            <dd className="text-lg font-semibold text-blue-600">
+              {runDetail.execution_summary.analysing || 0}
+            </dd>
+          </div>
+          <div>
+            <dt className="text-gray-500">Cancelled</dt>
+            <dd className="text-lg font-semibold text-gray-600">
+              {runDetail.execution_summary.cancelled || 0}
             </dd>
           </div>
         </dl>

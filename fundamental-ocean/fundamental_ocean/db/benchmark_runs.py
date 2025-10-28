@@ -19,10 +19,10 @@ class BenchmarkRunQueries:
     def __init__(self, database: Database):
         self.db = database
 
-    def get_by_id(self, benchmark_run_id: str) -> Optional[BenchmarkRun]:
-        """Get a benchmark run by ID."""
+    def get_by_id(self, benchmark_run_id: str) -> Optional[BenchmarkRunResponse]:
+        """Get a benchmark run by ID with computed fields."""
         query = """
-        SELECT 
+        SELECT
             run_id,
             task_runs,
             agent_server_url,
@@ -34,7 +34,7 @@ class BenchmarkRunQueries:
             metadata,
             status,
             status_by_execution_id
-        FROM ocean_benchmark_runs 
+        FROM ocean_benchmark_runs
         WHERE run_id = %s
         """
 
@@ -43,13 +43,56 @@ class BenchmarkRunQueries:
             return None
 
         row = result[0]
-        return BenchmarkRun(
-            benchmark_run_id=row["run_id"],
-            task_runs=row["task_runs"]
+
+        # Parse task_runs
+        task_runs_dict = (
+            row["task_runs"]
             if isinstance(row["task_runs"], dict)
             else json.loads(row["task_runs"])
             if row["task_runs"]
-            else {},
+            else {}
+        )
+
+        # Parse status_by_execution_id
+        status_by_execution_id = (
+            row["status_by_execution_id"]
+            if isinstance(row["status_by_execution_id"], dict)
+            else json.loads(row["status_by_execution_id"])
+            if row["status_by_execution_id"]
+            else {}
+        )
+
+        # Calculate total_executions from task_runs (sum of task_repeat_count)
+        total_executions = sum(
+            task_run.get("task_repeat_count", 0)
+            for task_run in task_runs_dict.values()
+            if isinstance(task_run, dict)
+        )
+
+        # Calculate execution_summary as map of ExecutionStatus to count
+        execution_summary = {status: 0 for status in ExecutionStatus}
+        if status_by_execution_id:
+            for status_val in status_by_execution_id.values():
+                try:
+                    status_enum = ExecutionStatus(status_val)
+                    execution_summary[status_enum] += 1
+                except ValueError:
+                    # Skip unknown status values
+                    pass
+
+        # Calculate completion percentage
+        completion_pct = None
+        if total_executions > 0:
+            terminal_count = sum(
+                count
+                for status, count in execution_summary.items()
+                if status.is_terminal
+            )
+            completion_pct = (terminal_count / total_executions) * 100
+
+        return BenchmarkRunResponse(
+            benchmark_run_id=row["run_id"],
+            task_runs=task_runs_dict,
             agent_server_url=row.get("agent_server_url"),
             description=row.get("description"),
             agent_commit_id=row["agent_commit_id"],
@@ -62,11 +105,10 @@ class BenchmarkRunQueries:
             if row["metadata"]
             else {},
             status=BenchmarkRunStatus(row["status"]) if row["status"] else None,
-            status_by_execution_id=row["status_by_execution_id"]
-            if isinstance(row["status_by_execution_id"], dict)
-            else json.loads(row["status_by_execution_id"])
-            if row["status_by_execution_id"]
-            else None,
+            status_by_execution_id=status_by_execution_id,
+            completion_percentage=completion_pct,
+            total_executions=total_executions,
+            execution_summary=execution_summary,
         )
 
     def get_status(self, benchmark_run_id: str) -> Optional[BenchmarkRun]:
@@ -180,26 +222,31 @@ class BenchmarkRunQueries:
                 else {}
             )
 
-            # Calculate completion statistics from status_by_execution_id
-            total_executions = len(status_by_execution_id)
-            completed_count = sum(
-                1
-                for status_val in status_by_execution_id.values()
-                if status_val == ExecutionStatus.COMPLETED.value
+            # Calculate total_executions from task_runs (sum of task_repeat_count)
+            total_executions = sum(
+                task_run.get("task_repeat_count", 0)
+                for task_run in task_runs_dict.values()
+                if isinstance(task_run, dict)
             )
-            failed_count = sum(
-                1
-                for status_val in status_by_execution_id.values()
-                if ExecutionStatus(status_val).is_terminal
-            )
+
+            # Calculate execution_summary as map of ExecutionStatus to count
+            execution_summary = {status: 0 for status in ExecutionStatus}
+            if status_by_execution_id:
+                for status_val in status_by_execution_id.values():
+                    try:
+                        status_enum = ExecutionStatus(status_val)
+                        execution_summary[status_enum] += 1
+                    except ValueError:
+                        # Skip unknown status values
+                        pass
 
             # Calculate completion percentage
             completion_pct = None
             if total_executions > 0:
                 terminal_count = sum(
-                    1
-                    for status_val in status_by_execution_id.values()
-                    if ExecutionStatus(status_val).is_terminal
+                    count
+                    for status, count in execution_summary.items()
+                    if status.is_terminal
                 )
                 completion_pct = (terminal_count / total_executions) * 100
 
@@ -225,12 +272,8 @@ class BenchmarkRunQueries:
                     status=BenchmarkRunStatus(row["status"]) if row["status"] else None,
                     status_by_execution_id=status_by_execution_id,
                     completion_percentage=completion_pct,
-                    execution_summary={
-                        "total_executions": total_executions,
-                        "completed_executions": completed_count,
-                        "failed_executions": failed_count,
-                        "total_tasks": len(task_runs_dict),
-                    },
+                    total_executions=total_executions,
+                    execution_summary=execution_summary,
                 )
             )
 

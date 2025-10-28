@@ -2,6 +2,7 @@
 
 from typing import Any, Dict, List, Optional
 
+from fundamental_ocean.models import ExecutionStatus
 from pydantic import BaseModel, Field
 
 
@@ -14,12 +15,11 @@ class BenchmarkRunListItem(BaseModel):
     updated_at: Optional[str] = Field(None, description="Last update timestamp (ISO format)")
     agent_commit_id: Optional[str] = Field(None, description="Git commit ID of the agent")
     description: Optional[str] = Field(None, description="Run description")
-    completion_percentage: Optional[float] = Field(
-        None, description="Completion percentage (0-100)"
-    )
-    execution_summary: Dict[str, int] = Field(
+    created_by: Optional[str] = Field(None, description="Username who created the run")
+    total_executions: int = Field(0, description="Total number of executions (sum of task_repeat_count)")
+    execution_summary: Dict[ExecutionStatus, int] = Field(
         default_factory=dict,
-        description="Summary of execution counts (total_tasks, completed_tasks, failed_tasks)",
+        description="Map of ExecutionStatus to count of executions in that status",
     )
 
 
@@ -58,6 +58,7 @@ class BenchmarkRunDetail(BaseModel):
     agent_server_url: Optional[str] = Field(None, description="Agent server URL")
     api_url: Optional[str] = Field(None, description="API URL used for the run")
     description: Optional[str] = Field(None, description="Run description")
+    created_by: Optional[str] = Field(None, description="Username who created the run")
     task_runs: Dict[str, Any] = Field(
         default_factory=dict, description="Map of task_id to task run details"
     )
@@ -67,10 +68,8 @@ class BenchmarkRunDetail(BaseModel):
     status_by_execution_id: Optional[Dict[str, str]] = Field(
         None, description="Execution status by execution ID"
     )
-    completion_percentage: Optional[float] = Field(
-        None, description="Completion percentage (0-100)"
-    )
-    execution_summary: Dict[str, int] = Field(
+    total_executions: int = Field(0, description="Total number of executions (sum of task_repeat_count)")
+    execution_summary: Dict[ExecutionStatus, int] = Field(
         default_factory=dict,
-        description="Summary of execution counts (total_tasks, completed_tasks, failed_tasks)",
+        description="Map of ExecutionStatus to count of executions in that status",
     )

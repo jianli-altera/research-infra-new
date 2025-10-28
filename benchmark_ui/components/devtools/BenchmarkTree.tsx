@@ -13,7 +13,8 @@ interface BenchmarkRun {
   benchmark_run_id: string;
   status: string;
   created_at?: string;
-  completion_percentage?: number;
+  created_by?: string;
+  total_executions: number;
   execution_summary: { [key: string]: number };
 }
 
@@ -32,6 +33,8 @@ interface BenchmarkTreeProps {
   onSelectBenchmarkRun: (runId: string) => void;
   onSelectTask: (runId: string, taskId: string) => void;
   onSelectExecution: (runId: string, taskId: string, executionId: string) => void;
+  refreshTrigger?: number;
+  loadingRunId?: string | null;
 }
 
 export function BenchmarkTree({
@@ -41,7 +44,9 @@ export function BenchmarkTree({
   selectedExecutionId,
   onSelectBenchmarkRun,
   onSelectTask,
-  onSelectExecution
+  onSelectExecution,
+  refreshTrigger,
+  loadingRunId
 }: BenchmarkTreeProps) {
   const [runs, setRuns] = useState<BenchmarkRun[]>([]);
   const [loading, setLoading] = useState(true);
@@ -68,8 +73,8 @@ export function BenchmarkTree({
   }, [apiUrl]);
 
   // Fetch run details when expanded
-  const fetchRunDetails = async (runId: string) => {
-    if (runDetails.has(runId)) return;
+  const fetchRunDetails = async (runId: string, forceRefresh = false) => {
+    if (!forceRefresh && runDetails.has(runId)) return;
 
     try {
       const response = await fetch(`${apiUrl}/v1/benchmark-runs/${runId}`);
@@ -79,6 +84,14 @@ export function BenchmarkTree({
       console.error(`Failed to fetch details for run ${runId}:`, error);
     }
   };
+
+  // Refresh details for the selected run when detail pane fetches data
+  useEffect(() => {
+    if (selectedBenchmarkRunId && refreshTrigger && refreshTrigger > 0) {
+      fetchRunDetails(selectedBenchmarkRunId, true);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [refreshTrigger]);
 
   const toggleRun = (runId: string) => {
     const newExpanded = new Set(expandedRuns);
@@ -134,6 +147,7 @@ export function BenchmarkTree({
           const isExpanded = expandedRuns.has(run.benchmark_run_id);
           const details = runDetails.get(run.benchmark_run_id);
           const isSelected = selectedBenchmarkRunId === run.benchmark_run_id && !selectedTaskId;
+          const isLoadingDetails = loadingRunId === run.benchmark_run_id;
 
           return (
             <div key={run.benchmark_run_id} className="space-y-1">
@@ -142,28 +156,86 @@ export function BenchmarkTree({
                 className={`flex cursor-pointer items-center gap-1 rounded px-2 py-1.5 hover:bg-gray-100 ${
                   isSelected ? 'border border-blue-200 bg-blue-50' : ''
                 }`}
+                onClick={() => {
+                  // Expand the run if not already expanded
+                  if (!isExpanded) {
+                    toggleRun(run.benchmark_run_id);
+                  }
+                  // Select the benchmark run
+                  onSelectBenchmarkRun(run.benchmark_run_id);
+                }}
               >
                 <Button
                   variant="ghost"
                   size="sm"
                   className="h-4 w-4 p-0"
-                  onClick={() => toggleRun(run.benchmark_run_id)}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    toggleRun(run.benchmark_run_id);
+                  }}
                 >
-                  {isExpanded ? (
+                  {isLoadingDetails ? (
+                    <Loader2 className="h-3 w-3 animate-spin text-gray-400" />
+                  ) : isExpanded ? (
                     <ChevronDown className="h-3 w-3" />
                   ) : (
                     <ChevronRight className="h-3 w-3" />
                   )}
                 </Button>
-                <div
-                  className="flex-1 text-sm"
-                  onClick={() => onSelectBenchmarkRun(run.benchmark_run_id)}
-                >
+                <div className="flex-1 text-sm">
                   <div className="truncate font-medium">{run.benchmark_run_id}</div>
-                  <div className={`text-xs ${getStatusColor(run.status)}`}>
-                    {run.status}
-                    {run.completion_percentage !== undefined &&
-                      ` • ${Math.round(run.completion_percentage)}%`}
+                  <div className="text-xs text-gray-600">
+                    {run.created_by && <span>{run.created_by}</span>}
+                    {run.created_at && (
+                      <span>
+                        {run.created_by && ' • '}
+                        {new Date(run.created_at).toLocaleString()}
+                      </span>
+                    )}
+                    {run.total_executions > 0 &&
+                      (() => {
+                        const completed = run.execution_summary.completed || 0;
+                        const agent_running = run.execution_summary.agent_running || 0;
+                        const verifying = run.execution_summary.verifying || 0;
+                        const analysing = run.execution_summary.analysing || 0;
+                        const agent_failed = run.execution_summary.agent_failed || 0;
+                        const verification_failed = run.execution_summary.verification_failed || 0;
+                        const cancelled = run.execution_summary.cancelled || 0;
+
+                        const in_progress = agent_running + verifying + analysing;
+                        const failed = agent_failed + verification_failed;
+
+                        return (
+                          <span>
+                            {' • '}
+                            <span>{run.total_executions}</span>
+                            {completed > 0 && (
+                              <>
+                                {' • '}
+                                <span className="text-green-600">{completed} ✓</span>
+                              </>
+                            )}
+                            {in_progress > 0 && (
+                              <>
+                                {' • '}
+                                <span className="text-blue-600">{in_progress} ↻</span>
+                              </>
+                            )}
+                            {failed > 0 && (
+                              <>
+                                {' • '}
+                                <span className="text-red-600">{failed} ✗</span>
+                              </>
+                            )}
+                            {cancelled > 0 && (
+                              <>
+                                {' • '}
+                                <span className="text-gray-500">{cancelled} –</span>
+                              </>
+                            )}
+                          </span>
+                        );
+                      })()}
                   </div>
                 </div>
               </div>

@@ -75,19 +75,21 @@ async def list_benchmark_runs(
                 runs = runs[:page_size]  # Remove the extra item
 
             # Transform to response model
-            run_items = [
-                BenchmarkRunListItem(
-                    benchmark_run_id=run.benchmark_run_id,
-                    status=run.status.value if run.status else "unknown",
-                    created_at=run.created_at,
-                    updated_at=run.updated_at,
-                    agent_commit_id=run.agent_commit_id,
-                    description=run.description,
-                    completion_percentage=run.completion_percentage,
-                    execution_summary=run.execution_summary,
+            run_items = []
+            for run in runs:
+                run_items.append(
+                    BenchmarkRunListItem(
+                        benchmark_run_id=run.benchmark_run_id,
+                        status=run.status.value if run.status else "unknown",
+                        created_at=run.created_at,
+                        updated_at=run.updated_at,
+                        agent_commit_id=run.agent_commit_id,
+                        description=run.description,
+                        created_by=_extract_created_by(run.metadata or {}),
+                        total_executions=run.total_executions or 0,
+                        execution_summary=run.execution_summary or {},
+                    )
                 )
-                for run in runs
-            ]
 
             # Calculate total (approximation based on current page)
             # For exact total, we'd need a separate count query
@@ -146,13 +148,9 @@ async def get_benchmark_run(
                     },
                 )
 
-            # Calculate execution summary
-            execution_summary = _calculate_execution_summary(run)
-            completion_pct = _calculate_completion_percentage(execution_summary)
-
             # Handle CSV format
             if format and format.lower() == "csv":
-                return _generate_csv_response(run, benchmark_run_id, execution_summary)
+                return _generate_csv_response(run, benchmark_run_id, run.execution_summary or {})
 
             # Default JSON response
             detail = BenchmarkRunDetail(
@@ -164,11 +162,12 @@ async def get_benchmark_run(
                 agent_server_url=run.agent_server_url,
                 api_url=run.api_url,
                 description=run.description,
+                created_by=_extract_created_by(run.metadata or {}),
                 task_runs=run.task_runs or {},
                 metadata=run.metadata or {},
                 status_by_execution_id=run.status_by_execution_id,
-                completion_percentage=completion_pct,
-                execution_summary=execution_summary,
+                total_executions=run.total_executions or 0,
+                execution_summary=run.execution_summary or {},
             )
 
             return detail
@@ -226,35 +225,14 @@ async def get_benchmark_run(
 # ============================================================================
 
 
-def _calculate_execution_summary(run) -> dict:
-    """Calculate execution summary statistics from task runs."""
-    total_tasks = len(run.task_runs) if run.task_runs else 0
-    completed_tasks = 0
-    failed_tasks = 0
+def _extract_created_by(metadata: dict) -> Optional[str]:
+    """Extract username from metadata.
 
-    if run.task_runs:
-        for task_id, task_data in run.task_runs.items():
-            if isinstance(task_data, dict):
-                task_status = task_data.get("status")
-                if task_status == "completed":
-                    completed_tasks += 1
-                elif task_status == "failed":
-                    failed_tasks += 1
-
-    return {
-        "total_tasks": total_tasks,
-        "completed_tasks": completed_tasks,
-        "failed_tasks": failed_tasks,
-    }
-
-
-def _calculate_completion_percentage(execution_summary: dict) -> Optional[float]:
-    """Calculate completion percentage from execution summary."""
-    total = execution_summary.get("total_tasks", 0)
-    if total > 0:
-        completed = execution_summary.get("completed_tasks", 0)
-        return (completed / total) * 100
-    return None
+    Looks for 'username' or 'user' keys in metadata.
+    """
+    if not metadata:
+        return None
+    return metadata.get("username") or metadata.get("user")
 
 
 def _generate_csv_response(run, benchmark_run_id: str, execution_summary: dict):

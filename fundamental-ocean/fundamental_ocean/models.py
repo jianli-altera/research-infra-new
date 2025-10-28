@@ -251,4 +251,5 @@ class BenchmarkRunResponse(BenchmarkRun):
 
     completion_percentage: float | None = None
     estimated_completion_time: str | None = None
-    execution_summary: dict[str, Any] | None = None
+    execution_summary: dict[ExecutionStatus, int] | None = None
+    total_executions: int | None = None
