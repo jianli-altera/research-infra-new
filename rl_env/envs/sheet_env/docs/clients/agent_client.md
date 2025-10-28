@@ -32,7 +32,7 @@ The example includes all configuration constants at the top for easy customizati
 
 ### execute_code()
 
-Execute JavaScript code in a spreadsheet environment. See [implementation](../../sheet_env_sdk/clients/agent.py:27).
+Execute JavaScript code and wait for result (blocking). This is a convenience wrapper around `submit_code()` + `get_result()`.
 
 **Parameters:**
 - `code` - JavaScript string containing an `async execute()` function
@@ -43,9 +43,37 @@ Execute JavaScript code in a spreadsheet environment. See [implementation](../..
 
 **Returns:** [`ClientToolResult`](../../sheet_env_sdk/models.py) with `content.status`, `content.detail`, `content.logs`
 
+**Implementation:** Calls `submit_code()` then `get_result()` internally.
+
+### submit_code()
+
+Submit JavaScript code for execution without waiting (non-blocking).
+
+**Parameters:**
+- `code` - JavaScript string containing an `async execute()` function
+- `tool_call_id` - Unique identifier
+- `session_id` - Session identifier
+- `description` - Optional description (default: "Execute code")
+
+**Returns:** `str` - The `tool_call_id` for later use with `get_result()`
+
+**Usage:** Call `get_result(tool_call_id)` later to retrieve execution results.
+
+### get_result()
+
+Poll for and retrieve execution results.
+
+**Parameters:**
+- `tool_call_id` - The tool call identifier to get results for
+- `timeout` - Timeout in seconds (default: 300)
+
+**Returns:** [`ClientToolResult`](../../sheet_env_sdk/models.py)
+
+**Note:** Used after `submit_code()` for non-blocking execution patterns.
+
 ### restore_checkpoint()
 
-Restore spreadsheet to a previous checkpoint state. See [implementation](../../sheet_env_sdk/clients/agent.py:83).
+Restore spreadsheet to a previous checkpoint state and wait for result.
 
 **Parameters:**
 - `tool_call_id` - New unique ID for this restore operation
@@ -117,6 +145,55 @@ await range.setValues([[1, 2, 3], [4, 5, 6]]);
 ```javascript
 console.log('Starting operation');  // Appears in result.content.logs
 ```
+
+## Execution Patterns
+
+### Blocking vs Non-Blocking
+
+**Blocking Execution (Simple):**
+```python
+# Wait for result immediately
+result = await agent.execute_code(
+    code="async function execute() { /* ... */ }",
+    tool_call_id="call-123",
+    session_id="session-id"
+)
+print(result.content.status)
+```
+
+**Non-Blocking Execution (Advanced):**
+```python
+# Submit code without waiting
+tool_call_id = await agent.submit_code(
+    code="async function execute() { /* ... */ }",
+    tool_call_id="call-123",
+    session_id="session-id"
+)
+
+# Do other work...
+await do_something_else()
+
+# Poll for result when ready
+result = await agent.get_result(tool_call_id, timeout=300)
+print(result.content.status)
+```
+
+**Parallel Execution:**
+```python
+# Submit multiple operations
+tid1 = await agent.submit_code(code1, "call-1", session_id)
+tid2 = await agent.submit_code(code2, "call-2", session_id)
+tid3 = await agent.submit_code(code3, "call-3", session_id)
+
+# Wait for all results
+results = await asyncio.gather(
+    agent.get_result(tid1),
+    agent.get_result(tid2),
+    agent.get_result(tid3)
+)
+```
+
+See [async_execution.py](../../examples/clients/agent/async_execution.py) for complete examples.
 
 ## Common Patterns
 

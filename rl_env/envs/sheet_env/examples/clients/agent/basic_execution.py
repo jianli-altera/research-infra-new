@@ -2,6 +2,8 @@
 Basic code execution example using AgentClient.
 
 This example demonstrates how to execute JavaScript code in a spreadsheet environment.
+
+For non-blocking execution and parallel operations, see async_execution.py
 """
 
 import asyncio

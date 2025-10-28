@@ -315,6 +315,32 @@ async def error_handling():
 
 ## Advanced Features
 
+### Non-Blocking Execution
+
+For parallel operations or custom polling, use `submit_code()` + `get_result()`:
+
+```python
+async with SpreadsheetEnv(initial_file_path="data.xlsx") as env:
+    await env.setup()
+
+    # Submit multiple operations without waiting
+    tid1 = await env.submit_code("/* task 1 */")
+    tid2 = await env.submit_code("/* task 2 */")
+    tid3 = await env.submit_code("/* task 3 */")
+
+    # Do other work...
+    await process_something_else()
+
+    # Wait for all results
+    results = await asyncio.gather(
+        env.get_result(tid1),
+        env.get_result(tid2),
+        env.get_result(tid3)
+    )
+```
+
+See [async_execution.py](../examples/example_async_execution.py) for complete examples.
+
 ### Custom Timeouts
 
 ```python

@@ -33,7 +33,10 @@ class AgentClient(BaseHTTPClient):
         description: str = "Execute code",
         timeout: int = constants.DEFAULT_CODE_EXECUTION_TIMEOUT,
     ) -> ClientToolResult:
-        """Execute JavaScript code via the agent.
+        """Execute JavaScript code via the agent and wait for result.
+
+        This is a convenience method that calls submit_code() + get_result().
+        For non-blocking execution, use submit_code() directly.
 
         Args:
             code: JavaScript code to execute (must define async execute() function)
@@ -43,35 +46,21 @@ class AgentClient(BaseHTTPClient):
             timeout: Maximum time to wait for result in seconds (default: 300)
 
         Returns:
-            ClientToolResult with execution results
-
-        Raises:
-            ExecutionError: If code execution fails or times out
+            ClientToolResult with execution results (never raises exceptions)
         """
-        logger.info(f"Executing code for session {session_id} (tool_call_id: {tool_call_id})")
-
         try:
-            # Post the execute code event
-            await self.post_custom_event(
-                client_id=session_id,
-                event_name="execute-code",
-                event_data={
-                    "tool_call_id": tool_call_id,
-                    "code": code,
-                },
+            # Submit code for execution
+            await self.submit_code(
+                code=code,
+                tool_call_id=tool_call_id,
+                session_id=session_id,
+                description=description,
             )
 
-            # Wait for result
-            result = await self._get_tool_result(tool_call_id, timeout=timeout)
-
-            logger.info(
-                f"Code execution completed for {tool_call_id}: status={result.content.status}"
-            )
-
-            return result
+            # Wait for and return result
+            return await self.get_result(tool_call_id=tool_call_id, timeout=timeout)
 
         except TimeoutError as e:
-            # Timeout errors from _get_tool_result
             logger.error(f"Code execution timed out after {timeout}s for {tool_call_id}: {e}")
             return ClientToolResult(
                 content=ToolCallContent(
@@ -83,7 +72,6 @@ class AgentClient(BaseHTTPClient):
             )
 
         except ExecutionError as e:
-            # Other execution-specific errors from _get_tool_result
             logger.error(f"Code execution failed for {tool_call_id}: {e}")
             return ClientToolResult(
                 content=ToolCallContent(
@@ -95,7 +83,6 @@ class AgentClient(BaseHTTPClient):
             )
 
         except NetworkError as e:
-            # Network-related errors (from post_custom_event or _get_tool_result)
             logger.error(f"Network error during code execution for {tool_call_id}: {e}")
             return ClientToolResult(
                 content=ToolCallContent(
@@ -107,7 +94,6 @@ class AgentClient(BaseHTTPClient):
             )
 
         except Exception as e:
-            # Unexpected errors
             logger.error(f"Unexpected error during code execution for {tool_call_id}: {e}")
             return ClientToolResult(
                 content=ToolCallContent(
@@ -118,6 +104,69 @@ class AgentClient(BaseHTTPClient):
                 artifact=None,
             )
 
+    async def submit_code(
+        self,
+        code: str,
+        tool_call_id: str,
+        session_id: str,
+        description: str = "Execute code",
+    ) -> str:
+        """Submit JavaScript code for execution without waiting for result.
+
+        This is a cleaner API for non-blocking execution compared to execute_code(blocking=False).
+        Use get_result() to poll for the result when ready.
+
+        Args:
+            code: JavaScript code to execute (must define async execute() function)
+            tool_call_id: Unique tool call identifier
+            session_id: Session identifier
+            description: Optional description of what the code does
+
+        Returns:
+            The tool_call_id for later retrieval with get_result()
+
+        Raises:
+            NetworkError: If request fails
+        """
+        logger.info(f"Submitting code for session {session_id} (tool_call_id: {tool_call_id})")
+
+        # Post the execute code event
+        await self.post_custom_event(
+            client_id=session_id,
+            event_name="execute-code",
+            event_data={
+                "tool_call_id": tool_call_id,
+                "code": code,
+            },
+        )
+
+        logger.info(f"Code submitted for {tool_call_id}")
+        return tool_call_id
+
+    async def get_result(
+        self,
+        tool_call_id: str,
+        timeout: int = constants.DEFAULT_CODE_EXECUTION_TIMEOUT,
+    ) -> ClientToolResult:
+        """Get the result of a previously submitted execution.
+
+        Use this after submit_code() to poll for results.
+
+        Args:
+            tool_call_id: Tool call identifier to get result for
+            timeout: Maximum time to wait for result in seconds (default: 300)
+
+        Returns:
+            ClientToolResult with execution results
+
+        Raises:
+            TimeoutError: If polling times out
+            ExecutionError: If execution fails
+            NetworkError: If network error occurs
+        """
+        logger.info(f"Getting result for tool_call_id: {tool_call_id}")
+        return await self._get_tool_result(tool_call_id, timeout=timeout)
+
     async def restore_checkpoint(
         self,
         tool_call_id: str,
@@ -125,7 +174,7 @@ class AgentClient(BaseHTTPClient):
         session_id: str,
         timeout: int = constants.DEFAULT_CHECKPOINT_RESTORE_TIMEOUT,
     ) -> ClientToolResult:
-        """Restore a checkpoint.
+        """Restore a checkpoint and wait for result.
 
         Args:
             tool_call_id: Unique tool call identifier for this restore operation
@@ -134,10 +183,7 @@ class AgentClient(BaseHTTPClient):
             timeout: Maximum time to wait for result in seconds (default: 300)
 
         Returns:
-            ClientToolResult with restore results
-
-        Raises:
-            ExecutionError: If restore fails
+            ClientToolResult with restore results (never raises exceptions)
         """
         logger.info(
             f"Restoring checkpoint {checkpoint_id} for session {session_id} "
@@ -145,6 +191,7 @@ class AgentClient(BaseHTTPClient):
         )
 
         try:
+            # Post restore event
             await self.post_custom_event(
                 client_id=session_id,
                 event_name="restore",
@@ -154,15 +201,10 @@ class AgentClient(BaseHTTPClient):
                 },
             )
 
-            # Wait for result
-            result = await self._get_tool_result(tool_call_id, timeout=timeout)
-
-            logger.info(f"Checkpoint restore completed for {tool_call_id}")
-
-            return result
+            # Wait for and return result
+            return await self.get_result(tool_call_id=tool_call_id, timeout=timeout)
 
         except TimeoutError as e:
-            # Timeout errors from _get_tool_result
             logger.error(f"Checkpoint restore timed out after {timeout}s for {tool_call_id}: {e}")
             return ClientToolResult(
                 content=ToolCallContent(
@@ -174,7 +216,6 @@ class AgentClient(BaseHTTPClient):
             )
 
         except ExecutionError as e:
-            # Other execution-specific errors from _get_tool_result
             logger.error(f"Checkpoint restore execution failed for {tool_call_id}: {e}")
             return ClientToolResult(
                 content=ToolCallContent(
@@ -186,7 +227,6 @@ class AgentClient(BaseHTTPClient):
             )
 
         except NetworkError as e:
-            # Network-related errors (from post_custom_event or _get_tool_result)
             logger.error(f"Network error during checkpoint restore for {tool_call_id}: {e}")
             return ClientToolResult(
                 content=ToolCallContent(
@@ -198,7 +238,6 @@ class AgentClient(BaseHTTPClient):
             )
 
         except Exception as e:
-            # Unexpected errors
             logger.error(f"Unexpected error during checkpoint restore for {tool_call_id}: {e}")
             return ClientToolResult(
                 content=ToolCallContent(

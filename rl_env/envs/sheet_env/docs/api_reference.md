@@ -55,11 +55,31 @@ Get current session details.
 
 #### `execute_code(code: str, description: str = "Execute code", timeout: int = 300) -> ClientToolResult`
 
-Execute JavaScript code on spreadsheet.
+Execute JavaScript code and wait for result (blocking). Convenience wrapper around `submit_code()` + `get_result()`.
 
 **Parameters:**
 - `code` - JavaScript (must define `async function execute()`)
 - `description` - Operation description
+- `timeout` - Max wait time in seconds
+
+**Returns:** ClientToolResult with execution results
+
+#### `submit_code(code: str, description: str = "Execute code") -> str`
+
+Submit JavaScript code for execution without waiting (non-blocking).
+
+**Parameters:**
+- `code` - JavaScript (must define `async function execute()`)
+- `description` - Operation description
+
+**Returns:** `tool_call_id` (str) for later use with `get_result()`
+
+#### `get_result(tool_call_id: str, timeout: int = 300) -> ClientToolResult`
+
+Poll for and retrieve execution results.
+
+**Parameters:**
+- `tool_call_id` - The tool call identifier from `submit_code()`
 - `timeout` - Max wait time in seconds
 
 **Returns:** ClientToolResult with execution results

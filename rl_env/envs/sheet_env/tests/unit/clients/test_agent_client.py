@@ -332,3 +332,95 @@ class TestAgentClient:
         assert result.is_error
         assert "Network error during checkpoint restore" in result.content.detail
         assert "Network timeout" in result.content.detail
+
+    @pytest.mark.asyncio
+    @respx.mock
+    async def test_get_result(self, agent_client):
+        """Should get result of a previous execution."""
+        respx.get("https://test-agent.example.com/call-456/exec").mock(
+            return_value=Response(
+                200,
+                json={
+                    "content": {
+                        "status": "SUCCESS",
+                        "detail": "Executed successfully",
+                        "logs": ["log1"],
+                    },
+                    "artifact": {"checkpoint_id": "call-456"},
+                },
+            )
+        )
+
+        result = await agent_client.get_result(tool_call_id="call-456")
+
+        assert isinstance(result, ClientToolResult)
+        assert result.is_success
+        assert result.content.detail == "Executed successfully"
+
+    @pytest.mark.asyncio
+    @respx.mock
+    async def test_submit_code(self, agent_client):
+        """Should submit code and return tool_call_id."""
+        respx.post("https://test-agent.example.com/session-123/events").mock(
+            return_value=Response(200, json={"status": "ok"})
+        )
+
+        tool_call_id = await agent_client.submit_code(
+            code="async function execute() { return 'test'; }",
+            tool_call_id="call-submit-1",
+            session_id="session-123",
+        )
+
+        assert tool_call_id == "call-submit-1"
+
+    @pytest.mark.asyncio
+    @respx.mock
+    async def test_submit_code_and_get_result_workflow(self, agent_client):
+        """Should support submit_code followed by get_result."""
+        # Mock post event
+        respx.post("https://test-agent.example.com/session-123/events").mock(
+            return_value=Response(200, json={"status": "ok"})
+        )
+
+        # Submit code
+        tool_call_id = await agent_client.submit_code(
+            code="async function execute() { return 'test'; }",
+            tool_call_id="call-workflow-1",
+            session_id="session-123",
+        )
+        assert tool_call_id == "call-workflow-1"
+
+        # Mock get result
+        respx.get("https://test-agent.example.com/call-workflow-1/exec").mock(
+            return_value=Response(
+                200,
+                json={
+                    "content": {
+                        "status": "SUCCESS",
+                        "detail": "Completed",
+                        "logs": [],
+                    },
+                    "artifact": None,
+                },
+            )
+        )
+
+        # Get result
+        result = await agent_client.get_result(tool_call_id=tool_call_id, timeout=10)
+        assert result.is_success
+        assert result.content.detail == "Completed"
+
+    @pytest.mark.asyncio
+    @respx.mock
+    async def test_submit_code_network_error(self, agent_client):
+        """Should raise NetworkError if submit fails."""
+        respx.post("https://test-agent.example.com/session-123/events").mock(
+            return_value=Response(500, json={"error": "Server error"})
+        )
+
+        with pytest.raises(NetworkError):
+            await agent_client.submit_code(
+                code="test",
+                tool_call_id="call-error-1",
+                session_id="session-123",
+            )
