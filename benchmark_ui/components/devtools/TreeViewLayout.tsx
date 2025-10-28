@@ -26,31 +26,29 @@ export function TreeViewLayout({ apiUrl }: TreeViewLayoutProps) {
       <ResizablePanelGroup direction="horizontal">
         {/* Left Panel - Tree View */}
         <ResizablePanel defaultSize={30} minSize={20} maxSize={50}>
-          <div className="h-full overflow-y-auto border-r bg-white">
-            <BenchmarkTree
-              apiUrl={apiUrl}
-              selectedBenchmarkRunId={selectedBenchmarkRunId}
-              selectedTaskId={selectedTaskId}
-              selectedExecutionId={selectedExecutionId}
-              refreshTrigger={refreshTrigger}
-              loadingRunId={loadingRunId}
-              onSelectBenchmarkRun={(runId) => {
-                setSelectedBenchmarkRunId(runId);
-                setSelectedTaskId(null);
-                setSelectedExecutionId(null);
-              }}
-              onSelectTask={(runId, taskId) => {
-                setSelectedBenchmarkRunId(runId);
-                setSelectedTaskId(taskId);
-                setSelectedExecutionId(null);
-              }}
-              onSelectExecution={(runId, taskId, executionId) => {
-                setSelectedBenchmarkRunId(runId);
-                setSelectedTaskId(taskId);
-                setSelectedExecutionId(executionId);
-              }}
-            />
-          </div>
+          <BenchmarkTree
+            apiUrl={apiUrl}
+            selectedBenchmarkRunId={selectedBenchmarkRunId}
+            selectedTaskId={selectedTaskId}
+            selectedExecutionId={selectedExecutionId}
+            refreshTrigger={refreshTrigger}
+            loadingRunId={loadingRunId}
+            onSelectBenchmarkRun={(runId) => {
+              setSelectedBenchmarkRunId(runId);
+              setSelectedTaskId(null);
+              setSelectedExecutionId(null);
+            }}
+            onSelectTask={(runId, taskId) => {
+              setSelectedBenchmarkRunId(runId);
+              setSelectedTaskId(taskId);
+              setSelectedExecutionId(null);
+            }}
+            onSelectExecution={(runId, taskId, executionId) => {
+              setSelectedBenchmarkRunId(runId);
+              setSelectedTaskId(taskId);
+              setSelectedExecutionId(executionId);
+            }}
+          />
         </ResizablePanel>
 
         <ResizableHandle withHandle />
