@@ -615,6 +615,12 @@ async def get_test_case_by_id(task_id: str):
     """Get a test case from database"""
     test_case = await db.get_test_case(task_id)
 
+    if not test_case:
+        return JSONResponse(
+            status_code=404,
+            content={"error": f"Test case '{task_id}' not found"},
+        )
+
     # Apply file path fix
     fix_file_paths(test_case)
 
