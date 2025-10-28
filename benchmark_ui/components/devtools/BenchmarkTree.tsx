@@ -37,6 +37,7 @@ interface BenchmarkTreeProps {
   refreshTrigger?: number;
   loadingRunId?: string | null;
   createdByFilter?: string;
+  agentServerUrlFilter?: string;
 }
 
 export function BenchmarkTree({
@@ -50,7 +51,8 @@ export function BenchmarkTree({
   onScroll,
   refreshTrigger,
   loadingRunId,
-  createdByFilter
+  createdByFilter,
+  agentServerUrlFilter
 }: BenchmarkTreeProps) {
   const [runs, setRuns] = useState<BenchmarkRun[]>([]);
   const [loading, setLoading] = useState(true);
@@ -71,10 +73,16 @@ export function BenchmarkTree({
     const fetchRuns = async () => {
       try {
         setLoading(true);
-        // Build URL with optional created_by filter
+        // Reset loading ref to prevent stale state
+        loadingRef.current = false;
+        setLoadingMore(false);
+        // Build URL with optional created_by and agent_server_url filters
         const params = new URLSearchParams({ page: '1', page_size: '20' });
         if (createdByFilter) {
           params.append('created_by', createdByFilter);
+        }
+        if (agentServerUrlFilter) {
+          params.append('agent_server_url', agentServerUrlFilter);
         }
         const response = await fetch(`${apiUrl}/v1/benchmark-runs?${params}`);
         const data = await response.json();
@@ -95,7 +103,7 @@ export function BenchmarkTree({
     };
 
     fetchRuns();
-  }, [apiUrl, createdByFilter]);
+  }, [apiUrl, createdByFilter, agentServerUrlFilter]);
 
   // Load more runs when scrolling
   const loadMoreRuns = async () => {
@@ -108,17 +116,27 @@ export function BenchmarkTree({
 
     try {
       const nextPage = currentPage + 1;
-      // Build URL with optional created_by filter
+      // Build URL with optional created_by and agent_server_url filters
       const params = new URLSearchParams({ page: String(nextPage), page_size: '20' });
       if (createdByFilter) {
         params.append('created_by', createdByFilter);
+      }
+      if (agentServerUrlFilter) {
+        params.append('agent_server_url', agentServerUrlFilter);
       }
       const response = await fetch(`${apiUrl}/v1/benchmark-runs?${params}`);
       const data = await response.json();
       console.log(`Page ${nextPage} fetch response:`, data);
 
       if (data.runs && data.runs.length > 0) {
-        setRuns((prev) => [...prev, ...data.runs]);
+        setRuns((prev) => {
+          // Deduplicate runs by benchmark_run_id
+          const existingIds = new Set(prev.map((r) => r.benchmark_run_id));
+          const newRuns = data.runs.filter(
+            (r: BenchmarkRun) => !existingIds.has(r.benchmark_run_id)
+          );
+          return [...prev, ...newRuns];
+        });
         setCurrentPage(nextPage);
         // API returns has_more, not has_next
         setHasMore(data.has_more || false);
@@ -235,9 +253,13 @@ export function BenchmarkTree({
       <div className="space-y-1">
         {runs.length === 0 ? (
           <p className="text-sm text-gray-500">
-            {createdByFilter
-              ? `No runs found for creator "${createdByFilter}"`
-              : 'No benchmark runs found'}
+            {createdByFilter && agentServerUrlFilter
+              ? `No runs found for creator "${createdByFilter}" and agent server URL "${agentServerUrlFilter}"`
+              : createdByFilter
+                ? `No runs found for creator "${createdByFilter}"`
+                : agentServerUrlFilter
+                  ? `No runs found for agent server URL "${agentServerUrlFilter}"`
+                  : 'No benchmark runs found'}
           </p>
         ) : (
           <>

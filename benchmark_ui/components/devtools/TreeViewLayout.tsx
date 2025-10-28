@@ -10,7 +10,7 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { BenchmarkDetailPane } from './BenchmarkDetailPane';
 import { BenchmarkTree } from './BenchmarkTree';
-import type { CreatorsResponse } from './benchmark-types';
+import type { AgentServerUrlsResponse, CreatorsResponse } from './benchmark-types';
 
 interface TreeViewLayoutProps {
   apiUrl: string;
@@ -27,16 +27,30 @@ export function TreeViewLayout({ apiUrl }: TreeViewLayoutProps) {
   const [creators, setCreators] = useState<string[]>([]);
   const [searchTerm, setSearchTerm] = useState<string>('');
   const [isDropdownOpen, setIsDropdownOpen] = useState(false);
+  const [agentServerUrls, setAgentServerUrls] = useState<string[]>([]);
+  const [agentServerUrlSearchTerm, setAgentServerUrlSearchTerm] = useState<string>('');
+  const [isAgentServerUrlDropdownOpen, setIsAgentServerUrlDropdownOpen] = useState(false);
 
   // Initialize selectedCreator from URL query parameter
   const [selectedCreator, setSelectedCreator] = useState<string>(
     searchParams.get('created_by') || ''
   );
 
+  // Initialize selectedAgentServerUrl from URL query parameter
+  const [selectedAgentServerUrl, setSelectedAgentServerUrl] = useState<string>(
+    searchParams.get('agent_server_url') || ''
+  );
+
   // Sync selectedCreator with URL changes
   useEffect(() => {
     const createdByParam = searchParams.get('created_by') || '';
     setSelectedCreator(createdByParam);
+  }, [searchParams]);
+
+  // Sync selectedAgentServerUrl with URL changes
+  useEffect(() => {
+    const agentServerUrlParam = searchParams.get('agent_server_url') || '';
+    setSelectedAgentServerUrl(agentServerUrlParam);
   }, [searchParams]);
 
   // Update URL when selectedCreator changes
@@ -55,9 +69,30 @@ export function TreeViewLayout({ apiUrl }: TreeViewLayoutProps) {
     router.push(`?${params.toString()}`, { scroll: false });
   };
 
+  // Update URL when selectedAgentServerUrl changes
+  const handleAgentServerUrlChange = (url: string) => {
+    setSelectedAgentServerUrl(url);
+    setAgentServerUrlSearchTerm('');
+    setIsAgentServerUrlDropdownOpen(false);
+
+    const params = new URLSearchParams(searchParams.toString());
+    if (url) {
+      params.set('agent_server_url', url);
+    } else {
+      params.delete('agent_server_url');
+    }
+
+    router.push(`?${params.toString()}`, { scroll: false });
+  };
+
   // Filter creators based on search term
   const filteredCreators = creators.filter((creator) =>
     creator.toLowerCase().includes(searchTerm.toLowerCase())
+  );
+
+  // Filter agent server URLs based on search term
+  const filteredAgentServerUrls = agentServerUrls.filter((url) =>
+    url.toLowerCase().includes(agentServerUrlSearchTerm.toLowerCase())
   );
 
   // Fetch creators list
@@ -75,6 +110,21 @@ export function TreeViewLayout({ apiUrl }: TreeViewLayoutProps) {
     fetchCreators();
   }, [apiUrl]);
 
+  // Fetch agent server URLs list
+  useEffect(() => {
+    const fetchAgentServerUrls = async () => {
+      try {
+        const response = await fetch(`${apiUrl}/v1/benchmark-runs/agent-server-urls`);
+        const data: AgentServerUrlsResponse = await response.json();
+        setAgentServerUrls(data.agent_server_urls);
+      } catch (error) {
+        console.error('Failed to fetch agent server URLs:', error);
+      }
+    };
+
+    fetchAgentServerUrls();
+  }, [apiUrl]);
+
   return (
     <div className="h-full w-full">
       <ResizablePanelGroup direction="horizontal">
@@ -82,53 +132,115 @@ export function TreeViewLayout({ apiUrl }: TreeViewLayoutProps) {
         <ResizablePanel defaultSize={30} minSize={20} maxSize={50}>
           <div className="flex h-full flex-col">
             {/* Filter bar */}
-            <div className="border-b bg-white p-3">
-              <label className="mb-1 block text-xs font-medium text-gray-700">
-                Filter by Creator
-              </label>
-              <div className="relative">
-                <input
-                  type="text"
-                  value={searchTerm}
-                  onChange={(e) => setSearchTerm(e.target.value)}
-                  onFocus={() => setIsDropdownOpen(true)}
-                  placeholder={selectedCreator || 'All Creators'}
-                  className="w-full rounded-md border border-gray-300 px-3 py-1.5 text-sm focus:border-blue-500 focus:ring-1 focus:ring-blue-500 focus:outline-none"
-                />
-                {isDropdownOpen && (
-                  <>
-                    {/* Backdrop to close dropdown */}
-                    <div className="fixed inset-0 z-10" onClick={() => setIsDropdownOpen(false)} />
-                    {/* Dropdown list */}
-                    <div className="absolute z-20 mt-1 max-h-60 w-full overflow-auto rounded-md border border-gray-200 bg-white shadow-lg">
-                      {/* All Creators option */}
-                      <div
-                        onClick={() => handleCreatorChange('')}
-                        className="cursor-pointer px-3 py-2 text-sm hover:bg-blue-50"
-                      >
-                        <span className={!selectedCreator ? 'font-semibold' : ''}>
-                          All Creators
-                        </span>
-                      </div>
-                      {/* Filtered creator options */}
-                      {filteredCreators.length > 0 ? (
-                        filteredCreators.map((creator) => (
+            <div className="border-b bg-white p-2">
+              <div className="flex gap-2">
+                {/* Creator Filter */}
+                <div className="flex-1">
+                  <div className="relative">
+                    <input
+                      type="text"
+                      value={searchTerm}
+                      onChange={(e) => setSearchTerm(e.target.value)}
+                      onFocus={() => setIsDropdownOpen(true)}
+                      placeholder={selectedCreator || 'Creator: All'}
+                      className="w-full rounded border border-gray-300 px-2 py-1 text-xs focus:border-blue-500 focus:ring-1 focus:ring-blue-500 focus:outline-none"
+                    />
+                    {isDropdownOpen && (
+                      <>
+                        {/* Backdrop to close dropdown */}
+                        <div
+                          className="fixed inset-0 z-10"
+                          onClick={() => setIsDropdownOpen(false)}
+                        />
+                        {/* Dropdown list */}
+                        <div className="absolute z-20 mt-1 max-h-60 w-full overflow-auto rounded-md border border-gray-200 bg-white shadow-lg">
+                          {/* All Creators option */}
                           <div
-                            key={creator}
-                            onClick={() => handleCreatorChange(creator)}
+                            onClick={() => handleCreatorChange('')}
                             className="cursor-pointer px-3 py-2 text-sm hover:bg-blue-50"
                           >
-                            <span className={selectedCreator === creator ? 'font-semibold' : ''}>
-                              {creator}
+                            <span className={!selectedCreator ? 'font-semibold' : ''}>
+                              All Creators
                             </span>
                           </div>
-                        ))
-                      ) : (
-                        <div className="px-3 py-2 text-sm text-gray-500">No creators found</div>
-                      )}
-                    </div>
-                  </>
-                )}
+                          {/* Filtered creator options */}
+                          {filteredCreators.length > 0 ? (
+                            filteredCreators.map((creator) => (
+                              <div
+                                key={creator}
+                                onClick={() => handleCreatorChange(creator)}
+                                className="cursor-pointer px-3 py-2 text-sm hover:bg-blue-50"
+                              >
+                                <span
+                                  className={selectedCreator === creator ? 'font-semibold' : ''}
+                                >
+                                  {creator}
+                                </span>
+                              </div>
+                            ))
+                          ) : (
+                            <div className="px-3 py-2 text-sm text-gray-500">No creators found</div>
+                          )}
+                        </div>
+                      </>
+                    )}
+                  </div>
+                </div>
+
+                {/* Agent Server URL Filter */}
+                <div className="flex-1">
+                  <div className="relative">
+                    <input
+                      type="text"
+                      value={agentServerUrlSearchTerm}
+                      onChange={(e) => setAgentServerUrlSearchTerm(e.target.value)}
+                      onFocus={() => setIsAgentServerUrlDropdownOpen(true)}
+                      placeholder={selectedAgentServerUrl || 'Agent Server: All'}
+                      className="w-full rounded border border-gray-300 px-2 py-1 text-xs focus:border-blue-500 focus:ring-1 focus:ring-blue-500 focus:outline-none"
+                    />
+                    {isAgentServerUrlDropdownOpen && (
+                      <>
+                        {/* Backdrop to close dropdown */}
+                        <div
+                          className="fixed inset-0 z-10"
+                          onClick={() => setIsAgentServerUrlDropdownOpen(false)}
+                        />
+                        {/* Dropdown list */}
+                        <div className="absolute z-20 mt-1 max-h-60 w-full overflow-auto rounded-md border border-gray-200 bg-white shadow-lg">
+                          {/* All Agent Server URLs option */}
+                          <div
+                            onClick={() => handleAgentServerUrlChange('')}
+                            className="cursor-pointer px-3 py-2 text-sm hover:bg-blue-50"
+                          >
+                            <span className={!selectedAgentServerUrl ? 'font-semibold' : ''}>
+                              All Agent Server URLs
+                            </span>
+                          </div>
+                          {/* Filtered agent server URL options */}
+                          {filteredAgentServerUrls.length > 0 ? (
+                            filteredAgentServerUrls.map((url) => (
+                              <div
+                                key={url}
+                                onClick={() => handleAgentServerUrlChange(url)}
+                                className="cursor-pointer px-3 py-2 text-sm hover:bg-blue-50"
+                              >
+                                <span
+                                  className={selectedAgentServerUrl === url ? 'font-semibold' : ''}
+                                >
+                                  {url}
+                                </span>
+                              </div>
+                            ))
+                          ) : (
+                            <div className="px-3 py-2 text-sm text-gray-500">
+                              No agent server URLs found
+                            </div>
+                          )}
+                        </div>
+                      </>
+                    )}
+                  </div>
+                </div>
               </div>
             </div>
 
@@ -142,6 +254,7 @@ export function TreeViewLayout({ apiUrl }: TreeViewLayoutProps) {
                 refreshTrigger={refreshTrigger}
                 loadingRunId={loadingRunId}
                 createdByFilter={selectedCreator}
+                agentServerUrlFilter={selectedAgentServerUrl}
                 onSelectBenchmarkRun={(runId) => {
                   setSelectedBenchmarkRunId(runId);
                   setSelectedTaskId(null);

@@ -69,3 +69,11 @@ class CreatorsListResponse(BaseModel):
     creators: List[str] = Field(
         default_factory=list, description="List of unique usernames who have created benchmark runs"
     )
+
+
+class AgentServerUrlsListResponse(BaseModel):
+    """Response model for list of agent server URLs."""
+
+    agent_server_urls: List[str] = Field(
+        default_factory=list, description="List of unique agent server URLs from benchmark runs"
+    )

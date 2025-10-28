@@ -166,6 +166,7 @@ class BenchmarkRunQueries:
         self,
         status: Optional[BenchmarkRunStatus] = None,
         created_by: Optional[str] = None,
+        agent_server_url: Optional[str] = None,
         limit: int = 20,
         offset: int = 0,
     ) -> List[BenchmarkRunResponse]:
@@ -174,6 +175,7 @@ class BenchmarkRunQueries:
         Args:
             status: Filter by benchmark run status
             created_by: Filter by creator username (metadata->>'username')
+            agent_server_url: Filter by agent server URL
             limit: Maximum number of results to return
             offset: Number of results to skip
 
@@ -190,6 +192,10 @@ class BenchmarkRunQueries:
         if created_by:
             where_conditions.append("metadata->>'username' = %s")
             params.append(created_by)
+
+        if agent_server_url:
+            where_conditions.append("agent_server_url = %s")
+            params.append(agent_server_url)
 
         where_clause = ""
         if where_conditions:
@@ -513,4 +519,29 @@ class BenchmarkRunQueries:
             return [row["created_by"] for row in result if row["created_by"]]
         except Exception as e:
             print(f"Error getting distinct creators: {e}")
+            return []
+
+    def get_distinct_agent_server_urls(self) -> List[str]:
+        """Get list of distinct agent server URLs from benchmark runs.
+
+        Note: This query uses the agent_server_url column which has an index added
+        via Alembic migration 005 to optimize this query.
+
+        See: alembic/versions/005_add_agent_server_url_and_description_to_benchmark_runs.py
+
+        Returns:
+            List of unique agent server URLs from benchmark runs.
+        """
+        query = """
+        SELECT DISTINCT agent_server_url
+        FROM ocean_benchmark_runs
+        WHERE agent_server_url IS NOT NULL
+        ORDER BY agent_server_url
+        """
+
+        try:
+            result = self.db.execute(query)
+            return [row["agent_server_url"] for row in result if row["agent_server_url"]]
+        except Exception as e:
+            print(f"Error getting distinct agent server URLs: {e}")
             return []

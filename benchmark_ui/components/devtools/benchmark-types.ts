@@ -203,4 +203,8 @@ export interface CreatorsResponse {
   creators: string[];
 }
 
+export interface AgentServerUrlsResponse {
+  agent_server_urls: string[];
+}
+
 export const MODAL_API_BASE_URL = env.NEXT_PUBLIC_MODAL_API_BASE_URL;

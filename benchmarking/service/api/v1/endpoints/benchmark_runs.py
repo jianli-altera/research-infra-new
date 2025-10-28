@@ -23,6 +23,7 @@ from fastapi.responses import JSONResponse, StreamingResponse
 from fundamental_ocean import Ocean
 
 from benchmarking.service.api.v1.models import (
+    AgentServerUrlsListResponse,
     BenchmarkRunBase,
     BenchmarkRunDetail,
     BenchmarkRunListResponse,
@@ -47,12 +48,13 @@ async def list_benchmark_runs(
     page_size: int = Query(20, ge=1, le=100, description="Items per page"),
     status: Optional[str] = Query(None, description="Filter by status"),
     created_by: Optional[str] = Query(None, description="Filter by creator username"),
+    agent_server_url: Optional[str] = Query(None, description="Filter by agent server URL"),
 ):
     """
     List all benchmark runs with pagination.
 
     Returns a paginated list of benchmark runs from the Ocean data lake.
-    Supports filtering by status, creator, and pagination using page/page_size query parameters.
+    Supports filtering by status, creator, agent server URL, and pagination using page/page_size query parameters.
 
     **REST API Conventions:**
     - GET method for reading/retrieving resources
@@ -70,6 +72,7 @@ async def list_benchmark_runs(
             runs = ocean.benchmark_runs.list(
                 status=status,
                 created_by=created_by,
+                agent_server_url=agent_server_url,
                 limit=page_size + 1,  # Get one extra to check has_more
                 offset=offset
             )
@@ -139,6 +142,32 @@ async def list_creators() -> CreatorsListResponse:
         return JSONResponse(
             status_code=500,
             content={"error": "Failed to list creators", "detail": str(e)},
+        )
+
+
+@router.get("/agent-server-urls", response_model=AgentServerUrlsListResponse)
+async def list_agent_server_urls() -> AgentServerUrlsListResponse:
+    """
+    Get list of distinct agent server URLs from benchmark runs.
+
+    Returns a list of unique agent server URLs from benchmark runs.
+    Useful for populating filter dropdowns in the UI.
+
+    **REST API Conventions:**
+    - GET method for reading/retrieving resources
+    - Collection endpoint for aggregated data
+    - Returns 200 with list of agent server URLs
+    """
+    try:
+        with Ocean() as ocean:
+            agent_server_urls = ocean.benchmark_runs.get_distinct_agent_server_urls()
+            return AgentServerUrlsListResponse(agent_server_urls=agent_server_urls)
+
+    except Exception as e:
+        logger.error(f"Error listing agent server URLs: {e}", exc_info=True)
+        return JSONResponse(
+            status_code=500,
+            content={"error": "Failed to list agent server URLs", "detail": str(e)},
         )
 
 
