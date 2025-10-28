@@ -1,7 +1,7 @@
 'use client';
 
 import { useAuth } from '@/lib/auth/AuthProvider';
-import { Grid3X3, Settings } from 'lucide-react';
+import { BookOpen, Grid3X3, Settings } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 
@@ -39,6 +39,17 @@ export function Navbar() {
             >
               <Grid3X3 className="h-4 w-4" />
               Task Management
+            </Link>
+            <Link
+              href="/docs"
+              className={`flex items-center gap-2 rounded-md px-3 py-2 text-sm font-medium transition-colors ${
+                pathname === '/docs'
+                  ? 'bg-excelgreen/10 text-excelgreen'
+                  : 'text-gray-700 hover:bg-gray-100'
+              }`}
+            >
+              <BookOpen className="h-4 w-4" />
+              API Docs
             </Link>
           </nav>
         </div>
