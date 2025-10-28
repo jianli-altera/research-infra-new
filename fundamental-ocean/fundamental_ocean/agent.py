@@ -15,7 +15,7 @@ from fundamental_ocean.models import BenchmarkExecutionResponse, UserExecutionRe
 
 ### 1. Query Executions
 ```python
-with ocean as Ocean():
+with Ocean() as ocean:
     # Returns List[Union[BenchmarkExecutionResponse, UserExecutionResponse]]
     executions = ocean.executions.query(
         benchmark_run_id="abc123",     # Filter by benchmark run
@@ -49,7 +49,7 @@ with ocean as Ocean():
 
 ### 2. Query Tasks
 ```python
-with ocean as Ocean():
+with Ocean() as ocean:
     # Returns List[TaskResponse]
     tasks = ocean.tasks.query(
         task_id="Task_35",
@@ -87,7 +87,7 @@ with ocean as Ocean():
 ## Common Query Patterns
 
 ```python
-with ocean as Ocean():
+with Ocean() as ocean:
     # Find executions for a particular benchmark run
     executions = ocean.executions.query(
         benchmark_run_id="abc123",

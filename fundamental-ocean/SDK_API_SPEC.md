@@ -64,7 +64,7 @@ Execute raw SQL and return results as list of dicts (no model conversion).
 from fundamental_ocean import Ocean
 
 # Raw SQL with full control
-with ocean as Ocean():
+with Ocean() as ocean:
     results = ocean.db.execute("""
         SELECT
             t.id,
@@ -393,7 +393,7 @@ success = ocean.benchmark_runs.update_status(
 from fundamental_ocean import Ocean
 from fundamental_ocean.models import BenchmarkExecutionResponse, BenchmarkRun
 
-with ocean as Ocean():
+with Ocean() as ocean:
     # Layer 2: Most common - domain queries with typed models
     executions = ocean.executions.query(
         benchmark_run_id="abc123",

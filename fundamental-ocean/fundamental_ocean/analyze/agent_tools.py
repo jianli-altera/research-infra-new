@@ -421,16 +421,16 @@ def get_trace(trace_id: str) -> str:
     """
     try:
         from fundamental_ocean.core.ocean import Ocean
-        ocean = Ocean()
-        
-        clean_id = trace_id.strip()
-        executions = ocean.executions.get(clean_id)
-        ocean.close()
-        if not executions:
-            return f"No trace found with ID: {clean_id}"
 
-        # Parse the trace to get message history
-        parsed_trace = parse_ocean_objects(executions)
+        clean_id = trace_id.strip()
+
+        with Ocean() as ocean:
+            executions = ocean.executions.get(clean_id)
+            if not executions:
+                return f"No trace found with ID: {clean_id}"
+
+            # Parse the trace to get message history
+            parsed_trace = parse_ocean_objects(executions)
         
         mh = []
         agent_trace = parsed_trace["agent_trace"]
@@ -506,7 +506,6 @@ def get_file(trace_id: str, file_type: str) -> str:
     """
     try:
         from fundamental_ocean.core.ocean import Ocean
-        ocean = Ocean()
 
         # Strip whitespace to avoid issues with file names
         clean_trace_id = trace_id.strip()
@@ -516,38 +515,38 @@ def get_file(trace_id: str, file_type: str) -> str:
         if file_type not in ["golden", "output", "diff"]:
             return f"Invalid file_type '{file_type}'. Must be one of: golden, output, diff"
 
-        executions = ocean.executions.get(clean_trace_id)
-        ocean.close()
-        if not executions:
-            return f"No trace found with ID: {clean_trace_id}"
+        with Ocean() as ocean:
+            executions = ocean.executions.get(clean_trace_id)
+            if not executions:
+                return f"No trace found with ID: {clean_trace_id}"
 
-        # Extract file path based on file_type
-        file_path = None
-        file_name = None
+            # Extract file path based on file_type
+            file_path = None
+            file_name = None
 
-        if file_type == "golden":
-            if hasattr(executions, 'verifications') and executions.verifications:
-                file_path = executions.verifications[0].metadata.get('golden_file')
-                file_name = "golden file"
-            else:
-                return "No verifications found in trace"
+            if file_type == "golden":
+                if hasattr(executions, 'verifications') and executions.verifications:
+                    file_path = executions.verifications[0].metadata.get('golden_file')
+                    file_name = "golden file"
+                else:
+                    return "No verifications found in trace"
 
-        elif file_type == "output":
-            if hasattr(executions, 'output_files') and executions.output_files:
-                file_path = executions.output_files[0]
-                file_name = "output file"
-            else:
-                return "No output files found in trace"
+            elif file_type == "output":
+                if hasattr(executions, 'output_files') and executions.output_files:
+                    file_path = executions.output_files[0]
+                    file_name = "output file"
+                else:
+                    return "No output files found in trace"
 
-        elif file_type == "diff":
-            if hasattr(executions, 'verifications') and executions.verifications:
-                file_path = executions.verifications[0].metadata.get('annotated_output_file')
-                file_name = "diff file"
-            else:
-                return "No verifications found in trace"
+            elif file_type == "diff":
+                if hasattr(executions, 'verifications') and executions.verifications:
+                    file_path = executions.verifications[0].metadata.get('annotated_output_file')
+                    file_name = "diff file"
+                else:
+                    return "No verifications found in trace"
 
-        if not file_path:
-            return f"No {file_name} found in trace metadata"
+            if not file_path:
+                return f"No {file_name} found in trace metadata"
 
         # Download file from GCS
         modal_path = download_file_from_gcs(file_path, clean_trace_id)
