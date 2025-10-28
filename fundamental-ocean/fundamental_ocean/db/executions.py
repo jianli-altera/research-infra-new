@@ -372,6 +372,9 @@ class ExecutionQueries:
             "output_files",
             "metadata",
             "execution_context",
+            "started_at",
+            "ended_at",
+            "duration_ms",
         ]:
             if field not in data:
                 # Field is missing from the execution model - set to NULL for database
@@ -382,7 +385,8 @@ class ExecutionQueries:
             ):
                 # These fields are JSONB columns in PostgreSQL and require JSON strings, not Python dicts
                 # Convert Python dict to JSON string for database compatibility
-                data[field] = json.dumps(data[field])
+                # Use default=str to handle datetime and other non-JSON-serializable objects
+                data[field] = json.dumps(data[field], default=str)
 
         # Always use a transaction for consistency
         with self.db.transaction():
@@ -400,11 +404,13 @@ class ExecutionQueries:
             query = """
                 INSERT INTO traces (
                     trace_type, source, benchmark_run_id, task_id,
-                    agent_trace_id, code_execution_environment, output_files, metadata, execution_context
+                    agent_trace_id, code_execution_environment, output_files, metadata, execution_context,
+                    started_at, ended_at, duration_ms
                 )
                 VALUES (
                     %(trace_type)s, %(source)s, %(benchmark_run_id)s, %(task_id)s,
-                    %(agent_trace_id)s, %(code_execution_environment)s, %(output_files)s, %(metadata)s, %(execution_context)s
+                    %(agent_trace_id)s, %(code_execution_environment)s, %(output_files)s, %(metadata)s, %(execution_context)s,
+                    %(started_at)s, %(ended_at)s, %(duration_ms)s
                 )
                 RETURNING *
             """
