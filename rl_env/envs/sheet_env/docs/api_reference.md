@@ -184,7 +184,10 @@ Config(
     max_connections: int = 10,
     max_retries: int = 3,
     retry_min_wait: float = 1.0,
-    retry_max_wait: float = 10.0
+    retry_max_wait: float = 10.0,
+    sandbox_timeout: int = 43200,  # 12 hours in seconds
+    sandbox_cpu: int = 3,
+    sandbox_memory: int = 2048  # MB
 )
 ```
 
@@ -204,6 +207,9 @@ Prefix all with `SHEET_ENV_`:
 - `SHEET_ENV_MAX_RETRIES`
 - `SHEET_ENV_RETRY_MIN_WAIT`
 - `SHEET_ENV_RETRY_MAX_WAIT`
+- `SHEET_ENV_SANDBOX_TIMEOUT` (seconds, 60-86400 range)
+- `SHEET_ENV_SANDBOX_CPU` (cores, 1-16 range)
+- `SHEET_ENV_SANDBOX_MEMORY` (MB, 512-32768 range)
 
 ## Data Models
 
@@ -318,9 +324,14 @@ Download checkpoint file.
 SheetSessionClient(base_url: str, bearer_token: str, timeout: float = 120.0)
 ```
 
-#### `create_session(session_id: str, spreadsheet_type: str, init_file_url: Optional[str] = None, api_url: Optional[str] = None, agent_url: Optional[str] = None, vm_id: Optional[str] = None, use_proxy: bool = True) -> Dict[str, Any]`
+#### `create_session(session_id: str, spreadsheet_type: str, init_file_url: Optional[str] = None, api_url: Optional[str] = None, agent_url: Optional[str] = None, vm_id: Optional[str] = None, use_proxy: bool = True, timeout: int = 43200, cpu: int = 3, memory: int = 2048) -> Dict[str, Any]`
 
 Create new session.
+
+**Sandbox Parameters:**
+- `timeout` - Sandbox lifetime in seconds (default: 12 hours)
+- `cpu` - CPU cores for sandbox (default: 3)
+- `memory` - Memory in MB for sandbox (default: 2048)
 
 #### `get_session(session_id: str) -> Optional[SessionInfo]`
 
@@ -344,6 +355,16 @@ Get current state (SpreadJS only).
 
 Base exception for all SDK errors.
 
+### TimeoutError
+
+Execution timeout errors (polling timeout).
+
+**Inherits:** SheetEnvError
+
+**Raised when:** Polling for tool results exceeds the timeout parameter
+
+**Resolution:** Increase timeout parameter or optimize code execution
+
 ### NetworkError
 
 Network connectivity or HTTP errors.
@@ -358,7 +379,7 @@ Session creation or management errors.
 
 ### ExecutionError
 
-Code execution errors.
+Code execution errors (runtime errors, parse errors).
 
 **Inherits:** SheetEnvError
 
@@ -377,7 +398,12 @@ Verification service errors.
 ## Constants
 
 ```python
-__version__ = "0.1.0"
+__version__ = "0.1.2"
+
+# Sandbox defaults
+DEFAULT_SANDBOX_TIMEOUT = 12 * 60 * 60  # 12 hours
+DEFAULT_SANDBOX_CPU = 3  # CPU cores
+DEFAULT_SANDBOX_MEMORY = 2048  # MB
 ```
 
 ## JavaScript API (execute_code)

@@ -139,10 +139,22 @@ console.log('Starting operation');  // Appears in result.content.logs
 ## Error Handling
 
 The SDK provides custom exceptions for different failure modes:
-- `ExecutionError` - Code execution failures (timeout, runtime errors)
+- `TimeoutError` - Execution timeout (polling timeout, consider increasing timeout or optimizing code)
+- `ExecutionError` - Code execution failures (runtime errors, parse errors)
 - `NetworkError` - HTTP/network communication failures
 
+**Exception Hierarchy:**
+- All exceptions inherit from `SheetEnvError`
+- `TimeoutError` is raised when polling for results exceeds the timeout
+- `ExecutionError` is raised for code-related failures
+- `NetworkError` is raised for HTTP/network issues
+
 Check `result.content.status` for execution outcome ("SUCCESS" or "ERROR"). On error, `result.content.detail` contains the error message and `result.content.logs` contains console output.
+
+**Error Response Behavior:**
+- Methods return `ClientToolResult` with status "ERROR" rather than raising exceptions
+- Error details are captured in `result.content.detail`
+- Console logs are preserved in `result.content.logs` even on errors
 
 ## Best Practices
 

@@ -1,6 +1,5 @@
 """Configuration management using pydantic-settings."""
 
-from typing import Optional
 from pydantic import Field, HttpUrl
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
@@ -100,6 +99,28 @@ class Config(BaseSettings):
     use_proxy: bool = Field(
         default=constants.DEFAULT_USE_PROXY,
         description="Use session_api proxy URLs for agent communication",
+    )
+
+    # Sandbox infrastructure configuration
+    sandbox_timeout: int = Field(
+        default=constants.DEFAULT_SANDBOX_TIMEOUT,
+        ge=60,  # At least 1 minute
+        le=24 * 60 * 60,  # At most 24 hours
+        description="Sandbox lifetime in seconds (how long the sandbox stays alive)",
+    )
+
+    sandbox_cpu: int = Field(
+        default=constants.DEFAULT_SANDBOX_CPU,
+        ge=1,
+        le=16,
+        description="CPU cores for sandbox",
+    )
+
+    sandbox_memory: int = Field(
+        default=constants.DEFAULT_SANDBOX_MEMORY,
+        ge=512,
+        le=32768,
+        description="Memory in MB for sandbox",
     )
 
     model_config = SettingsConfigDict(

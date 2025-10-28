@@ -83,6 +83,9 @@ class SessionMixin:
                 agent_url=agent_url or str(self.config.agent_url),
                 vm_id=vm_id,
                 use_proxy=self.use_proxy,
+                timeout=self.config.sandbox_timeout,
+                cpu=self.config.sandbox_cpu,
+                memory=self.config.sandbox_memory,
             )
 
             logger.info(f"Session created: {self.session_id}")

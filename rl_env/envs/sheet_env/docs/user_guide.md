@@ -64,6 +64,30 @@ config = Config(
 env = SpreadsheetEnv(initial_file_path="data.xlsx", config=config)
 ```
 
+### Sandbox Infrastructure Configuration
+
+Control sandbox lifetime, CPU, and memory allocation:
+
+```python
+from sheet_env_sdk import SpreadsheetEnv, Config
+
+# Method 1: Via Config object
+config = Config(
+    sandbox_timeout=24 * 60 * 60,  # 24 hours (default: 12 hours)
+    sandbox_cpu=4,                  # 4 CPU cores (default: 3)
+    sandbox_memory=4096,           # 4GB RAM (default: 2048 MB)
+)
+env = SpreadsheetEnv(initial_file_path="data.xlsx", config=config)
+
+# Method 2: Via environment variables
+# Set SHEET_ENV_SANDBOX_TIMEOUT=86400
+# Set SHEET_ENV_SANDBOX_CPU=4
+# Set SHEET_ENV_SANDBOX_MEMORY=4096
+env = SpreadsheetEnv(initial_file_path="data.xlsx")  # Auto-loads from env vars
+```
+
+See [example_custom_sandbox_config.py](../examples/example_custom_sandbox_config.py) for a complete example.
+
 ## Core Workflows
 
 ### 1. Basic Session Management
@@ -258,7 +282,8 @@ from sheet_env_sdk.exceptions import (
     SheetEnvError,
     NetworkError,
     SessionError,
-    ExecutionError
+    ExecutionError,
+    TimeoutError
 )
 
 async def error_handling():
@@ -267,7 +292,7 @@ async def error_handling():
             # May raise SessionError
             await env.setup(timeout_seconds=60)
 
-            # May raise ExecutionError
+            # Returns ClientToolResult with error status (doesn't raise)
             result = await env.execute_code("invalid code")
 
             if not result.is_success:
@@ -275,6 +300,9 @@ async def error_handling():
 
             await env.teardown()
 
+    except TimeoutError as e:
+        print(f"Timeout error: {e}")
+        print("Consider increasing timeout or optimizing code")
     except SessionError as e:
         print(f"Session error: {e}")
     except ExecutionError as e:

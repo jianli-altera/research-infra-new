@@ -42,6 +42,9 @@ Create a new spreadsheet session. See [implementation](../../sheet_env_sdk/clien
 - `api_url` - Spreadsheet API URL (has defaults)
 - `agent_url` - Agent service URL (has defaults)
 - `use_proxy` - Use session_api proxy (default: True)
+- `timeout` - Sandbox lifetime in seconds (default: 12 hours / 43200s)
+- `cpu` - CPU cores for sandbox (default: 3)
+- `memory` - Memory in MB for sandbox (default: 2048)
 
 **Returns:** Dict with `session_id`, `status`, `tunnel_url`, `agent_url`, `vm_id`
 
@@ -115,6 +118,7 @@ The SDK provides `SessionError` for session-related failures. Always wrap sessio
 5. **Use proxy mode** - Keep `use_proxy=True` (default) for reliability
 6. **Reuse VMs** - Pin related sessions to same VM for faster startup
 7. **Close the client** - Call `await session_client.close()` when completely done
+8. **Configure sandbox resources** - Adjust `timeout`, `cpu`, and `memory` based on workload needs (defaults are suitable for most use cases)
 
 ## Spreadsheet Types
 

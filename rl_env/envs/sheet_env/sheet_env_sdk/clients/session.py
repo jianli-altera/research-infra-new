@@ -34,6 +34,9 @@ class SheetSessionClient(BaseHTTPClient):
         api_url: str = constants.DEFAULT_API_URL,
         agent_url: str = constants.DEFAULT_AGENT_URL,
         use_proxy: bool = constants.DEFAULT_USE_PROXY,
+        timeout: int = constants.DEFAULT_SANDBOX_TIMEOUT,
+        cpu: int = constants.DEFAULT_SANDBOX_CPU,
+        memory: int = constants.DEFAULT_SANDBOX_MEMORY,
     ) -> Dict[str, Any]:
         """Create a new spreadsheet session.
 
@@ -45,6 +48,9 @@ class SheetSessionClient(BaseHTTPClient):
             api_url: Spreadsheet API URL (frontend)
             agent_url: Agent service URL (backend)
             use_proxy: If True, use session_api proxy URLs for agent communication
+            timeout: Sandbox lifetime in seconds (default: 12 hours)
+            cpu: CPU cores for sandbox (default: 3)
+            memory: Memory in MB for sandbox (default: 2048)
 
         Returns:
             Dict containing:
@@ -57,7 +63,7 @@ class SheetSessionClient(BaseHTTPClient):
         Raises:
             SessionError: If session creation fails
         """
-        logger.info(f"Creating session {session_id} (type={spreadsheet_type}, use_proxy={use_proxy})")
+        logger.info(f"Creating session {session_id} (type={spreadsheet_type}, use_proxy={use_proxy}, timeout={timeout}s)")
 
         # Build request payload
         request = SessionCreateRequest(
@@ -68,6 +74,9 @@ class SheetSessionClient(BaseHTTPClient):
             api_url=api_url,
             agent_url=agent_url,
             use_proxy=use_proxy,
+            timeout=timeout,
+            cpu=cpu,
+            memory=memory,
         )
 
         try:

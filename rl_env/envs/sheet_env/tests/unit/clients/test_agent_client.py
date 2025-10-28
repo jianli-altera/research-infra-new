@@ -1,11 +1,13 @@
 """Tests for AgentClient."""
 
+from unittest.mock import AsyncMock
+
 import pytest
 import respx
 from httpx import Response
 
 from sheet_env_sdk.clients import AgentClient
-from sheet_env_sdk.exceptions import ExecutionError, NetworkError
+from sheet_env_sdk.exceptions import ExecutionError, NetworkError, TimeoutError
 from sheet_env_sdk.models import ClientToolResult
 
 
@@ -112,9 +114,7 @@ class TestAgentClient:
         )
 
         # Mock continuous 408 responses
-        respx.get("https://test-agent.example.com/call-456/exec").mock(
-            return_value=Response(408)
-        )
+        respx.get("https://test-agent.example.com/call-456/exec").mock(return_value=Response(408))
 
         result = await agent_client.execute_code(
             code="slow code",
@@ -218,3 +218,117 @@ class TestAgentClient:
 
         assert result.is_success
         assert route.call_count == 3  # Retried twice, then succeeded
+
+    @pytest.mark.asyncio
+    async def test_execute_code_timeout_error_handling(self, agent_client):
+        """Should handle TimeoutError distinctly from ExecutionError."""
+        agent_client.post_custom_event = AsyncMock(return_value={"status": "ok"})
+        agent_client._get_tool_result = AsyncMock(
+            side_effect=TimeoutError(
+                "Timeout waiting for tool result after 10.0s. "
+                "Consider making code execution smaller/faster or increasing timeout."
+            )
+        )
+
+        result = await agent_client.execute_code(
+            code="test_code",
+            tool_call_id="test_id",
+            session_id="test_session",
+            timeout=10,
+        )
+
+        assert result.is_error
+        assert "Timeout waiting for tool result after 10.0s" in result.content.detail
+        assert "Consider making code execution" in result.content.detail
+
+    @pytest.mark.asyncio
+    async def test_execute_code_network_error_handling(self, agent_client):
+        """Should handle NetworkError properly and not report as timeout."""
+        agent_client.post_custom_event = AsyncMock(
+            side_effect=NetworkError("Connection refused to server")
+        )
+
+        result = await agent_client.execute_code(
+            code="test_code",
+            tool_call_id="test_id",
+            session_id="test_session",
+            timeout=60,
+        )
+
+        assert result.is_error
+        assert "Network error during code execution" in result.content.detail
+        assert "Connection refused" in result.content.detail
+        assert "timeout" not in result.content.detail.lower()
+
+    @pytest.mark.asyncio
+    async def test_execute_code_execution_error_handling(self, agent_client):
+        """Should handle non-timeout ExecutionError properly."""
+        agent_client.post_custom_event = AsyncMock(return_value={"status": "ok"})
+        agent_client._get_tool_result = AsyncMock(
+            side_effect=ExecutionError("Failed to parse response: invalid JSON")
+        )
+
+        result = await agent_client.execute_code(
+            code="test_code",
+            tool_call_id="test_id",
+            session_id="test_session",
+            timeout=60,
+        )
+
+        assert result.is_error
+        assert "Code execution failed" in result.content.detail
+        assert "invalid JSON" in result.content.detail
+        assert "timeout" not in result.content.detail.lower()
+
+    @pytest.mark.asyncio
+    async def test_execute_code_unexpected_error_handling(self, agent_client):
+        """Should handle unexpected errors gracefully."""
+        agent_client.post_custom_event = AsyncMock(
+            side_effect=ValueError("Unexpected value error")
+        )
+
+        result = await agent_client.execute_code(
+            code="test_code",
+            tool_call_id="test_id",
+            session_id="test_session",
+            timeout=60,
+        )
+
+        assert result.is_error
+        assert "Unexpected error during code execution" in result.content.detail
+        assert "Unexpected value error" in result.content.detail
+        assert "timeout" not in result.content.detail.lower()
+
+    @pytest.mark.asyncio
+    async def test_restore_checkpoint_timeout_error_handling(self, agent_client):
+        """Should handle TimeoutError in restore_checkpoint."""
+        agent_client.post_custom_event = AsyncMock(return_value={"status": "ok"})
+        agent_client._get_tool_result = AsyncMock(
+            side_effect=TimeoutError("Timeout waiting for tool result after 5.0s.")
+        )
+
+        result = await agent_client.restore_checkpoint(
+            tool_call_id="restore_id",
+            checkpoint_id="checkpoint_id",
+            session_id="test_session",
+            timeout=5,
+        )
+
+        assert result.is_error
+        assert "Timeout waiting for tool result after 5.0s" in result.content.detail
+
+    @pytest.mark.asyncio
+    async def test_restore_checkpoint_network_error_handling(self, agent_client):
+        """Should handle NetworkError in restore_checkpoint."""
+        agent_client.post_custom_event = AsyncMock(side_effect=NetworkError("Network timeout"))
+
+        result = await agent_client.restore_checkpoint(
+            tool_call_id="restore_id",
+            checkpoint_id="checkpoint_id",
+            session_id="test_session",
+            timeout=60,
+        )
+
+        assert result.is_error
+        assert "Network error during checkpoint restore" in result.content.detail
+        assert "Network timeout" in result.content.detail

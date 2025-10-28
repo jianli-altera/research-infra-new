@@ -94,6 +94,15 @@ DEFAULT_SPREADSHEET_TYPE = SPREADSHEET_TYPE_SPREADJS
 DEFAULT_USE_PROXY = True
 """Default setting for using session_api proxy URLs for agent communication."""
 
+DEFAULT_SANDBOX_TIMEOUT = 12 * 60 * 60  # 12 hours
+"""Default sandbox lifetime timeout in seconds (Modal sandbox timeout)."""
+
+DEFAULT_SANDBOX_CPU = 3
+"""Default CPU cores for sandbox (3 cores needed for browser)."""
+
+DEFAULT_SANDBOX_MEMORY = 2048
+"""Default memory in MB for sandbox."""
+
 # =============================================================================
 # Environment Variable Configuration
 # =============================================================================
@@ -108,15 +117,18 @@ ENV_FILE = ".env"
 # Internal Constants (used by SDK implementation)
 # =============================================================================
 
+
 # Status Enums
 class ExecutionStatus(str, Enum):
     """Execution status values for tool results."""
+
     SUCCESS = "SUCCESS"
     ERROR = "ERROR"
 
 
 class SessionStatus(str, Enum):
     """Session status values."""
+
     ACTIVE = "active"
     INACTIVE = "inactive"
     STARTING = "starting"

@@ -6437,7 +6437,7 @@ wheels = [
 
 [[package]]
 name = "sheet-env-sdk"
-version = "0.1.0"
+version = "0.1.2"
 source = { editable = "rl_env/envs/sheet_env" }
 dependencies = [
     { name = "aiofiles" },

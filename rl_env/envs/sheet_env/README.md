@@ -18,7 +18,7 @@ A standalone Python SDK for interacting with spreadsheet environments through mu
 ### From GitHub (Recommended)
 
 ```bash
-pip install git+https://github.com/lyfegame/research-infra.git#subdirectory=rl_env/envs/sheet_env/sheet_env_sdk
+pip install git+https://github.com/lyfegame/research-infra.git#subdirectory=rl_env/envs/sheet_env
 ```
 
 ### From Local Source
@@ -166,17 +166,24 @@ ALLOWED_BEARER_TOKEN = "iloveshortcutai"
 ### Custom Configuration
 
 ```python
-env = SpreadsheetEnv(
-    initial_file_path="data.xlsx",
-    session_id="custom-session-id",
-    timeout_seconds=60,
-    session_base_url="https://custom-session.example.com",
-    agent_base_url="https://custom-agent.example.com",
-    benchmark_base_url="https://custom-benchmark.example.com",
-    verification_base_url="https://custom-verification.example.com",
-    bearer_token="your-bearer-token",
+from sheet_env_sdk.config import Config
+
+# Method 1: Via Config object
+config = Config(
+    sandbox_timeout=24 * 60 * 60,  # 24 hours (default: 12 hours)
+    sandbox_cpu=4,                  # 4 CPU cores (default: 3)
+    sandbox_memory=4096,           # 4GB RAM (default: 2048 MB)
 )
+env = SpreadsheetEnv(initial_file_path="data.xlsx", config=config)
+
+# Method 2: Via environment variables
+# Set SHEET_ENV_SANDBOX_TIMEOUT=86400
+# Set SHEET_ENV_SANDBOX_CPU=4
+# Set SHEET_ENV_SANDBOX_MEMORY=4096
+env = SpreadsheetEnv(initial_file_path="data.xlsx")  # Auto-loads from env vars
 ```
+
+See [example_custom_sandbox_config.py](examples/example_custom_sandbox_config.py) for a complete example.
 
 ## Data Models
 

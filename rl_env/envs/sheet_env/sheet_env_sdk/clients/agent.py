@@ -3,13 +3,13 @@
 import asyncio
 import logging
 import time
-from typing import Any, Dict, Optional
+from typing import Any, Optional
 
 import httpx
 
 from sheet_env_sdk import constants
 from sheet_env_sdk.clients.base import BaseHTTPClient
-from sheet_env_sdk.exceptions import ExecutionError, NetworkError
+from sheet_env_sdk.exceptions import ExecutionError, NetworkError, TimeoutError
 from sheet_env_sdk.models import ClientToolResult, ToolCallContent
 
 logger = logging.getLogger(__name__)
@@ -70,12 +70,49 @@ class AgentClient(BaseHTTPClient):
 
             return result
 
-        except Exception as e:
+        except TimeoutError as e:
+            # Timeout errors from _get_tool_result
+            logger.error(f"Code execution timed out after {timeout}s for {tool_call_id}: {e}")
+            return ClientToolResult(
+                content=ToolCallContent(
+                    status="ERROR",
+                    detail=str(e),
+                    logs=[],
+                ),
+                artifact=None,
+            )
+
+        except ExecutionError as e:
+            # Other execution-specific errors from _get_tool_result
             logger.error(f"Code execution failed for {tool_call_id}: {e}")
             return ClientToolResult(
                 content=ToolCallContent(
                     status="ERROR",
                     detail=f"Code execution failed: {str(e)}",
+                    logs=[],
+                ),
+                artifact=None,
+            )
+
+        except NetworkError as e:
+            # Network-related errors (from post_custom_event or _get_tool_result)
+            logger.error(f"Network error during code execution for {tool_call_id}: {e}")
+            return ClientToolResult(
+                content=ToolCallContent(
+                    status="ERROR",
+                    detail=f"Network error during code execution: {str(e)}",
+                    logs=[],
+                ),
+                artifact=None,
+            )
+
+        except Exception as e:
+            # Unexpected errors
+            logger.error(f"Unexpected error during code execution for {tool_call_id}: {e}")
+            return ClientToolResult(
+                content=ToolCallContent(
+                    status="ERROR",
+                    detail=f"Unexpected error during code execution: {str(e)}",
                     logs=[],
                 ),
                 artifact=None,
@@ -124,12 +161,49 @@ class AgentClient(BaseHTTPClient):
 
             return result
 
-        except Exception as e:
-            logger.error(f"Checkpoint restore failed for {tool_call_id}: {e}")
+        except TimeoutError as e:
+            # Timeout errors from _get_tool_result
+            logger.error(f"Checkpoint restore timed out after {timeout}s for {tool_call_id}: {e}")
             return ClientToolResult(
                 content=ToolCallContent(
                     status="ERROR",
-                    detail=f"Checkpoint restore failed: {str(e)}",
+                    detail=str(e),
+                    logs=[],
+                ),
+                artifact=None,
+            )
+
+        except ExecutionError as e:
+            # Other execution-specific errors from _get_tool_result
+            logger.error(f"Checkpoint restore execution failed for {tool_call_id}: {e}")
+            return ClientToolResult(
+                content=ToolCallContent(
+                    status="ERROR",
+                    detail=f"Checkpoint restore execution failed: {str(e)}",
+                    logs=[],
+                ),
+                artifact=None,
+            )
+
+        except NetworkError as e:
+            # Network-related errors (from post_custom_event or _get_tool_result)
+            logger.error(f"Network error during checkpoint restore for {tool_call_id}: {e}")
+            return ClientToolResult(
+                content=ToolCallContent(
+                    status="ERROR",
+                    detail=f"Network error during checkpoint restore: {str(e)}",
+                    logs=[],
+                ),
+                artifact=None,
+            )
+
+        except Exception as e:
+            # Unexpected errors
+            logger.error(f"Unexpected error during checkpoint restore for {tool_call_id}: {e}")
+            return ClientToolResult(
+                content=ToolCallContent(
+                    status="ERROR",
+                    detail=f"Unexpected error during checkpoint restore: {str(e)}",
                     logs=[],
                 ),
                 artifact=None,
@@ -162,7 +236,7 @@ class AgentClient(BaseHTTPClient):
             elapsed = time.time() - start_time
 
             if elapsed >= timeout:
-                raise ExecutionError(
+                raise TimeoutError(
                     f"Timeout waiting for tool result after {elapsed:.1f}s. "
                     f"Consider making code execution smaller/faster or increasing timeout."
                 )
@@ -181,17 +255,14 @@ class AgentClient(BaseHTTPClient):
                 )
 
                 if response.is_success:
-                    logger.info(
-                        f"Tool result received for {tool_call_id} after {elapsed:.1f}s"
-                    )
+                    logger.info(f"Tool result received for {tool_call_id} after {elapsed:.1f}s")
                     data = response.json()
                     return ClientToolResult(**data)
 
                 elif response.status_code == constants.HTTP_STATUS_TIMEOUT:
                     # Server timeout, retry
                     logger.debug(
-                        f"Server timeout for {tool_call_id}, retrying... "
-                        f"(elapsed: {elapsed:.1f}s)"
+                        f"Server timeout for {tool_call_id}, retrying... (elapsed: {elapsed:.1f}s)"
                     )
 
                 else:
@@ -201,22 +272,17 @@ class AgentClient(BaseHTTPClient):
             except httpx.TimeoutException:
                 # HTTP client timeout, retry
                 logger.debug(
-                    f"HTTP timeout for {tool_call_id}, retrying... "
-                    f"(elapsed: {elapsed:.1f}s)"
+                    f"HTTP timeout for {tool_call_id}, retrying... (elapsed: {elapsed:.1f}s)"
                 )
 
             except httpx.HTTPStatusError as e:
                 # Non-408 HTTP error
                 logger.error(f"HTTP error getting tool result for {tool_call_id}: {e}")
-                raise NetworkError(
-                    f"Failed to get tool result: {e.response.status_code}"
-                ) from e
+                raise NetworkError(f"Failed to get tool result: {e.response.status_code}") from e
 
             except Exception as e:
                 logger.error(f"Unexpected error getting tool result for {tool_call_id}: {e}")
-                raise ExecutionError(
-                    f"Failed to get tool result: {str(e)}"
-                ) from e
+                raise ExecutionError(f"Failed to get tool result: {str(e)}") from e
 
             # Wait before next poll
             await asyncio.sleep(poll_interval)
@@ -225,8 +291,8 @@ class AgentClient(BaseHTTPClient):
         self,
         client_id: str,
         event_name: str,
-        event_data: Dict[str, Any],
-    ) -> Dict[str, Any]:
+        event_data: dict[str, Any],
+    ) -> dict[str, Any]:
         """Post a custom event to the agent.
 
         Args:
