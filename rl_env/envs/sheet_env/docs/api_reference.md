@@ -1,5 +1,10 @@
 # API Reference
 
+> 📍 **Part of:** Reference Documentation
+> **See also:** [User Guide](user_guide.md) | [Client APIs](clients/) | [Examples](../examples/clients/) | [INDEX](INDEX.md)
+
+---
+
 ## SpreadsheetEnv
 
 High-level environment combining all backend services.

@@ -1,5 +1,10 @@
 # User Guide
 
+> 📍 **Part of:** Guides
+> **See also:** [Quick Start](quickstart.md) | [API Reference](api_reference.md) | [Examples](../examples/clients/) | [INDEX](INDEX.md)
+
+---
+
 ## Overview
 
 The Sheet Environment SDK provides a Python interface for interacting with spreadsheet sessions through four backend services:
