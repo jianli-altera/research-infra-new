@@ -63,7 +63,6 @@ deploy_service "fairies" "training2" "fundamental-ocean/fundamental_ocean/analyz
 # Deploy cron jobs (shortcut workspace)
 echo -e "${BLUE}▸ Cron Jobs (shortcut/longdev)${NC}"
 deploy_service "shortcut" "longdev" "fundamental-ocean/fundamental_ocean/migration/modal_cron_jobs/modal_app.py" "Ocean Migration Crons"
-deploy_service "shortcut" "longdev" "fundamental-ocean/fundamental_ocean/validation/modal_app.py" "Ocean Validation Crons"
 
 echo ""
 echo -e "${GREEN}═══════════════════════════════════════════${NC}"
@@ -96,8 +95,7 @@ apps = [
     "verification-api",
     "external-benchmark-api",
     "ocean-kraken",
-    "fundamental-ocean-cron",
-    "fundamental-ocean-validation-cron"
+    "fundamental-ocean-cron"
 ]
 
 for app in apps:
