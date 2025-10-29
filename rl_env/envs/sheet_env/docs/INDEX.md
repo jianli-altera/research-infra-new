@@ -22,9 +22,10 @@
 - [examples/clients/verification/](../examples/clients/verification/) - Verification examples
 
 **Testing:**
-- [TESTING.md](TESTING.md) - How to test the SDK
-- [tests/unit/](../tests/unit/) - Unit tests
-- [tests/integration/](../tests/integration/) - Integration tests
+- [TESTING.md](TESTING.md) - How to test the SDK (quick start, coverage, CI/CD)
+- [TESTING_TODO.md](TESTING_TODO.md) - Future improvements (performance, chaos tests)
+- [tests/unit/](../tests/unit/) - Unit tests (124 tests, ~70% coverage)
+- [tests/integration/](../tests/integration/) - Integration tests (3 smoke tests)
 
 **Contributing:**
 - [Implementation Status](contributing/IMPLEMENTATION_STATUS.md) - Current status vs original goals

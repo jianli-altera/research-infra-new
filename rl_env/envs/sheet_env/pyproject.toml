@@ -20,6 +20,7 @@ dev = [
     "pytest>=7.0.0",
     "pytest-asyncio>=0.21.0",
     "pytest-cov>=4.0.0",
+    "pytest-timeout>=2.1.0",
     "respx>=0.20.0",
     "ruff>=0.1.0",
 ]
@@ -54,11 +55,16 @@ testpaths = ["tests"]
 python_files = ["test_*.py"]
 python_classes = ["Test*"]
 python_functions = ["test_*"]
+markers = [
+    "integration: tests that hit real Modal services (run manually, not in CI)",
+    "smoke: quick smoke tests with real services",
+]
 addopts = [
     "--strict-markers",
     "--tb=short",
     "--cov=sheet_env_sdk",
     "--cov-report=term-missing",
+    "-m", "not integration",  # Skip integration tests by default
 ]
 
 [tool.coverage.run]

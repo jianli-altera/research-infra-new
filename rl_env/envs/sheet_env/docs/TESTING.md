@@ -1,444 +1,286 @@
-# Testing Strategy
+# Testing Guide
 
-**Quick Links:** [Design](./DESIGN.md) | [Implementation Plan](./PLAN.md) | [Directory Structure](./STRUCTURE.md)
+Quick guide for running tests in the sheet_env SDK.
 
----
-
-## Two Types of Tests
-
-### 1. Unit Tests (Mock HTTP) - Run Always
-**Purpose:** Fast feedback, no dependencies
-**Tool:** `respx` to mock httpx calls
-**Run:** On every commit, in CI
-
-### 2. Integration Tests (Real Services) - Run Manually
-**Purpose:** Verify SDK works with actual APIs
-**Tool:** Real HTTP calls to your services
-**Run:** Manually before releases, not in CI
-
----
-
-## Unit Tests (Mocked)
-
-### What to Mock
-- All HTTP requests
-- No real sessions created
-- No real VMs spun up
-
-### Example
-```python
-# tests/test_clients.py
-import pytest
-import respx
-from httpx import Response
-from sheet_env_sdk import BenchmarkClient
-
-@respx.mock
-async def test_get_task():
-    """Test BenchmarkClient with mocked HTTP"""
-    respx.get("https://benchmark-api/tasks/task-123").mock(
-        return_value=Response(200, json={
-            "user_query": "Test task",
-            "initial_file": "test.xlsx",
-            "file_uploads": []
-        })
-    )
-
-    client = BenchmarkClient(base_url="https://benchmark-api", token="test")
-    task = await client.get_task("task-123")
-
-    assert task.user_query == "Test task"
-    # ✅ Fast (milliseconds)
-    # ✅ No real API call
-    # ✅ No auth needed
-```
-
-### Run Unit Tests
-```bash
-pytest tests/unit -v
-
-# Fast, should complete in < 5 seconds
-```
-
----
-
-## Integration Tests (Real Services)
-
-### What NOT to Mock
-- HTTP calls - use real endpoints
-- Sessions - create real sessions (and clean up!)
-- Authentication - use real tokens
-
-### Example
-```python
-# tests/integration/test_clients_integration.py
-import pytest
-import os
-
-@pytest.mark.integration  # Mark as integration test
-async def test_benchmark_client_real():
-    """Test BenchmarkClient against real API"""
-    # Load real config from env
-    benchmark_url = os.getenv("SHEET_ENV_BENCHMARK_URL")
-    token = os.getenv("SHEET_ENV_BEARER_TOKEN")
-
-    if not benchmark_url or not token:
-        pytest.skip("Integration test requires real credentials")
-
-    client = BenchmarkClient(base_url=benchmark_url, token=token)
-
-    # Use a known test task ID
-    task = await client.get_task("test-task-001")
-
-    assert task.user_query
-    assert task.initial_file
-    # ✅ Tests real API
-    # ✅ Catches API changes
-    # ✅ Validates auth works
-
-@pytest.mark.integration
-async def test_session_lifecycle_real():
-    """Test creating and deleting real session"""
-    session_url = os.getenv("SHEET_ENV_SESSION_URL")
-    token = os.getenv("SHEET_ENV_BEARER_TOKEN")
-
-    if not session_url or not token:
-        pytest.skip("Integration test requires real credentials")
-
-    client = SheetSessionClient(base_url=session_url, token=token)
-
-    session_id = f"test-integration-{uuid.uuid4().hex[:8]}"
-
-    try:
-        # Create real session
-        response = await client.create_session(
-            session_id=session_id,
-            spreadsheet_type="spreadjs",
-        )
-        assert response["session_id"] == session_id
-
-        # Get session
-        session = await client.get_session(session_id)
-        assert session is not None
-
-    finally:
-        # ALWAYS clean up
-        await client.delete_session(session_id)
-        await client.close()
-
-    # ✅ Tests real session creation
-    # ✅ Verifies VM allocation works
-    # ✅ Cleans up resources
-```
-
-### Run Integration Tests
-```bash
-# Set credentials first
-export SHEET_ENV_SESSION_URL="https://..."
-export SHEET_ENV_BEARER_TOKEN="..."
-
-# Run only integration tests
-pytest tests/integration -v -m integration
-
-# Slower, might take 30-60 seconds
-```
-
----
-
-## Test Directory Structure
+## Test Structure
 
 ```
 tests/
-├── unit/                           # Fast, mocked tests
-│   ├── test_config.py              # Config validation
-│   ├── test_exceptions.py          # Exception hierarchy
-│   ├── test_clients.py             # Mocked HTTP calls
-│   └── test_env.py                 # Environment lifecycle
+├── unit/              # Fast tests with mocked HTTP (124 tests)
+│   ├── base/          # Config, models
+│   ├── clients/       # All client classes
+│   └── sheet_env/     # Core SDK functionality
 │
-└── integration/                    # Slow, real API tests
-    ├── conftest.py                 # Shared fixtures for integration
-    ├── test_clients_integration.py # Real HTTP calls
-    ├── test_env_integration.py     # Full workflow with real services
-    └── README.md                   # How to run integration tests
+└── integration/       # Slow tests with real services (3 tests)
+    ├── conftest.py    # Integration test fixtures
+    ├── test_smoke.py  # Essential smoke tests
+    └── README.md      # Integration test docs
 ```
 
----
+## Quick Start
 
-## Configuration for pytest
+### Run Unit Tests (Fast, Always Do This)
+
+```bash
+cd rl_env/envs/sheet_env
+
+# Run all unit tests with coverage
+pytest tests/unit -v
+
+# See coverage report
+pytest tests/unit --cov=sheet_env_sdk --cov-report=html
+open htmlcov/index.html
+
+# Run specific test
+pytest tests/unit/clients/test_agent_client.py -v
+```
+
+**Result**: ~30 seconds, 124 tests, ~70% coverage
+
+### Run Integration Tests (Slow, Manual Only)
+
+```bash
+# 1. Set credentials
+export SHEET_ENV_BEARER_TOKEN="your-token"
+export TEST_TASK_ID="Test_0001"  # optional
+
+# 2. Run smoke tests
+pytest tests/integration -v -s -m integration
+
+# 3. Run specific smoke test
+pytest tests/integration/test_smoke.py::test_smoke_session_lifecycle -v -s
+```
+
+**Result**: ~5 minutes, 3 tests, verifies real Modal APIs work
+
+**Note**: Integration tests are NOT run in CI (slow, need credentials, cost money)
+
+## What's Tested
+
+### Unit Tests (124 tests) ✅
+
+**Coverage**: All client methods, workflows, error handling
+
+- Session lifecycle (create, poll, wait, delete)
+- Code execution (success, errors, timeouts, retries)
+- Checkpoint operations (get, restore)
+- Task fetching (get_task_definition, file URLs)
+- Verification (with bytes, with file)
+- Full workflows (from_task, setup, teardown)
+- Error handling (network, timeout, execution errors)
+- Configuration (env vars, validation)
+
+### Integration Tests (3 tests) ✅
+
+**Coverage**: Real API validation only (logic tested in unit tests)
+
+- **test_smoke_session_lifecycle**: Create, verify, delete real session
+- **test_smoke_code_execution**: Execute code, get checkpoint
+- **test_smoke_task_workflow**: Fetch task, create env, setup
+
+**Philosophy**: Unit tests cover logic, integration tests just verify reality matches mocks
+
+## CI/CD
+
+### What Runs Automatically
+
+✅ **On every PR**: Unit tests only (fast, no credentials needed)
+✅ **Coverage tracking**: Uploaded to Codecov
+✅ **Multiple Python versions**: 3.9, 3.10, 3.11
+
+### What Runs Manually
+
+❌ **Integration tests**: Run manually before releases
+❌ **Performance tests**: Not implemented (add if needed)
+
+## Test Configuration
 
 ### pyproject.toml
+
 ```toml
 [tool.pytest.ini_options]
-asyncio_mode = "auto"
-testpaths = ["tests"]
 markers = [
-    "integration: tests that hit real services (run manually)",
+    "integration: tests that hit real services",
+    "smoke: quick smoke tests",
 ]
-
-# By default, skip integration tests
-addopts = "-v -m 'not integration'"
+addopts = [
+    "-m", "not integration",  # Skip integration by default
+    "--cov=sheet_env_sdk",
+    "--cov-report=term-missing",
+]
 ```
 
-### Why This Works
+### Running Options
+
 ```bash
-# Default: runs only unit tests (fast)
+# Default: unit tests only
 pytest
 
-# Explicit: run integration tests
+# Include integration tests
+pytest -m ""
+
+# Only integration tests
 pytest -m integration
 
-# Run everything
-pytest -m ""
+# Only smoke tests
+pytest -m smoke
+
+# Verbose with output
+pytest -v -s
+
+# Stop on first failure
+pytest -x
+
+# Run in parallel (if installed pytest-xdist)
+pytest -n auto
 ```
 
----
+## Coverage Goals
 
-## CI/CD Strategy
+**Current**: ~70% (124 unit tests)
+**Target**: 70%+ (good enough for internal SDK)
 
-### GitHub Actions (Basic)
-```yaml
-# .github/workflows/test.yml
-name: Tests
+**Coverage by module**:
+- `clients/`: ~80% (excellent)
+- `v0/`: ~70% (good)
+- `config.py`: ~75% (good)
+- `models.py`: ~65% (acceptable)
 
-on: [push, pull_request]
+**Not covered** (by design):
+- Exception `__repr__` methods
+- Type checking blocks (`if TYPE_CHECKING:`)
+- Unreachable code paths
 
-jobs:
-  unit-tests:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v3
-      - uses: actions/setup-python@v4
-        with:
-          python-version: "3.11"
+## When to Run Tests
 
-      - name: Install dependencies
-        run: |
-          pip install -e ".[dev]"
-
-      - name: Run unit tests
-        run: |
-          pytest tests/unit -v
-          # Fast, no secrets needed
+### Before Committing
+```bash
+pytest tests/unit -v  # Fast, always run
 ```
 
-### Integration Tests - Manual Only
-**Don't run in CI because:**
-- ❌ Slow (30-60 seconds)
-- ❌ Requires real credentials (security risk)
-- ❌ Creates real resources (costs money)
-- ❌ Can be flaky (network issues, service availability)
+### Before Creating PR
+```bash
+pytest tests/unit --cov=sheet_env_sdk  # Check coverage
+```
 
-**When to run:**
-- ✅ Before releases
-- ✅ After major changes to client code
-- ✅ When API contracts change
-- ✅ Manually on your machine
+### Before Release
+```bash
+# 1. Run unit tests
+pytest tests/unit -v
 
----
+# 2. Run integration tests
+export SHEET_ENV_BEARER_TOKEN="..."
+pytest tests/integration -v -s -m integration
+
+# 3. Verify coverage
+pytest tests/unit --cov=sheet_env_sdk --cov-report=html
+```
+
+## Troubleshooting
+
+### Integration Tests Fail
+
+**Problem**: `Integration tests require SHEET_ENV_BEARER_TOKEN`
+**Solution**: Set the environment variable
+```bash
+export SHEET_ENV_BEARER_TOKEN="your-token"
+```
+
+**Problem**: Test times out
+**Solution**: Increase timeout or check Modal services
+```bash
+pytest tests/integration -v --timeout=300  # 5 min timeout
+```
+
+**Problem**: Session not cleaned up
+**Solution**: Tests have `finally` blocks, but verify manually:
+```bash
+# Check for leftover sessions with "test-integration-" prefix
+```
+
+### Unit Tests Fail
+
+**Problem**: `ModuleNotFoundError: No module named 'sheet_env_sdk'`
+**Solution**: Install in editable mode
+```bash
+cd rl_env/envs/sheet_env
+pip install -e ".[dev]"
+```
+
+**Problem**: Tests pass locally but fail in CI
+**Solution**: Check Python version, dependencies
+```bash
+python --version  # Should be 3.9+
+pip list | grep pytest
+```
+
+## Adding New Tests
+
+### Adding Unit Test
+
+```python
+# tests/unit/clients/test_my_feature.py
+import pytest
+import respx
+from httpx import Response
+
+@pytest.mark.asyncio
+@respx.mock
+async def test_my_feature():
+    """Test description."""
+    # Mock HTTP response
+    respx.get("https://test.com/api").mock(
+        return_value=Response(200, json={"status": "ok"})
+    )
+
+    # Test code
+    result = await client.my_method()
+    assert result["status"] == "ok"
+```
+
+### Adding Integration Test
+
+```python
+# tests/integration/test_my_feature.py
+import pytest
+
+@pytest.mark.integration
+@pytest.mark.timeout(120)
+async def test_my_feature(spreadsheet_env):
+    """Test description."""
+    await spreadsheet_env.setup()
+    # Test code
+    # Cleanup happens automatically via fixture
+```
 
 ## Best Practices
 
-### 1. Always Clean Up in Integration Tests
-```python
-@pytest.mark.integration
-async def test_session():
-    session_id = f"test-{uuid.uuid4().hex[:8]}"
-    client = SheetSessionClient(...)
+✅ **Do**:
+- Run unit tests before committing
+- Use descriptive test names
+- Test both success and error paths
+- Use fixtures for common setup
+- Clean up resources in integration tests
 
-    try:
-        # Test code here
-        await client.create_session(session_id, ...)
+❌ **Don't**:
+- Commit integration tests without cleanup
+- Hard-code credentials in tests
+- Write integration tests for logic (use unit tests)
+- Run integration tests in CI (too slow)
+- Skip writing tests for new features
 
-    finally:
-        # ALWAYS clean up, even if test fails
-        await client.delete_session(session_id)
-        await client.close()
-```
+## Questions?
 
-### 2. Use Test-Specific Resource Names
-```python
-# Good: clearly a test resource
-session_id = f"test-integration-{uuid.uuid4().hex[:8]}"
-
-# Bad: might be confused with real resource
-session_id = f"session-{uuid.uuid4().hex[:8]}"
-```
-
-### 3. Skip If Credentials Missing
-```python
-@pytest.mark.integration
-async def test_real_api():
-    if not os.getenv("SHEET_ENV_BEARER_TOKEN"):
-        pytest.skip("Integration test requires credentials")
-
-    # Test code
-```
-
-### 4. Use Timeouts
-```python
-@pytest.mark.integration
-@pytest.mark.timeout(120)  # 2 minute timeout
-async def test_long_operation():
-    # Test code
-```
-
-### 5. Don't Commit Credentials
-```bash
-# tests/integration/.env.example
-SHEET_ENV_SESSION_URL=https://...
-SHEET_ENV_BEARER_TOKEN=your-token-here
-
-# tests/integration/.env (gitignored)
-SHEET_ENV_SESSION_URL=https://actual-url
-SHEET_ENV_BEARER_TOKEN=actual-token
-```
+- **How do I see coverage?** `pytest tests/unit --cov=sheet_env_sdk --cov-report=html`
+- **Why skip integration tests in CI?** Slow, need credentials, cost money
+- **How often to run integration tests?** Before releases or major changes
+- **What's a good coverage %?** 70%+ is excellent for an internal SDK
+- **Should I add more tests?** Only if finding bugs or adding features
 
 ---
 
-## Shared Fixtures for Integration Tests
-
-### tests/integration/conftest.py
-```python
-import pytest
-import os
-from sheet_env_sdk import Config, SheetSessionClient, BenchmarkClient
-
-@pytest.fixture(scope="session")
-def integration_config():
-    """Load config from env vars for integration tests"""
-    return Config(
-        session_url=os.getenv("SHEET_ENV_SESSION_URL", ""),
-        agent_url=os.getenv("SHEET_ENV_AGENT_URL", ""),
-        benchmark_url=os.getenv("SHEET_ENV_BENCHMARK_URL", ""),
-        verification_url=os.getenv("SHEET_ENV_VERIFICATION_URL", ""),
-        bearer_token=os.getenv("SHEET_ENV_BEARER_TOKEN", ""),
-    )
-
-@pytest.fixture
-async def benchmark_client(integration_config):
-    """Real BenchmarkClient for integration tests"""
-    if not integration_config.bearer_token:
-        pytest.skip("Integration test requires credentials")
-
-    client = BenchmarkClient(
-        base_url=integration_config.benchmark_url,
-        token=integration_config.bearer_token,
-    )
-    yield client
-    await client.close()
-
-@pytest.fixture
-async def session_client(integration_config):
-    """Real SheetSessionClient for integration tests"""
-    if not integration_config.bearer_token:
-        pytest.skip("Integration test requires credentials")
-
-    client = SheetSessionClient(
-        base_url=integration_config.session_url,
-        token=integration_config.bearer_token,
-    )
-    yield client
-    await client.close()
-```
-
----
-
-## Test Coverage Goals
-
-### Unit Tests
-- **Target:** 60-70% code coverage
-- **Focus:** Critical paths, error handling, edge cases
-- **Don't need:** 100% coverage, every branch
-
-### Integration Tests
-- **Target:** 5-10 key workflows
-- **Focus:** Happy path with real services
-- **Don't need:** Every edge case (unit tests cover that)
-
-### Key Workflows to Integration Test
-1. ✅ Fetch task from benchmark
-2. ✅ Create and delete session
-3. ✅ Execute code in session
-4. ✅ Verify output file
-5. ✅ Full workflow: task → session → execute → verify
-
----
-
-## Running Tests - Quick Reference
-
-```bash
-# Unit tests (fast, always run these)
-pytest tests/unit -v
-
-# Integration tests (slow, run before release)
-export SHEET_ENV_BEARER_TOKEN=...
-pytest tests/integration -v -m integration
-
-# All tests
-pytest -m ""
-
-# With coverage
-pytest tests/unit --cov=sheet_env_sdk --cov-report=html
-
-# Single test file
-pytest tests/unit/test_clients.py -v
-
-# Single test function
-pytest tests/unit/test_clients.py::test_benchmark_client -v
-```
-
----
-
-## Integration Test README
-
-### tests/integration/README.md
-```markdown
-# Integration Tests
-
-These tests hit real services and require credentials.
-
-## Setup
-
-1. Copy `.env.example` to `.env`
-2. Fill in real credentials
-3. Load env vars: `source .env` or use direnv
-
-## Run
-
-```bash
-pytest tests/integration -v -m integration
-```
-
-## Important
-
-- These tests create real resources
-- Always clean up (use try/finally)
-- Don't run in CI
-- Run manually before releases
-```
-
----
-
-## Summary
-
-| Aspect | Unit Tests | Integration Tests |
-|--------|-----------|-------------------|
-| **HTTP** | Mocked with respx | Real calls |
-| **Speed** | Fast (< 5s) | Slow (30-60s) |
-| **Run When** | Every commit, CI | Manually, before release |
-| **Credentials** | Not needed | Required |
-| **Resources** | None created | Real sessions/VMs |
-| **Coverage** | 60-70% | Key workflows |
-| **Flakiness** | Very stable | Can be flaky |
-| **Purpose** | Fast feedback | Verify real APIs |
-
----
-
-## Bottom Line
-
-**Unit tests** = Your safety net for daily development (mocked, fast)
-**Integration tests** = Your confidence check before release (real, slow)
-
-**Ratio:** 80% unit tests, 20% integration tests
-
-**Philosophy:** Test logic with mocks, test integration manually.
+**Summary**:
+- Unit tests (124) = Fast, always run, cover logic
+- Integration tests (3) = Slow, manual, verify APIs
+- Coverage ~70% = Good enough
+- CI/CD = Automated unit tests only
