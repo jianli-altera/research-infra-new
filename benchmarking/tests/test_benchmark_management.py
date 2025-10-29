@@ -490,8 +490,6 @@ def test_small_benchmark(base_url):
     passed = sum(1 for v in validation_results if v["passed"])
     print(f"Validations passed: {passed}/{len(validation_results)}")
 
-    return run_id, validation_results
-
 
 if __name__ == "__main__":
     test_small_benchmark(
