@@ -45,10 +45,22 @@ async def list_benchmark_runs(
         # Calculate offset from page number
         offset = (page - 1) * page_size
 
+        # Convert status string to enum if provided
+        status_enum = None
+        if status:
+            try:
+                from fundamental_ocean.models import BenchmarkRunStatus
+                status_enum = BenchmarkRunStatus(status)
+            except ValueError:
+                return JSONResponse(
+                    status_code=400,
+                    content={"error": f"Invalid status value: {status}"},
+                )
+
         with Ocean() as ocean:
             # Query benchmark runs using Ocean SDK with filtering at database level
             runs = ocean.benchmark_runs.list(
-                status=status,
+                status=status_enum,
                 created_by=created_by,
                 agent_server_url=agent_server_url,
                 limit=page_size + 1,  # Get one extra to check has_more

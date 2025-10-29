@@ -147,7 +147,10 @@ def test_v1_api_consistency_with_legacy_and_ocean(base_url, completed_type1_benc
 
     # Verify task counts (execution summary)
     legacy_total = legacy_data.get("total_tasks")
-    v1_total = v1_data.get("total_executions")
+
+    # v1 API stores task_runs as dict, count keys
+    v1_task_runs = v1_data.get("task_runs", {})
+    v1_total = len(v1_task_runs) if v1_task_runs else 0
 
     print(f"   Legacy total tasks: {legacy_total}")
     print(f"   v1 total executions: {v1_total}")
@@ -178,10 +181,6 @@ def test_v1_api_consistency_with_legacy_and_ocean(base_url, completed_type1_benc
     print("   ✅ v1 API returns same data as Ocean SDK")
 
 
-# TODO(AlteraEpsilon): Fix CSV export to include task run data rows
-# Currently the CSV export only returns headers but no data rows
-# The issue is likely in how task_runs data is being iterated in _generate_csv_response
-@pytest.mark.skip(reason="CSV export needs to be fixed to include data rows")
 def test_v1_csv_export(base_url, completed_type1_benchmark):
     """
     Test CSV export functionality of v1 API.
@@ -224,14 +223,14 @@ def test_v1_csv_export(base_url, completed_type1_benchmark):
 
     assert len(lines) >= 1, "CSV should have at least header row"
 
-    # Verify header
+    # Verify header - updated to match new CSV format
     header = lines[0]
     expected_columns = [
         "benchmark_run_id",
         "task_id",
-        "status",
+        "task_repeat_count",
         "execution_id",
-        "trial_number",
+        "status",
     ]
 
     for col in expected_columns:

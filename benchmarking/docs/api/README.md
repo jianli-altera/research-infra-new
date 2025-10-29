@@ -14,7 +14,7 @@ RESTful API endpoints for managing benchmark runs. Data sourced from Ocean SDK.
 **GET /v1/benchmark-runs/{benchmarkRunId}**
 - Get detailed run information
 - Query param: `format` (json or csv)
-- Returns: Full run details or CSV download
+- Returns: Full run details or CSV download with execution status per execution_id
 
 ## REST Conventions
 
@@ -85,9 +85,20 @@ curl http://localhost:8000/v1/benchmark-runs?status=running
 # Get JSON details
 curl http://localhost:8000/v1/benchmark-runs/benchmark_20250905_173344_986a1a5c
 
-# Download as CSV
+# Download as CSV (includes execution-level status data)
 curl http://localhost:8000/v1/benchmark-runs/benchmark_20250905_173344_986a1a5c?format=csv -o benchmark.csv
 ```
+
+**CSV Format:**
+The CSV contains execution-level data with these columns:
+- `benchmark_run_id` - The benchmark run identifier
+- `task_id` - Task identifier (extracted from execution_id when possible)
+- `task_repeat_count` - Number of times task is repeated (empty for execution rows)
+- `execution_id` - Unique execution identifier
+- `status` - Execution status (e.g., "completed", "agent_running", "failed")
+- `created_at` - Benchmark run creation timestamp
+- `updated_at` - Benchmark run last update timestamp
+- `agent_commit_id` - Git commit ID of the agent used
 
 **Response (JSON):**
 ```json
