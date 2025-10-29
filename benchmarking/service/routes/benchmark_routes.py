@@ -1697,18 +1697,22 @@ async def start_benchmark(
     )
 
     # Dual-write to ocean_benchmark_runs for migration to Ocean data lake
+    # Run in background to avoid blocking the response
+    import asyncio
     from benchmarking.service.helpers.dual_write import write_to_ocean_benchmark_runs
 
-    await write_to_ocean_benchmark_runs(
-        run_id=request_id,
-        benchmark_type="shortcut",
-        task_runs=tests_to_run,
-        agent_server_url=request.target_url,
-        api_url=None,  # Not available in legacy StartBenchmarkRequest
-        agent_commit_id=request.agent_commit_id,
-        description=request.pr_link if request.pr_link else None,
-        metadata=run_metadata,
-        num_verification_runs=request.num_verification_runs,
+    asyncio.create_task(
+        write_to_ocean_benchmark_runs(
+            run_id=request_id,
+            benchmark_type="shortcut",
+            task_runs=tests_to_run,
+            agent_server_url=request.target_url,
+            api_url=None,  # Not available in legacy StartBenchmarkRequest
+            agent_commit_id=request.agent_commit_id,
+            description=request.pr_link if request.pr_link else None,
+            metadata=run_metadata,
+            num_verification_runs=request.num_verification_runs,
+        )
     )
 
     # Build appropriate response message

@@ -1,6 +1,7 @@
 import logging
 import os
 import shutil
+from datetime import datetime, timezone
 from typing import Optional
 
 import modal
@@ -58,24 +59,42 @@ async def run_verification_impl(
             )
         verification_type = determine_verification_type(task_definition.tags)
 
+    # Fetch execution data once if execution_id is provided, before verification
+    # This avoids multiple Ocean connections to fetch the same data
+    benchmark_run_id = None
+    if execution_id:
+        with Ocean() as ocean:
+            execution = ocean.executions.get(execution_id=execution_id)
+            if not execution:
+                raise ValueError(f"Execution not found for execution_id: {execution_id}")
+            benchmark_run_id = execution.benchmark_run_id
+            if not benchmark_run_id:
+                error_message = f"Benchmark run not found for execution_id: {execution_id}"
+                # Record VERIFICATION_FAILED in execution metadata since we can't update benchmark run status
+                try:
+                    updated_metadata = execution.metadata or {}
+                    updated_metadata["error"] = error_message
+                    updated_metadata["status"] = ExecutionStatus.VERIFICATION_FAILED
+                    updated_metadata["error_timestamp"] = datetime.now(timezone.utc).isoformat()
+                    ocean.executions.update(
+                        execution_id=execution_id,
+                        metadata=updated_metadata,
+                    )
+                    logger.info(f"Stored VERIFICATION_FAILED in execution metadata for {execution_id}")
+                except Exception as e:
+                    logger.warning(f"Failed to update execution metadata: {e}")
+                raise ValueError(error_message)
+
     result = await programmatic_verification(
         execution_id=execution_id,
         agent_output_files=agent_output_files,
         task_definition=task_definition,
         verification_type=verification_type,
+        benchmark_run_id=benchmark_run_id,  # Pass pre-fetched value
     )
 
     # Save to database if execution_id is provided
     if execution_id:
-        # Retrieve execution details to get benchmark_run_id
-        benchmark_run_id = None
-        with Ocean() as ocean:
-            execution = ocean.executions.get(execution_id=execution_id)
-            benchmark_run_id = execution.benchmark_run_id
-            if not benchmark_run_id:
-                raise ValueError(
-                    f"Benchmark run not found for execution_id: {execution_id}"
-                )
 
         print(f"🔵 Saving to database for execution ID: {execution_id}")
         await save_programmatic_verification(result, task_definition, execution_id)
@@ -153,6 +172,7 @@ async def run_verification_impl(
             logging.error(f"Failed to generate AI summary: {e}")
 
         # Update execution metadata with details and share link
+        # Consolidate with earlier Ocean context by moving metadata update logic
         with Ocean() as ocean:
             execution = ocean.executions.get(execution_id=execution_id)
             if not execution:
@@ -179,24 +199,8 @@ async def programmatic_verification(
     agent_output_files: list[str],
     task_definition: Task,
     verification_type: VerificationType,
+    benchmark_run_id: Optional[str] = None,  # Required when execution_id is provided (validated by caller)
 ) -> VerificationResponse:
-    benchmark_run_id = None
-    if execution_id:
-        with Ocean() as ocean:
-            execution = ocean.executions.get(execution_id=execution_id)
-            benchmark_run_id = execution.benchmark_run_id
-            if not benchmark_run_id:
-                error_message = (
-                    f"Benchmark run not found for execution_id: {execution_id}"
-                )
-                update_benchmark_status(
-                    benchmark_run_id=benchmark_run_id,
-                    execution_id=execution_id,
-                    status=ExecutionStatus.VERIFICATION_FAILED,
-                    error_message=error_message,
-                )
-                raise ValueError(error_message)
-
     if not task_definition.reference_data_files or not agent_output_files:
         error_message = (
             "Golden file and output file are required for programmatic verification"

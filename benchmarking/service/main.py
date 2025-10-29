@@ -581,6 +581,7 @@ async def run_shortcut_impl(
     # Stage 2: Check if we need to run validation
     golden_results = []  # Initialize outside the if block for later use
     if task_definition.golden_file:
+        # Fetch task definition once before loop to avoid redundant Ocean connections
         task_def = None
         with Ocean() as ocean:
             task_def = ocean.tasks.get(task_id=task_definition.original_task_id)
@@ -608,17 +609,11 @@ async def run_shortcut_impl(
             )
 
             # Create tasks for parallel execution using Modal's spawn
+            # Reuse task_def fetched above - no need to refetch in loop
             for trial_number in range(task_definition.num_verification_runs):
                 print(
                     f"🔵 Spawning verification {trial_number + 1}/{task_definition.num_verification_runs}..."
                 )
-                task_def = None
-                with Ocean() as ocean:
-                    task_def = ocean.tasks.get(task_id=task_definition.original_task_id)
-                    if not task_def:
-                        logging.error(
-                            f"Task not found: {task_definition.original_task_id}"
-                        )
 
                 # Use spawn for non-blocking parallel execution
                 handle = modal.Function.from_name(

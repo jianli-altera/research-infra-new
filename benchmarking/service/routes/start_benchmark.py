@@ -44,18 +44,46 @@ async def execute_benchmark_run(
     print(f"Extracted username: {username}")
 
     # Process each selected test with repeat count
+    # Split Ocean operations to avoid holding connection during Modal spawns
     spawned = []
     failed = []
     spawned_functions = []
+    tasks_cache = {}  # Cache fetched tasks
 
-    for task_id, task_run in tasks_to_run.items():
-        task = None
+    # Phase 1: Fetch all tasks in a single Ocean context
+    try:
         with Ocean() as ocean:
-            task = ocean.tasks.get(task_id=task_id)
-            if not task:
-                logger.error(f"No task found in Ocean for task_id={task_id}")
-                continue
+            for task_id, task_run in tasks_to_run.items():
+                try:
+                    task = ocean.tasks.get(task_id=task_id)
+                    if not task:
+                        logger.error(f"No task found in Ocean for task_id={task_id}")
+                        failed.append({"task_id": task_id, "error": "Task not found in Ocean"})
+                        continue
+                    tasks_cache[task_id] = task
+                except Exception as e:
+                    logger.error(f"Failed to fetch task {task_id} from Ocean: {e}")
+                    failed.append({"task_id": task_id, "error": f"Ocean query failed: {str(e)}"})
+                    continue
+    except Exception as e:
+        logger.error(f"Ocean database error fetching tasks: {e}")
+        return JSONResponse(
+            status_code=500,
+            content={
+                "error": f"Database error fetching tasks: {str(e)}",
+                "benchmark_run_id": benchmark_run_id,
+                "spawned": spawned,
+                "failed": failed,
+            },
+        )
 
+    # Phase 2: Spawn Modal functions (no Ocean context held)
+    for task_id, task_run in tasks_to_run.items():
+        if task_id not in tasks_cache:
+            continue  # Skip if task fetch failed
+
+        task = tasks_cache[task_id]
+        # Properly nested loop - spawn trials for THIS task
         for trial_number in range(task_run.task_repeat_count):
             try:
                 function_call = modal.Function.from_name(
@@ -74,6 +102,7 @@ async def execute_benchmark_run(
             except Exception as e:
                 failed.append({"task_id": task_id, "error": str(e)})
 
+    # Phase 3: Create benchmark run in a new Ocean context
     # Prepare metadata with username and spawned function IDs
     run_metadata = {"tasks": list(tasks_to_run.keys())}
     if username:
@@ -84,26 +113,38 @@ async def execute_benchmark_run(
     if request.trigger_analysis:
         run_metadata["trigger_analysis"] = True
 
-    with Ocean() as ocean:
-        benchmark_run = BenchmarkRun(
-            benchmark_run_id=benchmark_run_id,
-            task_runs=tasks_to_run,
-            agent_server_url=request.agent_server_url,
-            api_url=request.api_url,
-            description=request.description,
-        )
-        created_benchmark_run = ocean.benchmark_runs.create(benchmark_run)
-        if not created_benchmark_run:
-            logger.error(f"Failed to create benchmark run: {benchmark_run}")
-            return JSONResponse(
-                status_code=500,
-                content={
-                    "error": "Failed to create benchmark run in database",
-                    "benchmark_run_id": benchmark_run_id,
-                    "spawned": spawned,
-                    "failed": failed,
-                },
+    try:
+        with Ocean() as ocean:
+            benchmark_run = BenchmarkRun(
+                benchmark_run_id=benchmark_run_id,
+                task_runs=tasks_to_run,
+                agent_server_url=request.agent_server_url,
+                api_url=request.api_url,
+                description=request.description,
             )
+            created_benchmark_run = ocean.benchmark_runs.create(benchmark_run)
+            if not created_benchmark_run:
+                logger.error(f"Failed to create benchmark run: {benchmark_run}")
+                return JSONResponse(
+                    status_code=500,
+                    content={
+                        "error": "Failed to create benchmark run in database",
+                        "benchmark_run_id": benchmark_run_id,
+                        "spawned": spawned,
+                        "failed": failed,
+                    },
+                )
+    except Exception as e:
+        logger.error(f"Ocean database error creating benchmark run: {e}")
+        return JSONResponse(
+            status_code=500,
+            content={
+                "error": f"Database error creating benchmark run: {str(e)}",
+                "benchmark_run_id": benchmark_run_id,
+                "spawned": spawned,
+                "failed": failed,
+            },
+        )
 
     return JSONResponse(
         content={
