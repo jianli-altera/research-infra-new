@@ -27,6 +27,7 @@
 - [tests/integration/](../tests/integration/) - Integration tests
 
 **Contributing:**
+- [Implementation Status](contributing/IMPLEMENTATION_STATUS.md) - Current status vs original goals
 - [Design Decisions](contributing/design-decisions/) - Why we built it this way
   - [Pragmatic Redesign](contributing/design-decisions/pragmatic-redesign.md)
   - [Design](contributing/design-decisions/design.md)
