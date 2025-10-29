@@ -6,11 +6,11 @@
  */
 
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from '@/components/ui/resizable';
+import { useBenchmarkAgentServerUrls, useBenchmarkCreators } from '@/hooks/useBenchmarkApi';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { BenchmarkDetailPane } from './BenchmarkDetailPane';
 import { BenchmarkTree } from './BenchmarkTree';
-import type { AgentServerUrlsResponse, CreatorsResponse } from './benchmark-types';
 
 interface TreeViewLayoutProps {
   apiUrl: string;
@@ -22,36 +22,33 @@ export function TreeViewLayout({ apiUrl }: TreeViewLayoutProps) {
   const [selectedBenchmarkRunId, setSelectedBenchmarkRunId] = useState<string | null>(null);
   const [selectedTaskId, setSelectedTaskId] = useState<string | null>(null);
   const [selectedExecutionId, setSelectedExecutionId] = useState<string | null>(null);
-  const [refreshTrigger, setRefreshTrigger] = useState(0);
-  const [loadingRunId, setLoadingRunId] = useState<string | null>(null);
-  const [creators, setCreators] = useState<string[]>([]);
   const [searchTerm, setSearchTerm] = useState<string>('');
   const [isDropdownOpen, setIsDropdownOpen] = useState(false);
-  const [agentServerUrls, setAgentServerUrls] = useState<string[]>([]);
   const [agentServerUrlSearchTerm, setAgentServerUrlSearchTerm] = useState<string>('');
   const [isAgentServerUrlDropdownOpen, setIsAgentServerUrlDropdownOpen] = useState(false);
 
-  // Initialize selectedCreator from URL query parameter
+  // Initialize filters from URL query parameters
   const [selectedCreator, setSelectedCreator] = useState<string>(
     searchParams.get('created_by') || ''
   );
-
-  // Initialize selectedAgentServerUrl from URL query parameter
   const [selectedAgentServerUrl, setSelectedAgentServerUrl] = useState<string>(
     searchParams.get('agent_server_url') || ''
   );
 
-  // Sync selectedCreator with URL changes
+  // Sync state with URL changes (e.g., browser back/forward navigation)
   useEffect(() => {
     const createdByParam = searchParams.get('created_by') || '';
     setSelectedCreator(createdByParam);
   }, [searchParams]);
 
-  // Sync selectedAgentServerUrl with URL changes
   useEffect(() => {
     const agentServerUrlParam = searchParams.get('agent_server_url') || '';
     setSelectedAgentServerUrl(agentServerUrlParam);
   }, [searchParams]);
+
+  // SWR hooks replace all the manual fetching
+  const { creators } = useBenchmarkCreators(apiUrl);
+  const { agentServerUrls } = useBenchmarkAgentServerUrls(apiUrl);
 
   // Update URL when selectedCreator changes
   const handleCreatorChange = (creator: string) => {
@@ -86,44 +83,14 @@ export function TreeViewLayout({ apiUrl }: TreeViewLayoutProps) {
   };
 
   // Filter creators based on search term
-  const filteredCreators = creators.filter((creator) =>
+  const filteredCreators = creators.filter((creator: string) =>
     creator.toLowerCase().includes(searchTerm.toLowerCase())
   );
 
   // Filter agent server URLs based on search term
-  const filteredAgentServerUrls = agentServerUrls.filter((url) =>
+  const filteredAgentServerUrls = agentServerUrls.filter((url: string) =>
     url.toLowerCase().includes(agentServerUrlSearchTerm.toLowerCase())
   );
-
-  // Fetch creators list
-  useEffect(() => {
-    const fetchCreators = async () => {
-      try {
-        const response = await fetch(`${apiUrl}/v1/benchmark-runs/creators`);
-        const data: CreatorsResponse = await response.json();
-        setCreators(data.creators);
-      } catch (error) {
-        console.error('Failed to fetch creators:', error);
-      }
-    };
-
-    fetchCreators();
-  }, [apiUrl]);
-
-  // Fetch agent server URLs list
-  useEffect(() => {
-    const fetchAgentServerUrls = async () => {
-      try {
-        const response = await fetch(`${apiUrl}/v1/benchmark-runs/agent-server-urls`);
-        const data: AgentServerUrlsResponse = await response.json();
-        setAgentServerUrls(data.agent_server_urls);
-      } catch (error) {
-        console.error('Failed to fetch agent server URLs:', error);
-      }
-    };
-
-    fetchAgentServerUrls();
-  }, [apiUrl]);
 
   return (
     <div className="h-full w-full">
@@ -143,7 +110,11 @@ export function TreeViewLayout({ apiUrl }: TreeViewLayoutProps) {
                       onChange={(e) => setSearchTerm(e.target.value)}
                       onFocus={() => setIsDropdownOpen(true)}
                       placeholder={selectedCreator || 'Creator: All'}
-                      className="w-full rounded border border-gray-300 px-2 py-1 text-xs focus:border-blue-500 focus:ring-1 focus:ring-blue-500 focus:outline-none"
+                      className={`w-full rounded border border-gray-300 px-2 py-1 text-xs focus:border-blue-500 focus:ring-1 focus:ring-blue-500 focus:outline-none ${
+                        selectedCreator
+                          ? 'text-gray-900 placeholder:text-gray-900'
+                          : 'placeholder:text-gray-500'
+                      }`}
                     />
                     {isDropdownOpen && (
                       <>
@@ -165,7 +136,7 @@ export function TreeViewLayout({ apiUrl }: TreeViewLayoutProps) {
                           </div>
                           {/* Filtered creator options */}
                           {filteredCreators.length > 0 ? (
-                            filteredCreators.map((creator) => (
+                            filteredCreators.map((creator: string) => (
                               <div
                                 key={creator}
                                 onClick={() => handleCreatorChange(creator)}
@@ -196,7 +167,11 @@ export function TreeViewLayout({ apiUrl }: TreeViewLayoutProps) {
                       onChange={(e) => setAgentServerUrlSearchTerm(e.target.value)}
                       onFocus={() => setIsAgentServerUrlDropdownOpen(true)}
                       placeholder={selectedAgentServerUrl || 'Agent Server: All'}
-                      className="w-full rounded border border-gray-300 px-2 py-1 text-xs focus:border-blue-500 focus:ring-1 focus:ring-blue-500 focus:outline-none"
+                      className={`w-full rounded border border-gray-300 px-2 py-1 text-xs focus:border-blue-500 focus:ring-1 focus:ring-blue-500 focus:outline-none ${
+                        selectedAgentServerUrl
+                          ? 'text-gray-900 placeholder:text-gray-900'
+                          : 'placeholder:text-gray-500'
+                      }`}
                     />
                     {isAgentServerUrlDropdownOpen && (
                       <>
@@ -218,7 +193,7 @@ export function TreeViewLayout({ apiUrl }: TreeViewLayoutProps) {
                           </div>
                           {/* Filtered agent server URL options */}
                           {filteredAgentServerUrls.length > 0 ? (
-                            filteredAgentServerUrls.map((url) => (
+                            filteredAgentServerUrls.map((url: string) => (
                               <div
                                 key={url}
                                 onClick={() => handleAgentServerUrlChange(url)}
@@ -251,8 +226,6 @@ export function TreeViewLayout({ apiUrl }: TreeViewLayoutProps) {
                 selectedBenchmarkRunId={selectedBenchmarkRunId}
                 selectedTaskId={selectedTaskId}
                 selectedExecutionId={selectedExecutionId}
-                refreshTrigger={refreshTrigger}
-                loadingRunId={loadingRunId}
                 createdByFilter={selectedCreator}
                 agentServerUrlFilter={selectedAgentServerUrl}
                 onSelectBenchmarkRun={(runId) => {
@@ -285,10 +258,6 @@ export function TreeViewLayout({ apiUrl }: TreeViewLayoutProps) {
               benchmarkRunId={selectedBenchmarkRunId}
               taskId={selectedTaskId}
               executionId={selectedExecutionId}
-              onDataFetched={() => setRefreshTrigger((prev) => prev + 1)}
-              onLoadingChange={(loading) => {
-                setLoadingRunId(loading ? selectedBenchmarkRunId : null);
-              }}
             />
           </div>
         </ResizablePanel>

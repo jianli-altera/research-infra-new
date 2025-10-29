@@ -7,8 +7,9 @@
  */
 
 import { FastTooltip } from '@/components/ui/FastTooltip';
+import { useBenchmarkRun } from '@/hooks/useBenchmarkApi';
 import { ChevronDown, ChevronRight, Loader2 } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 
 interface BenchmarkRunDetail {
   benchmark_run_id: string;
@@ -32,58 +33,18 @@ interface BenchmarkDetailPaneProps {
   benchmarkRunId: string | null;
   taskId: string | null;
   executionId: string | null;
-  onDataFetched?: () => void;
-  onLoadingChange?: (loading: boolean) => void;
 }
 
 export function BenchmarkDetailPane({
   apiUrl,
   benchmarkRunId,
   taskId,
-  executionId,
-  onDataFetched,
-  onLoadingChange
+  executionId
 }: BenchmarkDetailPaneProps) {
-  const [runDetail, setRunDetail] = useState<BenchmarkRunDetail | null>(null);
-  const [loading, setLoading] = useState(false);
   const [isMetadataExpanded, setIsMetadataExpanded] = useState(false);
 
-  useEffect(() => {
-    if (!benchmarkRunId) {
-      setRunDetail(null);
-      if (onLoadingChange) {
-        onLoadingChange(false);
-      }
-      return;
-    }
-
-    const fetchRunDetail = async () => {
-      try {
-        setLoading(true);
-        if (onLoadingChange) {
-          onLoadingChange(true);
-        }
-        const response = await fetch(`${apiUrl}/v1/benchmark-runs/${benchmarkRunId}`);
-        const data = await response.json();
-        setRunDetail(data);
-        // Notify parent that data was fetched
-        if (onDataFetched) {
-          onDataFetched();
-        }
-      } catch (error) {
-        console.error('Failed to fetch run details:', error);
-        setRunDetail(null);
-      } finally {
-        setLoading(false);
-        if (onLoadingChange) {
-          onLoadingChange(false);
-        }
-      }
-    };
-
-    fetchRunDetail();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [apiUrl, benchmarkRunId]);
+  // SWR hook - automatically cached and shared with BenchmarkTree
+  const { run: runDetail, isLoading: loading } = useBenchmarkRun(apiUrl, benchmarkRunId);
 
   if (!benchmarkRunId) {
     return (
@@ -236,8 +197,8 @@ export function BenchmarkDetailPane({
 
   // Show benchmark run details
   // Calculate the sum of all execution statuses in execution_summary
-  const accountedExecutions = Object.values(runDetail.execution_summary).reduce(
-    (sum: number, count: number) => sum + (count || 0),
+  const accountedExecutions = Object.values(runDetail.execution_summary).reduce<number>(
+    (sum, count) => sum + (typeof count === 'number' ? count : 0),
     0
   );
 

@@ -1,4 +1,5 @@
 import { Navbar } from '@/components/Navbar';
+import { SWRProvider } from '@/components/providers/SWRProvider';
 import { AuthProvider } from '@/lib/auth/AuthProvider';
 import { Metadata } from 'next';
 import './globals.css';
@@ -12,12 +13,14 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   return (
     <html lang="en">
       <body>
-        <AuthProvider>
-          <div className="flex h-screen flex-col">
-            <Navbar />
-            <div className="flex-1 overflow-hidden">{children}</div>
-          </div>
-        </AuthProvider>
+        <SWRProvider>
+          <AuthProvider>
+            <div className="flex h-screen flex-col">
+              <Navbar />
+              <div className="flex-1 overflow-hidden">{children}</div>
+            </div>
+          </AuthProvider>
+        </SWRProvider>
       </body>
     </html>
   );

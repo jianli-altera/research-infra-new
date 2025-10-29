@@ -170,6 +170,9 @@ Thumbs.db
 ehthumbs.db
 Desktop.ini
 
+# Node.js
+node_modules/
+
 # Modal specific
 .modal_token_id
 .modal_token_secret
