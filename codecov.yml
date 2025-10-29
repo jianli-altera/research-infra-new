@@ -1,0 +1,20 @@
+# Codecov configuration
+# Documentation: https://docs.codecov.com/docs/codecov-yaml
+
+coverage:
+  status:
+    # Project coverage: overall coverage of the entire project
+    project:
+      default:
+        target: auto  # Compare against previous commit
+        threshold: 5%  # Allow 5% coverage decrease
+    # Patch coverage: coverage of only the changed lines in the PR
+    patch:
+      default:
+        target: auto
+
+# Configure PR comments
+comment:
+  layout: "reach, diff, flags, files"  # Sections to include in the comment
+  behavior: default  # Post a new comment for each commit
+  require_changes: false  # Post comment even if coverage hasn't changed
