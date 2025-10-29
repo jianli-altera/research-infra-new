@@ -96,6 +96,7 @@ def test_execution_data(unique_id):
             result = ocean.executions.create(execution)
     """
     from fundamental_ocean.models import AgentTrace
+    from langchain_core.messages import HumanMessage
 
     return {
         "benchmark_run_id": f"benchmark_20250101_120000_{unique_id}",
@@ -103,7 +104,7 @@ def test_execution_data(unique_id):
         "agent_trace": AgentTrace(
             agent_name="test_agent",
             trace_id=f"trace_{unique_id}",
-            message_history=[{"role": "user", "content": "Test message"}],
+            message_history=[HumanMessage(content="Test message")],
             model="gpt-4",
         ),
     }

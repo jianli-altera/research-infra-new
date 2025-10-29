@@ -68,12 +68,24 @@ class BenchmarkAnalytics:
             message_stats["messages_per_trace"].append(num_messages)
 
             for msg in messages:
+                # Messages are LangChain BaseMessage instances (validated by AgentTrace.message_history)
+                # LangChain messages use 'type' field: 'system', 'human', 'ai', 'tool'
+                # Map to traditional role names for analytics
+                msg_type = msg.type
+                role_map = {
+                    "system": "system",
+                    "human": "user",
+                    "ai": "assistant",
+                    "tool": "tool"
+                }
+                role = role_map.get(msg_type, msg_type)
+                content = msg.content
+                tool_calls = getattr(msg, 'tool_calls', None)
+
                 # Count message roles
-                role = msg.get("role", "unknown")
                 message_stats["message_role_distribution"][role] += 1
 
                 # Analyze content length
-                content = msg.get("content", "")
                 if isinstance(content, str):
                     message_stats["message_lengths"].append(len(content))
                 elif isinstance(content, list):
@@ -82,9 +94,11 @@ class BenchmarkAnalytics:
                     message_stats["message_lengths"].append(total_length)
 
                 # Check for tool calls
-                if "tool_calls" in msg:
-                    for tool_call in msg.get("tool_calls", []):
-                        tool_name = tool_call.get("function", {}).get("name", "unknown")
+                # In LangChain AIMessage, tool_calls is a list of dicts with 'name', 'args', 'id' keys
+                if tool_calls:
+                    for tool_call in tool_calls:
+                        # tool_call is a dict like: {'name': 'func', 'args': {...}, 'id': '...', 'type': 'tool_call'}
+                        tool_name = tool_call.get("name", "unknown") if isinstance(tool_call, dict) else getattr(tool_call, "name", "unknown")
                         message_stats["tool_calls"][tool_name] += 1
 
         # Calculate averages
@@ -547,8 +561,17 @@ class BenchmarkAnalytics:
                 :3
             ]  # Show first 3 messages
             for i, msg in enumerate(messages):
-                role = msg.get("role", "unknown")
-                content = msg.get("content", "")
+                # Messages are LangChain BaseMessage instances
+                msg_type = msg.type
+                role_map = {
+                    "system": "system",
+                    "human": "user",
+                    "ai": "assistant",
+                    "tool": "tool"
+                }
+                role = role_map.get(msg_type, msg_type)
+                content = msg.content
+
                 if isinstance(content, str):
                     preview = content[:200] + "..." if len(content) > 200 else content
                     preview = preview.replace("\n", " ")

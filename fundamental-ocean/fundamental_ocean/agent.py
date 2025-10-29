@@ -76,7 +76,7 @@ with Ocean() as ocean:
 
 **AgentTrace**:
 - agent_name, model, trace_id
-- message_history (List[Dict] - full conversation)
+- message_history (List[BaseMessage] - full conversation with structured messages)
 - tools, langgraph_trace
 
 **VerificationResult**:

@@ -387,26 +387,12 @@ def parse_ocean_objects(data: Any) -> Any:
         Parsed data (dict, list, or string representation)
     """
     try:
-        if hasattr(data, '__dict__'):
-            if hasattr(data, 'to_dict'):
-                return data.to_dict()
-            elif hasattr(data, 'dict'):
-                return data.dict()
-            else:
-                # Try to convert to dict manually
-                parsed_data = {}
-                for key, value in data.__dict__.items():
-                    if not key.startswith('_'):
-                        if hasattr(value, '__dict__'):
-                            parsed_data[key] = parse_ocean_objects(value)
-                        else:
-                            parsed_data[key] = str(value)
-                return parsed_data
-        
+        if hasattr(data, 'model_dump'):
+            # Pydantic v2 model
+            return data.model_dump()
         elif isinstance(data, (dict, list)):
             # It's already a dict or list
             return data
-        
         else:
             # Fallback to string representation
             return str(data)

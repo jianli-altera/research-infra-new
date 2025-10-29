@@ -1,8 +1,16 @@
+import json
 from datetime import datetime
 from enum import Enum
-from typing import Any
+from typing import Any, Literal, Union
 
-from pydantic import BaseModel, Field, field_serializer, field_validator
+from langchain_core.messages import (
+    AIMessage,
+    BaseMessage,
+    HumanMessage,
+    SystemMessage,
+    ToolMessage,
+)
+from pydantic import BaseModel, Field, field_serializer, field_validator, model_validator
 
 # ============================================================================
 # DAO Models
@@ -56,13 +64,43 @@ class BenchmarkRunStatus(str, Enum):
     TIMEOUT = "timeout"  # Run timed out
 
 
+# ============================================================================
+# Message Models - Using LangChain Core Messages
+# ============================================================================
+
+# We use LangChain's standard message types instead of custom implementations.
+# This provides better compatibility with LangChain agents and tools.
+# LangChain messages support:
+# - SystemMessage: for system prompts and instructions
+# - HumanMessage: for user/human input (maps to "user" role)
+# - AIMessage: for assistant/AI responses with optional tool_calls
+# - ToolMessage: for tool execution results with tool_call_id
+
 class AgentTrace(OceanModel):
     agent_name: str  # verifier, shortcut, longcut
     trace_id: str | None = None  # Reference to the parent trace
-    message_history: list[dict[str, Any]]
+    message_history: list[BaseMessage]  # List of LangChain message objects
     langgraph_trace: Any | None = None
     tools: list[dict[str, Any]] | None = None
     model: str
+
+    @field_serializer("message_history")
+    def serialize_message_history(self, value: list[Any]) -> list[dict[str, Any]]:
+        """Serialize LangChain messages to dict format for database storage.
+
+        Uses LangChain's native serialization format with 'type' field.
+        """
+        serialized = []
+        for msg in value:
+            if isinstance(msg, BaseMessage):
+                # Use LangChain's native serialization
+                serialized.append(msg.model_dump(exclude_none=True))
+            elif isinstance(msg, dict):
+                serialized.append(msg)
+            else:
+                # This shouldn't happen due to validator, but handle gracefully
+                serialized.append({})
+        return serialized
 
 
 class VerificationResult(OceanModel):

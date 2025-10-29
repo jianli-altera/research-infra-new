@@ -13,6 +13,8 @@ test_verifier_trace_with_all_fields: Validates all verifier trace fields are pre
 uv run pytest fundamental_ocean/tests/test_verifier_trace_persistence.py -v -s
 """
 
+from langchain_core.messages import SystemMessage, HumanMessage, AIMessage
+
 from fundamental_ocean.models import AgentTrace, BenchmarkExecution, VerificationResult
 
 
@@ -30,9 +32,9 @@ class TestVerifierTracePersistence:
             agent_name="verifier",
             trace_id=f"verifier_trace_{unique_id}",
             message_history=[
-                {"role": "system", "content": "You are a verifier"},
-                {"role": "user", "content": "Verify this result"},
-                {"role": "assistant", "content": "The result is correct"},
+                SystemMessage(content="You are a verifier"),
+                HumanMessage(content="Verify this result"),
+                AIMessage(content="The result is correct"),
             ],
             model="claude-sonnet-4-20250514",
         )
@@ -64,7 +66,8 @@ class TestVerifierTracePersistence:
         assert verification.verifier_trace.trace_id == f"verifier_trace_{unique_id}"
         assert verification.verifier_trace.model == "claude-sonnet-4-20250514"
         assert len(verification.verifier_trace.message_history) == 3
-        assert verification.verifier_trace.message_history[0]["role"] == "system"
+        # LangChain messages use .type instead of .role
+        assert verification.verifier_trace.message_history[0].type == "system"
 
     def test_verifier_trace_is_retrieved(
         self, ocean, test_execution_data, unique_id, cleanup_execution
@@ -84,7 +87,7 @@ class TestVerifierTracePersistence:
                 verifier_trace=AgentTrace(
                     agent_name="verifier",
                     trace_id=f"ver_trace_{unique_id}",
-                    message_history=[{"role": "user", "content": "Test"}],
+                    message_history=[HumanMessage(content="Test")],
                     model="gpt-4",
                 ),
             )
@@ -116,7 +119,7 @@ class TestVerifierTracePersistence:
                 verifier_trace=AgentTrace(
                     agent_name="verifier_1",
                     trace_id=f"ver_1_{unique_id}",
-                    message_history=[{"role": "user", "content": "Verify 1"}],
+                    message_history=[HumanMessage(content="Verify 1")],
                     model="claude-sonnet-4",
                 ),
             ),
@@ -131,7 +134,7 @@ class TestVerifierTracePersistence:
                 verifier_trace=AgentTrace(
                     agent_name="verifier_2",
                     trace_id=f"ver_2_{unique_id}",
-                    message_history=[{"role": "user", "content": "Verify 2"}],
+                    message_history=[HumanMessage(content="Verify 2")],
                     model="gpt-4",
                 ),
             ),
@@ -195,7 +198,7 @@ class TestVerifierTracePersistence:
                 verifier_trace=AgentTrace(
                     agent_name="verifier",
                     trace_id=f"timing_verifier_{unique_id}",
-                    message_history=[{"role": "user", "content": "Test"}],
+                    message_history=[HumanMessage(content="Test")],
                     model="gpt-4",
                 ),
             )
@@ -234,19 +237,12 @@ class TestVerifierTracePersistence:
             agent_name="comprehensive_verifier",
             trace_id=f"comprehensive_{unique_id}",
             message_history=[
-                {"role": "system", "content": "System prompt"},
-                {"role": "user", "content": "User message"},
-                {
-                    "role": "assistant",
-                    "content": "Assistant response",
-                    "tool_calls": [
-                        {
-                            "id": "call_1",
-                            "type": "function",
-                            "function": {"name": "verify"},
-                        }
-                    ],
-                },
+                SystemMessage(content="System prompt"),
+                HumanMessage(content="User message"),
+                AIMessage(
+                    content="Assistant response",
+                    tool_calls=[{"name": "verify", "args": {}, "id": "call_1"}],
+                ),
             ],
             tools=[
                 {
@@ -286,7 +282,8 @@ class TestVerifierTracePersistence:
         assert v.verifier_trace.trace_id == f"comprehensive_{unique_id}"
         assert v.verifier_trace.model == "claude-sonnet-4-20250514"
         assert len(v.verifier_trace.message_history) == 3
-        assert v.verifier_trace.message_history[2]["tool_calls"][0]["id"] == "call_1"
+        # Tool calls are dicts in LangChain - use dict access
+        assert v.verifier_trace.message_history[2].tool_calls[0]["id"] == "call_1"
         assert v.verifier_trace.tools is not None
         tool_names = [tool["name"] for tool in v.verifier_trace.tools]
         assert "verify" in tool_names

@@ -27,30 +27,20 @@ class TestAgentTraceJSONFields:
         self, ocean, test_execution_data, unique_id, cleanup_execution
     ):
         """Test that message_history (list of dicts) is properly stored and retrieved."""
-        # Create execution with complex message_history
+        # Create execution with complex message_history using LangChain format
+        from langchain_core.messages import SystemMessage, HumanMessage, AIMessage, ToolMessage
+
         complex_messages = [
-            {"role": "system", "content": "You are a helpful assistant"},
-            {
-                "role": "user",
-                "content": "Write a Python function",
-                "metadata": {"timestamp": "2025-01-01T00:00:00Z"},
-            },
-            {
-                "role": "assistant",
-                "content": "Here's a function:\ndef foo():\n    return 42",
-                "tool_calls": [
-                    {
-                        "id": "call_123",
-                        "type": "function",
-                        "function": {"name": "execute_code", "arguments": "{}"},
-                    }
-                ],
-            },
-            {
-                "role": "tool",
-                "tool_call_id": "call_123",
-                "content": "Execution successful",
-            },
+            SystemMessage(content="You are a helpful assistant"),
+            HumanMessage(
+                content="Write a Python function",
+                additional_kwargs={"metadata": {"timestamp": "2025-01-01T00:00:00Z"}},
+            ),
+            AIMessage(
+                content="Here's a function:\ndef foo():\n    return 42",
+                tool_calls=[{"name": "execute_code", "args": {}, "id": "call_123"}],
+            ),
+            ToolMessage(content="Execution successful", tool_call_id="call_123"),
         ]
 
         test_execution_data["agent_trace"] = AgentTrace(
@@ -73,15 +63,18 @@ class TestAgentTraceJSONFields:
         assert len(fetched.agent_trace.message_history) == 4
 
         # Verify structure is preserved
-        assert fetched.agent_trace.message_history[0]["role"] == "system"
+        # LangChain messages use .type instead of .role
+        assert fetched.agent_trace.message_history[0].type == "system"
+        # Metadata is stored in additional_kwargs
         assert (
-            fetched.agent_trace.message_history[1]["metadata"]["timestamp"]
+            fetched.agent_trace.message_history[1].additional_kwargs["metadata"]["timestamp"]
             == "2025-01-01T00:00:00Z"
         )
+        # Tool calls are dicts, not objects - use dict access
         assert (
-            fetched.agent_trace.message_history[2]["tool_calls"][0]["id"] == "call_123"
+            fetched.agent_trace.message_history[2].tool_calls[0]["id"] == "call_123"
         )
-        assert fetched.agent_trace.message_history[3]["tool_call_id"] == "call_123"
+        assert fetched.agent_trace.message_history[3].tool_call_id == "call_123"
 
     def test_tools_dict_serialization(
         self, ocean, test_execution_data, unique_id, cleanup_execution
@@ -305,14 +298,15 @@ class TestEdgeCases:
         self, ocean, test_execution_data, unique_id, cleanup_execution
     ):
         """Test that unicode and special characters are handled correctly."""
+        from langchain_core.messages import HumanMessage, AIMessage
+
         special_messages = [
-            {"role": "user", "content": "Hello 世界 🌍"},
-            {"role": "assistant", "content": "Привет мир! 你好世界! مرحبا بالعالم"},
-            {
-                "role": "user",
-                "content": "Special chars: \n\t\r\\\"'\\\\",
-                "code": 'def foo():\n    return "bar\\n"',
-            },
+            HumanMessage(content="Hello 世界 🌍"),
+            AIMessage(content="Привет мир! 你好世界! مرحبا بالعالم"),
+            HumanMessage(
+                content="Special chars: \n\t\r\\\"'\\\\",
+                additional_kwargs={"code": 'def foo():\n    return "bar\\n"'},
+            ),
         ]
 
         test_execution_data["agent_trace"] = AgentTrace(
@@ -334,9 +328,9 @@ class TestEdgeCases:
         # Retrieve and verify
         fetched = ocean.executions.get(created_id)
         assert fetched is not None
-        assert fetched.agent_trace.message_history[0]["content"] == "Hello 世界 🌍"
+        assert fetched.agent_trace.message_history[0].content == "Hello 世界 🌍"
         assert (
-            fetched.agent_trace.message_history[1]["content"]
+            fetched.agent_trace.message_history[1].content
             == "Привет мир! 你好世界! مرحبا بالعالم"
         )
         assert fetched.metadata["emoji"] == "🎉🚀💻"
@@ -455,37 +449,28 @@ class TestComplexRealWorldScenarios:
         self, ocean, test_execution_data, unique_id, cleanup_execution
     ):
         """Test a realistic full agent conversation with all fields populated."""
+        from langchain_core.messages import SystemMessage, HumanMessage, AIMessage, ToolMessage
+        import json
+
         # Simulate a realistic agent trace from a coding session
         message_history = [
-            {"role": "system", "content": "You are a coding assistant."},
-            {
-                "role": "user",
-                "content": "Create a function to calculate fibonacci numbers",
-            },
-            {
-                "role": "assistant",
-                "content": "I'll create a fibonacci function for you.",
-                "tool_calls": [
+            SystemMessage(content="You are a coding assistant."),
+            HumanMessage(content="Create a function to calculate fibonacci numbers"),
+            AIMessage(
+                content="I'll create a fibonacci function for you.",
+                tool_calls=[
                     {
+                        "name": "write_file",
+                        "args": json.loads('{"file_path": "fib.py", "contents": "def fib(n):\\n    if n <= 1:\\n        return n\\n    return fib(n-1) + fib(n-2)"}'),
                         "id": "call_abc123",
-                        "type": "function",
-                        "function": {
-                            "name": "write_file",
-                            "arguments": '{"file_path": "fib.py", "contents": "def fib(n):\\n    if n <= 1:\\n        return n\\n    return fib(n-1) + fib(n-2)"}',
-                        },
                     }
                 ],
-            },
-            {
-                "role": "tool",
-                "tool_call_id": "call_abc123",
-                "name": "write_file",
-                "content": '{"success": true, "file_path": "fib.py"}',
-            },
-            {
-                "role": "assistant",
-                "content": "I've created the fibonacci function in fib.py",
-            },
+            ),
+            ToolMessage(
+                content='{"success": true, "file_path": "fib.py"}',
+                tool_call_id="call_abc123",
+            ),
+            AIMessage(content="I've created the fibonacci function in fib.py"),
         ]
 
         tools = [
@@ -536,8 +521,9 @@ class TestComplexRealWorldScenarios:
         # Verify agent_trace
         assert fetched.agent_trace.agent_name == "coding_agent"
         assert len(fetched.agent_trace.message_history) == 5
+        # Tool calls are dicts in LangChain - use dict access
         assert (
-            fetched.agent_trace.message_history[2]["tool_calls"][0]["function"]["name"]
+            fetched.agent_trace.message_history[2].tool_calls[0]["name"]
             == "write_file"
         )
         tool_names = [tool["name"] for tool in fetched.agent_trace.tools]
