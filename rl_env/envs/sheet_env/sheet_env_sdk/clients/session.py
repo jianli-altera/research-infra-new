@@ -160,6 +160,9 @@ class SheetSessionClient(BaseHTTPClient):
         deadline = start_time + timeout_seconds
         attempt = 0
 
+        # Calculate how many attempts to wait before logging progress (~30 seconds)
+        progress_log_interval = max(1, int(30.0 / poll_interval))
+
         logger.info(
             f"Waiting for session {session_id} to become ready "
             f"(timeout: {timeout_seconds}s, poll_interval: {poll_interval}s)"
@@ -170,10 +173,18 @@ class SheetSessionClient(BaseHTTPClient):
             elapsed = time.time() - start_time
             remaining = deadline - time.time()
 
-            logger.debug(
-                f"Session readiness check attempt {attempt} "
-                f"(elapsed: {elapsed:.1f}s, remaining: {remaining:.1f}s)"
-            )
+            # Log progress every ~30 seconds to avoid log spam
+            if attempt % progress_log_interval == 0:
+                progress_pct = (elapsed / timeout_seconds * 100) if timeout_seconds > 0 else 0
+                logger.info(
+                    f"Still waiting for session {session_id}: {elapsed:.1f}s elapsed "
+                    f"({progress_pct:.1f}% of {timeout_seconds}s timeout), attempt #{attempt}"
+                )
+            else:
+                logger.debug(
+                    f"Session readiness check attempt {attempt} "
+                    f"(elapsed: {elapsed:.1f}s, remaining: {remaining:.1f}s)"
+                )
 
             try:
                 session = await self.get_session(session_id)
@@ -188,7 +199,7 @@ class SheetSessionClient(BaseHTTPClient):
                     )
                     return True
 
-                # Log current state
+                # Log current state at debug level
                 logger.debug(
                     f"Session not ready - status: {session.status}, alive: {session.is_alive}, "
                     f"vm_id: {session.vm_id}. Retrying in {poll_interval}s..."

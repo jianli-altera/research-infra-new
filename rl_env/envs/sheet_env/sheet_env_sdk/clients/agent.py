@@ -270,11 +270,25 @@ class AgentClient(BaseHTTPClient):
         poll_interval = constants.DEFAULT_POLL_INTERVAL
         request_timeout = constants.DEFAULT_POLL_REQUEST_TIMEOUT
         start_time = time.time()
+        poll_count = 0
+
+        # Calculate how many polls to wait before logging progress (~30 seconds)
+        progress_log_interval = max(1, int(30.0 / poll_interval))
 
         while True:
             elapsed = time.time() - start_time
+            poll_count += 1
+
+            # Log progress every ~30 seconds to avoid log spam
+            if poll_count % progress_log_interval == 0:
+                progress_pct = (elapsed / timeout * 100) if timeout > 0 else 0
+                logger.info(
+                    f"Still waiting for {tool_call_id}: {elapsed:.1f}s elapsed "
+                    f"({progress_pct:.1f}% of {timeout}s timeout), poll #{poll_count}"
+                )
 
             if elapsed >= timeout:
+                logger.error(f"Timeout waiting for {tool_call_id} after {elapsed:.1f}s ({poll_count} polls)")
                 raise TimeoutError(
                     f"Timeout waiting for tool result after {elapsed:.1f}s. "
                     f"Consider making code execution smaller/faster or increasing timeout."
@@ -294,14 +308,14 @@ class AgentClient(BaseHTTPClient):
                 )
 
                 if response.is_success:
-                    logger.info(f"Tool result received for {tool_call_id} after {elapsed:.1f}s")
+                    logger.info(f"Tool result received for {tool_call_id} after {elapsed:.1f}s ({poll_count} polls)")
                     data = response.json()
                     return ClientToolResult(**data)
 
                 elif response.status_code == constants.HTTP_STATUS_TIMEOUT:
                     # Server timeout, retry
                     logger.debug(
-                        f"Server timeout for {tool_call_id}, retrying... (elapsed: {elapsed:.1f}s)"
+                        f"Server timeout for {tool_call_id}, retrying... (elapsed: {elapsed:.1f}s, poll #{poll_count})"
                     )
 
                 else:
@@ -311,7 +325,7 @@ class AgentClient(BaseHTTPClient):
             except httpx.TimeoutException:
                 # HTTP client timeout, retry
                 logger.debug(
-                    f"HTTP timeout for {tool_call_id}, retrying... (elapsed: {elapsed:.1f}s)"
+                    f"HTTP timeout for {tool_call_id}, retrying... (elapsed: {elapsed:.1f}s, poll #{poll_count})"
                 )
 
             except httpx.HTTPStatusError as e:
