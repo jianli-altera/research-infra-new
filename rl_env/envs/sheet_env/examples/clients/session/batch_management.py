@@ -5,12 +5,13 @@ This example demonstrates how to create and manage multiple sessions concurrentl
 """
 
 import asyncio
+from getpass import getuser
 
 from sheet_env_sdk.clients.session import SheetSessionClient
 
 # Configuration - modify these to use different services
 SESSION_BASE_URL = "https://fairies-training2--spreadsheet-session-api-session-api.modal.run"
-BEARER_TOKEN = "iloveshortcutai"
+BEARER_TOKEN = getuser()
 SPREADSHEET_TYPE = "spreadjs"
 NUM_SESSIONS = 5
 SESSION_PREFIX = "batch-session"

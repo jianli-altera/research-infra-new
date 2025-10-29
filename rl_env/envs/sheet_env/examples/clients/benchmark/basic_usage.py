@@ -5,12 +5,13 @@ This example demonstrates how to fetch task definitions and access task files.
 """
 
 import asyncio
+from getpass import getuser
 
 from sheet_env_sdk.clients.benchmark import BenchmarkClient
 
 # Configuration - modify these to use different services
 BENCHMARK_BASE_URL = "https://shortcut-longdev--benchmark-service-benchmark-api.modal.run"
-BEARER_TOKEN = "iloveshortcutai"
+BEARER_TOKEN = getuser()
 TASK_ID = "Task_3"
 
 

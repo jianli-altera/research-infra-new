@@ -390,7 +390,7 @@ Deployment Script (local)
 **Current Usage (will change):**
 ```python
 # Three environments exist (consolidating to 2)
-from rl_env.envs.sheet_env import SpreadsheetEnv  # PRIMARY (after cleanup)
+from sheet_env import SpreadsheetEnv  # PRIMARY (after cleanup)
 from rl_env.envs.spreadsheet_env import SpreadsheetEnv  # Legacy
 from rl_env.envs.orchestrator_env import ...  # Legacy
 
@@ -401,7 +401,7 @@ result = env.step(action)
 
 **Future Usage (after cleanup):**
 ```python
-from rl_env.envs.sheet_env import SpreadsheetEnv
+from sheet_env import SpreadsheetEnv
 from rl_env.config import settings
 from rl_env.exceptions import RetryableError
 

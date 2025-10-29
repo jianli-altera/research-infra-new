@@ -5,12 +5,13 @@ This example demonstrates how to fetch multiple task definitions in parallel.
 """
 
 import asyncio
+from getpass import getuser
 
 from sheet_env_sdk.clients.benchmark import BenchmarkClient
 
 # Configuration - modify these to use different services
 BENCHMARK_BASE_URL = "https://shortcut-longdev--benchmark-service-benchmark-api.modal.run"
-BEARER_TOKEN = "iloveshortcutai"
+BEARER_TOKEN = getuser()
 TASK_ID_START = 1
 TASK_ID_END = 10
 

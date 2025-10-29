@@ -5,6 +5,7 @@ This example demonstrates how to load a task file into a session.
 """
 
 import asyncio
+from getpass import getuser
 
 from sheet_env_sdk.clients.benchmark import BenchmarkClient
 from sheet_env_sdk.clients.session import SheetSessionClient
@@ -12,7 +13,7 @@ from sheet_env_sdk.clients.session import SheetSessionClient
 # Configuration - modify these to use different services
 BENCHMARK_BASE_URL = "https://shortcut-longdev--benchmark-service-benchmark-api.modal.run"
 SESSION_BASE_URL = "https://fairies-training2--spreadsheet-session-api-session-api.modal.run"
-BEARER_TOKEN = "iloveshortcutai"
+BEARER_TOKEN = getuser()
 TASK_ID = "Task_3"
 SESSION_ID = "task-001-session"
 SPREADSHEET_TYPE = "spreadjs"

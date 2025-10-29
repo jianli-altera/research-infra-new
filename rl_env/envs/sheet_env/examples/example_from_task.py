@@ -7,7 +7,7 @@ import asyncio
 import logging
 from pathlib import Path
 
-from rl_env.envs.sheet_env.sheet_env_client import SpreadsheetEnv
+from sheet_env_sdk.v0 import SpreadsheetEnv
 
 # Configure logging
 logging.basicConfig(
@@ -27,8 +27,8 @@ async def main():
     # Create environment from task
     env, task_def = await SpreadsheetEnv.from_task(task_id)
 
-    print(f"Task: {task_def['user_query']}")
-    print(f"Initial file: {task_def['initial_file']}")
+    print(f"Task: {task_def.user_query}")
+    print(f"Initial file: {task_def.initial_file}")
 
     # Setup session
     success = await env.setup(timeout_seconds=120, vm_id=PINNED_VM_ID)
@@ -44,7 +44,7 @@ async def main():
     """
 
     result = await env.execute_code(code)
-    print(f"Execution status: {result['content']['status']}")
+    print(f"Execution status: {result.content.status}")
 
     # Get checkpoint (output file)
     if env.tool_call_sequence:

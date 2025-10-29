@@ -20,7 +20,8 @@ All examples are fully functional Python scripts. Each example has configuration
 ```python
 # Configuration - modify these to use different services
 BASE_URL = "https://..."
-BEARER_TOKEN = "iloveshortcutai"
+from getpass import getuser
+BEARER_TOKEN = getuser()
 TASK_ID = "task-001"
 ```
 
@@ -117,7 +118,8 @@ SESSION_BASE_URL = "https://fairies-training2--spreadsheet-session-api-session-a
 AGENT_BASE_URL = "https://fairies-training2--agent-proxy-agent-proxy-api.modal.run"
 BENCHMARK_BASE_URL = "https://shortcut-longdev--benchmark-service-benchmark-api.modal.run"
 VERIFICATION_BASE_URL = "https://shortcut-longdev--verification-api-verification-api.modal.run"
-BEARER_TOKEN = "iloveshortcutai"
+from getpass import getuser
+BEARER_TOKEN = getuser()
 ```
 
 To use custom URLs or tokens, simply modify the constants at the top of each example file.

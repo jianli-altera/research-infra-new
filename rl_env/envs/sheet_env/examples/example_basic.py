@@ -7,7 +7,7 @@ import asyncio
 import logging
 
 # If you copy sheet_env_client somewhere, you may want to change the import path.
-from rl_env.envs.sheet_env.sheet_env_client import SpreadsheetEnv
+from sheet_env_sdk.v0 import SpreadsheetEnv
 
 # Configure logging to see what's happening
 logging.basicConfig(

@@ -193,7 +193,7 @@ Configuration with automatic environment variable loading.
 
 ```python
 Config(
-    bearer_token: str = "iloveshortcutai",
+    bearer_token: str = getuser(),
     session_url: HttpUrl = "https://...",
     agent_url: HttpUrl = "https://...",
     benchmark_url: HttpUrl = "https://...",

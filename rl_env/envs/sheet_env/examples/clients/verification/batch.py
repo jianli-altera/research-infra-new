@@ -6,6 +6,7 @@ This example demonstrates how to:
 2. Verify the initial files against task definitions concurrently
 """
 import asyncio
+from getpass import getuser
 
 from sheet_env_sdk.clients.benchmark import BenchmarkClient
 from sheet_env_sdk.clients.verification import VerificationClient
@@ -14,7 +15,7 @@ from sheet_env_sdk.models import VerificationResponse
 # Configuration - modify these to use different services
 BENCHMARK_BASE_URL = "https://shortcut-longdev--benchmark-service-benchmark-api.modal.run"
 VERIFICATION_BASE_URL = "https://shortcut-longdev--verification-api-verification-api.modal.run"
-BEARER_TOKEN = "iloveshortcutai"
+BEARER_TOKEN = getuser()
 
 # List of task IDs to verify
 TASK_IDS = ["Task_1", "Task_2", "Task_3"]

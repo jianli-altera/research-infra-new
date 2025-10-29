@@ -10,7 +10,7 @@ import asyncio
 import logging
 
 from sheet_env_sdk.config import Config
-from rl_env.envs.sheet_env.sheet_env_client import SpreadsheetEnv
+from sheet_env_sdk.v0 import SpreadsheetEnv
 
 # Configure logging to see what's happening
 logging.basicConfig(
@@ -24,9 +24,9 @@ init_file = "https://shortcut-longdev--benchmark-service-benchmark-api.modal.run
 async def main():
     # Method 1: Configure via Config object
     config = Config(
-        sandbox_timeout=24 * 60 * 60,  # 24 hours (default: 12 hours)
-        sandbox_cpu=4,                  # 4 CPU cores (default: 3)
-        sandbox_memory=4096,           # 4GB RAM (default: 2048 MB)
+        sandbox_timeout=10 * 60,  # 10 minutes (default: 12 hours)
+        sandbox_cpu=1,  # 1 CPU core (default: 3)
+        sandbox_memory=1024,  # 1GB RAM (default: 2048 MB)
     )
 
     # Create environment with custom config
@@ -36,7 +36,9 @@ async def main():
     success = await env.setup(timeout_seconds=120)
     assert success, "Failed to setup session"
     print(f"✅ Session {env.session_id} is ready")
-    print(f"   Sandbox timeout: {config.sandbox_timeout}s ({config.sandbox_timeout / 3600:.1f} hours)")
+    print(
+        f"   Sandbox timeout: {config.sandbox_timeout}s ({config.sandbox_timeout / 3600:.1f} hours)"
+    )
     print(f"   Sandbox CPU: {config.sandbox_cpu} cores")
     print(f"   Sandbox memory: {config.sandbox_memory} MB")
 

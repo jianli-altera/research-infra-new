@@ -7,7 +7,7 @@ import asyncio
 import logging
 from pathlib import Path
 
-from rl_env.envs.sheet_env.sheet_env_client import SpreadsheetEnv
+from sheet_env_sdk.v0 import SpreadsheetEnv
 
 # Configure logging
 logging.basicConfig(
@@ -29,7 +29,7 @@ async def main():
 
     # Setup
     await env.setup(timeout_seconds=120, vm_id=PINNED_VM_ID)
-    print(f"Task: {task_def['user_query']}")
+    print(f"Task: {task_def.user_query}")
 
     # Execute solution
     solution_code = """async function execute() {
@@ -39,7 +39,7 @@ async def main():
     """
 
     result = await env.execute_code(solution_code)
-    print(f"Execution: {result['content']['status']}")
+    print(f"Execution: {result.content.status}")
 
     # Save output file
     checkpoint_id = env.tool_call_sequence[-1]
@@ -55,9 +55,9 @@ async def main():
     )
 
     print("\nVerification:")
-    print(f"  Success: {verification_result['success']}")
-    print(f"  Score: {verification_result['score']:.2%}")
-    print(f"  Type: {verification_result['verification_type']}")
+    print(f"  Success: {verification_result.success}")
+    print(f"  Score: {verification_result.score:.2%}")
+    print(f"  Type: {verification_result.verification_type}")
 
     # Cleanup
     await env.teardown()

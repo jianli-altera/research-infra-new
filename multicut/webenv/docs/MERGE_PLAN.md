@@ -155,10 +155,11 @@ class StartSessionRequest(BaseModel):
 
 **Changes in `start_session` endpoint** (line 305):
 ```python
+from getpass import getuser
 query_params = {
     "apiUrl": "http://localhost:8000",  # Always use localhost, ignore request.agent_url
     "clientId": request.session_id,
-    "bypassToken": "iloveshortcutai",
+    "bypassToken": getuser(),
 }
 ```
 

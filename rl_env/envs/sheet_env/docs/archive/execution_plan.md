@@ -45,7 +45,7 @@ The design docs (`DESIGN.md`, `PRAGMATIC_REDESIGN.md`) show excellent pragmatic 
 #### 1.2 Security Review ✓
 - [x] Credential handling
   - **Good**: Bearer token passed via headers, not in URLs
-  - **Minor**: Token has default value `ALLOWED_BEARER_TOKEN = "iloveshortcutai"` - should require explicit setting
+  - **Fixed**: Token now uses `getuser()` instead of hardcoded default
 
 - [x] Input validation
   - **Issue**: No validation on `session_id` - could inject path traversal

@@ -7,6 +7,7 @@ import shutil
 import time
 from contextlib import asynccontextmanager
 from datetime import datetime
+from getpass import getuser
 from pathlib import Path
 from typing import Dict, Optional
 from urllib.parse import urlencode
@@ -344,7 +345,7 @@ async def start_session(request: StartSessionRequest):
         query_params = {
             "apiUrl": agent_api_url,
             "clientId": request.session_id,
-            "bypassToken": "iloveshortcutai",
+            "bypassToken": getuser(),
         }
         benchmark_url = f"{request.api_url}/benchmark"
         if query_params:

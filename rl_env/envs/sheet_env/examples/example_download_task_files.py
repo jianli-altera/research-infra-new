@@ -14,12 +14,9 @@ from pathlib import Path
 
 import httpx
 
-from rl_env.envs.sheet_env.sheet_env_client import (
-    ALLOWED_BEARER_TOKEN,
-    DEFAULT_BENCHMARK_URL,
-    BenchmarkClient,
-    get_task_info,
-)
+from sheet_env_sdk.clients.benchmark import BenchmarkClient
+from sheet_env_sdk.constants import DEFAULT_BEARER_TOKEN, DEFAULT_BENCHMARK_URL
+from sheet_env_sdk.v0 import get_task_info
 
 # Configure logging
 logging.basicConfig(
@@ -68,17 +65,17 @@ async def download_task_files_simple(task_id: str):
     # Get task information using helper function
     task_info = await get_task_info(task_id)
 
-    print(f"\nTask Query: {task_info['user_query']}")
-    print(f"Initial File: {task_info['initial_file']}")
-    print(f"File Uploads: {task_info['file_uploads']}")
+    print(f"\nTask Query: {task_info.user_query}")
+    print(f"Initial File: {task_info.initial_file}")
+    print(f"File Uploads: {task_info.file_uploads}")
 
     # Download initial file
     output_dir = Path("downloads") / task_id
     initial_file_path = output_dir / "initial_file.xlsx"
 
     # Construct URL (manually for this example)
-    file_url = f"{DEFAULT_BENCHMARK_URL}/files/{task_info['initial_file']}"
-    await download_file(file_url, initial_file_path, ALLOWED_BEARER_TOKEN)
+    file_url = f"{DEFAULT_BENCHMARK_URL}/files{task_info.initial_file}"
+    await download_file(file_url, initial_file_path, DEFAULT_BEARER_TOKEN)
 
     print(f"\n✅ Downloaded initial file to: {initial_file_path}")
 
@@ -95,41 +92,37 @@ async def download_task_files_detailed(task_id: str):
     # Create benchmark client
     async with BenchmarkClient(
         base_url=DEFAULT_BENCHMARK_URL,
-        bearer_token=ALLOWED_BEARER_TOKEN,
+        bearer_token=DEFAULT_BEARER_TOKEN,
         timeout=60.0,
     ) as client:
         # Get task definition
         task_def = await client.get_task_definition(task_id)
 
-        print(f"\nTask Query: {task_def['user_query']}")
-        print(f"Initial File: {task_def['initial_file']}")
-        print(f"File Uploads: {task_def['file_uploads']}")
+        print(f"\nTask Query: {task_def.user_query}")
+        print(f"Initial File: {task_def.initial_file}")
+        print(f"File Uploads: {task_def.file_uploads}")
 
         # Create output directory
         output_dir = Path("downloads") / task_id
         output_dir.mkdir(parents=True, exist_ok=True)
 
         # Download initial file using get_file_url method
-        if task_def["initial_file"]:
-            initial_file_url = client.get_file_url(task_def["initial_file"])
+        if task_def.initial_file:
+            initial_file_url = client.get_file_url(task_def.initial_file)
             initial_file_path = output_dir / "initial_file.xlsx"
-            await download_file(
-                initial_file_url, initial_file_path, ALLOWED_BEARER_TOKEN
-            )
+            await download_file(initial_file_url, initial_file_path, DEFAULT_BEARER_TOKEN)
             print(f"✅ Downloaded initial file to: {initial_file_path}")
 
         # Download additional file uploads if any
-        if task_def["file_uploads"]:
-            print(f"\nDownloading {len(task_def['file_uploads'])} additional files...")
-            for i, file_path in enumerate(task_def["file_uploads"], 1):
+        if task_def.file_uploads:
+            print(f"\nDownloading {len(task_def.file_uploads)} additional files...")
+            for i, file_path in enumerate(task_def.file_uploads, 1):
                 file_url = client.get_file_url(file_path)
                 # Extract filename from path
                 filename = Path(file_path).name
                 output_path = output_dir / filename
-                await download_file(file_url, output_path, ALLOWED_BEARER_TOKEN)
-                print(
-                    f"✅ Downloaded file {i}/{len(task_def['file_uploads'])}: {output_path}"
-                )
+                await download_file(file_url, output_path, DEFAULT_BEARER_TOKEN)
+                print(f"✅ Downloaded file {i}/{len(task_def.file_uploads)}: {output_path}")
 
         print(f"\n✅ All files downloaded to: {output_dir}")
 

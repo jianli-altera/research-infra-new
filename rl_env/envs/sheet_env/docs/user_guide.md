@@ -32,7 +32,7 @@ pip install -e ".[dev]"
 Create a `.env` file:
 
 ```bash
-SHEET_ENV_BEARER_TOKEN=iloveshortcutai
+SHEET_ENV_BEARER_TOKEN=your_username
 SHEET_ENV_SESSION_URL=https://session.example.com
 SHEET_ENV_AGENT_URL=https://agent.example.com
 SHEET_ENV_BENCHMARK_URL=https://benchmark.example.com

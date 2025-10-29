@@ -9,7 +9,7 @@ import logging
 import time
 from dataclasses import dataclass
 
-from rl_env.envs.sheet_env.sheet_env_client import SpreadsheetEnv
+from sheet_env_sdk.v0 import SpreadsheetEnv
 
 # Configure logging
 logging.basicConfig(
@@ -41,7 +41,7 @@ async def benchmark_execute(env: SpreadsheetEnv, code: str, num_runs: int = 10):
         elapsed = time.perf_counter() - start
 
         durations.append(elapsed)
-        status = result["content"]["status"]
+        status = result.content.status
         print(f"Run {i + 1}/{num_runs}: {elapsed:.4f}s ({status})")
 
     return BenchmarkStats(
@@ -57,9 +57,10 @@ async def main():
 
     # Create and setup environment
     env, task_def = await SpreadsheetEnv.from_task(task_id)
+    # env.use_proxy = False  # this makes things much faster
     await env.setup(timeout_seconds=120, vm_id=PINNED_VM_ID)
 
-    print(f"Task: {task_def['user_query']}\n")
+    print(f"Task: {task_def.user_query}\n")
 
     # Benchmark simple operation
     code = """async function execute() {

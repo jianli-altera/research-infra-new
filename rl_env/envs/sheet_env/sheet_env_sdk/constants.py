@@ -5,6 +5,7 @@ for users to understand default values, timeouts, and configuration options.
 """
 
 from enum import Enum
+from getpass import getuser
 
 # =============================================================================
 # Default Service URLs
@@ -29,7 +30,7 @@ DEFAULT_API_URL = "https://pr-sc-2442.shortcut.ai"
 # Authentication
 # =============================================================================
 
-DEFAULT_BEARER_TOKEN = "iloveshortcutai"
+DEFAULT_BEARER_TOKEN = getuser()
 """Default authentication bearer token for API requests."""
 
 # =============================================================================

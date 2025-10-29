@@ -160,7 +160,8 @@ DEFAULT_BENCHMARK_URL = "https://shortcut-longdev--benchmark-service-benchmark-a
 DEFAULT_VERIFICATION_URL = "https://shortcut-longdev--verification-api-verification-api.modal.run"
 DEFAULT_API_URL = "https://pr-403.shortcut.ai"  # Excel
 DEFAULT_API_URL = "https://pr-sc-2442.shortcut.ai"  # SpreadJS
-ALLOWED_BEARER_TOKEN = "iloveshortcutai"
+from getpass import getuser
+ALLOWED_BEARER_TOKEN = getuser()
 ```
 
 ### Custom Configuration
