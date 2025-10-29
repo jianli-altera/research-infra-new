@@ -1,3 +1,4 @@
+import asyncio
 from typing import Dict, Optional, Union
 
 import modal
@@ -58,12 +59,16 @@ async def execute_benchmark_run(
                     task = ocean.tasks.get(task_id=task_id)
                     if not task:
                         logger.error(f"No task found in Ocean for task_id={task_id}")
-                        failed.append({"task_id": task_id, "error": "Task not found in Ocean"})
+                        failed.append(
+                            {"task_id": task_id, "error": "Task not found in Ocean"}
+                        )
                         continue
                     tasks_cache[task_id] = task
                 except Exception as e:
                     logger.error(f"Failed to fetch task {task_id} from Ocean: {e}")
-                    failed.append({"task_id": task_id, "error": f"Ocean query failed: {str(e)}"})
+                    failed.append(
+                        {"task_id": task_id, "error": f"Ocean query failed: {str(e)}"}
+                    )
                     continue
     except Exception as e:
         logger.error(f"Ocean database error fetching tasks: {e}")
@@ -77,16 +82,16 @@ async def execute_benchmark_run(
             },
         )
 
-    # Phase 2: Spawn Modal functions (no Ocean context held)
-    for task_id, task_run in tasks_to_run.items():
-        if task_id not in tasks_cache:
-            continue  # Skip if task fetch failed
-
-        task = tasks_cache[task_id]
-        # Properly nested loop - spawn trials for THIS task
-        for trial_number in range(task_run.task_repeat_count):
-            try:
-                function_call = modal.Function.from_name(
+    # Phase 2: Spawn Modal functions in parallel (no Ocean context held)
+    # Prepare spawn tasks
+    async def spawn_single_function(task_id, task, task_run, trial_number):
+        """Helper to spawn a single Modal function and track result"""
+        try:
+            # Run Modal spawn in thread pool since it's blocking I/O
+            loop = asyncio.get_event_loop()
+            function_call = await loop.run_in_executor(
+                None,
+                lambda: modal.Function.from_name(
                     get_shortcut_runner_app_name(), "run_benchmark_task"
                 ).spawn(
                     benchmark_run_id,
@@ -94,13 +99,45 @@ async def execute_benchmark_run(
                     task_run.verifier_repeat_counts_per_task_repeat,
                     request,
                     trial_number,
-                )
-                spawned.append(task_id)
-                spawned_functions.append(
-                    {"task_id": task_id, "function_id": function_call.object_id}
-                )
-            except Exception as e:
-                failed.append({"task_id": task_id, "error": str(e)})
+                ),
+            )
+            return {
+                "status": "success",
+                "task_id": task_id,
+                "function_id": function_call.object_id,
+            }
+        except Exception as e:
+            logger.error(
+                f"Failed to spawn function for task {task_id}, trial {trial_number}: {e}"
+            )
+            return {"status": "failed", "task_id": task_id, "error": str(e)}
+
+    # Collect all spawn tasks
+    spawn_tasks = []
+    for task_id, task_run in tasks_to_run.items():
+        if task_id not in tasks_cache:
+            continue  # Skip if task fetch failed
+
+        task = tasks_cache[task_id]
+        # Create spawn tasks for all trials of this task
+        for trial_number in range(task_run.task_repeat_count):
+            spawn_tasks.append(
+                spawn_single_function(task_id, task, task_run, trial_number)
+            )
+
+    # Spawn all functions in parallel
+    logger.info(f"Spawning {len(spawn_tasks)} Modal functions in parallel...")
+    spawn_results = await asyncio.gather(*spawn_tasks)
+
+    # Process results
+    for result in spawn_results:
+        if result["status"] == "success":
+            spawned.append(result["task_id"])
+            spawned_functions.append(
+                {"task_id": result["task_id"], "function_id": result["function_id"]}
+            )
+        else:
+            failed.append({"task_id": result["task_id"], "error": result["error"]})
 
     # Phase 3: Create benchmark run in a new Ocean context
     # Prepare metadata with username and spawned function IDs
