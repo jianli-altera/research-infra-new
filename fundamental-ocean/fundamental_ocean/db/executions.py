@@ -196,11 +196,15 @@ class ExecutionQueries:
         # Build parameterized query directly instead of using filter escape hatch
         id_value = trace_id if trace_id else execution_id
 
-        where_clauses = ["(t.benchmark_run_id IS NOT NULL AND t.benchmark_run_id != '')", "t.id = %s"]
+        where_clauses = [
+            "(t.benchmark_run_id IS NOT NULL AND t.benchmark_run_id != '')",
+            "t.id = %s",
+        ]
         params = [id_value]
 
         # Build query using query_builder pattern
-        query = """
+        query = (
+            """
             SELECT
                 t.id as trace_id,
                 t.id as execution_id,
@@ -235,7 +239,9 @@ class ExecutionQueries:
             FROM traces t
             LEFT JOIN agent_traces at ON t.agent_trace_id = at.id
             LEFT JOIN verification_results vr ON t.id = vr.trace_id
-            WHERE """ + " AND ".join(where_clauses) + """
+            WHERE """
+            + " AND ".join(where_clauses)
+            + """
             GROUP BY t.id, t.trace_type, t.task_id, t.benchmark_run_id, t.agent_trace_id,
                      t.code_execution_environment, t.output_files, t.metadata, t.execution_context,
                      t.started_at, t.ended_at, t.duration_ms, t.source, t.verification_ids,
@@ -243,6 +249,7 @@ class ExecutionQueries:
                      at.langgraph_trace, at.created_at
             LIMIT 1
         """
+        )
 
         execution_results = self.db.execute(query, tuple(params))
 
@@ -262,7 +269,10 @@ class ExecutionQueries:
 
         # Convert to response model using existing helper
         from fundamental_ocean.db.helpers.model_converter import to_response_models
-        results = to_response_models(execution_results, self.db, analyses_queries=self.analyses)
+
+        results = to_response_models(
+            execution_results, self.db, analyses_queries=self.analyses
+        )
         return results[0] if results else None
 
     def count(self, **kwargs) -> int:
@@ -285,7 +295,9 @@ class ExecutionQueries:
         kwargs_copy.pop("limit", None)  # Remove limit if present
 
         # Build WHERE and HAVING clauses using filter builder
-        where_clauses, having_clauses, filter_params = filter_builder.build_filters(**kwargs_copy)
+        where_clauses, having_clauses, filter_params = filter_builder.build_filters(
+            **kwargs_copy
+        )
 
         # Build COUNT query using query builder
         query = query_builder.build_count_query(where_clauses, having_clauses)
@@ -368,7 +380,10 @@ class ExecutionQueries:
         # Handle optional fields - set defaults and convert dicts to JSON
         # These fields are optional in the database schema but required for the INSERT query
         for field in [
+            "benchmark_run_id",
+            "task_id",
             "code_execution_environment",
+            "initial_files",
             "output_files",
             "metadata",
             "execution_context",
@@ -404,12 +419,12 @@ class ExecutionQueries:
             query = """
                 INSERT INTO traces (
                     trace_type, source, benchmark_run_id, task_id,
-                    agent_trace_id, code_execution_environment, output_files, metadata, execution_context,
+                    agent_trace_id, code_execution_environment, initial_files, output_files, metadata, execution_context,
                     started_at, ended_at, duration_ms
                 )
                 VALUES (
                     %(trace_type)s, %(source)s, %(benchmark_run_id)s, %(task_id)s,
-                    %(agent_trace_id)s, %(code_execution_environment)s, %(output_files)s, %(metadata)s, %(execution_context)s,
+                    %(agent_trace_id)s, %(code_execution_environment)s, %(initial_files)s, %(output_files)s, %(metadata)s, %(execution_context)s,
                     %(started_at)s, %(ended_at)s, %(duration_ms)s
                 )
                 RETURNING *
@@ -813,7 +828,9 @@ class ExecutionQueries:
             params.append(task_id)
 
         # Build query using query builder
-        query, query_params = query_builder.build_benchmark_runs_query(where_clauses, limit)
+        query, query_params = query_builder.build_benchmark_runs_query(
+            where_clauses, limit
+        )
 
         # Combine filter params and query params
         all_params = params + query_params

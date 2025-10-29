@@ -74,6 +74,7 @@ class Ocean:
 
             # Set search_path based on ENV to route queries to correct schema
             from fundamental_ocean.env_utils import get_environment, get_schema
+
             schema = get_schema(get_environment())
 
             # Create database with search_path (will be used for all connections)

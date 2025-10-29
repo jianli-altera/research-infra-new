@@ -1,135 +1,329 @@
 #!/usr/bin/env python3
 """
-Extract graph-level I/O data from LangSmith traces with error filtering.
+LangSmith to CloudSQL migration utility.
 
-Usage:
-  # Basic usage with days and error threshold
-  uv run python fundamental_ocean/migration/langsmith_to_cloudsql.py --project longcut-benchmark --days 1 --error-threshold 80
+Exports LangSmith traces using the Bulk Export API and imports them into CloudSQL.
+Can be used standalone or as part of a scheduled cron job.
 
-  # Query last 3 hours
-  uv run python fundamental_ocean/migration/langsmith_to_cloudsql.py --project longcut --hours 3
-
-  # Exact match on metadata field
-  uv run python fundamental_ocean/migration/langsmith_export/langsmith_to_cloudsql.py --project longcut --metadata-filter '{"user_id": "123"}'
-
-  # Substring match on metadata field (using contains: prefix)
-  uv run python fundamental_ocean/migration/langsmith_export/langsmith_to_cloudsql.py --project longcut --metadata-filter '{"client_id": "contains:run_20250929_211505"}' --save-to-db
-
-  # Query last 3 hours with substring match on client_id
-  uv run python fundamental_ocean/migration/langsmith_export/langsmith_to_cloudsql.py --project longcut --hours 3 --metadata-filter '{"client_id": "contains:run_20250929_211505"}' --save-to-db
-
-  # Multiple filters (exact match on version, substring match on client_id)
-  uv run python fundamental_ocean/migration/langsmith_export/langsmith_to_cloudsql.py --project longcut-benchmark --metadata-filter '{"client_id": "contains:run_20250929_211505", "version": "v2"}' --save-to-db
-
-  # Save to database with limit
-  uv run python fundamental_ocean/migration/langsmith_export/langsmith_to_cloudsql.py --project longcut --save-to-db --limit 10
-
-  # Save to database only, skip local file saving (useful for Modal)
-  uv run python fundamental_ocean/migration/langsmith_to_cloudsql.py --project longcut-benchmark --save-to-db --skip-local-save
+uv run python fundamental-ocean/fundamental_ocean/migration/langsmith_to_cloudsql.py --hours 1
 """
 
 import argparse
-import json
-from datetime import datetime, timedelta
+import os
+from datetime import datetime, timedelta, timezone
 
-from dotenv import load_dotenv  # type: ignore
-from langsmith import Client  # type: ignore
-
-from fundamental_ocean.migration.langsmith_export.langsmith_utils.batch_processor import (
-    fetch_and_process_with_limit,
+from fundamental_ocean.core.ocean import Ocean
+from fundamental_ocean.migration.langsmith_export.langsmith_bulk_export import (
+    LangSmithBulkExporter,
 )
-from fundamental_ocean.migration.langsmith_export.langsmith_utils.file_saver import (
-    save_threads_to_files,
+from fundamental_ocean.migration.langsmith_export.process_bulk_export import (
+    LangsmithBulkExportToOcean,
 )
+from fundamental_ocean.migration.utils import (
+    construct_client_id,
+    find_agent_trace_by_client_id,
+)
+from fundamental_ocean.models import BaseExecution
 
-load_dotenv()
+# Constants
+GCS_ENDPOINT = "https://storage.googleapis.com"
 
 
-def main():
-    """Main CLI function."""
-    parser = argparse.ArgumentParser(
-        description="Extract LangSmith conversation threads"
-    )
-    parser.add_argument("--project", default="longcut", help="Project name")
-    parser.add_argument("--days", type=float, default=0.1, help="Days to look back")
-    parser.add_argument(
-        "--hours", type=float, help="Hours to look back (overrides --days if specified)"
-    )
-    parser.add_argument(
-        "--limit", type=int, help="Max number of traces to return in final output"
-    )
-    parser.add_argument(
-        "--error-threshold",
-        type=float,
-        default=80.0,
-        help="Error percentage threshold (default: 80%%)",
-    )
-    parser.add_argument(
-        "--metadata-filter",
-        type=str,
-        help='Metadata filter as JSON string, e.g. \'{"user_id": "123", "team": "research"}\'',
-    )
-    parser.add_argument(
-        "--save-to-db",
-        action="store_true",
-        help="Save traces to PostgreSQL database in addition to files",
-    )
-    parser.add_argument(
-        "--skip-local-save",
-        action="store_true",
-        help="Skip saving traces to local files (useful when running in Modal)",
-    )
-    args = parser.parse_args()
+class LangSmithExportJob:
+    """Manages the LangSmith bulk export workflow."""
 
-    # Parse metadata filter
-    metadata_filter = None
-    if args.metadata_filter:
+    def __init__(
+        self,
+        bucket: str,
+        prefix: str,
+        error_threshold: float = 80.0,
+        save_to_db: bool = True,
+    ):
+        self.bucket = bucket
+        self.prefix = prefix
+        self.error_threshold = error_threshold
+        self.save_to_db = save_to_db
+        self.exporter = LangSmithBulkExporter()
+        self.access_key, self.secret_key = self._load_gcs_credentials()
+
+    def _load_gcs_credentials(self) -> tuple[str, str]:
+        """Load GCS credentials from environment variables."""
+        access_key = os.getenv("GOOGLE_ACCESS_KEY_ID") or os.getenv("GCP_ACCESS_KEY")
+        secret_key = os.getenv("GOOGLE_ACCESS_KEY_SECRET") or os.getenv(
+            "GCP_ACCESS_SECRET_KEY"
+        )
+        if not access_key or not secret_key:
+            raise ValueError(
+                "Missing GCS credentials. Set GOOGLE_ACCESS_KEY_ID and "
+                "GOOGLE_ACCESS_KEY_SECRET environment variables"
+            )
+        return access_key, secret_key
+
+    def setup_gcs_destination(self) -> str:
+        """Set up GCS destination. Reuses existing destination if found."""
+        print("📤 Setting up GCS destination...")
+
+        # Check for existing destination
+        for dest in self.exporter.list_destinations():
+            config = dest.get("config", {})
+            if (
+                config.get("bucket_name") == self.bucket
+                and config.get("prefix") == self.prefix
+            ):
+                print(f"♻️  Using existing destination: {dest['id']}")
+                return dest["id"]
+
+        # Create new destination
+        print(f"🆕 Creating new destination for bucket '{self.bucket}'...")
+        return self.exporter.create_destination(
+            {
+                "destination_type": "s3",
+                "display_name": f"Hourly Export - {self.bucket}",
+                "config": {
+                    "bucket_name": self.bucket,
+                    "prefix": self.prefix,
+                    "endpoint_url": GCS_ENDPOINT,
+                },
+                "credentials": {
+                    "access_key_id": self.access_key,
+                    "secret_access_key": self.secret_key,
+                },
+            }
+        )
+
+    def create_bulk_export(
+        self, destination_id: str, hours: int
+    ) -> tuple[str, datetime, datetime, int, int]:
+        """Create and wait for bulk export to complete."""
+        end_time = datetime.now(timezone.utc)
+        start_time = end_time - timedelta(hours=hours)
+        print(f"⏰ Time window: {start_time.isoformat()} to {end_time.isoformat()}")
+
+        print("\n📦 Creating bulk export job...")
+        export_id = self.exporter.create_export(
+            destination_id=destination_id,
+            start_time=start_time,
+            end_time=end_time,
+            filter_expression=None,
+            wait_for_completion=True,
+        )
+        print(f"✅ Export completed: {export_id}")
+
+        # Get export metadata
+        total_rows, total_files = 0, 0
+        for run in self.exporter.list_export_runs(export_id):
+            result = run.get("metadata", {}).get("result", {})
+            total_rows += result.get("rows_written", 0)
+            total_files += len(result.get("exported_files", []))
+
+        return export_id, start_time, end_time, total_rows, total_files
+
+    def process_parquet_files(self, export_id: str):
+        """Process exported Parquet files and save to database."""
+        gcs_path = f"gs://{self.bucket}/{self.prefix}/export_id={export_id}/"
+        print(f"📁 Processing files from: {gcs_path}")
+
+        processor = LangsmithBulkExportToOcean(
+            save_to_db=self.save_to_db, save_to_files=False
+        )
+        threads = processor.process_s3_export(
+            s3_path=gcs_path,
+            endpoint_url=GCS_ENDPOINT,
+            error_threshold=self.error_threshold,
+            limit=None,
+        )
+        print(f"✅ Processed {len(threads)} threads")
+
+    def cleanup_export_files(self, export_id: str):
+        """Clean up exported Parquet files from GCS."""
+        print("🗑️  Cleaning up exported files...")
         try:
-            metadata_filter = json.loads(args.metadata_filter)
-            print(f"🔍 Applying metadata filter: {metadata_filter}")
-        except json.JSONDecodeError:
-            print(f"❌ Invalid metadata filter JSON: {args.metadata_filter}")
+            import boto3
+
+            s3_client = boto3.client(
+                "s3",
+                endpoint_url=GCS_ENDPOINT,
+                aws_access_key_id=self.access_key,
+                aws_secret_access_key=self.secret_key,
+            )
+            export_prefix = f"{self.prefix}/export_id={export_id}/"
+
+            # List all objects to delete
+            objects_to_delete = []
+            paginator = s3_client.get_paginator("list_objects_v2")
+            for page in paginator.paginate(Bucket=self.bucket, Prefix=export_prefix):
+                if "Contents" in page:
+                    objects_to_delete.extend(
+                        [{"Key": obj["Key"]} for obj in page["Contents"]]
+                    )
+
+            if not objects_to_delete:
+                print("   ℹ️  No files found to delete")
+                return
+
+            # Delete files individually (GCS doesn't support batch delete)
+            deleted_count = 0
+            for obj in objects_to_delete:
+                try:
+                    s3_client.delete_object(Bucket=self.bucket, Key=obj["Key"])
+                    deleted_count += 1
+                except Exception as e:
+                    print(f"   ⚠️  Failed to delete {obj['Key']}: {e}")
+
+            print(f"   ✅ Deleted {deleted_count}/{len(objects_to_delete)} files")
+
+        except Exception as e:
+            print(f"   ⚠️  Cleanup failed (lifecycle policy will handle it): {e}")
+
+    def run(self, hours: int) -> None:
+        """Execute the complete export workflow."""
+        destination_id = self.setup_gcs_destination()
+        export_id, start_time, end_time, total_rows, total_files = (
+            self.create_bulk_export(destination_id, hours)
+        )
+
+        if total_files == 0:
+            print(f"\n📭 No data exported. Skipping processing. (Rows: {total_rows})")
             return
 
-    # Calculate start and end times from days/hours parameter
-    end_time = datetime.now()
-    start_time = None
+        self.process_parquet_files(export_id)
+        self.cleanup_export_files(export_id)
 
-    if args.hours is not None:
-        start_time = end_time - timedelta(hours=args.hours)
-        print(f"⏰ Using hours parameter: {args.hours} hours")
-        print(f"🕒 Time window: {start_time.isoformat()} to {end_time.isoformat()}")
-    elif args.days != 0:  # 0 means fetch all
-        start_time = end_time - timedelta(days=args.days)
-        print(f"📅 Using days parameter: {args.days} days")
-        print(f"🕒 Time window: {start_time.isoformat()} to {end_time.isoformat()}")
+        print("\n✅ Export completed successfully")
+        return start_time, end_time
+
+
+def link_single_execution(execution: BaseExecution, ocean: Ocean) -> bool:
+    """Link a single execution to its trace. Returns True if successful."""
+    # Find and link the trace
+    client_id = get_client_id(execution)
+    if not client_id:
+        print(f"   ⚠️  No client_id found for execution {execution.benchmark_run_id}")
+        return False
+
+    print(f"🔍 Finding trace for {client_id}")
+
+    results = find_agent_trace_by_client_id(client_id)
+
+    if results:
+        # Take the first result (should only be one match)
+        agent_trace_id, trace = results[0]
+        ocean.executions.update(execution.id, agent_trace_id=agent_trace_id)
+        return True
     else:
-        print("🌐 Fetching all traces (no time limit)")
+        print(
+            f"   ⚠️  No agent trace found for client_id: {client_id} (execution: {execution.benchmark_run_id})"
+        )
+        return False
 
-    print(
-        f"🚀 Extracting conversation threads from {args.project} (threshold: {args.error_threshold}%)"
+
+def get_client_id(execution) -> str:
+    """Get client_id for an execution based on its type."""
+    # Handle None metadata gracefully
+    metadata = execution.metadata or {}
+
+    if "longcut" in execution.benchmark_run_id:
+        return metadata.get("run_id")
+    return construct_client_id(
+        execution.benchmark_run_id,
+        execution.task_id,
+        metadata.get("trial_number"),
     )
 
-    # Fetch and process with early stopping
-    client = Client()
 
-    threads = fetch_and_process_with_limit(
-        client=client,
-        project=args.project,
-        start_time=start_time,
-        end_time=end_time,
-        limit=args.limit,
-        metadata_filter=metadata_filter,
-        error_threshold=args.error_threshold,
-        save_to_db=args.save_to_db,
+def link_traces_to_executions(start_time: datetime, end_time: datetime):
+    """Link imported LangSmith traces to Ocean executions."""
+    print("🔗 Linking traces to Ocean executions...")
+    try:
+        with Ocean() as ocean:
+            executions = ocean.executions.query(
+                started_after=start_time,
+                started_before=end_time,
+            )
+            print(f"   Found {len(executions)} executions to process")
+
+            linked, skipped, failed = 0, 0, 0
+            for execution in executions:
+                try:
+                    if execution.agent_trace and execution.agent_trace.trace_id:
+                        print(
+                            f"   Execution {execution.benchmark_run_id} already has an agent trace"
+                        )
+                        skipped += 1
+                        continue
+                    result = link_single_execution(execution, ocean)
+                    if result:
+                        linked += 1
+                        print(f"   ✅ Successfully linked {execution.benchmark_run_id}")
+                    else:
+                        failed += 1
+                        print(f"   Failed to link {execution.benchmark_run_id}")
+                except Exception as e:
+                    print(f"   ⚠️  Error linking {execution.benchmark_run_id}: {e}")
+                    failed += 1
+
+            print(f"   ✅ Linked {linked} executions")
+            if skipped > 0:
+                print(f"   ⏭️  Skipped {skipped} already-linked")
+            if failed > 0:
+                print(f"   ⚠️  Failed to link {failed}")
+
+    except Exception as e:
+        print(f"   ⚠️  Trace linking failed (non-fatal): {e}")
+
+
+def run_langsmith_export(
+    hours: int = 48,
+    bucket: str = "longcut-langsmith-exports",
+    prefix: str = "hourly_exports",
+    error_threshold: float = 80.0,
+    save_to_db: bool = True,
+) -> tuple[datetime, datetime]:
+    """
+    Main entry point for LangSmith export.
+
+    Args:
+        hours: Number of hours to look back from now
+        bucket: GCS bucket name
+        prefix: Path prefix within bucket
+        error_threshold: Error percentage threshold for filtering
+        save_to_db: Whether to save to database
+    """
+    job = LangSmithExportJob(
+        bucket=bucket,
+        prefix=prefix,
+        error_threshold=error_threshold,
+        save_to_db=save_to_db,
     )
-
-    # Save results to local files if not skipped
-    if not args.skip_local_save:
-        save_threads_to_files(threads, args.project)
-    else:
-        print("📦 Skipping local file save (--skip-local-save flag set)")
+    start_time, end_time = job.run(hours=hours)
+    if save_to_db:
+        link_traces_to_executions(start_time, end_time)
+    return True
 
 
 if __name__ == "__main__":
-    main()
+    parser = argparse.ArgumentParser(
+        description="Export LangSmith traces to CloudSQL via bulk export"
+    )
+    parser.add_argument(
+        "--hours",
+        type=int,
+        default=1,
+        help="Number of hours to look back from now (default: 1)",
+    )
+    parser.add_argument(
+        "--no-save-to-db",
+        action="store_true",
+        help="Skip saving to database (default: saves to DB)",
+    )
+
+    args = parser.parse_args()
+
+    # run_langsmith_export(
+    #     hours=args.hours,
+    #     save_to_db=not args.no_save_to_db,
+    # )
+    end_time = datetime.now(timezone.utc)
+    start_time = end_time - timedelta(hours=1)
+    if not args.no_save_to_db:
+        link_traces_to_executions(start_time, end_time)

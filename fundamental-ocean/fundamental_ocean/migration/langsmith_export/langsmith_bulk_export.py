@@ -12,16 +12,26 @@ Usage:
 import argparse
 import os
 import time
-from datetime import datetime, timezone, timedelta
-from typing import Dict, Optional, List, Any
+from datetime import datetime, timedelta, timezone
+from typing import Any, Dict, List, Optional
+
 import requests
-from dotenv import load_dotenv  # type: ignore
+from dotenv import load_dotenv
 
 load_dotenv()
 
 
 class LangSmithBulkExporter:
-    """Handle bulk exports from LangSmith."""
+    """
+    Interface to LangSmith's Bulk Export API for exporting trace data without rate limits.
+
+    Creates export destinations (S3/GCS bucket configurations), triggers bulk export jobs
+    for specified time ranges, and polls for completion. LangSmith exports data to your
+    cloud storage as Parquet files (gs://bucket/prefix/export_id=<uuid>/*.parquet).
+
+    Uses separate, higher rate limits than the standard Client API and doesn't require
+    pagination. Pair with LangsmithBulkExportToOcean to process the exported Parquet files.
+    """
 
     def __init__(self):
         self.api_key = os.getenv("LANGSMITH_API_KEY") or os.getenv("LANGCHAIN_API_KEY")
@@ -169,12 +179,20 @@ class LangSmithBulkExporter:
         """Print a summary of the completed export."""
         runs = self.list_export_runs(export_status["id"])
 
-        total_rows = sum(run.get("rows_exported", 0) for run in runs)
-        total_size = sum(run.get("compressed_data_size_bytes", 0) for run in runs)
+        # Extract row counts from metadata.result.rows_written (not top-level)
+        total_rows = 0
+        total_files = 0
+        for run in runs:
+            result = run.get("metadata", {}).get("result", {})
+            if not result:
+                continue
+            total_rows += result.get("rows_written", 0)
+            exported_files = result.get("exported_files", [])
+            total_files += len(exported_files)
 
         print("\n📊 Export Summary:")
         print(f"   Total rows exported: {total_rows:,}")
-        print(f"   Total size: {total_size / (1024**3):.2f} GB")
+        print(f"   Total files created: {total_files}")
         print(f"   Number of partitions: {len(runs)}")
 
         if export_status.get("destination_type") == "s3":

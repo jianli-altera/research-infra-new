@@ -15,10 +15,12 @@ Configuration precedence:
 
 import os
 from pathlib import Path
-from typing import Dict, Any
+from typing import Any, Dict
+
 import toml
 
-from fundamental_ocean.env_utils import get_environment as _get_environment, get_schema as _get_schema
+from fundamental_ocean.env_utils import get_environment as _get_environment
+from fundamental_ocean.env_utils import get_schema as _get_schema
 
 # ============================================================================
 # ENVIRONMENT DETECTION
@@ -32,6 +34,7 @@ ENVIRONMENT = _get_environment()
 # DATABASE CONFIGURATION
 # ============================================================================
 
+
 # Default CloudSQL configuration
 # Read credentials from Modal secret (gcp-credentials)
 def _fetch_modal_secret(key: str, default: str = None) -> str:
@@ -44,11 +47,10 @@ def _fetch_modal_secret(key: str, default: str = None) -> str:
         default: Default value if secret fetch fails
     """
     import subprocess
-    import shlex
 
     # Validate key to prevent command injection
     # Only allow alphanumeric, underscore, and hyphen characters
-    if not key or not all(c.isalnum() or c in ('_', '-') for c in key):
+    if not key or not all(c.isalnum() or c in ("_", "-") for c in key):
         raise ValueError(f"Invalid secret key format: {key}")
 
     repo_root = Path(__file__).parent.parent.parent
@@ -71,10 +73,16 @@ def _fetch_modal_secret(key: str, default: str = None) -> str:
         # Run fetch script with properly escaped arguments
         result = subprocess.run(
             [
-                "modal", "run", "--env", "longdev", "--quiet",
+                "modal",
+                "run",
+                "--env",
+                "longdev",
+                "--quiet",
                 "scripts/fetch_modal_secret.py",
-                "--secret-name", "gcp-credentials",
-                "--key", key
+                "--secret-name",
+                "gcp-credentials",
+                "--key",
+                key,
             ],
             capture_output=True,
             text=True,
@@ -94,6 +102,7 @@ def _fetch_modal_secret(key: str, default: str = None) -> str:
 # Lazy-load DEFAULT_CLOUDSQL_CONFIG to avoid fetching Modal secrets at import time
 _DEFAULT_CLOUDSQL_CONFIG = None
 
+
 def _get_cloudsql_config() -> Dict[str, Any]:
     """Get CloudSQL config from environment variables or Modal secret.
 
@@ -105,6 +114,7 @@ def _get_cloudsql_config() -> Dict[str, Any]:
     """
     global _DEFAULT_CLOUDSQL_CONFIG
     if _DEFAULT_CLOUDSQL_CONFIG is None:
+
         def get_config_value(key: str, default: str = None) -> str:
             """Get config value from env or Modal secret."""
             return os.getenv(key) or _fetch_modal_secret(key, default)
@@ -117,6 +127,7 @@ def _get_cloudsql_config() -> Dict[str, Any]:
             "password": get_config_value("POSTGRES_PASSWORD", "postgres"),
         }
     return _DEFAULT_CLOUDSQL_CONFIG
+
 
 # ============================================================================
 # GCS CONFIGURATION
@@ -147,6 +158,7 @@ _config = _load_config()
 # Lazy-load CLOUDSQL_CONFIG to avoid fetching Modal secrets at import time
 _CLOUDSQL_CONFIG = None
 
+
 def _get_full_cloudsql_config() -> Dict[str, Any]:
     """Get full CloudSQL config from TOML or defaults."""
     global _CLOUDSQL_CONFIG
@@ -161,6 +173,7 @@ def _get_full_cloudsql_config() -> Dict[str, Any]:
             "password": _cloudsql_section.get("password", defaults["password"]),
         }
     return _CLOUDSQL_CONFIG
+
 
 # Build connection string with schema-specific search_path
 # The search_path ensures queries automatically target the correct schema
@@ -219,8 +232,9 @@ def get_database_url() -> str:
         Database URL string with appropriate schema routing
 
     Note:
-        Checks DATABASE_URL environment variable first, then falls back to
-        ~/.ocean/config.toml, then uses built-in defaults.
+        Checks DATABASE_URL environment variable first, then tries to construct
+        from individual POSTGRES_* environment variables (for Modal secrets),
+        then falls back to ~/.ocean/config.toml, then uses built-in defaults.
         Always computes schema dynamically from current ENV variable.
     """
     # Check if DATABASE_URL is set in environment (e.g., in CI)
@@ -228,6 +242,34 @@ def get_database_url() -> str:
     if database_url:
         # Use the provided DATABASE_URL as-is (schema routing handled by connection)
         return database_url
+
+    # Check if individual POSTGRES_* environment variables are set (e.g., in Modal)
+    # This allows Modal secrets to provide individual components instead of full URL
+    postgres_host = os.getenv("POSTGRES_HOST")
+    postgres_port = os.getenv("POSTGRES_PORT")
+    postgres_db = os.getenv("POSTGRES_DB")
+    postgres_user = os.getenv("POSTGRES_USER")
+    postgres_password = os.getenv("POSTGRES_PASSWORD")
+
+    if all(
+        [postgres_host, postgres_port, postgres_db, postgres_user, postgres_password]
+    ):
+        # Construct DATABASE_URL from individual components
+        schema = _get_schema(_get_environment())
+        base_url = (
+            f"postgresql://{postgres_user}:{postgres_password}"
+            f"@{postgres_host}:{postgres_port}/{postgres_db}"
+        )
+
+        # Add search_path parameter for non-public schemas
+        if schema != "public":
+            # URL-encode the search_path: schema,public
+            search_path = f"{schema},public"
+            return (
+                f"{base_url}?options=-csearch_path%3D{search_path.replace(',', '%2C')}"
+            )
+
+        return base_url
 
     # Otherwise compute from config with schema routing
     return _build_connection_string(schema=None)

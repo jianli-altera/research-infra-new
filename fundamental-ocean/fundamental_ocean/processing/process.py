@@ -6,8 +6,10 @@ import typer
 
 from fundamental_ocean.core.config import OceanConfig
 from fundamental_ocean.core.uri_resolver import resolve_ocean_uri
-from fundamental_ocean.migration.local.gcs import download_folder_from_gcs
-from fundamental_ocean.migration.utils.gcs_utils import create_gcs_client
+from fundamental_ocean.migration.gcs_utils import (
+    create_gcs_client,
+    download_folder_from_gcs,
+)
 from fundamental_ocean.processing.manifest import Manifest
 from fundamental_ocean.processing.modal_processor import ModalProcessor
 

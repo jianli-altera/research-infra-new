@@ -12,14 +12,11 @@ from typing import List, Optional
 
 import modal
 from fundamental_ocean import Ocean
-from fundamental_ocean.migration.programmatic_migration_utils.db_utils import (
-    find_agent_trace_by_client_id,
-)
-from fundamental_ocean.migration.retrieve_benchmark_run import (
-    retrieve_longcut_benchmark,
-)
-from fundamental_ocean.migration.utils.langsmith_utils import (
+from fundamental_ocean.migration.langsmith_export.langsmith_utils.core import (
     fetch_traces_from_langsmith,
+)
+from fundamental_ocean.migration.utils import (
+    find_agent_trace_by_client_id,
 )
 from fundamental_ocean.models import (
     BenchmarkRunStatus,
@@ -452,32 +449,11 @@ def construct_client_id(benchmark_run_id: str, task_id: str, trial_number: int) 
     return f"{benchmark_run_id}:{task_id}_run_{trial_number}"
 
 
-async def save_programmatic_verification(
-    result: VerificationResponse,
+def _build_verification_metadata(
     task_definition: Task,
-    ocean_execution_id: Optional[str] = None,
-) -> bool:
-    """
-    Save programmatic verification result to database and Ocean.
-
-    Args:
-        result: The verification result to save
-        task_definition: Task definition with all context
-        target_url: URL where verification was run
-        db: Database instance (creates new one if not provided)
-        is_longcut: Whether the verification is for a longcut run
-        ocean_execution_id: Optional execution ID to attach verification to
-    Returns:
-        True if save was successful, False otherwise
-    """
-
-    if not result.success:
-        logging.warning(
-            f"Verification failed, but will still persist to database: {result.error}"
-        )
-
-    db = BenchmarkDatabase()
-    # Build metadata - merge task's existing metadata with verification-specific metadata
+    result: VerificationResponse,
+) -> dict:
+    """Build metadata for verification result."""
     metadata = {
         **(task_definition.metadata or {}),
         "verification_method": result.verification_type.value,
@@ -489,123 +465,216 @@ async def save_programmatic_verification(
     if result.details_share_link:
         metadata["details_share_link"] = result.details_share_link
 
-    is_longcut = False
-    benchmark_run_id = None
-    trial_number = 0  # Default value
-    execution_start_time = None
+    return metadata
+
+
+def _get_execution_info(
+    ocean_execution_id: str,
+) -> tuple[Optional[str], Optional[str], int]:
+    """
+    Retrieve execution information from Ocean.
+
+    Returns:
+        Tuple of (benchmark_run_id, run_id, trial_number)
+    """
     try:
         with Ocean() as ocean:
-            # Query Ocean to verify execution exists
             execution = ocean.executions.get(execution_id=ocean_execution_id)
 
             if not execution:
                 logging.warning(
                     f"No execution found in Ocean for execution_id={ocean_execution_id}"
                 )
-            is_longcut = not execution.code_execution_environment == "spreadjs"
-            benchmark_run_id = execution.benchmark_run_id
-            # Extract trial_number from execution metadata
-            if execution.metadata and "trial_number" in execution.metadata:
-                trial_number = execution.metadata["trial_number"]
+                return None, None, 0
 
-            # Get execution start time for the LangSmith time window
-            if execution.started_at:
-                execution_start_time = execution.started_at
-                logging.info(f"Using execution start time: {execution_start_time}")
+            trial_number = (
+                execution.metadata.get("trial_number", 0) if execution.metadata else 0
+            )
+            run_id = execution.metadata.get("run_id") if execution.metadata else None
+
+            return execution.benchmark_run_id, run_id, trial_number
 
     except Exception as e:
         logging.error(f"Failed to retrieve execution from Ocean: {e}", exc_info=True)
-        is_longcut = False
+        return None, None, 0
 
-    # Create ScoreDataPoint for database - exclude metadata from model_dump to avoid conflict
-    # Deprecate this once Ocean reliably stores programmatic scores
-    if ocean_execution_id:
-        score_data = ScoreDataPoint(
-            task_id=task_definition.task_id,
-            reference_data_files=[task_definition.reference_data_files],
-            request_id=benchmark_run_id,
-            original_task_id=task_definition.task_id,
-            task_description=task_definition.description,
-            trial_number=trial_number,
-            num_verification_runs=0,
-            spreadsheet_template_file=task_definition.reference_data_files[0],
-            model="claude-sonnet-4-20250514",
-            score=result.score,
-            timestamp=datetime.now(timezone.utc),
-            execution_time_ms=None,
-            golden_reason=f"Programmatic verification: {task_definition.task_id}",
-            verifier_run_number=0,
-            annotated_output_file=result.annotated_output_path,
-            metadata=metadata,
+
+def _create_score_data(
+    task_definition: Task,
+    result: VerificationResponse,
+    metadata: dict,
+    benchmark_run_id: Optional[str],
+    trial_number: int,
+) -> ScoreDataPoint:
+    """Create ScoreDataPoint from verification result and task definition."""
+    return ScoreDataPoint(
+        task_id=task_definition.task_id,
+        reference_data_files=[task_definition.reference_data_files],
+        request_id=benchmark_run_id,
+        original_task_id=task_definition.task_id,
+        task_description=task_definition.description,
+        trial_number=trial_number,
+        num_verification_runs=0,
+        spreadsheet_template_file=task_definition.reference_data_files[0],
+        model="claude-sonnet-4-20250514",
+        score=result.score,
+        timestamp=datetime.now(timezone.utc),
+        execution_time_ms=None,
+        golden_reason=f"Programmatic verification: {task_definition.task_id}",
+        verifier_run_number=0,
+        annotated_output_file=result.annotated_output_path,
+        metadata=metadata,
+    )
+
+
+async def _save_to_database(
+    db: BenchmarkDatabase,
+    score_data: ScoreDataPoint,
+    verification_type: str,
+    task_id: str,
+) -> bool:
+    """Save programmatic score to database."""
+    try:
+        await db.save_programmatic_score(
+            score_data=score_data,
+            verification_type=verification_type,
+        )
+        logging.info(
+            f"Saved programmatic score {score_data.score:.2f} for task {task_id}"
+        )
+        return True
+    except Exception as e:
+        logging.error(f"Failed to save programmatic score: {e}", exc_info=True)
+        return False
+
+
+def _construct_client_id(
+    benchmark_run_id: str,
+    task_id: str,
+    trial_number: int,
+    run_id: Optional[str],
+) -> str:
+    """Construct client ID based on benchmark type."""
+    if "longcut" in benchmark_run_id:
+        return run_id
+    return construct_client_id(benchmark_run_id, task_id, trial_number)
+
+
+async def _save_to_ocean_and_link_trace(
+    result: VerificationResponse,
+    score_data: ScoreDataPoint,
+    ocean_execution_id: str,
+    benchmark_run_id: str,
+    task_id: str,
+    trial_number: int,
+    run_id: Optional[str],
+) -> bool:
+    """Save verification to Ocean and link LangSmith trace."""
+    try:
+        await write_programmatic_verification_to_ocean(
+            result=result,
+            score_data=score_data,
+            ocean_execution_id=ocean_execution_id,
         )
 
-        try:
-            # Save to database
-            await db.save_programmatic_score(
-                score_data=score_data,
-                verification_type=result.verification_type.value,
-            )
+        client_id = _construct_client_id(
+            benchmark_run_id, task_id, trial_number, run_id
+        )
+        logging.info(f"Linking LangSmith trace to benchmark execution for {client_id}")
 
-            logging.info(
-                f"Saved programmatic score {result.score:.2f} for task {task_definition.task_id}"
-            )
-        except Exception as e:
-            logging.error(f"Failed to save programmatic score: {e}", exc_info=True)
-            return False
-
-    try:
-        if not ocean_execution_id:
-            print(
-                f"No ocean execution id provided, cannot save programmatic verification to Ocean for {benchmark_run_id}"
-            )
-            return False
-        # Write to Ocean if execution_id provided
-
-        if not is_longcut:
-            await write_programmatic_verification_to_ocean(
-                result=result,
-                score_data=score_data,
-                ocean_execution_id=ocean_execution_id,
-            )
-            if not benchmark_run_id:
-                print(
-                    f"No benchmark run id provided, cannot fetch langsmith traces for {ocean_execution_id}"
-                )
-                pass
-
-            # Save all traces for a particular benchmark run
-            # fetch_traces_from_langsmith will automatically calculate end_time as start + 2 hours
-            link_langsmith_trace_to_benchmark_execution(
-                benchmark_run_id=benchmark_run_id,
-                ocean_execution_id=ocean_execution_id,
-                task_id=task_definition.task_id,
-                trial_number=trial_number,
-            )
-
-        else:
-            # Write full longcut benchmark run to Ocean
-            retrieve_longcut_benchmark(
-                bucket_name="shortcut_bg_task",
-                benchmark_id=benchmark_run_id,
-                project="longcut-benchmark",
-                dry_run=False,
-                local=False,
-            )
-            print(
-                f"🔵 Imported completed longcut benchmark run to Ocean: {benchmark_run_id}"
-            )
+        link_langsmith_trace_to_benchmark_execution(
+            benchmark_run_id=benchmark_run_id,
+            ocean_execution_id=ocean_execution_id,
+            client_id=client_id,
+        )
         return True
 
     except Exception as e:
-        logging.error(f"Failed to save programmatic verification: {e}", exc_info=True)
+        logging.error(f"Failed to save to Ocean or link trace: {e}", exc_info=True)
         return False
+
+
+async def save_programmatic_verification(
+    result: VerificationResponse,
+    task_definition: Task,
+    ocean_execution_id: Optional[str] = None,
+) -> bool:
+    """
+    Save programmatic verification result to database and Ocean.
+
+    Args:
+        result: The verification result to save
+        task_definition: Task definition with all context
+        ocean_execution_id: Optional execution ID to attach verification to
+
+    Returns:
+        True if all save operations were successful, False otherwise
+    """
+    if not result.success:
+        logging.warning(
+            f"Verification failed, but will still persist to database: {result.error}"
+        )
+
+    # Early return if no ocean_execution_id provided
+    if not ocean_execution_id:
+        logging.warning(
+            f"No ocean execution ID provided, skipping verification save for task {task_definition.task_id}"
+        )
+        return False
+
+    # Build metadata
+    metadata = _build_verification_metadata(task_definition, result)
+
+    # Get execution information from Ocean
+    benchmark_run_id, run_id, trial_number = _get_execution_info(ocean_execution_id)
+
+    # Create score data
+    score_data = _create_score_data(
+        task_definition=task_definition,
+        result=result,
+        metadata=metadata,
+        benchmark_run_id=benchmark_run_id,
+        trial_number=trial_number,
+    )
+
+    # Save to database
+    db = BenchmarkDatabase()
+    db_success = await _save_to_database(
+        db=db,
+        score_data=score_data,
+        verification_type=result.verification_type.value,
+        task_id=task_definition.task_id,
+    )
+
+    if not db_success:
+        logging.error("Database save failed, aborting Ocean operations")
+        return False
+
+    # Save to Ocean and link trace if we have benchmark_run_id
+    if not benchmark_run_id:
+        logging.warning(
+            f"No benchmark run ID found for execution {ocean_execution_id}, "
+            f"skipping Ocean save and trace linking"
+        )
+        return False
+
+    ocean_success = await _save_to_ocean_and_link_trace(
+        result=result,
+        score_data=score_data,
+        ocean_execution_id=ocean_execution_id,
+        benchmark_run_id=benchmark_run_id,
+        task_id=task_definition.task_id,
+        trial_number=trial_number,
+        run_id=run_id,
+    )
+
+    return ocean_success
 
 
 def link_langsmith_trace_to_benchmark_execution(
     benchmark_run_id: str,
     ocean_execution_id: str,
-    task_id: str,
-    trial_number: int,
+    client_id: str,
 ):
     print(
         f"Fetching traces for {benchmark_run_id} from {datetime.now(timezone.utc) - timedelta(minutes=30)} to {datetime.now(timezone.utc)}"
@@ -618,7 +687,7 @@ def link_langsmith_trace_to_benchmark_execution(
         local_save=False,
         hours_window=2,
     )
-    client_id = construct_client_id(benchmark_run_id, task_id, trial_number)
+
     traces = find_agent_trace_by_client_id(client_id)
     if len(traces) == 0:
         print(

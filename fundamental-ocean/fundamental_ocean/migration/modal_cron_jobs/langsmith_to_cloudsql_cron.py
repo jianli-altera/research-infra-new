@@ -5,20 +5,19 @@ Modal cron job for retrieving LangSmith traces from the longcut-benchmark projec
 This job runs every hour and retrieves all runs from the past 5 hours to ensure
 we capture all data even if some runs fail. The 5-hour window provides overlap
 to handle any temporary failures or delays.
+
+Uses LangSmith Bulk Export API to avoid rate limits.
 """
 
-import os
-from datetime import datetime, timedelta
+from datetime import datetime, timezone
 from pathlib import Path
 
 import modal
-from langsmith import Client  # type: ignore
 
-from fundamental_ocean.migration.langsmith_export.langsmith_utils.batch_processor import (
-    fetch_and_process_with_limit,
-)
+from fundamental_ocean.migration.langsmith_to_cloudsql import run_langsmith_export
 from fundamental_ocean.migration.modal_cron_jobs.modal_app import app
 from fundamental_ocean.utils.modal_utils import (
+    GCS_SECRET,
     LANGSMITH_SECRET,
     POSTGRES_SECRET,
     trace_volume,
@@ -26,93 +25,56 @@ from fundamental_ocean.utils.modal_utils import (
 
 
 @app.function(
-    schedule=modal.Cron("0 * * * *"),  # Run every hour at minute 0
-    secrets=[LANGSMITH_SECRET, POSTGRES_SECRET],
+    schedule=modal.Cron("0 * * * *"),
+    secrets=[LANGSMITH_SECRET, POSTGRES_SECRET, GCS_SECRET],
     volumes={"/data": trace_volume},
-    timeout=18000,  # 5 hours timeout
-    retries=modal.Retries(
-        max_retries=4,  # Total of 5 attempts (1 initial + 4 retries)
-        backoff_coefficient=2.0,
-        initial_delay=60,  # Wait 1 minute before first retry
-    ),
+    timeout=18000,  # 5 hours
+    retries=modal.Retries(max_retries=4, backoff_coefficient=2.0, initial_delay=60),
 )
-def langsmith_to_cloudsql(
-    hours: int = 5,
+def langsmith_to_cloudsql_cron_job(
+    hours: int = 1,
     project: str = "longcut-benchmark",
     dry_run: bool = False,
+    bucket: str = "longcut-langsmith-exports",
+    prefix: str = "hourly_exports",
+    error_threshold: float = 80.0,
 ):
     """
-    Retrieve LangSmith traces from the past 5 hours and save to database.
+    Modal cron job wrapper for LangSmith trace export.
+
+    Retrieves LangSmith traces and saves to database. Runs every hour.
+
+    Args:
+        hours: Number of hours to look back from now
+        project: LangSmith project name (unused, kept for compatibility)
+        dry_run: If True, skip database writes
+        bucket: GCS bucket name
+        prefix: Path prefix within bucket
+        error_threshold: Error percentage threshold for filtering
     """
-    # Set up environment variables from Modal secrets
-    if "LANGSMITH_API_KEY" in os.environ:
-        os.environ["LANGCHAIN_API_KEY"] = os.environ["LANGSMITH_API_KEY"]
-
-    # Log start time
-    start_time = datetime.now()
-    print(f"🚀 Starting LangSmith trace retrieval at {start_time}")
-    print(f"📁 Working directory: {os.getcwd()}")
-    print(
-        f"🔑 Environment variables set: LANGCHAIN_API_KEY={'set' if 'LANGCHAIN_API_KEY' in os.environ else 'not set'}, DATABASE_URL={'set' if 'DATABASE_URL' in os.environ else 'not set'}"
-    )
-
-    # Configuration
-    error_threshold = 80.0
-    save_to_db = not dry_run  # Don't save to DB if dry_run is True
-
-    print(f"🔍 Retrieving traces from project '{project}' for the past {hours} hours")
-    print(f"📊 Error threshold: {error_threshold}%")
-    print(f"💾 Save to database: {save_to_db}")
-    print(f"🔍 Dry run mode: {dry_run}")
+    start_time = datetime.now(timezone.utc)
+    print(f"🚀 Starting LangSmith export at {start_time.isoformat()}")
+    print(f"   Project: {project} | Hours: {hours} | Save to DB: {not dry_run}")
+    print(f"   Bucket: {bucket}/{prefix} | Error threshold: {error_threshold}%")
 
     try:
-        # Initialize LangSmith client
-        client = Client()
-        # Calculate start and end times from days/hours parameter
-        end_time = datetime.now()
-        start_time = end_time - timedelta(hours=hours)
-        print(f"⏰ Using hours parameter: {hours} hours")
-        print(f"🕒 Time window: {start_time.isoformat()} to {end_time.isoformat()}")
-
-        # Fetch and process traces
-        print("🎯 Starting trace retrieval...")
-        threads = fetch_and_process_with_limit(
-            client=client,
-            project=project,
-            start_time=start_time,
-            end_time=end_time,
-            limit=None,  # No limit
-            metadata_filter=None,
+        run_langsmith_export(
+            hours=hours,
+            bucket=bucket,
+            prefix=prefix,
             error_threshold=error_threshold,
-            save_to_db=save_to_db,
+            save_to_db=not dry_run,
         )
-
-        # Skip saving to local files in Modal environment
-        print(
-            f"📦 Skipping local file save in Modal environment ({len(threads)} threads processed)"
-        )
-
-        print("✅ Trace retrieval completed successfully")
 
     except Exception as e:
-        print(f"❌ Trace retrieval failed with error: {type(e).__name__}: {e}")
+        print(f"❌ Export failed: {type(e).__name__}: {e}")
+        import traceback
+
+        traceback.print_exc()
         raise
 
-    # Log completion time
-    end_time = datetime.now()
-    duration = end_time - start_time
-    print(f"⏱️ Retrieval completed in {duration.total_seconds():.2f} seconds")
-
-    # Save a timestamp file to track runs
-    timestamp_file = Path("/data/last_run_timestamp.txt")
-    timestamp_file.write_text(f"{end_time.isoformat()}\n")
-
-
-@app.local_entrypoint()
-def langsmith_to_cloudsql_main():
-    """
-    Local entrypoint for testing.
-    Run with: modal run langsmith_trace_retrieval_cron.py
-    """
-    print("🏃 Running LangSmith trace retrieval locally...")
-    langsmith_to_cloudsql.remote()
+    # Log completion and save timestamp
+    end_time = datetime.now(timezone.utc)
+    duration = (end_time - start_time).total_seconds()
+    print(f"⏱️ Completed in {duration:.2f} seconds")
+    Path("/data/last_run_timestamp.txt").write_text(f"{end_time.isoformat()}\n")

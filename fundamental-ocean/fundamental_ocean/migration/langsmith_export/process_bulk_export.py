@@ -9,32 +9,78 @@ Usage:
 """
 
 import argparse
-import os
-from typing import Dict, List, Any, Optional
-import pyarrow.parquet as pq  # type: ignore
-import pyarrow.fs as fs  # type: ignore
-from dotenv import load_dotenv  # type: ignore
 import json
+import os
+from typing import Any, Dict, List, Optional
 
-from fundamental_ocean.migration.langsmith_export.langsmith_utils.thread_processor import (
-    process_runs_batch_to_threads,
-)
-from fundamental_ocean.migration.langsmith_export.langsmith_utils.langsmith_helpers import (
-    save_langsmith_threads_to_db,
+import pyarrow as pa
+import pyarrow.fs as fs
+import pyarrow.parquet as pq
+from dotenv import load_dotenv
+from fundamental_ocean.migration.langsmith_export.langsmith_utils.db_operations import (
+    save_threads_to_database,
 )
 from fundamental_ocean.migration.langsmith_export.langsmith_utils.file_saver import (
     save_threads_to_files,
+)
+from fundamental_ocean.migration.langsmith_export.langsmith_utils.thread_builder import (
+    process_batch_to_threads,
 )
 
 load_dotenv()
 
 
-class BulkExportProcessor:
-    """Process bulk exported Parquet files from LangSmith."""
+class LangsmithBulkExportToOcean:
+    """
+    Process Parquet files from LangSmith bulk exports and save to PostgreSQL.
+
+    Reads Parquet files from cloud storage (GCS/S3), converts them to run dictionaries,
+    groups runs by trace_id into threads, and filters by error threshold. Uses the same
+    processing pipeline as the main fetch function (process_batch_to_threads
+    and save_threads_to_database), so data ends up in the same database format.
+
+    Args:
+        save_to_db: If True, save processed threads to PostgreSQL
+        save_to_files: If True, save processed threads to local JSON files
+    """
 
     def __init__(self, save_to_db: bool = False, save_to_files: bool = True):
         self.save_to_db = save_to_db
         self.save_to_files = save_to_files
+
+    @staticmethod
+    def _normalize_bulk_export_run(run_dict: Dict) -> Dict:
+        """
+        Normalize bulk export run format to match Client API format.
+
+        Bulk export format differs from Client API:
+        - Uses 'id' instead of 'run_id'
+        - Stores metadata in 'extra.metadata' instead of top-level 'metadata'
+        - Some fields may be None instead of empty dicts
+
+        This method ensures all runs have the expected format for downstream processing.
+        """
+        # Map 'id' to 'run_id' (bulk export uses 'id', Client API uses 'run_id')
+        if "id" in run_dict and "run_id" not in run_dict:
+            run_dict["run_id"] = run_dict["id"]
+
+        # Extract metadata from extra.metadata if not at top level
+        if "extra" in run_dict and isinstance(run_dict["extra"], dict):
+            extra_metadata = run_dict["extra"].get("metadata")
+            if extra_metadata and not run_dict.get("metadata"):
+                run_dict["metadata"] = extra_metadata
+
+        # Ensure metadata is always a dict, never None (matches Client API behavior)
+        if run_dict.get("metadata") is None:
+            run_dict["metadata"] = {}
+
+        # Ensure inputs and outputs are dicts (matches Client API defaults)
+        if run_dict.get("inputs") is None:
+            run_dict["inputs"] = {}
+        if run_dict.get("outputs") is None:
+            run_dict["outputs"] = {}
+
+        return run_dict
 
     def process_s3_export(
         self,
@@ -57,10 +103,11 @@ class BulkExportProcessor:
         prefix = parts[1] if len(parts) > 1 else ""
 
         # Set up filesystem
-        if s3_path.startswith("gs://"):
-            # Use GCS filesystem for Google Cloud Storage
+        if s3_path.startswith("gs://") and not endpoint_url:
+            # Use GCS filesystem for Google Cloud Storage (only if no endpoint_url)
             try:
                 fs_s3 = fs.GcsFileSystem()
+                print("DEBUG: GCS filesystem initialized")
             except Exception as e:
                 print(f"⚠️  Failed to use native GCS filesystem: {e}")
                 print("   Falling back to S3-compatible mode...")
@@ -72,6 +119,21 @@ class BulkExportProcessor:
                     secret_key=os.getenv("GCS_SECRET_ACCESS_KEY")
                     or os.getenv("AWS_SECRET_ACCESS_KEY"),
                 )
+        elif s3_path.startswith("gs://") and endpoint_url:
+            # Use S3-compatible mode for GCS when endpoint_url is provided
+            # This is used on Modal where we have HMAC keys instead of OAuth2
+            print("DEBUG: Using S3-compatible mode for GCS with HMAC keys")
+            fs_s3 = fs.S3FileSystem(
+                endpoint_override=endpoint_url,
+                access_key=os.getenv("GOOGLE_ACCESS_KEY_ID")
+                or os.getenv("GCP_ACCESS_KEY")
+                or os.getenv("GCS_ACCESS_KEY_ID")
+                or os.getenv("AWS_ACCESS_KEY_ID"),
+                secret_key=os.getenv("GOOGLE_ACCESS_KEY_SECRET")
+                or os.getenv("GCP_ACCESS_SECRET_KEY")
+                or os.getenv("GCS_SECRET_ACCESS_KEY")
+                or os.getenv("AWS_SECRET_ACCESS_KEY"),
+            )
         elif endpoint_url:
             # For other S3-compatible systems
             fs_s3 = fs.S3FileSystem(
@@ -88,6 +150,9 @@ class BulkExportProcessor:
             )
 
         # Find all Parquet files
+        print("DEBUG: Finding all Parquet files")
+        print(f"DEBUG: Bucket: {bucket}")
+        print(f"DEBUG: Prefix: {prefix}")
         file_info = fs_s3.get_file_info(
             fs.FileSelector(f"{bucket}/{prefix}", recursive=True)
         )
@@ -140,8 +205,18 @@ class BulkExportProcessor:
                 f"\n📄 Processing file {i + 1}/{len(parquet_files)}: {os.path.basename(file_path)}"
             )
 
-            # Read Parquet file
-            table = pq.read_table(file_path, filesystem=filesystem)
+            # Read Parquet file using ParquetFile to handle dictionary-encoded columns
+            # Use ParquetFile instead of read_table to avoid schema merging issues
+            parquet_file = pq.ParquetFile(file_path, filesystem=filesystem)
+            table = parquet_file.read()
+
+            # Decode dictionary-encoded columns to plain strings to avoid type conflicts
+            for col_idx, field in enumerate(table.schema):
+                if pa.types.is_dictionary(field.type):
+                    col = table.column(col_idx)
+                    decoded_col = col.dictionary_decode()
+                    table = table.set_column(col_idx, field.name, decoded_col)
+
             df = table.to_pandas()
 
             print(f"   Rows in file: {len(df)}")
@@ -166,10 +241,16 @@ class BulkExportProcessor:
                         except (json.JSONDecodeError, TypeError):
                             pass
 
+                # Normalize to match Client API format (handles id->run_id, extra.metadata->metadata, None->defaults)
+                run_dict = self._normalize_bulk_export_run(run_dict)
+
                 runs.append(run_dict)
 
             # Process runs into threads
-            threads = process_runs_batch_to_threads(runs, error_threshold)
+            print("DEBUG: Processing runs into threads")
+            # print(runs[0].keys())
+            # print(runs[0].get("metadata").get("run_id") == runs[0].get("run_id"))
+            threads = process_batch_to_threads(runs, error_threshold)
 
             # Merge with existing threads
             for trace_id, thread_runs in threads.items():
@@ -195,7 +276,7 @@ class BulkExportProcessor:
         # Save results
         if self.save_to_db:
             print("\n💾 Saving to database...")
-            save_langsmith_threads_to_db(all_threads)
+            save_threads_to_database(all_threads)
 
         if self.save_to_files:
             print("\n📝 Saving to files...")
@@ -248,7 +329,7 @@ def main():
 
     args = parser.parse_args()
 
-    processor = BulkExportProcessor(
+    processor = LangsmithBulkExportToOcean(
         save_to_db=args.save_to_db, save_to_files=not args.no_save_to_files
     )
 

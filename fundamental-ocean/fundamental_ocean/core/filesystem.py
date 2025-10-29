@@ -10,7 +10,7 @@ import gcsfs
 from fsspec.core import url_to_fs
 
 from fundamental_ocean.core.config import OceanConfig
-from fundamental_ocean.migration.utils.gcs_utils import create_gcs_client
+from fundamental_ocean.migration.gcs_utils import create_gcs_client
 
 
 class OceanFilesystem:

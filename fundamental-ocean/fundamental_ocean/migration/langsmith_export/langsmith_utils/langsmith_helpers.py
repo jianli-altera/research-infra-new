@@ -7,17 +7,13 @@ import logging
 from datetime import datetime, timezone
 from typing import Dict, List, Optional
 
-import psycopg2
-
-from fundamental_ocean.config import get_database_url
 from fundamental_ocean.db.utils import get_tools_from_repodata
-from fundamental_ocean.migration.utils.db_utils import (
-    insert_agent_trace,
-    insert_user_execution_trace,
+from fundamental_ocean.migration.utils import (
+    create_user_execution_with_trace,
     sanitize_for_json,
     trace_already_exists,
 )
-from fundamental_ocean.models import AgentTrace, BaseExecution
+from fundamental_ocean.models import AgentTrace, BaseExecution, UserExecution
 
 logger = logging.getLogger(__name__)
 
@@ -129,7 +125,6 @@ def calculate_duration_and_times(
 def create_agent_trace(trace_id: str, thread_runs: List[Dict]) -> AgentTrace:
     """Create AgentTrace from thread runs with full langgraph_trace data."""
     # Extract tools if available
-    tools = {}
     commit_id = None
     for run in thread_runs:
         if run["metadata"].get("git_commit"):
@@ -137,12 +132,14 @@ def create_agent_trace(trace_id: str, thread_runs: List[Dict]) -> AgentTrace:
 
     message_history = extract_message_history(thread_runs)
     logger.info(f"  📝 Extracted {len(message_history)} messages from agent node")
+    # Get tools from repodata (returns None if not found)
+    tools_data = get_tools_from_repodata("lyfegame/longcut", commit_id)
     agent_trace = AgentTrace(
-        agent_name="longcut",
+        agent_name="langsmith",
         trace_id=trace_id,
         message_history=sanitize_for_json(message_history),
         model=extract_model_info(thread_runs),
-        tools=sanitize_for_json(get_tools_from_repodata("lyfegame/longcut", commit_id)),
+        tools=sanitize_for_json(tools_data) if tools_data else None,
         langgraph_trace=sanitize_for_json(
             {
                 "trace_id": trace_id,
@@ -153,7 +150,9 @@ def create_agent_trace(trace_id: str, thread_runs: List[Dict]) -> AgentTrace:
         ),
     )
 
-    print(f"  📝 Extracted {len(agent_trace.tools)} tools from repodata")
+    print(
+        f"  📝 Extracted {len(agent_trace.tools) if agent_trace.tools else 0} tools from repodata"
+    )
 
     return agent_trace
 
@@ -206,69 +205,46 @@ def create_execution_trace(trace_id: str, thread_runs: List[Dict]) -> BaseExecut
 
 
 def save_langsmith_thread_to_db(
-    conn,
     trace_id: str,
     thread_runs: List[Dict],
     agent_trace: AgentTrace,
-    execution: BaseExecution,
+    execution: UserExecution,
 ) -> bool:
-    """Save a single LangSmith thread to the database."""
+    """Save a single LangSmith thread to the database using Ocean SDK."""
     try:
-        # Check if trace already exists
-        if trace_already_exists(conn, trace_id):
-            print(f"  ⏭️  Trace {trace_id} already exists, skipping")
-            return True
 
-        agent_trace_uuid = insert_agent_trace(
-            conn, agent_trace, agent_trace.langgraph_trace
-        )
-
-        # Insert execution trace
-        execution_uuid = insert_user_execution_trace(conn, execution, agent_trace_uuid)
+        # Create execution with agent trace atomically using Ocean SDK
+        execution_uuid = create_user_execution_with_trace(execution, agent_trace)
 
         print(f"  ✅ Saved trace {trace_id} with UUID {execution_uuid}")
         return True
 
     except Exception as e:
         print(f"  ❌ Error saving trace {trace_id}: {e}")
-        conn.rollback()
         return False
 
 
-def save_langsmith_threads_to_db(
-    threads: Dict[str, List[Dict]], connection_string: Optional[str] = None
-) -> Dict[str, int]:
+def save_langsmith_threads_to_db(threads: Dict[str, List[Dict]]) -> Dict[str, int]:
     """
-    Save multiple LangSmith threads to the database.
+    Save multiple LangSmith threads to the database using Ocean SDK.
     Returns a dict with counts of successful and failed saves.
     """
-
-    connection_string = connection_string or get_database_url()
-
     success_count = 0
     failure_count = 0
 
-    try:
-        conn = psycopg2.connect(connection_string)
-        conn.autocommit = False
+    for trace_id, thread_runs in threads.items():
+        # Check if trace already exists
+        if trace_already_exists(trace_id):
+            print(f"  ⏭️  Trace {trace_id} already exists, skipping")
+            continue
 
-        for trace_id, thread_runs in threads.items():
-            # Create agent trace and execution from thread runs
-            agent_trace = create_agent_trace(trace_id, thread_runs)
-            execution = create_execution_trace(trace_id, thread_runs)
+        # Create agent trace and execution from thread runs
+        agent_trace = create_agent_trace(trace_id, thread_runs)
+        execution = create_execution_trace(trace_id, thread_runs)
 
-            if save_langsmith_thread_to_db(
-                conn, trace_id, thread_runs, agent_trace, execution
-            ):
-                success_count += 1
-                conn.commit()
-            else:
-                failure_count += 1
-
-        conn.close()
-
-    except Exception as e:
-        print(f"❌ Database connection error: {e}")
-        failure_count += len(threads) - success_count
+        if save_langsmith_thread_to_db(trace_id, thread_runs, agent_trace, execution):
+            success_count += 1
+        else:
+            failure_count += 1
 
     return {"success": success_count, "failed": failure_count}
