@@ -19,16 +19,48 @@ from tenacity import (
 )
 
 
+class FileDownloadError(Exception):
+    """
+    Exception for non-retriable file download errors (e.g., 404, 403).
+    These should not be retried as they indicate client errors.
+    """
+
+    def __init__(self, message: str, status_code: int = None, url: str = None):
+        super().__init__(message)
+        self.status_code = status_code
+        self.url = url
+
+
 def page_retry(func: Callable) -> Callable:
-    """Decorator for common authentication retry logic"""
+    """
+    Decorator for retry logic with smart error handling.
+
+    Retries on transient errors (network issues, 5xx server errors) but NOT on:
+    - FileDownloadError (4xx client errors like 404, 403)
+    - Other non-retriable errors
+
+    Max 3 attempts with exponential backoff (4-15 seconds between attempts).
+    """
+    def should_retry(retry_state):
+        """Custom retry predicate that excludes FileDownloadError."""
+        if retry_state.outcome.failed:
+            exception = retry_state.outcome.exception()
+            # Don't retry FileDownloadError (client errors)
+            if isinstance(exception, FileDownloadError):
+                return False
+            # Retry all other exceptions
+            return True
+        return False
+
     return retry(
         stop=stop_after_attempt(3),
         wait=wait_exponential(multiplier=1, min=4, max=15),
-        after=lambda retry_state: print(
+        after=lambda retry_state: logging.info(
             f"#{retry_state.attempt_number} retrying {retry_state.fn.__name__} "
             f"after {retry_state.seconds_since_start:.2f} seconds"
         ),
-        retry=retry_if_exception_type(Exception),
+        retry=should_retry,
+        reraise=True,  # Re-raise the original exception instead of RetryError
     )(func)
 
 
@@ -67,7 +99,14 @@ async def upload_supplementary_files(page: Page, supplementary_file_paths: List[
 
 
 async def _download_file_from_url(url: str) -> str:
-    """Download a file from URL to a temporary location and return the local path"""
+    """
+    Download a file from URL to a temporary location and return the local path.
+
+    Raises:
+        FileDownloadError: For 4xx client errors (non-retriable)
+        httpx.HTTPStatusError: For 5xx server errors (retriable)
+        httpx.TimeoutException: For timeouts (retriable)
+    """
     # Create a temporary file with the same extension as the URL
     parsed_url = urlparse(url)
     filename = Path(parsed_url.path).name
@@ -79,16 +118,45 @@ async def _download_file_from_url(url: str) -> str:
 
     logging.info(f"Downloading {url} to {temp_path}")
 
-    async with httpx.AsyncClient(timeout=300.0) as client:
-        response = await client.get(url)
-        response.raise_for_status()
+    try:
+        async with httpx.AsyncClient(timeout=300.0) as client:
+            response = await client.get(url)
+            response.raise_for_status()
 
-        # Write the downloaded content to the temp file
-        with open(temp_path, "wb") as f:
-            f.write(response.content)
+            # Write the downloaded content to the temp file
+            with open(temp_path, "wb") as f:
+                f.write(response.content)
 
-    logging.info(f"Downloaded {len(response.content)} bytes to {temp_path}")
-    return temp_path
+        logging.info(f"Downloaded {len(response.content)} bytes to {temp_path}")
+        return temp_path
+
+    except httpx.HTTPStatusError as e:
+        # Classify error: 4xx = client error (don't retry), 5xx = server error (retry)
+        status_code = e.response.status_code
+        if 400 <= status_code < 500:
+            # Client errors (404, 403, etc.) should not be retried
+            error_msg = (
+                f"File not accessible at {url}: "
+                f"HTTP {status_code} {e.response.reason_phrase}"
+            )
+            logging.error(error_msg)
+            # Clean up temp file
+            if os.path.exists(temp_path):
+                os.remove(temp_path)
+            raise FileDownloadError(error_msg, status_code=status_code, url=url) from e
+        else:
+            # Server errors (5xx) should be retried
+            logging.warning(f"Server error {status_code} downloading {url}, will retry")
+            # Clean up temp file
+            if os.path.exists(temp_path):
+                os.remove(temp_path)
+            raise  # Re-raise for retry logic
+
+    except Exception as e:
+        # Clean up temp file on any error
+        if os.path.exists(temp_path):
+            os.remove(temp_path)
+        raise
 
 
 def _is_url(input_file: str) -> bool:

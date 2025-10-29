@@ -21,6 +21,7 @@ from pydantic import BaseModel
 # Import lightweight agent routes for sandbox
 from multicut.webenv.constants import VOLUME_MOUNT_PATH
 from multicut.webenv.server.browser_utils import (
+    FileDownloadError,
     build_browser_context,
     enter_user_query,
     file_upload,
@@ -391,16 +392,37 @@ async def start_session(request: StartSessionRequest):
             "message": "Session started successfully",
         }
 
+    except FileDownloadError as e:
+        # Client error (404, 403, etc.) - fail fast but still capture diagnostics
+        logging.error(f"File download error for session {request.session_id}: {e}")
+
+        # Use centralized error handler for consistent cleanup
+        diagnostic_paths = await handle_error_and_cleanup(
+            sessions, request.session_id, e, "file_download_error"
+        )
+
+        # Return clear error message with 400 Bad Request
+        error_detail = f"Invalid file URL: {str(e)}"
+        if diagnostic_paths:
+            error_detail = f"{error_detail} (diagnostics: {diagnostic_paths})"
+
+        raise HTTPException(status_code=400, detail=error_detail)
+
     except Exception as e:
-        logging.error(f"Error starting session {request.session_id}: {e}")
+        # Unwrap RetryError to get the actual cause for better error messages
+        actual_error = e
+        if hasattr(e, '__cause__') and e.__cause__:
+            actual_error = e.__cause__
+
+        logging.error(f"Error starting session {request.session_id}: {actual_error}")
 
         # Use centralized error handler
         diagnostic_paths = await handle_error_and_cleanup(
-            sessions, request.session_id, e, "start_session"
+            sessions, request.session_id, actual_error, "start_session"
         )
 
         # Format error message with diagnostic paths
-        error_detail = str(e)
+        error_detail = f"Failed to start session: {str(actual_error)}"
         if diagnostic_paths:
             error_detail = f"{error_detail} (diagnostics: {diagnostic_paths})"
 

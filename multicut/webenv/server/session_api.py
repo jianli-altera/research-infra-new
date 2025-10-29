@@ -401,11 +401,52 @@ async def create_session(request: SessionCreateRequest):
 
         return JSONResponse(status_code=201, content=session_data)
 
+    except httpx.HTTPStatusError as e:
+        # HTTP error from sandbox - propagate status code appropriately
+        status_code = e.response.status_code
+        logger.error(f"HTTP {status_code} error starting session {request.session_id}: {e}")
+
+        # Map sandbox status codes to appropriate client responses
+        if status_code == 400:
+            # Bad request from sandbox (e.g., invalid file URL)
+            raise HTTPException(
+                status_code=400,
+                detail=f"Invalid session parameters: {e.response.text}"
+            )
+        elif status_code == 404:
+            # Resource not found (shouldn't happen, but handle it)
+            raise HTTPException(
+                status_code=502,
+                detail=f"Sandbox endpoint not found: {str(e)}"
+            )
+        elif 500 <= status_code < 600:
+            # Server error from sandbox
+            raise HTTPException(
+                status_code=502,
+                detail=f"Sandbox service error: {e.response.text}"
+            )
+        else:
+            # Other HTTP errors
+            raise HTTPException(
+                status_code=502,
+                detail=f"Failed to start session on sandbox (HTTP {status_code}): {str(e)}"
+            )
+
+    except httpx.TimeoutException as e:
+        logger.error(f"Timeout starting session {request.session_id}: {e}")
+        raise HTTPException(
+            status_code=504,
+            detail=f"Timeout waiting for sandbox to start session: {str(e)}"
+        )
+
     except httpx.HTTPError as e:
+        # Other HTTP errors (connection errors, etc.)
         logger.error(f"HTTP error starting session {request.session_id}: {e}")
         raise HTTPException(
-            status_code=502, detail=f"Failed to start session on sandbox: {str(e)}"
+            status_code=502,
+            detail=f"Failed to communicate with sandbox: {str(e)}"
         )
+
     except Exception as e:
         logger.error(f"Error creating session {request.session_id}: {e}")
         raise HTTPException(status_code=500, detail=str(e))

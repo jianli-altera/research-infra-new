@@ -1,6 +1,6 @@
 [project]
 name = "spreadjs-webenv"
-version = "0.1.1"
+version = "0.1.2"
 description = "SpreadJS web environment service for browser-based spreadsheet sessions (sandbox dependencies)"
 requires-python = ">=3.10"
 readme = "README.md"

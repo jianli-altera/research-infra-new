@@ -1,5 +1,7 @@
 # SpreadJS Web Environment Service
 
+**Version:** 0.1.2 | [Changelog](CHANGELOG.md)
+
 A Modal-based service for managing browser-automated SpreadJS sessions. Provides isolated sandboxes with Playwright for programmatic interaction with SpreadJS frontends.
 
 ## Installation
@@ -192,6 +194,45 @@ python examples/example_session_api_client.py
 # Quick health check
 python examples/example_health_check.py
 ```
+
+## Error Handling
+
+The service implements intelligent error handling for file downloads and session initialization:
+
+### HTTP Error Classification
+
+**Non-Retriable Errors (Fail Fast)**:
+- `400 Bad Request` - Invalid parameters or configuration
+- `404 Not Found` - File does not exist at the specified URL
+- `403 Forbidden` - Access denied to the resource
+- Other 4xx client errors
+
+These errors will **not be retried** as they indicate client-side issues that won't resolve with retries.
+
+**Retriable Errors (Exponential Backoff)**:
+- `500-599` Server Errors - Upstream service issues
+- Network timeouts and connection errors
+- Transient failures
+
+These errors are retried up to 3 times with exponential backoff (4-15 seconds between attempts).
+
+### HTTP Status Code Responses
+
+The Session API returns appropriate status codes:
+- `400 Bad Request` - Invalid file URL or session parameters (e.g., 404 from file download)
+- `502 Bad Gateway` - Sandbox service errors or communication failures
+- `504 Gateway Timeout` - Timeout waiting for sandbox response
+- `500 Internal Server Error` - Unexpected errors
+
+### Example Error Response
+
+```json
+{
+  "detail": "Invalid file URL: File not accessible at https://example.com/missing.xlsx: HTTP 404 Not Found"
+}
+```
+
+Error messages include diagnostic information when available (screenshots, videos) for debugging.
 
 ## API Endpoints
 
