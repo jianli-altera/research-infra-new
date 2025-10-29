@@ -2,13 +2,36 @@ name: Tests
 
 on:
   pull_request:
+  push:
+    branches:
+      - main
 
 permissions:
   contents: read
   pull-requests: read
 
 jobs:
+  # Check if fundamental_ocean files changed
+  check-fundamental-ocean-changes:
+    runs-on: ubuntu-latest
+    outputs:
+      fundamental_ocean_changed: ${{ steps.filter.outputs.fundamental_ocean }}
+      is_main_push: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dorny/paths-filter@v3
+        id: filter
+        with:
+          filters: |
+            fundamental_ocean:
+              - 'fundamental-ocean/**'
+              - 'benchmarking/**'
+              - 'benchmarking_ui/**'
+
   test:
+    needs: check-fundamental-ocean-changes
+    # Run if fundamental_ocean files changed OR if pushing to main (for coverage)
+    if: needs.check-fundamental-ocean-changes.outputs.fundamental_ocean_changed == 'true' || needs.check-fundamental-ocean-changes.outputs.is_main_push == 'true'
     runs-on: ubuntu-latest
 
     services:
@@ -68,6 +91,7 @@ jobs:
       with:
         token: ${{ secrets.CODECOV_TOKEN }}
         file: ./coverage.xml
+        flags: fundamental_ocean
       continue-on-error: true
 
   # Check if sheet_env files changed
@@ -75,6 +99,7 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       sheet_env_changed: ${{ steps.filter.outputs.sheet_env }}
+      is_main_push: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
     steps:
       - uses: actions/checkout@v4
       - uses: dorny/paths-filter@v3
@@ -86,7 +111,8 @@ jobs:
 
   test-sheet-env:
     needs: check-sheet-env-changes
-    if: needs.check-sheet-env-changes.outputs.sheet_env_changed == 'true'
+    # Run if sheet_env files changed OR if pushing to main (for coverage)
+    if: needs.check-sheet-env-changes.outputs.sheet_env_changed == 'true' || needs.check-sheet-env-changes.outputs.is_main_push == 'true'
     runs-on: ubuntu-latest
 
     steps:
