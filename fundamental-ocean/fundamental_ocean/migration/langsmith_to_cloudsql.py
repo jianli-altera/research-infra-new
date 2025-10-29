@@ -11,6 +11,7 @@ uv run python fundamental-ocean/fundamental_ocean/migration/langsmith_to_cloudsq
 import argparse
 import os
 from datetime import datetime, timedelta, timezone
+from typing import Optional
 
 from fundamental_ocean.core.ocean import Ocean
 from fundamental_ocean.migration.langsmith_export.langsmith_bulk_export import (
@@ -20,13 +21,24 @@ from fundamental_ocean.migration.langsmith_export.process_bulk_export import (
     LangsmithBulkExportToOcean,
 )
 from fundamental_ocean.migration.utils import (
-    construct_client_id,
     find_agent_trace_by_client_id,
 )
 from fundamental_ocean.models import BaseExecution
 
 # Constants
 GCS_ENDPOINT = "https://storage.googleapis.com"
+
+
+def construct_client_id(
+    benchmark_run_id: str,
+    task_id: str,
+    trial_number: int,
+    run_id: Optional[str],
+) -> str:
+    """Construct client ID based on benchmark type."""
+    if "longcut" in benchmark_run_id:
+        return run_id
+    return f"{benchmark_run_id}:{task_id}_run_{trial_number}"
 
 
 class LangSmithExportJob:
@@ -36,14 +48,16 @@ class LangSmithExportJob:
         self,
         bucket: str,
         prefix: str,
+        project: str,
         error_threshold: float = 80.0,
         save_to_db: bool = True,
     ):
         self.bucket = bucket
         self.prefix = prefix
+        self.project = project
         self.error_threshold = error_threshold
         self.save_to_db = save_to_db
-        self.exporter = LangSmithBulkExporter()
+        self.exporter = LangSmithBulkExporter(project=project)
         self.access_key, self.secret_key = self._load_gcs_credentials()
 
     def _load_gcs_credentials(self) -> tuple[str, str]:
@@ -196,7 +210,13 @@ class LangSmithExportJob:
 def link_single_execution(execution: BaseExecution, ocean: Ocean) -> bool:
     """Link a single execution to its trace. Returns True if successful."""
     # Find and link the trace
-    client_id = get_client_id(execution)
+    metadata = execution.metadata or {}
+    client_id = construct_client_id(
+        benchmark_run_id=execution.benchmark_run_id,
+        task_id=execution.task_id,
+        trial_number=metadata.get("trial_number"),
+        run_id=metadata.get("run_id"),
+    )
     if not client_id:
         print(f"   ⚠️  No client_id found for execution {execution.benchmark_run_id}")
         return False
@@ -215,20 +235,6 @@ def link_single_execution(execution: BaseExecution, ocean: Ocean) -> bool:
             f"   ⚠️  No agent trace found for client_id: {client_id} (execution: {execution.benchmark_run_id})"
         )
         return False
-
-
-def get_client_id(execution) -> str:
-    """Get client_id for an execution based on its type."""
-    # Handle None metadata gracefully
-    metadata = execution.metadata or {}
-
-    if "longcut" in execution.benchmark_run_id:
-        return metadata.get("run_id")
-    return construct_client_id(
-        execution.benchmark_run_id,
-        execution.task_id,
-        metadata.get("trial_number"),
-    )
 
 
 def link_traces_to_executions(start_time: datetime, end_time: datetime):
@@ -276,6 +282,7 @@ def run_langsmith_export(
     hours: int = 48,
     bucket: str = "longcut-langsmith-exports",
     prefix: str = "hourly_exports",
+    project: str = "longcut-staging",
     error_threshold: float = 80.0,
     save_to_db: bool = True,
 ) -> tuple[datetime, datetime]:
@@ -286,12 +293,14 @@ def run_langsmith_export(
         hours: Number of hours to look back from now
         bucket: GCS bucket name
         prefix: Path prefix within bucket
+        project: LangSmith project name
         error_threshold: Error percentage threshold for filtering
         save_to_db: Whether to save to database
     """
     job = LangSmithExportJob(
         bucket=bucket,
         prefix=prefix,
+        project=project,
         error_threshold=error_threshold,
         save_to_db=save_to_db,
     )

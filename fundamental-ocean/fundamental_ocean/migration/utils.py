@@ -52,10 +52,6 @@ LIMIT 1
 """
 
 
-def construct_client_id(benchmark_run_id: str, task_id: str, trial_number: int) -> str:
-    return f"{benchmark_run_id}:{task_id}_run_{trial_number}"
-
-
 def find_agent_trace_by_client_id(client_id: str) -> List[Tuple[str, AgentTrace]]:
     """Find agent trace ID in PostgreSQL by client_id in langgraph_trace metadata.
 

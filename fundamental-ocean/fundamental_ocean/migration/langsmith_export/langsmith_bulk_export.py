@@ -33,11 +33,18 @@ class LangSmithBulkExporter:
     pagination. Pair with LangsmithBulkExportToOcean to process the exported Parquet files.
     """
 
-    def __init__(self):
+    def __init__(self, project: str):
         self.api_key = os.getenv("LANGSMITH_API_KEY") or os.getenv("LANGCHAIN_API_KEY")
-        self.workspace_id = os.getenv("LANGSMITH_WORKSPACE_ID") or os.getenv(
-            "LANGCHAIN_WORKSPACE_ID"
-        )
+        if project == "longcut-staging":
+            self.workspace_id = os.getenv("STAGING_WORKSPACE_ID")
+        else:
+            self.workspace_id = os.getenv("PROD_WORKSPACE_ID")
+
+        if project == "longcut-staging":
+            self.project_id = os.getenv("LONGCUT_STAGING_PROJECT_ID")
+        else:
+            self.project_id = os.getenv("LONGCUT_BENCHMARK_PROJECT_ID")
+
         self.api_url = os.getenv("LANGSMITH_API_URL", "https://api.smith.langchain.com")
 
         if not self.api_key:
@@ -115,11 +122,9 @@ class LangSmithBulkExporter:
         """Create a bulk export job."""
         url = f"{self.api_url}/api/v1/bulk-exports"
 
-        project_uuid = os.getenv("LANGSMITH_PROJECT_ID")
-
         export_config = {
             "bulk_export_destination_id": destination_id,
-            "session_id": project_uuid,  # Project UUID (not name)
+            "session_id": self.project_id,  # Project UUID (not name)
             "start_time": start_time.isoformat(),
             "end_time": end_time.isoformat(),
         }
@@ -142,7 +147,7 @@ class LangSmithBulkExporter:
         result = response.json()
         export_id = result["id"]
         print(f"✅ Created export job: {export_id}")
-        print(f"   Project UUID: {project_uuid}")
+        print(f"   Project UUID: {self.project_id}")
         print(f"   Time range: {start_time.isoformat()} to {end_time.isoformat()}")
 
         if wait_for_completion:
@@ -275,7 +280,7 @@ def main():
 
     args = parser.parse_args()
 
-    exporter = LangSmithBulkExporter()
+    exporter = LangSmithBulkExporter(project=args.project)
 
     # Handle management commands
     if args.list_exports:

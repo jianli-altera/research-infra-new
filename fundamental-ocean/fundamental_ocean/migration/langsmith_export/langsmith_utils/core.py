@@ -6,6 +6,7 @@ This is the main entry point used by external callers.
 """
 
 import json
+import os
 from datetime import datetime, timedelta
 from typing import Dict, List, Optional
 
@@ -83,7 +84,12 @@ def fetch_traces_from_langsmith(
     _print_fetch_config(client_id_pattern, start_dt, end_dt, metadata_filter)
 
     try:
-        client = Client()
+        if project == "longcut-staging":
+            workspace_id = os.getenv("STAGING_WORKSPACE_ID")
+        else:
+            workspace_id = os.getenv("PROD_WORKSPACE_ID")
+
+        client = Client(workspace_id=workspace_id)
 
         # Fetch runs in batches and build threads
         print("\n📥 Fetching and processing traces...")

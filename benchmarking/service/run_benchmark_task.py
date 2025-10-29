@@ -22,6 +22,7 @@ from benchmarking.service.request_models import (
     StartBenchmarkRunByTaskIdsRequest,
 )
 from benchmarking.service.utils import (
+    construct_client_id,
     link_langsmith_trace_to_benchmark_execution,
     resolve_path,
     update_benchmark_status,
@@ -99,6 +100,7 @@ def update_execution_in_ocean(
     task_id: str,
     result,
     execution_end_time: datetime,
+    api_url: str,
 ) -> None:
     """
     Update benchmark execution in Ocean database after agent completes.
@@ -106,9 +108,10 @@ def update_execution_in_ocean(
     Args:
         ocean_execution_id: Ocean execution ID to update
         benchmark_run_id: ID of the benchmark run
+        task_id: Task ID
         result: Execution result from ShortcutRunner
         execution_end_time: When execution ended
-        request: Request containing configuration
+        api_url: API URL for the benchmark run
     """
     print(f"🔵 Updating execution {ocean_execution_id} in Ocean with results...")
 
@@ -131,11 +134,19 @@ def update_execution_in_ocean(
                 metadata=updated_metadata,
                 execution_context=existing_execution.execution_context,
             )
+
+            # Construct client_id for trace linking
+            client_id = construct_client_id(
+                benchmark_run_id=benchmark_run_id,
+                task_id=task_id,
+                trial_number=updated_metadata.get("trial_number", 0),
+            )
+
             link_langsmith_trace_to_benchmark_execution(
                 benchmark_run_id=benchmark_run_id,
                 ocean_execution_id=ocean_execution_id,
-                task_id=task_id,
-                trial_number=updated_metadata.get("trial_number", 0),
+                client_id=client_id,
+                api_url=api_url,
             )
 
             ocean.executions.update(updated_execution)
@@ -243,6 +254,7 @@ async def run_benchmark_task_impl(
         task_id=task.task_id,
         result=result,
         execution_end_time=execution_end_time,
+        api_url=request.api_url,
     )
 
     # Step 5: Check if we need to run validation

@@ -19,18 +19,58 @@ from fundamental_ocean.migration.modal_cron_jobs.modal_app import app
 from fundamental_ocean.utils.modal_utils import (
     GCS_SECRET,
     LANGSMITH_SECRET,
-    POSTGRES_SECRET,
     trace_volume,
 )
 
 
 @app.function(
     schedule=modal.Cron("0 * * * *"),
-    secrets=[LANGSMITH_SECRET, POSTGRES_SECRET, GCS_SECRET],
+    secrets=[LANGSMITH_SECRET, GCS_SECRET],
     volumes={"/data": trace_volume},
     timeout=18000,  # 5 hours
     retries=modal.Retries(max_retries=4, backoff_coefficient=2.0, initial_delay=60),
 )
+def langsmith_to_cloudsql_longcut_staging_cron(
+    hours: int = 1,
+    dry_run: bool = False,
+    bucket: str = "longcut-langsmith-exports",
+    prefix: str = "hourly_exports",
+    error_threshold: float = 80.0,
+):
+    langsmith_to_cloudsql_cron_job(
+        hours=hours,
+        project="longcut-staging",
+        dry_run=dry_run,
+        bucket=bucket,
+        prefix=prefix,
+        error_threshold=error_threshold,
+    )
+
+
+@app.function(
+    schedule=modal.Cron("0 * * * *"),
+    secrets=[LANGSMITH_SECRET, GCS_SECRET],
+    volumes={"/data": trace_volume},
+    timeout=18000,  # 5 hours
+    retries=modal.Retries(max_retries=4, backoff_coefficient=2.0, initial_delay=60),
+)
+def langsmith_to_cloudsql_longcut_benchmark_cron(
+    hours: int = 1,
+    dry_run: bool = False,
+    bucket: str = "longcut-langsmith-exports",
+    prefix: str = "hourly_exports",
+    error_threshold: float = 80.0,
+):
+    langsmith_to_cloudsql_cron_job(
+        hours=hours,
+        project="longcut-benchmark",
+        dry_run=dry_run,
+        bucket=bucket,
+        prefix=prefix,
+        error_threshold=error_threshold,
+    )
+
+
 def langsmith_to_cloudsql_cron_job(
     hours: int = 1,
     project: str = "longcut-benchmark",

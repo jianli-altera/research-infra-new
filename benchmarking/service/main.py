@@ -1,4 +1,3 @@
-import asyncio
 import json
 import logging
 import os
@@ -10,7 +9,6 @@ from datetime import datetime, timezone
 from pathlib import Path
 from urllib.parse import urlparse
 
-import boto3
 import modal
 
 # Ocean SDK imports for writing executions and verifications
@@ -18,8 +16,10 @@ from fundamental_ocean import Ocean
 from fundamental_ocean.models import AgentTrace, BenchmarkExecution
 from modal import current_function_call_id
 
-from benchmarking.service.constants import get_shortcut_runner_app_name
-from benchmarking.service.constants import MAX_CONCURRENT_QUERIES
+from benchmarking.service.constants import (
+    MAX_CONCURRENT_QUERIES,
+    get_shortcut_runner_app_name,
+)
 from benchmarking.service.database import BenchmarkDatabase, safe_track_benchmark
 from benchmarking.service.utils import compute_average_programmatic_score
 from benchmarking.type.event import LongcutRunDefinition, TaskDefinition
@@ -44,7 +44,10 @@ def get_playwright_queue():
     try:
         queues = modal.Queue.objects.list()
         for queue in queues:
-            if BASE_QUEUE_NAME in queue.name and get_shortcut_runner_app_name() in queue.name:
+            if (
+                BASE_QUEUE_NAME in queue.name
+                and get_shortcut_runner_app_name() in queue.name
+            ):
                 return modal.Queue.from_name(queue.name)
     except Exception as e:
         print(f"Failed to get playwright queue: {e}")
@@ -69,7 +72,10 @@ def initialize_playwright_queue_impl():
     # List all queues and find ones matching our pattern
     all_queues = modal.Queue.objects.list()
     for queue in all_queues:
-        if BASE_QUEUE_NAME in queue.name and get_shortcut_runner_app_name() in queue.name:
+        if (
+            BASE_QUEUE_NAME in queue.name
+            and get_shortcut_runner_app_name() in queue.name
+        ):
             try:
                 modal.Queue.delete(queue.name)
                 print(f"🔧 Deleted old queue: {queue.name}")
@@ -204,7 +210,7 @@ def create_benchmark_api():
     return create_fastapi_app(
         title="Benchmark API",
         routers=[
-            benchmark_router, # Legacy route
+            benchmark_router,  # Legacy route
             new_benchmark_router,
             helper_router,
             test_handler_router,
@@ -549,7 +555,7 @@ async def run_shortcut_impl(
             agent_trace = AgentTrace(
                 agent_name="shortcut",
                 model=task_definition.model,
-                message_history=result.conversation_parts,
+                message_history=result.conversation_parts,  # TODO: This is no longer populated
             )
 
             # Create BenchmarkExecution model for the ocean write
@@ -703,7 +709,7 @@ async def run_longcut_impl(
     Raises:
         Exception: If job fails, is abandoned, or polling errors occur
     """
-    from benchmarking.service.longcut_aws_service import LongcutAWSService, JobStatus
+    from benchmarking.service.longcut_aws_service import JobStatus, LongcutAWSService
     from benchmarking.service.longcut_config import get_config
 
     # Set defaults
@@ -754,7 +760,9 @@ async def run_longcut_impl(
 
         # Step 4: Handle result based on final status
         if status_result.status == JobStatus.SUCCESS:
-            elapsed = (datetime.now(timezone.utc) - run_definition.timestamp).total_seconds()
+            elapsed = (
+                datetime.now(timezone.utc) - run_definition.timestamp
+            ).total_seconds()
             run_info["status"] = "SUCCESS"
             run_info["elapsed"] = elapsed
 
@@ -824,7 +832,9 @@ async def run_longcut_impl(
                     },
                 )
                 created_execution = ocean.executions.create(benchmark_execution)
-                logging.info("Saved failed execution to Ocean: %s", created_execution.id)
+                logging.info(
+                    "Saved failed execution to Ocean: %s", created_execution.id
+                )
         except Exception as ocean_error:
             logging.error("Failed to save to Ocean: %s", ocean_error)
 

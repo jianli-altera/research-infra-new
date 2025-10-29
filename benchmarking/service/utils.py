@@ -35,6 +35,12 @@ from .database import BenchmarkDatabase
 
 db = BenchmarkDatabase()
 
+STAGING_PROJECT_PATTERN = "staging.tryshortcut.ai"
+STAGING_PROJECT = "longcut-staging"
+
+PROD_PROJECT_PATTERN = "longcut-benchmark-server"
+PROD_PROJECT = "longcut-benchmark"
+
 
 def extract_user_from_auth_header(authorization: Optional[str]) -> Optional[str]:
     """
@@ -445,10 +451,6 @@ async def load_run_tasks(run_dir: str, include_metadata: bool = False) -> List[d
     return sorted(tasks, key=lambda x: x["task_id"])
 
 
-def construct_client_id(benchmark_run_id: str, task_id: str, trial_number: int) -> str:
-    return f"{benchmark_run_id}:{task_id}_run_{trial_number}"
-
-
 def _build_verification_metadata(
     task_definition: Task,
     result: VerificationResponse,
@@ -470,12 +472,12 @@ def _build_verification_metadata(
 
 def _get_execution_info(
     ocean_execution_id: str,
-) -> tuple[Optional[str], Optional[str], int]:
+) -> tuple[Optional[str], Optional[str], int, Optional[str]]:
     """
     Retrieve execution information from Ocean.
 
     Returns:
-        Tuple of (benchmark_run_id, run_id, trial_number)
+        Tuple of (benchmark_run_id, run_id, trial_number, api_url)
     """
     try:
         with Ocean() as ocean:
@@ -485,18 +487,23 @@ def _get_execution_info(
                 logging.warning(
                     f"No execution found in Ocean for execution_id={ocean_execution_id}"
                 )
-                return None, None, 0
+                return None, None, 0, None
 
             trial_number = (
                 execution.metadata.get("trial_number", 0) if execution.metadata else 0
             )
             run_id = execution.metadata.get("run_id") if execution.metadata else None
+            api_url = (
+                execution.execution_context.get("url")
+                if execution.execution_context
+                else None
+            )
 
-            return execution.benchmark_run_id, run_id, trial_number
+            return execution.benchmark_run_id, run_id, trial_number, api_url
 
     except Exception as e:
         logging.error(f"Failed to retrieve execution from Ocean: {e}", exc_info=True)
-        return None, None, 0
+        return None, None, 0, None
 
 
 def _create_score_data(
@@ -548,7 +555,7 @@ async def _save_to_database(
         return False
 
 
-def _construct_client_id(
+def construct_client_id(
     benchmark_run_id: str,
     task_id: str,
     trial_number: int,
@@ -557,7 +564,7 @@ def _construct_client_id(
     """Construct client ID based on benchmark type."""
     if "longcut" in benchmark_run_id:
         return run_id
-    return construct_client_id(benchmark_run_id, task_id, trial_number)
+    return f"{benchmark_run_id}:{task_id}_run_{trial_number}"
 
 
 async def _save_to_ocean_and_link_trace(
@@ -568,6 +575,7 @@ async def _save_to_ocean_and_link_trace(
     task_id: str,
     trial_number: int,
     run_id: Optional[str],
+    api_url: Optional[str],
 ) -> bool:
     """Save verification to Ocean and link LangSmith trace."""
     try:
@@ -577,8 +585,11 @@ async def _save_to_ocean_and_link_trace(
             ocean_execution_id=ocean_execution_id,
         )
 
-        client_id = _construct_client_id(
-            benchmark_run_id, task_id, trial_number, run_id
+        client_id = construct_client_id(
+            benchmark_run_id=benchmark_run_id,
+            task_id=task_id,
+            trial_number=trial_number,
+            run_id=run_id,
         )
         logging.info(f"Linking LangSmith trace to benchmark execution for {client_id}")
 
@@ -586,6 +597,7 @@ async def _save_to_ocean_and_link_trace(
             benchmark_run_id=benchmark_run_id,
             ocean_execution_id=ocean_execution_id,
             client_id=client_id,
+            api_url=api_url or "",
         )
         return True
 
@@ -626,7 +638,9 @@ async def save_programmatic_verification(
     metadata = _build_verification_metadata(task_definition, result)
 
     # Get execution information from Ocean
-    benchmark_run_id, run_id, trial_number = _get_execution_info(ocean_execution_id)
+    benchmark_run_id, run_id, trial_number, api_url = _get_execution_info(
+        ocean_execution_id
+    )
 
     # Create score data
     score_data = _create_score_data(
@@ -650,7 +664,7 @@ async def save_programmatic_verification(
         logging.error("Database save failed, aborting Ocean operations")
         return False
 
-    # Save to Ocean and link trace if we have benchmark_run_id
+    # Save to Ocean and link trace if we have benchmark_run_id and api_url
     if not benchmark_run_id:
         logging.warning(
             f"No benchmark run ID found for execution {ocean_execution_id}, "
@@ -666,6 +680,7 @@ async def save_programmatic_verification(
         task_id=task_definition.task_id,
         trial_number=trial_number,
         run_id=run_id,
+        api_url=api_url,
     )
 
     return ocean_success
@@ -675,14 +690,21 @@ def link_langsmith_trace_to_benchmark_execution(
     benchmark_run_id: str,
     ocean_execution_id: str,
     client_id: str,
+    api_url: Optional[str],
 ):
+    project = PROD_PROJECT
+    if api_url and PROD_PROJECT_PATTERN in api_url:
+        project = PROD_PROJECT
+    elif api_url and STAGING_PROJECT_PATTERN in api_url:
+        project = STAGING_PROJECT
+
     print(
         f"Fetching traces for {benchmark_run_id} from {datetime.now(timezone.utc) - timedelta(minutes=30)} to {datetime.now(timezone.utc)}"
     )
     fetch_traces_from_langsmith(
         client_id_pattern=benchmark_run_id,
         start_time=datetime.now(timezone.utc) - timedelta(minutes=30),
-        project="longcut-benchmark",
+        project=project,
         save_to_db=True,
         local_save=False,
         hours_window=2,
@@ -690,9 +712,7 @@ def link_langsmith_trace_to_benchmark_execution(
 
     traces = find_agent_trace_by_client_id(client_id)
     if len(traces) == 0:
-        print(
-            f"No traces found for benchmark run {benchmark_run_id}, cannot write programmatic verification to Ocean"
-        )
+        print(f"No traces found for benchmark run {benchmark_run_id}")
         return False
 
     if len(traces) > 1:

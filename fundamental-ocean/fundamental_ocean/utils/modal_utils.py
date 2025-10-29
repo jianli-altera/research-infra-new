@@ -30,7 +30,6 @@ export_volume = Volume.from_name("export-data", create_if_missing=True)
 # These need to be created in Modal dashboard before deployment
 LANGSMITH_SECRET = Secret.from_name("langsmith-secret")
 # POSTGRES_PASSWORD is included in gcp-credentials secret
-POSTGRES_SECRET = Secret.from_name("postgres")
 GCS_SECRET = Secret.from_name("gcp-credentials")
 ANTHROPIC_SECRET = Secret.from_name("anthropic-api-key")
 GCS_KRAKEN_SECRET = Secret.from_name("gcs-kraken-credentials")

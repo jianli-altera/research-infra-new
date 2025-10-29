@@ -24,7 +24,6 @@ Shared Modal app configuration for all cron jobs in the fundamental-ocean reposi
 
 - **Secrets Configuration**:
   - `LANGSMITH_SECRET` - LangSmith API credentials
-  - `POSTGRES_SECRET` - PostgreSQL database credentials
   - `GCS_SECRET` - Google Cloud Storage credentials
   - `ANTHROPIC_SECRET` - Anthropic API key
 
@@ -103,7 +102,6 @@ from fundamental_ocean.utils.modal_utils import (
     trace_volume,
     benchmark_volume,
     LANGSMITH_SECRET,
-    POSTGRES_SECRET,
 )
 from modal import App
 
@@ -112,7 +110,7 @@ app = App("my-cron-job")
 @app.function(
     image=base_image,
     volumes={"/traces": trace_volume},
-    secrets=[LANGSMITH_SECRET, POSTGRES_SECRET],
+    secrets=[LANGSMITH_SECRET],
 )
 def my_scheduled_task():
     # Your task implementation
