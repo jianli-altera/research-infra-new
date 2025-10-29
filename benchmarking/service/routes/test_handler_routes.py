@@ -5,7 +5,7 @@ from typing import List, Optional
 import modal
 
 # distributed_lock removed - database operations are already atomic
-from fastapi import APIRouter, Body, File, Form, Query, UploadFile
+from fastapi import APIRouter, Body, File, Form, Header, Query, UploadFile
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
@@ -15,6 +15,7 @@ from benchmarking.service.constants import (
     MAX_PAGE_SIZE,
 )
 from benchmarking.service.database import BenchmarkDatabase
+from benchmarking.service.utils import extract_user_from_auth_header
 
 # Create router instance
 test_handler_router = APIRouter()
@@ -60,6 +61,7 @@ async def create_test_case(
     golden_file: Optional[UploadFile] = File(None),
     golden_query: Optional[str] = Form(None),
     tags: List[str] = Form(default=[]),
+    authorization: Optional[str] = Header(None),
 ):
     """Create a new test case with file uploads"""
     print(f"Creating test case with tags: {tags}")
@@ -74,6 +76,9 @@ async def create_test_case(
                 "error": "Task ID can only contain letters, numbers, underscores, and dashes"
             },
         )
+
+    # Extract username from authorization header (optional)
+    username = extract_user_from_auth_header(authorization)
 
     # Check if test already exists
     existing_test = await db.get_test_case(task_id)
@@ -149,6 +154,11 @@ async def create_test_case(
                 # Single tag
                 tag_list.append(t.strip().lower().replace(" ", "_").replace("-", "_"))
     test_case["tags"] = tag_list
+
+    # Add metadata with username
+    test_case["metadata"] = {}
+    if username:
+        test_case["metadata"]["username"] = username
 
     # Save to database
     success = await db.create_test_case(test_case)

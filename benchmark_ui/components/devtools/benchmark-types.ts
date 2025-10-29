@@ -177,6 +177,10 @@ export interface TestCase {
   golden_query?: string;
   golden_diff?: string;
   tags?: string[];
+  metadata?: {
+    username?: string;
+    [key: string]: any;
+  };
 }
 
 export interface EditFormData {

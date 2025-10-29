@@ -89,11 +89,16 @@ CREATE TABLE "public"."benchmark_test_cases" (
     PRIMARY KEY ("task_id")
 );
 
+-- Metadata field structure:
+-- The metadata JSONB column stores additional task information including:
+--   - "username": Creator of the task (extracted from JWT authorization header)
+-- Example: {"username": "alice123"}
 
 -- Indices
 CREATE INDEX idx_benchmark_test_cases_task_id ON public.benchmark_test_cases USING btree (task_id);
 CREATE INDEX idx_benchmark_test_cases_tags ON public.benchmark_test_cases USING gin (tags);
 CREATE INDEX idx_benchmark_test_cases_extracted_ranges ON public.benchmark_test_cases USING gin (extracted_ranges);
+CREATE INDEX idx_benchmark_test_cases_metadata_username ON public.benchmark_test_cases ((metadata->>'username'));
 ```
 
 benchmark_verification_scores (deprecated)

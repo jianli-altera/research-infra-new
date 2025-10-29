@@ -167,9 +167,19 @@ export async function regenerateGoldenDiffs(taskIds: string[]): Promise<{ messag
 /**
  * Create a new task
  */
-export async function createTask(formData: FormData): Promise<{ message: string }> {
+export async function createTask(
+  formData: FormData,
+  authToken?: string
+): Promise<{ message: string }> {
+  const headers: HeadersInit = {};
+
+  if (authToken) {
+    headers['Authorization'] = `Bearer ${authToken}`;
+  }
+
   const response = await fetch(`${MODAL_API_BASE_URL}/create-test`, {
     method: 'POST',
+    headers,
     body: formData
   });
 

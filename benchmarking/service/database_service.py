@@ -167,8 +167,8 @@ class DatabaseServiceImpl:
         INSERT INTO benchmark_test_cases
         (task_id, user_query, initial_file, reference_file, golden_query,
          extracted_ranges, golden_query_hash,
-         verifiers_dict, supplementary_files, tags)
-        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+         verifiers_dict, supplementary_files, tags, metadata)
+        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
         """
         await conn.execute(
             insert_sql,
@@ -187,6 +187,7 @@ class DatabaseServiceImpl:
             ),
             json.dumps(test_case.get("supplementary_files", [])),
             json.dumps(test_case.get("tags", [])),
+            json.dumps(test_case.get("metadata", {})),
         )
         return True
 
@@ -202,7 +203,7 @@ class DatabaseServiceImpl:
             return None
         return self._parse_jsonb_fields(
             result,
-            ["tags", "extracted_ranges", "verifiers_dict", "supplementary_files"],
+            ["tags", "extracted_ranges", "verifiers_dict", "supplementary_files", "metadata"],
         )
 
     async def _get_all_tags(self, conn, params: Dict):
@@ -253,6 +254,7 @@ class DatabaseServiceImpl:
             SELECT task_id, user_query, initial_file, reference_file,
                    golden_query, extracted_ranges, golden_query_hash,
                    verifiers_dict, supplementary_files, tags, golden_diff,
+                   metadata,
                    created_at::text as created_at,
                    updated_at::text as updated_at
             FROM benchmark_test_cases
@@ -271,6 +273,7 @@ class DatabaseServiceImpl:
                     "extracted_ranges",
                     "verifiers_dict",
                     "supplementary_files",
+                    "metadata",
                 ],
             )
             for row in results
@@ -295,6 +298,7 @@ class DatabaseServiceImpl:
             "supplementary_files",
             "tags",
             "golden_diff",
+            "metadata",
         ]:
             if field in updates:
                 update_fields.append(f"{field} = ${param_count}")
@@ -303,6 +307,7 @@ class DatabaseServiceImpl:
                     "supplementary_files",
                     "tags",
                     "extracted_ranges",
+                    "metadata",
                 ]:
                     query_params.append(json.dumps(updates[field]))
                 else:
@@ -388,6 +393,7 @@ class DatabaseServiceImpl:
                     "extracted_ranges",
                     "verifiers_dict",
                     "supplementary_files",
+                    "metadata",
                 ],
             )
             for row in results

@@ -126,12 +126,18 @@ export function useTaskActions({
     }
   };
 
-  const handleCreateTask = async (formData: FormData) => {
+  const handleCreateTask = async (formData: FormData, authToken?: string) => {
     setIsCreatingTask(true);
     setOperationCompleted(false);
     try {
+      const headers: HeadersInit = {};
+      if (authToken) {
+        headers['Authorization'] = `Bearer ${authToken}`;
+      }
+
       const response = await fetch(`${MODAL_API_BASE_URL}/create-test`, {
         method: 'POST',
+        headers,
         body: formData
       });
 

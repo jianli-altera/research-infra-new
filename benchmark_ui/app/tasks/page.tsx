@@ -23,6 +23,9 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 export default function TasksPage() {
   const { user, isAuthenticated, isLoading, login } = useAuth();
 
+  // Extract username from email for Bearer token (backend expects username, not JWT)
+  const username = user?.email?.split('@')[0] || null;
+
   // Use custom hooks
   const taskManagement = useTaskManagement();
   const taskFilters = useTaskFilters();
@@ -440,7 +443,9 @@ export default function TasksPage() {
               setShowCreateDialog(open);
             }
           }}
-          onSave={taskActions.handleCreateTask}
+          onSave={async (formData: FormData) =>
+            taskActions.handleCreateTask(formData, username || undefined)
+          }
           loading={taskActions.isCreatingTask}
         />
       )}
@@ -449,7 +454,7 @@ export default function TasksPage() {
         open={showBatchImportDialog}
         onOpenChange={setShowBatchImportDialog}
         onSave={async (formData: FormData) => {
-          const result = await taskActions.handleCreateTask(formData);
+          const result = await taskActions.handleCreateTask(formData, username || undefined);
           if (!result.success) {
             throw new Error(result.error || 'Failed to create task');
           }

@@ -87,7 +87,12 @@ function TaskCell({
               {task.task_id}
             </h3>
           </div>
-          <div className="flex flex-shrink-0 gap-1">
+          <div className="flex flex-shrink-0 items-start gap-1">
+            {task.metadata?.username && (
+              <div className="max-w-[80px] truncate rounded-full bg-gray-100 px-2 py-0.5 text-xs text-gray-600">
+                {task.metadata.username}
+              </div>
+            )}
             <Button
               variant="ghost"
               size="sm"
