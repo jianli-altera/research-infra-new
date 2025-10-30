@@ -1,8 +1,8 @@
 from typing import Dict, Optional, Union
 
 import modal
-from fundamental_ocean.models import Task, VerificationType
 from fundamental_ocean.modal_utils.app_names import create_env_secret
+from fundamental_ocean.models import Task, VerificationType
 
 from benchmarking.deployment.image import image, image_with_playwright
 from benchmarking.deployment.secret import (
@@ -38,6 +38,7 @@ app = modal.App(name=SHORTCUT_RUNNER_APP_NAME)
 verification_app = modal.App(name=VERIFICATION_APP_NAME)
 proxy = modal.Proxy.from_name("shortcut-benchmark", environment_name="staging")
 
+
 # Database Service Modal Function Definition
 @app.cls(
     image=image,
@@ -50,6 +51,7 @@ proxy = modal.Proxy.from_name("shortcut-benchmark", environment_name="staging")
     max_containers=5,
     scaledown_window=1800,
     timeout=300,
+    proxy=proxy,
 )
 class DatabaseService:
     """
@@ -87,6 +89,7 @@ class DatabaseService:
         SHORTCUT_RUNNER_APP_NAME=SHORTCUT_RUNNER_APP_NAME,
         VERIFICATION_APP_NAME=VERIFICATION_APP_NAME,
     ),
+    proxy=proxy,
 )
 def initialize_playwright_queue():
     """Initialize the playwright queue. Implementation in main.py"""
@@ -269,6 +272,7 @@ async def run_longcut(
         VERIFICATION_APP_NAME=VERIFICATION_APP_NAME,
     ),
     volumes={"/data": gcp_test_bucket},
+    proxy=proxy,
 )
 async def renew_cookie(url: str, record_video: bool = False):
     """Renew cookie for shortcut URL. Implementation in main.py"""
@@ -305,7 +309,12 @@ async def run_verification(
     """Run verification. Implementation in verifier.py"""
 
     result = await run_verification_impl(
-        agent_output_files, task_definition, verification_type, summarize, execution_id, trigger_analysis
+        agent_output_files,
+        task_definition,
+        verification_type,
+        summarize,
+        execution_id,
+        trigger_analysis,
     )
     return result.model_dump(mode="json")  # Serialize enums to strings
 
