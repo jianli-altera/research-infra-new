@@ -13,6 +13,7 @@ import json
 import os
 from typing import Any, Dict, List, Optional
 
+import pandas as pd
 import pyarrow as pa
 import pyarrow.fs as fs
 import pyarrow.parquet as pq
@@ -57,6 +58,7 @@ class LangsmithBulkExportToOcean:
         - Uses 'id' instead of 'run_id'
         - Stores metadata in 'extra.metadata' instead of top-level 'metadata'
         - Some fields may be None instead of empty dicts
+        - Datetime fields may contain pandas NaT values
 
         This method ensures all runs have the expected format for downstream processing.
         """
@@ -79,6 +81,16 @@ class LangsmithBulkExportToOcean:
             run_dict["inputs"] = {}
         if run_dict.get("outputs") is None:
             run_dict["outputs"] = {}
+
+        # Convert pandas NaT to None for datetime fields
+        # NaT gets converted to string 'NaT' which PostgreSQL rejects
+        datetime_fields = ["start_time", "end_time", "completion_start_time", "completion_end_time"]
+        for field in datetime_fields:
+            if field in run_dict:
+                value = run_dict[field]
+                # Check if value is NaT (can be pd.NaT object or string 'NaT')
+                if pd.isna(value) or (isinstance(value, str) and value == "NaT"):
+                    run_dict[field] = None
 
         return run_dict
 

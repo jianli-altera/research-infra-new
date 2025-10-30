@@ -106,11 +106,16 @@ class LangSmithExportJob:
         )
 
     def create_bulk_export(
-        self, destination_id: str, hours: int
+        self,
+        destination_id: str,
+        hours: int = 1,
+        start_time: datetime = None,
+        end_time: datetime = None,
     ) -> tuple[str, datetime, datetime, int, int]:
         """Create and wait for bulk export to complete."""
-        end_time = datetime.now(timezone.utc)
-        start_time = end_time - timedelta(hours=hours)
+        if start_time is None or end_time is None:
+            end_time = datetime.now(timezone.utc)
+            start_time = end_time - timedelta(hours=hours)
         print(f"⏰ Time window: {start_time.isoformat()} to {end_time.isoformat()}")
 
         print("\n📦 Creating bulk export job...")
@@ -124,11 +129,7 @@ class LangSmithExportJob:
         print(f"✅ Export completed: {export_id}")
 
         # Get export metadata
-        total_rows, total_files = 0, 0
-        for run in self.exporter.list_export_runs(export_id):
-            result = run.get("metadata", {}).get("result", {})
-            total_rows += result.get("rows_written", 0)
-            total_files += len(result.get("exported_files", []))
+        total_rows, total_files, _ = self.exporter.get_export_stats(export_id)
 
         return export_id, start_time, end_time, total_rows, total_files
 
@@ -188,23 +189,6 @@ class LangSmithExportJob:
 
         except Exception as e:
             print(f"   ⚠️  Cleanup failed (lifecycle policy will handle it): {e}")
-
-    def run(self, hours: int) -> None:
-        """Execute the complete export workflow."""
-        destination_id = self.setup_gcs_destination()
-        export_id, start_time, end_time, total_rows, total_files = (
-            self.create_bulk_export(destination_id, hours)
-        )
-
-        if total_files == 0:
-            print(f"\n📭 No data exported. Skipping processing. (Rows: {total_rows})")
-            return
-
-        self.process_parquet_files(export_id)
-        self.cleanup_export_files(export_id)
-
-        print("\n✅ Export completed successfully")
-        return start_time, end_time
 
 
 def link_single_execution(execution: BaseExecution, ocean: Ocean) -> bool:
@@ -285,18 +269,25 @@ def run_langsmith_export(
     project: str = "longcut-staging",
     error_threshold: float = 80.0,
     save_to_db: bool = True,
+    start_time: datetime = None,
+    end_time: datetime = None,
 ) -> tuple[datetime, datetime]:
     """
     Main entry point for LangSmith export.
 
     Args:
-        hours: Number of hours to look back from now
+        hours: Number of hours to look back from now (ignored if start_time/end_time provided)
         bucket: GCS bucket name
         prefix: Path prefix within bucket
         project: LangSmith project name
         error_threshold: Error percentage threshold for filtering
         save_to_db: Whether to save to database
+        start_time: Optional specific start time (overrides hours)
+        end_time: Optional specific end time (overrides hours)
     """
+    if not hours and not start_time and not end_time:
+        raise ValueError("Either hours or start_time and end_time must be provided")
+
     job = LangSmithExportJob(
         bucket=bucket,
         prefix=prefix,
@@ -304,10 +295,26 @@ def run_langsmith_export(
         error_threshold=error_threshold,
         save_to_db=save_to_db,
     )
-    start_time, end_time = job.run(hours=hours)
+
+    destination_id = job.setup_gcs_destination()
+    export_id, actual_start, actual_end, total_rows, total_files = (
+        job.create_bulk_export(
+            destination_id, hours=hours, start_time=start_time, end_time=end_time
+        )
+    )
+
+    if total_files == 0:
+        print(f"\n📭 No data exported. Skipping processing. (Rows: {total_rows})")
+        return actual_start, actual_end
+
+    job.process_parquet_files(export_id)
+    job.cleanup_export_files(export_id)
+    print("\n✅ Export completed successfully")
+
     if save_to_db:
-        link_traces_to_executions(start_time, end_time)
-    return True
+        link_traces_to_executions(actual_start, actual_end)
+
+    return actual_start, actual_end
 
 
 if __name__ == "__main__":

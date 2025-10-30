@@ -78,6 +78,8 @@ def langsmith_to_cloudsql_cron_job(
     bucket: str = "longcut-langsmith-exports",
     prefix: str = "hourly_exports",
     error_threshold: float = 80.0,
+    start_time: datetime = None,
+    end_time: datetime = None,
 ):
     """
     Modal cron job wrapper for LangSmith trace export.
@@ -85,16 +87,20 @@ def langsmith_to_cloudsql_cron_job(
     Retrieves LangSmith traces and saves to database. Runs every hour.
 
     Args:
-        hours: Number of hours to look back from now
-        project: LangSmith project name (unused, kept for compatibility)
+        hours: Number of hours to look back from now (ignored if start_time/end_time provided)
+        project: LangSmith project name
         dry_run: If True, skip database writes
         bucket: GCS bucket name
         prefix: Path prefix within bucket
         error_threshold: Error percentage threshold for filtering
+        start_time: Optional specific start time (overrides hours)
+        end_time: Optional specific end time (overrides hours)
     """
-    start_time = datetime.now(timezone.utc)
-    print(f"🚀 Starting LangSmith export at {start_time.isoformat()}")
+    job_start = datetime.now(timezone.utc)
+    print(f"🚀 Starting LangSmith export at {job_start.isoformat()}")
     print(f"   Project: {project} | Hours: {hours} | Save to DB: {not dry_run}")
+    if start_time and end_time:
+        print(f"⏰ Time window: {start_time.isoformat()} to {end_time.isoformat()}")
     print(f"   Bucket: {bucket}/{prefix} | Error threshold: {error_threshold}%")
 
     try:
@@ -102,8 +108,11 @@ def langsmith_to_cloudsql_cron_job(
             hours=hours,
             bucket=bucket,
             prefix=prefix,
+            project=project,
             error_threshold=error_threshold,
             save_to_db=not dry_run,
+            start_time=start_time,
+            end_time=end_time,
         )
 
     except Exception as e:
@@ -114,7 +123,7 @@ def langsmith_to_cloudsql_cron_job(
         raise
 
     # Log completion and save timestamp
-    end_time = datetime.now(timezone.utc)
-    duration = (end_time - start_time).total_seconds()
+    job_end = datetime.now(timezone.utc)
+    duration = (job_end - job_start).total_seconds()
     print(f"⏱️ Completed in {duration:.2f} seconds")
-    Path("/data/last_run_timestamp.txt").write_text(f"{end_time.isoformat()}\n")
+    Path("/data/last_run_timestamp.txt").write_text(f"{job_end.isoformat()}\n")
