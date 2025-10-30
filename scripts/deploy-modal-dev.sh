@@ -2,9 +2,9 @@
 # Deploy all Modal services for local development
 #
 # This script deploys:
-# - Benchmarking services (shortcut workspace)
-# - Ocean Kraken (fairies workspace)
-# - Cron jobs (shortcut workspace)
+# - Benchmarking services (shortcut workspace, longdev environment)
+# - Ocean Kraken (shortcut workspace, longdev environment)
+# - Cron jobs (shortcut workspace, longdev environment)
 #
 # All apps get username prefix automatically (e.g., roshni-benchmark-service)
 
@@ -56,9 +56,9 @@ echo -e "${BLUE}▸ Benchmarking Services (shortcut/longdev)${NC}"
 deploy_service "shortcut" "longdev" "benchmarking/service/app.py" "Benchmark Service"
 deploy_service "shortcut" "longdev" "benchmarking/spreadsheet_bench_proxy.py" "External Benchmark API"
 
-# Deploy Kraken (fairies workspace)
-echo -e "${BLUE}▸ Ocean Kraken (fairies/training2)${NC}"
-deploy_service "fairies" "training2" "fundamental-ocean/fundamental_ocean/analyze/modal_app.py" "Ocean Kraken"
+# Deploy Kraken (shortcut workspace)
+echo -e "${BLUE}▸ Ocean Kraken (shortcut/longdev)${NC}"
+deploy_service "shortcut" "longdev" "fundamental-ocean/fundamental_ocean/analyze/modal_app.py" "Ocean Kraken"
 
 # Deploy cron jobs (shortcut workspace)
 echo -e "${BLUE}▸ Cron Jobs (shortcut/longdev)${NC}"
@@ -137,4 +137,4 @@ print(get_app_name("ocean-kraken"))
 PYTHON_SCRIPT
 )
 echo "  modal profile activate shortcut && modal app logs $BENCHMARK_APP --env longdev"
-echo "  modal profile activate fairies && modal app logs $KRAKEN_APP --env training2"
+echo "  modal profile activate shortcut && modal app logs $KRAKEN_APP --env longdev"

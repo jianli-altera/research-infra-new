@@ -150,8 +150,8 @@ modal profile activate shortcut
 modal app logs $(whoami)-benchmark-service --env longdev
 
 # Kraken logs (your dev deployment)
-modal profile activate fairies
-modal app logs $(whoami)-ocean-kraken --env training2
+modal profile activate shortcut
+modal app logs $(whoami)-ocean-kraken --env longdev
 
 # Follow logs in real-time
 modal app logs $(whoami)-benchmark-service --env longdev -f
@@ -188,9 +188,6 @@ python -c "from fundamental_ocean.config import get_environment_info; import jso
 # List your deployed apps
 modal profile activate shortcut
 modal app list --env longdev | grep $(whoami)
-
-modal profile activate fairies
-modal app list --env main | grep $(whoami)
 ```
 
 ### Common Issues
@@ -238,12 +235,11 @@ modal profile activate shortcut
 ENV=prod modal deploy --env longdev benchmarking/service/app.py
 ENV=prod modal deploy --env longdev benchmarking/spreadsheet_bench_proxy.py
 
-# Ocean Kraken (fairies workspace)
-modal profile activate fairies
-ENV=prod modal deploy --env main fundamental-ocean/fundamental_ocean/analyze/modal_app.py
+# Ocean Kraken (shortcut workspace)
+modal profile activate shortcut
+ENV=prod modal deploy --env longdev fundamental-ocean/fundamental_ocean/analyze/modal_app.py
 
 # Cron jobs (shortcut workspace)
-modal profile activate shortcut
 ENV=prod modal deploy --env longdev fundamental-ocean/fundamental_ocean/migration/modal_cron_jobs/modal_app.py
 ENV=prod modal deploy --env longdev fundamental-ocean/fundamental_ocean/validation/modal_app.py
 
@@ -340,7 +336,7 @@ After setup, you'll have:
 - **Frontend**: http://localhost:3000
 - **Benchmark API**: `https://shortcut-longdev--{username}-benchmark-service-benchmark-api.modal.run`
 - **Verification API**: `https://shortcut-longdev--{username}-verification-api-verification-api.modal.run`
-- **Kraken**: `https://fairies--{username}-ocean-kraken-run-analysis.modal.run`
+- **Kraken**: `https://shortcut-longdev--{username}-ocean-kraken-run-analysis.modal.run`
 - **Database**: GCP CloudSQL `dev` schema (34.169.139.232)
 
 ---

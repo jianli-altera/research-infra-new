@@ -19,7 +19,7 @@ class WorkspaceConfig(TypedDict):
 # This is the single source of truth for Modal deployment configuration
 WORKSPACE_CONFIG: Dict[str, WorkspaceConfig] = {
     # Ocean apps
-    "ocean-kraken": {"workspace": "fairies", "environment": "training2"},
+    "ocean-kraken": {"workspace": "shortcut", "environment": "longdev"},
     "ocean-processing": {"workspace": "shortcut", "environment": "longdev"},
     "fundamental-ocean-validation-cron": {
         "workspace": "shortcut",

@@ -113,13 +113,13 @@ def get_workspace(base_name: str) -> str:
         base_name: Base app name (without username prefix)
 
     Returns:
-        Workspace name: "fairies" or "shortcut"
+        Workspace name: "shortcut"
 
     Raises:
         KeyError: If app name not found in WORKSPACE_CONFIG
 
     Examples:
-        get_workspace("ocean-kraken") -> "fairies"
+        get_workspace("ocean-kraken") -> "shortcut"
         get_workspace("ocean-processing") -> "shortcut"
     """
     if base_name not in WORKSPACE_CONFIG:
@@ -134,7 +134,7 @@ def get_modal_environment(base_name: str) -> str:
     """
     Get the Modal environment name for an app.
 
-    This returns the Modal-specific environment (e.g., 'training2', 'longdev')
+    This returns the Modal-specific environment (e.g., 'longdev')
     for deploying to Modal.com, which is separate from the application
     environment (dev/prod) returned by env_utils.get_environment().
 
@@ -142,13 +142,13 @@ def get_modal_environment(base_name: str) -> str:
         base_name: Base app name (without username prefix)
 
     Returns:
-        Modal environment name: "training2" or "longdev"
+        Modal environment name: "longdev"
 
     Raises:
         KeyError: If app name not found in WORKSPACE_CONFIG
 
     Examples:
-        get_modal_environment("ocean-kraken") -> "training2"
+        get_modal_environment("ocean-kraken") -> "longdev"
         get_modal_environment("ocean-processing") -> "longdev"
     """
     if base_name not in WORKSPACE_CONFIG:
@@ -178,11 +178,11 @@ def get_modal_url(base_name: str, function_name: str) -> str:
     Examples:
         # In dev (username=alice):
         get_modal_url("ocean-kraken", "run-analysis")
-        -> "https://fairies-training2--alice-ocean-kraken-run-analysis.modal.run"
+        -> "https://shortcut-longdev--alice-ocean-kraken-run-analysis.modal.run"
 
         # In prod:
         get_modal_url("ocean-kraken", "run-analysis")
-        -> "https://fairies-training2--ocean-kraken-run-analysis.modal.run"
+        -> "https://shortcut-longdev--ocean-kraken-run-analysis.modal.run"
 
         get_modal_url("ocean-processing", "process-data")
         -> "https://shortcut-longdev--ocean-processing-process-data.modal.run"

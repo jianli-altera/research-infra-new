@@ -13,10 +13,10 @@ from fundamental_ocean.modal_utils.app_names import get_app_name, create_env_sec
 from fundamental_ocean.modal_utils.constants import OCEAN_KRAKEN
 from fundamental_ocean.utils.modal_utils import base_image
 
-# Secrets for fairies/training2 environment (used by analyze/kraken)
-ANTHROPIC_SECRET = modal.Secret.from_name("anthropic-api-key", environment_name="training2")
-LANGSMITH_SECRET_TRAINING2 = modal.Secret.from_name("langsmith-secret", environment_name="training2")
-GCS_KRAKEN_SECRET = modal.Secret.from_name("gcs-kraken-credentials", environment_name="training2")
+# Secrets for longdev environment (used by analyze/kraken)
+ANTHROPIC_SECRET = modal.Secret.from_name("anthropic-api-key", environment_name="longdev")
+LANGSMITH_SECRET_TRAINING2 = modal.Secret.from_name("langsmith-secret", environment_name="longdev")
+GCS_KRAKEN_SECRET = modal.Secret.from_name("gcs-kraken-credentials", environment_name="longdev")
 
 # Modal app configuration
 app = modal.App(get_app_name(OCEAN_KRAKEN))

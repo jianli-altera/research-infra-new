@@ -35,7 +35,6 @@ jobs:
           enable-cache: true
 
       - name: Deploy all cron jobs
-        working-directory: fundamental-ocean
         run: |
           uv run modal deploy -m fundamental_ocean.migration.modal_cron_jobs.modal_app
           uv run modal deploy -m fundamental_ocean.analyze.modal_app
@@ -43,6 +42,7 @@ jobs:
           ENV: prod  # Explicit production mode - disables username prefix
           MODAL_TOKEN_ID: ${{ secrets.MODAL_TOKEN_ID }}
           MODAL_TOKEN_SECRET: ${{ secrets.MODAL_TOKEN_SECRET }}
+          MODAL_ENVIRONMENT: longdev  # Set default environment for secret lookups
       
       - name: Deployment summary
         if: always()
