@@ -10,11 +10,21 @@ from pydantic import BaseModel, Field, model_validator
 class _StartBenchmarkRunRequest(BaseModel, ABC):
     agent_server_url: str
     api_url: str
-    model: str = "claude-3-5-sonnet-20241022"
+    model: str = "claude-sonnet-4-5-20250929"
     bypass_rate_limit: bool = False
     description: Optional[str] = None
     agent_commit_id: str = ""
     trigger_analysis: bool = False
+
+    @model_validator(mode="after")
+    def validate_model(self):
+        """Ensure only claude-sonnet-4-5-20250929 is used"""
+        allowed_model = "claude-sonnet-4-5-20250929"
+        if self.model != allowed_model:
+            raise ValueError(
+                f"Only {allowed_model} is currently supported. Received: {self.model}"
+            )
+        return self
 
 
 class StartBenchmarkRunByTagsRequest(_StartBenchmarkRunRequest):
@@ -41,7 +51,7 @@ class StartBenchmarkRequest(BaseModel):
     target_url: str
     pr_link: str = ""  # Optional PR link for tracking
     agent_commit_id: str = ""  # Optional git commit ID to checkout before running
-    model: str = "claude-sonnet-4-20250514"
+    model: str = "claude-sonnet-4-5-20250929"
     agent_mode: Optional[str] = None  # Agent mode for benchmark testing
     large: bool = False  # Optional override for large N tasks
     num_verification_runs: int = 1
@@ -64,6 +74,16 @@ class StartBenchmarkRequest(BaseModel):
         if self.tests is not None and self.tags is not None:
             raise ValueError(
                 "Cannot provide both 'tests' and 'tags' - use one or the other"
+            )
+        return self
+
+    @model_validator(mode="after")
+    def validate_model(self):
+        """Ensure only claude-sonnet-4-5-20250929 is used"""
+        allowed_model = "claude-sonnet-4-5-20250929"
+        if self.model != allowed_model:
+            raise ValueError(
+                f"Only {allowed_model} is currently supported. Received: {self.model}"
             )
         return self
 

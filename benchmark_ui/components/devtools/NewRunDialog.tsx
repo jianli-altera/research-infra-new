@@ -282,18 +282,23 @@ export function NewRunDialog({
                   {newRun.runMode === 'shortcut' ? 'AI Model' : 'Agent URL'}
                 </Label>
                 {newRun.runMode === 'shortcut' ? (
-                  <select
-                    id="model"
-                    value={newRun.selectedModel}
-                    onChange={(e) => setNewRun({ ...newRun, selectedModel: e.target.value })}
-                    className="h-8 w-full rounded-md border border-gray-300 px-2 text-xs"
-                  >
-                    {Object.entries(MODEL_NAMES).map(([_key, value]) => (
-                      <option key={value} value={value}>
-                        {value}
-                      </option>
-                    ))}
-                  </select>
+                  <div className="space-y-1">
+                    <select
+                      id="model"
+                      value={newRun.selectedModel}
+                      disabled
+                      className="h-8 w-full cursor-not-allowed rounded-md border border-gray-300 bg-gray-50 px-2 text-xs"
+                    >
+                      {Object.entries(MODEL_NAMES).map(([_key, value]) => (
+                        <option key={value} value={value}>
+                          {value}
+                        </option>
+                      ))}
+                    </select>
+                    <p className="text-xs text-gray-500 italic">
+                      Only Claude Sonnet 4.5 is currently supported
+                    </p>
+                  </div>
                 ) : (
                   <Input
                     id="agentUrl"
