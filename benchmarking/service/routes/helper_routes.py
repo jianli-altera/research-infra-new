@@ -35,6 +35,12 @@ async def serve_file(file_path: str):
     if Path(file_path).suffix.lower() not in allowed_extensions:
         return JSONResponse(status_code=400, content={"error": "File type not allowed"})
 
+    # Remove /data prefix if present
+    if file_path.startswith("/data/"):
+        file_path = file_path[6:]  # Remove "/data/"
+    elif file_path.startswith("data/"):
+        file_path = file_path[5:]  # Remove "data/"
+
     # Use safe_join to prevent path traversal (breaks taint chain)
     safe_path = safe_join("/data", file_path)
     if not safe_path:

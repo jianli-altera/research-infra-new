@@ -14,9 +14,26 @@ on:
         type: string
 
 jobs:
+  unit-tests:
+    name: Unit Tests
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Install the latest version of uv
+        uses: astral-sh/setup-uv@v6
+        with:
+          version: "latest"
+
+      - name: Run unit tests
+        run: uv run --directory benchmarking pytest service/routes/test_helper_routes.py -v --tb=short
+
   deploy:
     name: Deploy Test Environment
     runs-on: ubuntu-latest
+    needs: unit-tests
     outputs:
       test_url: ${{ steps.set-outputs.outputs.test_url }}
       app_name: ${{ steps.set-outputs.outputs.app_name }}
