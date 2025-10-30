@@ -95,7 +95,7 @@ jobs:
           TEST_BASE_URL: ${{ needs.deploy.outputs.test_url }}
           TEST_BENCHMARK_URL: ${{ needs.deploy.outputs.test_url }}
           TEST_VERIFICATION_URL: https://shortcut-longdev--${{ needs.deploy.outputs.verification_app_name }}-verification-api.modal.run
-        run: uv run --directory benchmarking pytest tests/ -v --tb=short -m "not unit and not skip_ci" -n 2
+        run: uv run --directory benchmarking pytest tests/ -v --tb=short -m "not unit and not skip_ci"
 
   teardown:
     name: Teardown Test Services

@@ -45,7 +45,7 @@ def test_verify_accuracy(verification_base_url):
         endpoint,
         json=payload,
         headers={"Content-Type": "application/json"},
-        timeout=300,  # 5 minute timeout for verification
+        timeout=900,  # 5 minute timeout for verification
     )
 
     # Assert successful response

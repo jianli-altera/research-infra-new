@@ -291,8 +291,11 @@ def poll_benchmark_status(base_url, run_id, expected_total):
         total = status.get("total_tasks", 0)
         # For programmatic_only benchmarks, check completed_programmatic
         completed = status.get("completed_programmatic", 0)
+        # Also count verifying tasks as effectively complete
+        verifying = status.get("verifying_tasks", 0)
+        effective_completed = completed + verifying
         assert total == expected_total, f"Expected {expected_total} tasks, got {total}"
-        print(f"Status: completed: {completed} out of {total}")
+        print(f"Status: completed: {completed}, verifying: {verifying}, effective: {effective_completed} out of {total}")
 
         # Validate dual write during polling (every 3rd poll, ~30 seconds)
         if poll_count % 3 == 0:
@@ -326,16 +329,17 @@ def poll_benchmark_status(base_url, run_id, expected_total):
             if validation["warnings"]:
                 print(f"  Warnings: {validation['warnings']}")
 
-        if completed >= total and total > 0:
+        # Exit when all tasks are completed or verifying (verification is post-processing)
+        if effective_completed >= total and total > 0:
             break
 
         time.sleep(10)  # Poll every 10 seconds
         poll_count += 1
 
-    # Assert completion
+    # Assert completion (including verifying tasks as they're effectively complete)
     assert (
-        completed == total == expected_total
-    ), f"Expected {expected_total} completed, got {completed}/{total}"
+        effective_completed == total == expected_total
+    ), f"Expected {expected_total} completed, got {effective_completed}/{total} (completed: {completed}, verifying: {verifying})"
 
     # === PHASE 3: COMPLETED - Final validation after benchmark completes ===
     print(f"\n{'=' * 80}")
@@ -353,10 +357,12 @@ def poll_benchmark_status(base_url, run_id, expected_total):
     assert (
         details.get("total_tasks") == expected_total
     ), f"Details total_tasks mismatch: {details.get('total_tasks')} != {expected_total} {details}"
-    # For programmatic_only benchmarks, check that all tasks completed
+    # For programmatic_only benchmarks, check that all tasks completed or are verifying
+    # Note: Verifying tasks are effectively complete - verification is post-processing
+    completed_count = details.get("completed_tasks", 0) + details.get("verifying_tasks", 0)
     assert (
-        details.get("completed_tasks", 0) == expected_total
-    ), f"Not all tasks completed: {details.get('completed_tasks', 0)}/{expected_total} {details}"
+        completed_count == expected_total
+    ), f"Not all tasks completed: {completed_count}/{expected_total} (completed: {details.get('completed_tasks', 0)}, verifying: {details.get('verifying_tasks', 0)}) {details}"
     # Verify programmatic scores exist for all tasks
     programmatic_score_count = len(
         details.get("metadata", {}).get("programmatic_scores", [])

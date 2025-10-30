@@ -50,19 +50,27 @@ def test_my_function():
 ```
 
 ### Skipping Tests in CI
-Tests that should be skipped in CI (e.g., slow tests, flaky tests, or tests for deprecated features).
+The `skip_ci` marker is ONLY for unfinished or deprecated tests that should not run in CI.
 
-**To skip a test in CI:**
-1. Add `pytestmark = pytest.mark.skip_ci` at the module level
-2. The test will be skipped in CI but can still be run locally
+**Important:** CI already deploys a temporary service to run integration tests against. Do NOT use `skip_ci` for tests that require a deployed service - those should run in CI.
+
+**When to use `skip_ci`:**
+- ❌ Tests for deprecated/removed features
+- ❌ Unfinished tests that are still being developed
+- ❌ Known flaky tests that need investigation
+
+**When NOT to use `skip_ci`:**
+- ✅ Integration tests that need a deployed service (CI handles deployment)
+- ✅ Tests that query the database (CI sets up test database)
+- ✅ E2E tests for new features
 
 **Example:**
 ```python
-"""Tests for deprecated v1 API."""
+"""Tests for deprecated legacy API that is being removed."""
 
 import pytest
 
-pytestmark = pytest.mark.skip_ci
+pytestmark = pytest.mark.skip_ci  # Skip because feature is deprecated
 
 
 def test_old_feature():
@@ -70,6 +78,25 @@ def test_old_feature():
     # This test runs locally but is skipped in CI
     pass
 ```
+
+## Test Files
+
+### v1 API Tests
+- `test_v1_api_e2e.py`: End-to-end tests for v1 benchmark-runs API
+  - Tests list/get endpoints
+  - Validates consistency with Ocean SDK and legacy API
+  - Tests pagination, filtering, and CSV export
+- `test_v1_tasks_api.py`: Tests for v1 tasks API (4 superset tests, 319 lines)
+  - Superset test approach: each test covers multiple scenarios
+  - Tests list + pagination + tag filtering (single/multiple, AND/OR)
+  - Tests get by ID + Ocean consistency + 404 handling
+  - Tests /tags endpoint + sorting + filter integration
+  - Tests pagination edge cases (validation, has_more flag)
+
+### Other Tests
+- `test_benchmark_e2e.py`: Complete benchmark workflow tests
+- `test_task_management.py`: Task CRUD operations
+- Additional test files for specific features
 
 ## Available Fixtures
 

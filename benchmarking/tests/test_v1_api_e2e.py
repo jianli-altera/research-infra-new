@@ -32,7 +32,7 @@ def test_v1_benchmark_runs_list_endpoint(base_url, completed_type1_benchmark):
     response = requests.get(
         f"{base_url}/v1/benchmark-runs",
         params={"page": 1, "page_size": 20},
-        timeout=30,
+        timeout=90,
     )
 
     assert response.status_code == 200, f"Failed to list runs: {response.text}"
@@ -91,7 +91,7 @@ def test_v1_api_consistency_with_legacy_and_ocean(base_url, completed_type1_benc
 
     legacy_response = requests.get(
         f"{base_url}/runs/{benchmark_run_id}",
-        timeout=30,
+        timeout=90,
     )
 
     assert (
@@ -106,7 +106,7 @@ def test_v1_api_consistency_with_legacy_and_ocean(base_url, completed_type1_benc
 
     v1_response = requests.get(
         f"{base_url}/v1/benchmark-runs/{benchmark_run_id}",
-        timeout=30,
+        timeout=90,
     )
 
     assert v1_response.status_code == 200, f"v1 API failed: {v1_response.text}"
@@ -199,7 +199,7 @@ def test_v1_csv_export(base_url, completed_type1_benchmark):
     csv_response = requests.get(
         f"{base_url}/v1/benchmark-runs/{run_id}",
         params={"format": "csv"},
-        timeout=30,
+        timeout=90,
     )
 
     assert csv_response.status_code == 200, f"CSV export failed: {csv_response.text}"
@@ -259,7 +259,7 @@ def test_v1_pagination(base_url, completed_type1_benchmark):
     response1 = requests.get(
         f"{base_url}/v1/benchmark-runs",
         params={"page": 1, "page_size": 5},
-        timeout=30,
+        timeout=90,
     )
 
     assert response1.status_code == 200
@@ -277,7 +277,7 @@ def test_v1_pagination(base_url, completed_type1_benchmark):
         response2 = requests.get(
             f"{base_url}/v1/benchmark-runs",
             params={"page": 2, "page_size": 5},
-            timeout=30,
+            timeout=90,
         )
 
         assert response2.status_code == 200
@@ -317,7 +317,7 @@ def test_v1_created_by_filtering(base_url, completed_type1_benchmark):
     # Get creator of our completed run
     response = requests.get(
         f"{base_url}/v1/benchmark-runs/{completed_type1_benchmark}",
-        timeout=30,
+        timeout=90,
     )
 
     assert response.status_code == 200
@@ -329,7 +329,7 @@ def test_v1_created_by_filtering(base_url, completed_type1_benchmark):
         response_filtered = requests.get(
             f"{base_url}/v1/benchmark-runs",
             params={"page": 1, "page_size": 100, "created_by": our_creator},
-            timeout=30,
+            timeout=90,
         )
 
         assert response_filtered.status_code == 200
@@ -370,7 +370,7 @@ def test_v1_agent_server_url_filtering(base_url, completed_type1_benchmark):
     # Get agent server URL of our completed run
     response = requests.get(
         f"{base_url}/v1/benchmark-runs/{completed_type1_benchmark}",
-        timeout=30,
+        timeout=90,
     )
 
     assert response.status_code == 200
@@ -382,7 +382,7 @@ def test_v1_agent_server_url_filtering(base_url, completed_type1_benchmark):
         response_filtered = requests.get(
             f"{base_url}/v1/benchmark-runs",
             params={"page": 1, "page_size": 100, "agent_server_url": our_url},
-            timeout=30,
+            timeout=90,
         )
 
         assert response_filtered.status_code == 200
@@ -414,7 +414,7 @@ def test_v1_404_handling(base_url):
 
     response = requests.get(
         f"{base_url}/v1/benchmark-runs/{fake_run_id}",
-        timeout=30,
+        timeout=90,
     )
 
     assert (

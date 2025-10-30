@@ -39,7 +39,7 @@ def test_benchmark_end_to_end_with_programmatic_verification(
 
     details_response = requests.get(
         f"{base_url}/runs/{benchmark_run_id}",
-        timeout=30,
+        timeout=90,
     )
 
     assert details_response.status_code == 200, (

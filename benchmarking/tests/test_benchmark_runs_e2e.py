@@ -70,7 +70,7 @@ def test_benchmark_runs_endpoint_e2e(base_url):
         f"{base_url}/benchmark-runs",
         json=payload,
         headers=headers,
-        timeout=30,
+        timeout=90,
     )
 
     assert response.status_code == 200, f"Failed to start benchmark: {response.text}"

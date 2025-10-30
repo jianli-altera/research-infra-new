@@ -10,7 +10,7 @@ Usage in main.py:
 
 from fastapi import APIRouter
 
-from benchmarking.service.api.v1.endpoints import benchmark_runs
+from benchmarking.service.api.v1.endpoints import benchmark_runs, tasks
 
 # Create main v1 router with /v1 prefix
 v1_router = APIRouter(prefix="/v1", tags=["v1"])
@@ -23,7 +23,12 @@ v1_router.include_router(
     tags=["benchmark-runs"],
 )
 
+v1_router.include_router(
+    tasks.router,
+    prefix="/tasks",
+    tags=["tasks"],
+)
+
 # Future endpoints to add here:
-# v1_router.include_router(tasks.router, prefix="/tasks", tags=["tasks"])
 # v1_router.include_router(executions.router, prefix="/executions", tags=["executions"])
 # v1_router.include_router(verifications.router, prefix="/verifications", tags=["verifications"])

@@ -31,6 +31,7 @@ class TaskQueries:
         split: Optional[str] = None,
         filter: Optional[str] = None,
         limit: Optional[int] = None,
+        offset: Optional[int] = None,
         download_files: bool = False,
         output_dir: Optional[str] = None,
     ) -> List[TaskResponse]:
@@ -42,6 +43,7 @@ class TaskQueries:
             split: Filter by data split ("train", "test", "val")
             filter: Raw SQL WHERE clause (escape hatch)
             limit: Maximum number of results
+            offset: Number of results to skip (for pagination)
             download_files: If True, download initial and reference files
             output_dir: Directory to save downloaded files (default: ./task_files/)
 
@@ -101,6 +103,13 @@ class TaskQueries:
             limit = max(1, min(limit, 10000))
             query += " LIMIT %s"
             params.append(limit)
+
+        if offset:
+            # Validate and sanitize offset
+            offset = int(offset)
+            offset = max(0, offset)
+            query += " OFFSET %s"
+            params.append(offset)
 
         results = self.db.execute(query, tuple(params))
 
@@ -173,6 +182,7 @@ class TaskQueries:
         source: Optional[str] = None,
         split: Optional[str] = None,
         limit: Optional[int] = None,
+        offset: Optional[int] = None,
         download_files: bool = False,
         output_dir: Optional[str] = None,
     ) -> List[TaskResponse]:
@@ -186,6 +196,7 @@ class TaskQueries:
             source: Filter by source (e.g., "longcut", "shortcut")
             split: Filter by data split ("train", "test", "val")
             limit: Maximum number of results
+            offset: Number of results to skip (for pagination)
             download_files: If True, download initial and reference files
             output_dir: Directory to save downloaded files (default: ./task_files/)
 
@@ -264,6 +275,13 @@ class TaskQueries:
             limit = max(1, min(limit, 10000))
             query += " LIMIT %s"
             params.append(limit)
+
+        if offset:
+            # Validate and sanitize offset
+            offset = int(offset)
+            offset = max(0, offset)
+            query += " OFFSET %s"
+            params.append(offset)
 
         results = self.db.execute(query, tuple(params))
 
