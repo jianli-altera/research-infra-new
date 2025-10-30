@@ -4,8 +4,7 @@ This document describes the **internal architecture and implementation details**
 
 ## Version
 
-**API Version**: 1.0
-**Last Updated**: 2025-01-24
+**Last Updated**: 2025-01-27
 
 ---
 
@@ -143,6 +142,23 @@ class SpreadsheetSandbox:
     """Modal sandbox class"""
 ```
 
+**Authentication & Environment Variables**:
+
+The sandbox uses the following environment variables from `constants.py`:
+- `BETTER_AUTH_TOKEN` - Session token for better-auth authentication
+- `VERCEL_BYPASS_HEADER` - Header value for bypassing Vercel protection
+- `VOLUME_MOUNT_PATH` - Volume mount path (default: `/data`)
+
+**window.shortcutAutomation API**:
+
+The sandbox interacts with the frontend via the `window.shortcutAutomation` JavaScript API, which provides:
+
+1. **File Upload**: `window.shortcutAutomation.loadFile(url)` - Loads a file from URL into the spreadsheet
+2. **File Download**: `window.shortcutAutomation.download()` - Downloads the current spreadsheet as a file (returns Blob)
+3. **Code Execution**: `window.shortcutAutomation.executeCode(code)` - Executes JavaScript code in the workbook context
+
+All methods return promises with `{success: boolean, ...data}` structure.
+
 **Session Management**:
 
 ```python
@@ -175,7 +191,11 @@ async def submit_user_input(session_id: str, request: UserInputRequest):
 
 @app.post("/sessions/{session_id}/download_checkpoint")
 async def download_checkpoint(session_id: str):
-    """Download current spreadsheet as Excel file"""
+    """Download current spreadsheet as Excel file (uses shortcutAutomation API)"""
+
+@app.post("/sessions/{session_id}/execute_code")
+async def execute_code(session_id: str, request: ExecuteCodeRequest):
+    """Execute code in workbook context (uses shortcutAutomation API)"""
 ```
 
 **Browser Automation**:
@@ -183,6 +203,55 @@ async def download_checkpoint(session_id: str):
 - Loads SpreadJS or Excel Online
 - Executes JavaScript in page context
 - Captures screenshots and videos
+
+**Authentication Setup**:
+
+The `_setup_authentication()` function configures authentication for the browser session:
+
+```python
+async def _setup_authentication(context, page, api_url, better_auth_token):
+    # Set Vercel protection bypass header
+    await context.set_extra_http_headers({
+        "x-vercel-protection-bypass": VERCEL_BYPASS_HEADER,
+        "x-vercel-set-bypass-cookie": "true",
+    })
+
+    # Set better-auth session cookie
+    cookies = [{
+        "name": "better-auth.session_token",
+        "value": better_auth_token,
+        "domain": get_domain(api_url),
+        "path": "/",
+        "httpOnly": False,
+        "secure": False,
+    }]
+    await context.add_cookies(cookies)
+```
+
+This ensures the browser has proper authentication to access the Shortcut frontend.
+
+**File Upload Flow**:
+
+Uses `window.shortcutAutomation.loadFile()` API for file uploads:
+
+```python
+result = await page.evaluate(
+    """
+    async (url) => {
+        return await window.shortcutAutomation.loadFile(url);
+    }
+    """,
+    init_file_url
+)
+if not result.get("success"):
+    raise Exception(f"Failed to upload file: {result.get('error')}")
+```
+
+Benefits:
+- No dependency on UI element presence/state
+- Direct API integration
+- Better error reporting
+- Returns file ID and conversation ID for tracking
 
 ---
 
@@ -248,7 +317,72 @@ async def stream_events(client_id: str):
 
 ---
 
-### 4. Client SDK (`rl_env/envs/sheet_env/sheet_env_client.py`)
+### 4. Download Utils (`multicut/webenv/server/download_utils.py`)
+
+**Purpose**: Handle spreadsheet checkpoint downloads.
+
+**Implementation**:
+
+The download implementation uses `window.shortcutAutomation.download()` API instead of UI button clicks.
+
+```python
+async def _download_file_from_automation_api(
+    page: Page, session_id: str
+) -> Tuple[bytes, str]:
+    """Internal helper to download file using window.shortcutAutomation.download() API"""
+    result = await page.evaluate(
+        """
+        async () => {
+            const result = await window.shortcutAutomation.download();
+            if (!result.success) {
+                return result;
+            }
+
+            // Convert Blob to ArrayBuffer for transfer
+            const arrayBuffer = await result.file.arrayBuffer();
+            return {
+                success: true,
+                fileName: result.fileName,
+                fileData: Array.from(new Uint8Array(arrayBuffer))
+            };
+        }
+        """
+    )
+
+    if not result.get("success"):
+        error_msg = result.get("error", "Unknown error during download")
+        raise Exception(error_msg)
+
+    # Convert the array back to bytes
+    file_bytes = bytes(result["fileData"])
+    file_name = result.get("fileName", f"checkpoint_{session_id}.xlsx")
+
+    return file_bytes, file_name
+```
+
+**Benefits**:
+- No dependency on UI button state
+- Direct API integration
+- Simpler error handling
+- Works regardless of UI changes
+- More reliable in headless mode
+
+**Function Signatures**:
+
+```python
+async def download_and_save_xlsx(
+    session_id: str,
+    page: Page,
+    data_dir: str,
+    sessions: Dict,
+    validate_strict: bool = True
+) -> Optional[str]:
+    """Download xlsx and save to data directory"""
+```
+
+---
+
+### 5. Client SDK (`rl_env/envs/sheet_env/sheet_env_client.py`)
 
 **Purpose**: Python client library for external users.
 
@@ -306,7 +440,7 @@ await agent_client.post_custom_event(
 
 ## Data Flow
 
-### Execute Code Flow
+### Execute Code Flow (via Agent Proxy)
 
 ```
 1. Client: POST /sessions/{session_id}/agents/{client_id}/events
@@ -323,6 +457,25 @@ await agent_client.post_custom_event(
    └─> Returns result and removes from Dict
 ```
 
+### Direct Code Execution Flow
+
+```
+1. Client: POST /sessions/{session_id}/execute_code
+   └─> Directly to sandbox endpoint
+
+2. Sandbox: Evaluates page.evaluate()
+   └─> Calls window.shortcutAutomation.executeCode(code)
+   └─> Returns result synchronously
+
+3. Client: Receives immediate response
+   └─> {content: result, artifact: null}
+```
+
+**Key Differences**:
+- Direct execution: Synchronous, no event queue, simpler API
+- Agent proxy: Asynchronous, event-based, supports SSE streaming
+- Use direct execution for simple code execution, agent proxy for complex workflows
+
 ### Checkpoint Download Flow
 
 ```
@@ -332,11 +485,18 @@ await agent_client.post_custom_event(
 2. Session API: Looks up tunnel_url from Modal.Dict
    └─> POST {tunnel_url}/sessions/{session_id}/download_checkpoint
 
-3. Sandbox: Exports spreadsheet to Excel
+3. Sandbox: Evaluates page.evaluate()
+   └─> Calls window.shortcutAutomation.download()
+   └─> Converts Blob to bytes
    └─> Returns binary file
 
 4. Session API: Forwards binary response to client
 ```
+
+**Implementation Details**:
+- Uses `window.shortcutAutomation.download()` API
+- No dependency on UI button state
+- More reliable in headless mode
 
 ---
 
@@ -347,9 +507,12 @@ await agent_client.post_custom_event(
 **Session API**:
 - None required (client provides `agent_url` in requests)
 
-**Sandbox**:
-- `PLAYWRIGHT_BROWSERS_PATH=/ms-playwright`
-- `PYTHONUNBUFFERED=1`
+**Sandbox** (loaded via `constants.py`):
+- `BETTER_AUTH_TOKEN` - Session token for better-auth authentication (required)
+- `VERCEL_BYPASS_HEADER` - Header value for bypassing Vercel protection (required)
+- `VOLUME_MOUNT_PATH` - Volume mount path (default: `/data`)
+- `PLAYWRIGHT_BROWSERS_PATH=/ms-playwright` - Playwright browsers location
+- `PYTHONUNBUFFERED=1` - Python unbuffered output
 
 ### Modal Resources
 
@@ -358,7 +521,7 @@ await agent_client.post_custom_event(
 @app.function(
     image=session_api_image,
     timeout=3600,
-    secrets=[vercel_secret]
+    secrets=[vercel_secret, better_auth_secret]
 )
 ```
 

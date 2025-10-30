@@ -229,7 +229,7 @@ class SessionCreateRequest(BaseModel):
 **Actions**:
 1. Build unified image with both webenv and agent_proxy sources
 2. Add `add_local_python_source` for `multicut.agent_proxy`
-3. Keep vercel_secret and webenv_volume
+3. Keep vercel_secret, webenv and webenv_volume
 4. Update ASGI app reference to unified app
 
 **Reference**:

@@ -4,8 +4,7 @@ This document defines the **external API contract** that must be maintained for 
 
 ## Version
 
-**API Version**: 1.0
-**Last Updated**: 2025-01-24
+**Last Updated**: 2025-01-27
 
 ---
 
@@ -15,9 +14,37 @@ The Spreadsheet Environment Service provides HTTP REST APIs for managing spreads
 
 1. **Session Management API** - Create, manage, and delete spreadsheet sessions
 2. **Agent Proxy API** - Execute code and interact with the spreadsheet via events
-3. **Checkpoint API** - Download spreadsheet state as Excel files
+3. **Code Execution API** - Direct code execution in spreadsheet context
+4. **Checkpoint API** - Download spreadsheet state as Excel files
 
 All APIs use **Bearer token authentication** via the `Authorization` header.
+
+## Authentication & Environment Variables
+
+The service requires the following environment variables for authentication:
+
+- `BETTER_AUTH_TOKEN` - Session token for better-auth authentication system
+- `VERCEL_BYPASS_HEADER` - Header value for bypassing Vercel protection
+
+These are automatically injected into browser sessions via cookies and headers.
+
+## Backwards Compatibility
+
+The service automatically detects frontend capabilities and uses the appropriate implementation:
+
+- **Modern Frontends** (with `window.shortcutAutomation` API):
+  - File upload uses `window.shortcutAutomation.loadFile()`
+  - File download uses `window.shortcutAutomation.download()`
+  - Direct code execution via `/sessions/{session_id}/execute_code` endpoint
+  - More reliable, cleaner error handling
+
+- **Legacy Frontends** (without automation API):
+  - File upload uses traditional file chooser
+  - File download uses button click simulation
+  - Direct code execution returns 400 error (use agent proxy API instead)
+  - Full backwards compatibility maintained
+
+**Detection is automatic** - no configuration needed. The service checks for `window.shortcutAutomation` availability when each session starts and routes accordingly.
 
 ---
 
@@ -162,12 +189,74 @@ Delete a session and terminate the VM.
 
 Download the current state of the SpreadJS spreadsheet as an Excel file.
 
-**Note**: Only works for `spreadsheet_type="spreadjs"`.
+**Note**: Only works for `spreadsheet_type="spreadjs"`. Automatically uses either `window.shortcutAutomation.download()` API (for modern frontends) or button-click simulation (for legacy frontends) based on session capabilities.
 
 **Response** (200 OK):
 - Content-Type: `application/vnd.openxmlformats-officedocument.spreadsheetml.sheet`
 - Content-Disposition: `attachment; filename=checkpoint_{session_id}.xlsx`
 - Body: Binary Excel file content
+
+**Error Responses**:
+- `404 Not Found` - Session does not exist
+- `400 Bad Request` - Download button not available (legacy frontends only - query may not have completed)
+- `500 Internal Server Error` - Download failed (check error message for details)
+
+---
+
+#### POST /sessions/{session_id}/execute_code
+
+Execute JavaScript code directly in the spreadsheet context using the `window.shortcutAutomation.executeCode()` API.
+
+**⚠️ Compatibility Note**: This endpoint requires a frontend version that supports `window.shortcutAutomation`. If the session was created with an older frontend, this endpoint will return `400 Bad Request` with a message directing you to use the agent proxy API instead.
+
+**Request**:
+```json
+{
+  "code": "async function execute(): Promise<void> {\n    const sheet = workbook.getActiveSheet();\n    sheet.setCell(\"A1\", 42);\n}"
+}
+```
+
+**Request Fields**:
+- `code` (string, required): JavaScript code to execute. Must define an `async function execute()` that returns a Promise.
+
+**Response** (200 OK):
+```json
+{
+  "content": null,
+  "artifact": null
+}
+```
+
+**Response Fields**:
+- `content`: Return value from the executed code (null if no return value)
+- `artifact`: Reserved for future use (currently always null)
+
+**Error Responses**:
+- `404 Not Found` - Session does not exist
+- `400 Bad Request` - Either:
+  - Code execution failed (syntax error, runtime error), OR
+  - Session uses older frontend without automation API support (message will direct you to agent proxy API)
+- `500 Internal Server Error` - Unexpected error during execution
+
+**Example Usage**:
+```python
+import httpx
+
+async with httpx.AsyncClient() as client:
+    response = await client.post(
+        f"{base_url}/sessions/{session_id}/execute_code",
+        json={
+            "code": '''
+                async function execute(): Promise<void> {
+                    const sheet = workbook.getActiveSheet();
+                    sheet.setCell("D1", 1);
+                }
+            '''
+        }
+    )
+    result = response.json()
+    print(f"Execution result: {result['content']}")
+```
 
 ---
 
@@ -183,6 +272,8 @@ https://my-api.example.com/agents
 ### User-Facing Endpoints
 
 These endpoints are for **client/user applications** to interact with the agent.
+
+**Note**: For simple code execution, consider using the new `POST /sessions/{session_id}/execute_code` endpoint instead, which provides a more direct API without event posting and long-polling.
 
 #### POST /{client_id}/events
 
@@ -261,6 +352,7 @@ These are documented in `internal.md` for developers working on the service.
 **Guaranteed Stable**:
 - Session Management API endpoints and request/response schemas
 - Agent Proxy API endpoints for code execution
+- Code Execution API endpoint
 - Request/response field names and types
 
 **May Change**:

@@ -19,13 +19,19 @@ from playwright.async_api import Browser, Page, async_playwright
 from pydantic import BaseModel
 
 # Import lightweight agent routes for sandbox
-from multicut.webenv.constants import VOLUME_MOUNT_PATH
+from multicut.webenv.constants import (
+    BETTER_AUTH_TOKEN,
+    VERCEL_BYPASS_HEADER,
+    VOLUME_MOUNT_PATH,
+)
 from multicut.webenv.server.browser_utils import (
     FileDownloadError,
     build_browser_context,
     enter_user_query,
     file_upload,
+    get_domain,
     page_retry,
+    upload_file_with_automation_api,
     wait_for_loading,
 )
 from multicut.webenv.server.download_utils import download_and_save_xlsx
@@ -272,17 +278,27 @@ async def _close_session(session_id: str):
         del sessions[session_id]
 
 
-async def _setup_authentication(context, page):
+async def _setup_authentication(context, page, api_url, better_auth_token):
     """Set up authentication cookies and headers"""
     # Set Vercel protection bypass header if provided
-    vercel_bypass_header = os.getenv("VERCEL_BYPASS_HEADER")
-    print(f"vercel_bypass_header: {vercel_bypass_header}")
+    print(f"vercel_bypass_header: {VERCEL_BYPASS_HEADER}")
     await context.set_extra_http_headers(
         {
-            "x-vercel-protection-bypass": os.getenv("VERCEL_BYPASS_HEADER"),
+            "x-vercel-protection-bypass": VERCEL_BYPASS_HEADER,
             "x-vercel-set-bypass-cookie": "true",
         }
     )
+    cookies = [
+        {
+            "name": "better-auth.session_token",
+            "value": better_auth_token,
+            "domain": get_domain(api_url),
+            "path": "/",
+            "httpOnly": False,
+            "secure": False,
+        },
+    ]
+    await context.add_cookies(cookies)
 
 
 @app.post("/sessions")
@@ -323,7 +339,7 @@ async def start_session(request: StartSessionRequest):
         page = await context.new_page()
 
         # Set up authentication if provided
-        await _setup_authentication(context, page)
+        await _setup_authentication(context, page, request.api_url, BETTER_AUTH_TOKEN)
 
         # Store session
         sessions[request.session_id] = {
@@ -348,42 +364,80 @@ async def start_session(request: StartSessionRequest):
             "clientId": request.session_id,
             "bypassToken": getuser(),
         }
-        benchmark_url = f"{request.api_url}/benchmark"
+
+        # Try root path first to detect if automation API is available
+        initial_url = f"{request.api_url}"
         if query_params:
-            benchmark_url += f"?{urlencode(query_params)}"
+            initial_url += f"?{urlencode(query_params)}"
 
         # Navigate to page
-        await page.goto(benchmark_url, timeout=300000)
+        await page.goto(initial_url, timeout=300000)
         await asyncio.sleep(3)
-        logging.info(f"Successfully loaded benchmark page for {request.session_id}")
+        logging.info(f"Successfully loaded page for {request.session_id}")
 
         # Wait for page to load
         await wait_for_loading(page)
         await asyncio.sleep(5)
 
-        # Upload input file - wait for element to be available
-        logging.info(f"Waiting for input file element for {request.session_id}")
-        try:
-            await page.wait_for_selector("#inputFile", timeout=10000)
-            logging.info(f"Input file element found for {request.session_id}")
-        except Exception as e:
-            raise Exception(f"Input file element not found after 10s: {e}")
+        # Detect if window.shortcutAutomation API is available
+        has_automation_api = await page.evaluate("""
+            () => typeof window.shortcutAutomation !== 'undefined' &&
+                 typeof window.shortcutAutomation.loadFile === 'function' &&
+                 typeof window.shortcutAutomation.download === 'function' &&
+                 typeof window.shortcutAutomation.executeCode === 'function'
+        """)
 
-        logging.info(f"Starting file upload for {request.session_id}")
-        await file_upload(page, request.init_file_url, data_dir=data_dir)
+        sessions[request.session_id]["has_automation_api"] = has_automation_api
+        logging.info(
+            f"Session {request.session_id}: automation API available = {has_automation_api}"
+        )
 
-        # Check if it's a JSON file (snapshot)
-        if request.init_file_url.lower().endswith(".json"):
-            try:
-                await page.wait_for_selector('text="Snapshot restored!"', timeout=10000)
-                logging.info(f"Snapshot restored for {request.session_id}")
-            except Exception:
-                logging.warning(
-                    f"Could not confirm snapshot restoration for {request.session_id}"
+        # If automation API not available, navigate to /benchmark path for legacy frontend
+        if not has_automation_api:
+            logging.info(
+                f"Automation API not detected, navigating to /benchmark path for {request.session_id}"
+            )
+            benchmark_url = f"{request.api_url}/benchmark"
+            if query_params:
+                benchmark_url += f"?{urlencode(query_params)}"
+
+            await page.goto(benchmark_url, timeout=300000)
+            await asyncio.sleep(3)
+            logging.info(f"Successfully loaded benchmark page for {request.session_id}")
+
+            # Wait for page to load again
+            await wait_for_loading(page)
+            await asyncio.sleep(5)
+
+        # Upload initial file using appropriate method based on capability
+        if request.init_file_url:
+            if has_automation_api:
+                # New way: use shortcutAutomation.loadFile() API
+                logging.info(
+                    f"Uploading initial file via automation API for {request.session_id}"
                 )
+                result = await upload_file_with_automation_api(page, request.init_file_url)
+                logging.info(
+                    f"File ID: {result.get('fileId')}, Conversation ID: {result.get('conversationId')}"
+                )
+            else:
+                # Legacy way: use file chooser
+                logging.info(
+                    f"Uploading initial file via legacy file chooser for {request.session_id}"
+                )
+                await file_upload(page, request.init_file_url, data_dir=data_dir)
 
-        await asyncio.sleep(2)
-        logging.info(f"Input file uploaded for {request.session_id}")
+                # Check if it's a JSON file (snapshot)
+                if request.init_file_url.lower().endswith(".json"):
+                    try:
+                        await page.wait_for_selector('text="Snapshot restored!"', timeout=10000)
+                        logging.info(f"Snapshot restored for {request.session_id}")
+                    except Exception:
+                        logging.warning(
+                            f"Could not confirm snapshot restoration for {request.session_id}"
+                        )
+        else:
+            logging.info(f"No initial file specified for {request.session_id}")
 
         sessions[request.session_id]["status"] = "active"
         return {
@@ -461,9 +515,7 @@ async def stop_session(session_id: str):
                 video_path = await page.video.path()
                 logging.info(f"Got video path before context closure: {video_path}")
             except Exception as e:
-                logging.warning(
-                    f"Could not get video path for {session_id}: {e}"
-                )
+                logging.warning(f"Could not get video path for {session_id}: {e}")
 
         # Close the session
         if "page" in session:
@@ -483,9 +535,7 @@ async def stop_session(session_id: str):
                 shutil.move(video_path, final_video_path)
                 logging.info(f"Video saved: {final_video_path}")
             except Exception as video_error:
-                logging.warning(
-                    f"Video saving failed for {session_id}: {video_error}"
-                )
+                logging.warning(f"Video saving failed for {session_id}: {video_error}")
 
         # Remove from sessions dict
         del sessions[session_id]
@@ -521,7 +571,12 @@ async def stop_session(session_id: str):
 
 @app.post("/sessions/{session_id}/download_checkpoint")
 async def download_checkpoint(session_id: str):
-    """Download the current Excel file as bytes"""
+    """
+    Download the current Excel file as bytes.
+
+    Automatically uses either the window.shortcutAutomation API or legacy button-click
+    method based on the session's frontend capabilities.
+    """
     if session_id not in sessions:
         raise HTTPException(status_code=404, detail="Session not found")
 
@@ -531,11 +586,11 @@ async def download_checkpoint(session_id: str):
 
     try:
         logging.info(
-            f"Checking for download button availability for {session_id}..."
+            f"Downloading checkpoint for {session_id}..."
         )
-        logging.info(f"Downloading xlsx to {data_dir}")
 
         # Download and save to data_dir (raises HTTPException on error)
+        # This function automatically detects and uses the appropriate method
         xlsx_path = await download_and_save_xlsx(
             session_id, page, data_dir, sessions, validate_strict=True
         )
@@ -544,13 +599,16 @@ async def download_checkpoint(session_id: str):
         with open(xlsx_path, "rb") as f:
             file_bytes = f.read()
 
+        # Extract filename from path (includes timestamp for uniqueness)
+        file_name = os.path.basename(xlsx_path)
+
         logging.info(f"Checkpoint downloaded and saved to {xlsx_path}")
 
         return Response(
             content=file_bytes,
             media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
             headers={
-                "Content-Disposition": f"attachment; filename=checkpoint_{session_id}.xlsx"
+                "Content-Disposition": f"attachment; filename={file_name}"
             },
         )
 
@@ -608,9 +666,7 @@ async def user_input(session_id: str, request: UserInputRequest):
 
         await check_for_running_query()
 
-        logging.info(
-            f"Query started for {session_id}, waiting for completion..."
-        )
+        logging.info(f"Query started for {session_id}, waiting for completion...")
 
         # Wait for query completion
         polling_start_time = time.time()
@@ -692,6 +748,68 @@ async def user_input(session_id: str, request: UserInputRequest):
 
     except Exception as e:
         logging.error(f"Error processing user input for {session_id}: {e}")
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+class ExecuteCodeRequest(BaseModel):
+    code: str
+
+
+@app.post("/sessions/{session_id}/execute_code")
+async def execute_code(session_id: str, request: ExecuteCodeRequest):
+    """
+    Execute code directly in the workbook context using automation API.
+
+    This endpoint requires the session to be using a frontend version that supports
+    window.shortcutAutomation.executeCode(). For older frontend versions, use the
+    agent proxy API (/agents/{session_id}/events) instead.
+    """
+    if session_id not in sessions:
+        raise HTTPException(status_code=404, detail="Session not found")
+
+    session = sessions[session_id]
+
+    # Check if automation API is available for this session
+    if not session.get("has_automation_api", False):
+        raise HTTPException(
+            status_code=400,
+            detail=(
+                "Direct code execution not supported. This session uses an older frontend "
+                "version that doesn't support window.shortcutAutomation API. "
+                "Please use the agent proxy API (/agents/{session_id}/events) instead, "
+                "or upgrade to a newer frontend version."
+            )
+        )
+
+    page: Page = session["page"]
+
+    try:
+        result = await page.evaluate(
+            """
+            async (code) => {
+                return await window.shortcutAutomation.executeCode(code);
+            }
+            """,
+            request.code,
+        )
+
+        if not result.get("success"):
+            error_msg = result.get("error", "Unknown error")
+            raise HTTPException(status_code=400, detail=error_msg)
+
+        # Extract content from automation API result
+        # The JS API may return either "result" or "content" field
+        content = result.get("content") or result.get("result")
+
+        return {
+            "content": content,
+            "artifact": result.get("artifact"),
+        }
+
+    except HTTPException:
+        raise
+    except Exception as e:
+        logging.error(f"Error executing code for {session_id}: {e}")
         raise HTTPException(status_code=500, detail=str(e))
 
 

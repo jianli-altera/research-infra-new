@@ -29,6 +29,7 @@ dependencies = [
     "httpx>=0.28.1",
     "pydantic>=2.0.0",
     "python-multipart>=0.0.20",
+    "aiofiles>=24.0.0",
     # Browser automation
     "playwright>=1.48.0",
     # Retry logic and utilities

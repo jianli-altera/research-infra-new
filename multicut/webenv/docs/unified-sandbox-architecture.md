@@ -93,13 +93,15 @@ The webenv sandbox includes lightweight agent routes directly in the same contai
 **Responsibilities:**
 - Browser session management (Playwright)
 - User input processing
-- File downloads (checkpoints)
+- Code execution via `window.shortcutAutomation` API
+- File operations (upload/download) via `window.shortcutAutomation` API
 - Video recording
 
 **Endpoints (accessed via tunnel_url):**
 - `POST /sessions` - Start browser session
 - `DELETE /sessions/{session_id}` - Stop session
 - `POST /sessions/{session_id}/user_input` - Submit query for execution
+- `POST /sessions/{session_id}/execute_code` - Execute code directly
 - `POST /sessions/{session_id}/download_checkpoint` - Download current Excel file
 - `GET /sessions` - List active sessions in this sandbox
 - `GET /health` - Health check
@@ -172,14 +174,28 @@ session_data = response.json()
 ```python
 # All operations use agent_url (proxy), NOT tunnel_url
 agent_url = session_data["agent_url"]  # Points to session_api proxy
+session_api_base = "https://session-api.modal.run"
 
 # Download checkpoint (via proxy)
-session_api_base = "https://session-api.modal.run"
 response = httpx.post(f"{session_api_base}/sessions/{session_id}/download_checkpoint")
 with open("output.xlsx", "wb") as f:
     f.write(response.content)
 
-# Execute code via agent proxy
+# Option 1: Direct code execution (simpler API)
+response = httpx.post(
+    f"{session_api_base}/sessions/{session_id}/execute_code",
+    json={
+        "code": """
+            async function execute(): Promise<void> {
+                const sheet = workbook.getActiveSheet();
+                sheet.setCell("A1", 42);
+            }
+        """
+    }
+)
+result = response.json()  # {content: result, artifact: null}
+
+# Option 2: Execute code via agent proxy (event-based, for complex workflows)
 httpx.post(
     f"{agent_url}/{session_id}/events",
     json={

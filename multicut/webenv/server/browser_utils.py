@@ -233,6 +233,43 @@ async def file_upload(page: Page, input_file: str, data_dir: str = None):
                 )
 
 
+async def upload_file_with_automation_api(page: Page, file_url: str) -> dict:
+    """
+    Upload file using window.shortcutAutomation.loadFile() API.
+
+    This is the new method that requires frontend support for window.shortcutAutomation.
+    For backwards compatibility with older frontends, use file_upload() instead.
+
+    Args:
+        page: The Playwright page object
+        file_url: The URL of the file to upload
+
+    Returns:
+        dict: Result from the API containing success status, fileId, and conversationId
+
+    Raises:
+        Exception: If upload fails with error details from the API
+    """
+    logging.info(f"Uploading file via automation API: {file_url}")
+
+    result = await page.evaluate(
+        """
+        async (url) => {
+            return await window.shortcutAutomation.loadFile(url);
+        }
+        """,
+        file_url
+    )
+
+    if not result.get("success"):
+        error_msg = result.get("error", "Unknown error during file upload")
+        logging.error(f"File upload failed via automation API: {error_msg}")
+        raise Exception(f"Failed to upload file: {error_msg}")
+
+    logging.info(f"File uploaded successfully via automation API. File ID: {result.get('fileId')}, Conversation ID: {result.get('conversationId')}")
+    return result
+
+
 @page_retry
 async def enter_user_query(page: Page, user_query: str):
     logging.info(f"Original query: {user_query}")

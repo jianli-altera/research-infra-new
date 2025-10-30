@@ -14,6 +14,7 @@ import modal
 from multicut.webenv.constants import VOLUME_MOUNT_PATH
 from multicut.webenv.server.modal_utils import app as sandbox_app
 from multicut.webenv.server.modal_utils import (
+    better_auth_secret,
     build_sandbox_image,
     vercel_secret,
     webenv_volume,
@@ -95,7 +96,7 @@ async def create_and_start_sandbox(
         memory=memory,
         volumes={VOLUME_MOUNT_PATH: webenv_volume},
         encrypted_ports=[port],
-        secrets=[vercel_secret],
+        secrets=[vercel_secret, better_auth_secret],
         name=sandbox_name,
     )
 
