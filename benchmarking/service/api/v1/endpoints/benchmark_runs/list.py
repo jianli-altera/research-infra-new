@@ -6,6 +6,7 @@ from typing import Optional
 from fastapi import APIRouter, Query
 from fastapi.responses import JSONResponse
 from fundamental_ocean import Ocean
+from fundamental_ocean.models import BenchmarkRunStatus
 
 from benchmarking.service.api.v1.models import (
     AgentServerUrlsListResponse,
@@ -13,7 +14,7 @@ from benchmarking.service.api.v1.models import (
     BenchmarkRunListResponse,
     CreatorsListResponse,
 )
-from .helpers import extract_created_by
+from .helpers import extract_created_by, compute_missing_execution_status
 
 logger = logging.getLogger(__name__)
 
@@ -75,6 +76,23 @@ async def list_benchmark_runs(
             # Transform to response model
             run_items = []
             for run in runs:
+                # Compute execution summary with not_started counts
+                execution_summary = dict(run.execution_summary or {})
+
+                # Calculate not_started executions if applicable
+                if run.total_executions and run.total_executions > 0:
+                    # Sum up all accounted executions
+                    accounted_count = sum(execution_summary.values())
+                    missing_count = run.total_executions - accounted_count
+
+                    if missing_count > 0:
+                        # Use helper to determine status of missing executions
+                        existing_cancelled = execution_summary.get("cancelled", 0)
+                        _, missing_summary = compute_missing_execution_status(
+                            run.status, missing_count, existing_cancelled
+                        )
+                        execution_summary.update(missing_summary)
+
                 run_items.append(
                     BenchmarkRunBase(
                         benchmark_run_id=run.benchmark_run_id,
@@ -85,7 +103,7 @@ async def list_benchmark_runs(
                         description=run.description,
                         created_by=extract_created_by(run.metadata or {}),
                         total_executions=run.total_executions or 0,
-                        execution_summary=run.execution_summary or {},
+                        execution_summary=execution_summary,
                         avg_programmatic_score=run.avg_programmatic_score,
                         score_stats_by_type=run.score_stats_by_type,
                     )
