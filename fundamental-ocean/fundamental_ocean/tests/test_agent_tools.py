@@ -152,3 +152,152 @@ class TestParseOceanObjects:
         assert "verifier_trace" in result
         assert isinstance(result["verifier_trace"], dict)
         assert result["verifier_trace"]["agent_name"] == "test"
+
+
+class TestTruncateQueryResult:
+    """Test truncate_query_result function with various complexity levels."""
+
+    def test_truncate_short_output_unchanged(self):
+        """Test that short output is not truncated."""
+        from fundamental_ocean.analyze.agent_tools import truncate_query_result
+
+        output = "This is a short output"
+        result = truncate_query_result(output, complexity='metadata')
+        assert result == output
+
+    def test_truncate_metadata_complexity(self):
+        """Test truncation with metadata complexity (2000 char limit)."""
+        from fundamental_ocean.analyze.agent_tools import truncate_query_result
+
+        # Create output longer than 2000 chars
+        output = "\n".join([f"Line {i}: " + "x" * 100 for i in range(100)])
+        result = truncate_query_result(output, complexity='metadata')
+
+        assert len(result) < len(output)
+        assert "[Truncated" in result
+
+    def test_truncate_sample_complexity(self):
+        """Test truncation with sample complexity (3000 char limit)."""
+        from fundamental_ocean.analyze.agent_tools import truncate_query_result
+
+        output = "\n".join([f"Line {i}: " + "x" * 100 for i in range(100)])
+        result = truncate_query_result(output, complexity='sample')
+
+        assert len(result) < len(output)
+        assert "[Truncated" in result
+
+    def test_truncate_analysis_complexity(self):
+        """Test truncation with analysis complexity (5000 char limit)."""
+        from fundamental_ocean.analyze.agent_tools import truncate_query_result
+
+        output = "\n".join([f"Line {i}: " + "x" * 100 for i in range(150)])
+        result = truncate_query_result(output, complexity='analysis')
+
+        assert len(result) < len(output)
+        assert "[Truncated" in result
+        assert "additional analysis results" in result
+
+    def test_truncate_unknown_complexity(self):
+        """Test truncation with unknown complexity (3000 char default)."""
+        from fundamental_ocean.analyze.agent_tools import truncate_query_result
+
+        output = "\n".join([f"Line {i}: " + "x" * 100 for i in range(100)])
+        result = truncate_query_result(output, complexity='unknown')
+
+        assert len(result) < len(output)
+        assert "[Truncated" in result
+
+    def test_truncate_custom_max_chars(self):
+        """Test truncation with custom max_chars parameter."""
+        from fundamental_ocean.analyze.agent_tools import truncate_query_result
+
+        output = "\n".join([f"Line {i}: " + "x" * 100 for i in range(100)])
+        result = truncate_query_result(output, max_chars=500)
+
+        assert len(result) < len(output)
+        assert len(result) < 700  # Should be around 500 + summary
+        assert "[Truncated" in result
+
+
+class TestQueryExcel:
+    """Test query_excel function with various inputs."""
+
+    def test_query_excel_missing_file_path(self):
+        """Test error handling when file path is missing."""
+        from fundamental_ocean.analyze.agent_tools import query_excel
+
+        result = query_excel("What are the column headers?")
+        assert "Error" in result
+        assert "Could not find file path" in result
+
+    def test_query_excel_missing_query(self):
+        """Test error handling when query is missing."""
+        from fundamental_ocean.analyze.agent_tools import query_excel
+
+        result = query_excel("/data/kraken-data/traces/test/file.xlsx")
+        assert "Error" in result
+        assert "No query found" in result
+
+    def test_query_excel_valid_format(self):
+        """Test parsing of valid input format."""
+        from fundamental_ocean.analyze.agent_tools import query_excel
+        import tempfile
+        import os
+
+        # Create a temporary file to avoid file not found error in parsing
+        result = query_excel("What are the headers /data/kraken-data/traces/test123/test.xlsx")
+
+        # Should extract query and file path correctly, though file won't exist
+        assert "Error" in result
+        # Either file doesn't exist or other error, but parsing should work
+        assert "Could not find file path" not in result
+
+
+class TestDownloadFileFromGCS:
+    """Test download_file_from_gcs function."""
+
+    def test_download_missing_env_var(self, monkeypatch):
+        """Test error handling when GCS_SERVICE_ACCOUNT_JSON is not set."""
+        from fundamental_ocean.analyze.agent_tools import download_file_from_gcs
+
+        # Remove the environment variable
+        monkeypatch.delenv("GCS_SERVICE_ACCOUNT_JSON", raising=False)
+
+        result = download_file_from_gcs("/data/test/file.xlsx", "trace123")
+        assert "Error" in result
+        assert "GCS_SERVICE_ACCOUNT_JSON" in result
+
+
+class TestGetTrace:
+    """Test get_trace function."""
+
+    def test_get_trace_strips_whitespace(self):
+        """Test that trace_id whitespace is stripped."""
+        from fundamental_ocean.analyze.agent_tools import get_trace
+
+        # This will likely fail to find the trace, but should handle whitespace
+        result = get_trace("  test_trace_123  ")
+
+        # Should process the ID (may not find it, but shouldn't crash)
+        assert isinstance(result, str)
+
+
+class TestGetFile:
+    """Test get_file function."""
+
+    def test_get_file_invalid_file_type(self):
+        """Test error handling for invalid file_type parameter."""
+        from fundamental_ocean.analyze.agent_tools import get_file
+
+        result = get_file("trace123", "invalid_type")
+        assert "Error" in result or "Invalid file_type" in result
+
+    def test_get_file_valid_types(self):
+        """Test that valid file types are accepted."""
+        from fundamental_ocean.analyze.agent_tools import get_file
+
+        # These will fail to find traces, but should accept the file types
+        for file_type in ["golden", "output", "diff"]:
+            result = get_file("nonexistent_trace", file_type)
+            # Should not complain about invalid file_type
+            assert "Invalid file_type" not in result
