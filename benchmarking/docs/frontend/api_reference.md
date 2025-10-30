@@ -114,20 +114,24 @@ Example: `https://shortcut-longdev--benchmark-service-prod-benchmark-api.modal.r
 **Response**: File content with appropriate Content-Type
 **Frontend**: `BenchmarkRunsList.tsx` (file downloads)
 
+## Grading
+
+### GET /grading
+**Purpose**: Fetch grading data (bulk or single)
+**Params**: `benchmark_id` (required), `task_id`, `run_number`, `tester_name` (optional - if all provided, returns single grading)
+**Response**: `{ exists, grading }` or `{ benchmark_id, gradings: {...} }`
+**Frontend**: `ConsistentUnifiedCard.tsx`
+**Backend**: `grading_routes.py`
+
+### POST /grading
+**Purpose**: Save human grading (UPSERT)
+**Body**: `{ environment, tester_name, benchmark_id, task_id, run_number, tabs_graded, accuracy_*, format_*, tags }`
+**Response**: `{ success, item_id, wasUpdate }`
+**Backend**: `grading_routes.py`
+
 ## Frontend Internal APIs
 
 These run in Next.js (not Modal):
-
-### POST /api/benchmark/grading
-**Purpose**: Save human grading to PostgreSQL
-**Body**: `{ run_id, task_id, grade, notes, grader }`
-**Response**: `{ success, grading_id }`
-**File**: `benchmark_ui/app/api/benchmark/grading/route.ts`
-
-### GET /api/benchmark/grading
-**Purpose**: Fetch grading data
-**Params**: `run_id`, `task_id` (optional filters)
-**Response**: Array of grading records
 
 ### POST /api/auth/verify-token
 **Purpose**: Verify JWT token
@@ -195,9 +199,8 @@ Validation errors include field details:
 ### Grade Results → Save to DB
 
 1. User views run in UI
-2. Assigns grade (pass/fail/partial) with notes
-3. `POST /api/benchmark/grading` saves to PostgreSQL
-4. No interaction with Modal backend
+2. Assigns grade with accuracy/format scores
+3. `POST /grading` saves to PostgreSQL via benchmark service
 
 ## File Access Pattern
 
@@ -219,7 +222,7 @@ Frontend accesses via `/files/{relative_path}` endpoint.
 | Visualization Routes | `benchmarking/service/routes/visualization_routes.py` | 10KB |
 | Frontend Dashboard | `benchmark_ui/components/devtools/BenchmarkDashboard.tsx` | - |
 | Frontend Data Loading | `benchmark_ui/app/page.tsx` | - |
-| Grading API | `benchmark_ui/app/api/benchmark/grading/route.ts` | - |
+| Grading Routes | `benchmarking/service/routes/grading_routes.py` | - |
 
 ## Finding Endpoint Implementation
 

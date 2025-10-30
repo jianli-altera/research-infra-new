@@ -200,6 +200,7 @@ def create_benchmark_api():
     """
     from benchmarking.service.api.v1.router import v1_router
     from benchmarking.service.routes.benchmark_routes import benchmark_router
+    from benchmarking.service.routes.grading_routes import grading_router
     from benchmarking.service.routes.helper_routes import helper_router
     from benchmarking.service.routes.new_benchmark_routes import (
         new_benchmark_router,
@@ -215,6 +216,7 @@ def create_benchmark_api():
             helper_router,
             test_handler_router,
             visualization_router,
+            grading_router,  # Grading endpoints for benchmark UI
             v1_router,  # New v1 REST API (includes all /v1/* endpoints)
         ],
     )

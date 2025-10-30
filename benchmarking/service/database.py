@@ -490,6 +490,51 @@ class BenchmarkDatabase:
         logger.error(f"Failed to update benchmark metadata: {result.get('error')}")
         return False
 
+    # Grading Operations
+
+    async def get_grading_bulk(self, benchmark_id: str) -> Dict:
+        """Get grading counts grouped by task/run for a benchmark"""
+        result = await self._execute_operation(params=self._build_params(**locals()))
+        if result["success"]:
+            return result["data"]
+        logger.error(f"Failed to get bulk grading: {result.get('error')}")
+        return {"benchmark_id": benchmark_id, "gradings": {}}
+
+    async def get_grading_single(
+        self, benchmark_id: str, task_id: str, run_number: int, tester_name: str
+    ) -> Dict:
+        """Get specific grading data for a task/run/tester"""
+        result = await self._execute_operation(params=self._build_params(**locals()))
+        if result["success"]:
+            return result["data"]
+        logger.error(f"Failed to get grading: {result.get('error')}")
+        return {"exists": False, "grading": None}
+
+    async def save_grading(self, grading_data: Dict) -> Dict:
+        """
+        Save or update grading data using UPSERT.
+
+        Args:
+            grading_data: Dictionary containing all grading fields
+
+        Returns:
+            Dictionary with success flag, item_id, and wasUpdate flag
+        """
+        params = self._build_params(**grading_data)
+        result = await self._execute_operation(params=params)
+        if result["success"]:
+            return result["data"]
+        logger.error(f"Failed to save grading: {result.get('error')}")
+        return {"success": False, "error": result.get("error")}
+
+    async def execute_raw_query(self, query: str) -> Dict:
+        """Execute raw SQL query (read-only, for Google Sheets integration)"""
+        result = await self._execute_operation(params={"query": query})
+        if result["success"]:
+            return result["data"]
+        logger.error(f"Failed to execute query: {result.get('error')}")
+        return {"error": result.get("error"), "rows": []}
+
 
 async def safe_track_benchmark(
     db: BenchmarkDatabase,

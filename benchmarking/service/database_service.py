@@ -151,6 +151,11 @@ class DatabaseServiceImpl:
             # Metadata Operations
             "add_cancelled_function_ids": self._add_cancelled_function_ids,
             "update_benchmark_metadata": self._update_benchmark_metadata,
+            # Grading Operations
+            "get_grading_bulk": self._get_grading_bulk,
+            "get_grading_single": self._get_grading_single,
+            "save_grading": self._save_grading,
+            "execute_raw_query": self._execute_raw_query,
         }
 
         handler = operation_handlers.get(operation)
@@ -763,3 +768,115 @@ class DatabaseServiceImpl:
             WHERE run_id = $2
         """, json.dumps(metadata), run_id)
         return True
+
+    # Grading Operations
+
+    async def _get_grading_bulk(self, conn, params: Dict):
+        """Get grading counts grouped by task/run for a benchmark"""
+        benchmark_id = params["benchmark_id"]
+
+        query = """
+            SELECT
+                task_id,
+                run_number,
+                COUNT(*) as grading_count,
+                array_agg(DISTINCT tester_name) as testers
+            FROM benchmark_grading
+            WHERE benchmark_id = $1
+            GROUP BY task_id, run_number
+        """
+        rows = await conn.fetch(query, benchmark_id)
+
+        # Convert to map for easy lookup
+        grading_map = {}
+        for row in rows:
+            key = f"{row['task_id']}_{row['run_number']}"
+            count = int(row["grading_count"])
+            grading_map[key] = {"count": count, "testers": row["testers"]}
+
+        return {"benchmark_id": benchmark_id, "gradings": grading_map}
+
+    async def _get_grading_single(self, conn, params: Dict):
+        """Get specific grading data for a task/run/tester"""
+        benchmark_id = params["benchmark_id"]
+        task_id = params["task_id"]
+        run_number = params["run_number"]
+        tester_name = params["tester_name"]
+
+        query = """
+            SELECT * FROM benchmark_grading
+            WHERE benchmark_id = $1 AND task_id = $2 AND run_number = $3 AND tester_name = $4
+        """
+        row = await conn.fetchrow(query, benchmark_id, task_id, run_number, tester_name)
+
+        return {"exists": row is not None, "grading": dict(row) if row else None}
+
+    async def _save_grading(self, conn, params: Dict):
+        """Save or update grading data using UPSERT"""
+        query = """
+            INSERT INTO benchmark_grading (
+                environment, tester_name, benchmark_id, task_id, run_number, tags,
+                tabs_graded, accuracy_completeness_score, accuracy_cell_contents_score,
+                accuracy_cell_placement_score, accuracy_comments, format_column_widths_score,
+                format_alignment_score, format_decimal_places_score, format_colors_score,
+                format_negative_numbers_score, format_thousands_separator_score, format_comments
+            ) VALUES (
+                $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18
+            )
+            ON CONFLICT (benchmark_id, task_id, run_number, tester_name)
+            DO UPDATE SET
+                environment = EXCLUDED.environment,
+                tags = EXCLUDED.tags,
+                tabs_graded = EXCLUDED.tabs_graded,
+                accuracy_completeness_score = EXCLUDED.accuracy_completeness_score,
+                accuracy_cell_contents_score = EXCLUDED.accuracy_cell_contents_score,
+                accuracy_cell_placement_score = EXCLUDED.accuracy_cell_placement_score,
+                accuracy_comments = EXCLUDED.accuracy_comments,
+                format_column_widths_score = EXCLUDED.format_column_widths_score,
+                format_alignment_score = EXCLUDED.format_alignment_score,
+                format_decimal_places_score = EXCLUDED.format_decimal_places_score,
+                format_colors_score = EXCLUDED.format_colors_score,
+                format_negative_numbers_score = EXCLUDED.format_negative_numbers_score,
+                format_thousands_separator_score = EXCLUDED.format_thousands_separator_score,
+                format_comments = EXCLUDED.format_comments,
+                updated_at = CURRENT_TIMESTAMP
+            RETURNING item_id, (xmax = 0) AS inserted
+        """
+
+        row = await conn.fetchrow(
+            query,
+            params["environment"],
+            params["tester_name"],
+            params["benchmark_id"],
+            params["task_id"],
+            params["run_number"],
+            json.dumps(params["tags"]),
+            params["tabs_graded"],
+            params["accuracy_completeness_score"],
+            params["accuracy_cell_contents_score"],
+            params["accuracy_cell_placement_score"],
+            params["accuracy_comments"],
+            params["format_column_widths_score"],
+            params["format_alignment_score"],
+            params["format_decimal_places_score"],
+            params["format_colors_score"],
+            params["format_negative_numbers_score"],
+            params["format_thousands_separator_score"],
+            params["format_comments"],
+        )
+
+        return {
+            "success": True,
+            "item_id": row["item_id"],
+            "wasUpdate": not row["inserted"],
+        }
+
+    async def _execute_raw_query(self, conn, params: Dict):
+        """Execute raw SQL query (read-only, for Google Sheets)"""
+        query = params["query"]
+        rows = await conn.fetch(query)
+
+        # Convert asyncpg.Record objects to dicts
+        result_rows = [dict(row) for row in rows]
+
+        return {"rows": result_rows}

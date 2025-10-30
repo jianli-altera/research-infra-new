@@ -16,8 +16,6 @@ Next.js Frontend (benchmark_ui)
     │       ├─→ Benchmark API (main operations)
     │       └─→ Verification API (scoring)
     │
-    └─→ Internal API routes (/api/*)
-        └─→ PostgreSQL (GCP) - grading storage
 ```
 
 ## Key Components
@@ -29,7 +27,6 @@ Next.js Frontend (benchmark_ui)
   - `lib/env.ts` - Environment variable configuration
   - `app/page.tsx` - Dashboard data fetching
   - `components/devtools/BenchmarkDashboard.tsx` - User actions
-  - `app/api/benchmark/grading/route.ts` - PostgreSQL bridge
 
 ### Backend (benchmarking)
 - **Framework**: FastAPI (Python 3.10+)
@@ -43,6 +40,7 @@ Next.js Frontend (benchmark_ui)
   - `service/routes/benchmark_routes.py` - Main API endpoints
   - `service/routes/test_handler_routes.py` - Test CRUD
   - `service/routes/learning_routes.py` - Verification
+  - `service/routes/grading_routes.py` - Grading (via database service)
 
 ## Configuration
 
@@ -111,15 +109,13 @@ Allows requests from:
 
 **Flow**:
 1. User grades a benchmark run
-2. Frontend sends POST to `/api/benchmark/grading` (Next.js route)
-3. Next.js route connects directly to PostgreSQL
-4. UPSERT grading data
+2. Frontend sends POST to `/grading` (Modal backend)
+3. Backend uses database service (3-layer: Routes → Client → Implementation)
+4. UPSERT grading data to PostgreSQL via asyncpg pool
 5. Returns success response
 
-**Why separate?**: Grading data is independent from benchmark execution and needs separate persistence.
-
-**Frontend**: Next.js API route
-**Database**: PostgreSQL on GCP
+**Frontend**: `ConsistentUnifiedCard.tsx`
+**Backend**: `grading_routes.py` → `database.py` → `database_service.py`
 
 ## Concurrency Model
 
@@ -154,15 +150,10 @@ Allows requests from:
 - **Stores**: Agent outputs, logs, screenshots, recordings
 - **Access**: Backend serves files via `/files/{path}` endpoint
 
-### PostgreSQL (via Frontend)
-- **Purpose**: Human grading data only
-- **Connection**: Direct from Next.js API routes
-- **Not used by**: Modal backend
-
 ### Database (via Backend)
-- **Purpose**: Benchmark run metadata, task definitions, tags
-- **Connection**: Backend database pool (separate service)
-- **Not detailed**: Connection managed outside these docs
+- **Purpose**: Benchmark run metadata, task definitions, tags, grading data
+- **Connection**: Centralized Modal database service with asyncpg connection pool
+- **Architecture**: 3-layer pattern (Routes → Client → Implementation)
 
 ## Scaling Behavior
 

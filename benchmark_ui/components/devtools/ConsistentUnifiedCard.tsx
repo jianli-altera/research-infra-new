@@ -414,7 +414,7 @@ const ConsistentUnifiedCard = memo(function ConsistentUnifiedCard({
   // Add grading-related functions
   const fetchBenchmarkGradings = async (benchmarkId: string) => {
     try {
-      const response = await fetch(`/api/benchmark/grading?benchmark_id=${benchmarkId}`);
+      const response = await fetch(`${MODAL_API_BASE_URL}/grading?benchmark_id=${benchmarkId}`);
       if (response.ok) {
         const data = await response.json();
         setGradingCounts(data.gradings || {});
@@ -461,7 +461,7 @@ const ConsistentUnifiedCard = memo(function ConsistentUnifiedCard({
         tester_name: userEmail || ''
       });
 
-      const response = await fetch(`/api/benchmark/grading?${params}`);
+      const response = await fetch(`${MODAL_API_BASE_URL}/grading?${params}`);
       const data = await response.json();
 
       if (data.exists && data.grading) {
@@ -543,7 +543,7 @@ const ConsistentUnifiedCard = memo(function ConsistentUnifiedCard({
         format_comments: formData.format_comments || ''
       };
 
-      const response = await fetch('/api/benchmark/grading', {
+      const response = await fetch(`${MODAL_API_BASE_URL}/grading`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(gradingData)
