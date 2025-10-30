@@ -34,6 +34,16 @@ jobs:
         with:
           enable-cache: true
 
+      - name: Run database migrations
+        run: |
+          cd fundamental-ocean/fundamental_ocean
+          uv run alembic upgrade head
+        env:
+          ENV: prod
+          MODAL_TOKEN_ID: ${{ secrets.MODAL_TOKEN_ID }}
+          MODAL_TOKEN_SECRET: ${{ secrets.MODAL_TOKEN_SECRET }}
+          MODAL_ENVIRONMENT: longdev
+
       - name: Deploy all cron jobs
         run: |
           uv run modal deploy -m fundamental_ocean.migration.modal_cron_jobs.modal_app

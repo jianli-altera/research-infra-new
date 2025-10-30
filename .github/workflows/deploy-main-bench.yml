@@ -26,6 +26,16 @@ jobs:
         with:
           version: "latest"
 
+      - name: Run database migrations
+        run: |
+          cd fundamental-ocean/fundamental_ocean
+          uv run alembic upgrade head
+        env:
+          ENV: prod
+          MODAL_TOKEN_ID: ${{ secrets.MODAL_TOKEN_ID }}
+          MODAL_TOKEN_SECRET: ${{ secrets.MODAL_TOKEN_SECRET }}
+          MODAL_ENVIRONMENT: longdev
+
       - name: Deploy benchmark backend
         run: uv run benchmarking/service/deploy_dev.sh
         env:
