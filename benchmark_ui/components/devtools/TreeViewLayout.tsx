@@ -26,6 +26,7 @@ export function TreeViewLayout({ apiUrl }: TreeViewLayoutProps) {
   const [isDropdownOpen, setIsDropdownOpen] = useState(false);
   const [agentServerUrlSearchTerm, setAgentServerUrlSearchTerm] = useState<string>('');
   const [isAgentServerUrlDropdownOpen, setIsAgentServerUrlDropdownOpen] = useState(false);
+  const [loadedRunIds, setLoadedRunIds] = useState<string[]>([]);
 
   // Initialize filters from URL query parameters
   const [selectedCreator, setSelectedCreator] = useState<string>(
@@ -37,18 +38,29 @@ export function TreeViewLayout({ apiUrl }: TreeViewLayoutProps) {
 
   // Sync state with URL changes (e.g., browser back/forward navigation)
   useEffect(() => {
-    const createdByParam = searchParams.get('created_by') || '';
-    setSelectedCreator(createdByParam);
+    setSelectedCreator(searchParams.get('created_by') || '');
+    setSelectedAgentServerUrl(searchParams.get('agent_server_url') || '');
+    setSelectedBenchmarkRunId(searchParams.get('benchmark_run_id'));
   }, [searchParams]);
 
-  useEffect(() => {
-    const agentServerUrlParam = searchParams.get('agent_server_url') || '';
-    setSelectedAgentServerUrl(agentServerUrlParam);
-  }, [searchParams]);
-
-  // SWR hooks replace all the manual fetching
+  // SWR hooks for filter options
   const { creators } = useBenchmarkCreators(apiUrl);
   const { agentServerUrls } = useBenchmarkAgentServerUrls(apiUrl);
+
+  // Check if selected benchmark run is in loaded runs from tree
+  const isRunInLoadedList =
+    !selectedBenchmarkRunId || loadedRunIds.includes(selectedBenchmarkRunId);
+
+  // Helper to update URL with benchmark run ID
+  const updateUrlWithRunId = (runId: string | null) => {
+    const params = new URLSearchParams(searchParams.toString());
+    if (runId) {
+      params.set('benchmark_run_id', runId);
+    } else {
+      params.delete('benchmark_run_id');
+    }
+    router.push(`?${params.toString()}`, { scroll: false });
+  };
 
   // Update URL when selectedCreator changes
   const handleCreatorChange = (creator: string) => {
@@ -228,20 +240,24 @@ export function TreeViewLayout({ apiUrl }: TreeViewLayoutProps) {
                 selectedExecutionId={selectedExecutionId}
                 createdByFilter={selectedCreator}
                 agentServerUrlFilter={selectedAgentServerUrl}
+                onRunsLoaded={setLoadedRunIds}
                 onSelectBenchmarkRun={(runId) => {
                   setSelectedBenchmarkRunId(runId);
                   setSelectedTaskId(null);
                   setSelectedExecutionId(null);
+                  updateUrlWithRunId(runId);
                 }}
                 onSelectTask={(runId, taskId) => {
                   setSelectedBenchmarkRunId(runId);
                   setSelectedTaskId(taskId);
                   setSelectedExecutionId(null);
+                  updateUrlWithRunId(runId);
                 }}
                 onSelectExecution={(runId, taskId, executionId) => {
                   setSelectedBenchmarkRunId(runId);
                   setSelectedTaskId(taskId);
                   setSelectedExecutionId(executionId);
+                  updateUrlWithRunId(runId);
                 }}
               />
             </div>
@@ -258,6 +274,7 @@ export function TreeViewLayout({ apiUrl }: TreeViewLayoutProps) {
               benchmarkRunId={selectedBenchmarkRunId}
               taskId={selectedTaskId}
               executionId={selectedExecutionId}
+              isRunInLoadedList={isRunInLoadedList}
             />
           </div>
         </ResizablePanel>

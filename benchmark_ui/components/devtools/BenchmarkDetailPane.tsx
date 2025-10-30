@@ -33,13 +33,15 @@ interface BenchmarkDetailPaneProps {
   benchmarkRunId: string | null;
   taskId: string | null;
   executionId: string | null;
+  isRunInLoadedList?: boolean;
 }
 
 export function BenchmarkDetailPane({
   apiUrl,
   benchmarkRunId,
   taskId,
-  executionId
+  executionId,
+  isRunInLoadedList = true
 }: BenchmarkDetailPaneProps) {
   const [isMetadataExpanded, setIsMetadataExpanded] = useState(false);
 
@@ -208,8 +210,25 @@ export function BenchmarkDetailPane({
   return (
     <div className="space-y-6 p-6">
       {/* Header with benchmark run ID as title */}
-      <div>
+      <div className="flex items-center gap-2">
         <h2 className="font-mono text-2xl font-bold text-gray-900">{benchmarkRunId}</h2>
+        {!isRunInLoadedList && (
+          <FastTooltip content="You're viewing a benchmark run from the URL that isn't in the left-side list">
+            <svg
+              className="h-5 w-5 flex-shrink-0 text-blue-600"
+              fill="none"
+              viewBox="0 0 24 24"
+              stroke="currentColor"
+            >
+              <path
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                strokeWidth={2}
+                d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"
+              />
+            </svg>
+          </FastTooltip>
+        )}
       </div>
 
       {/* Compact Overview & Execution Summary */}

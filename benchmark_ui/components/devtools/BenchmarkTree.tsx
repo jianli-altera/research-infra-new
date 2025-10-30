@@ -37,6 +37,7 @@ interface BenchmarkTreeProps {
   onScroll?: (event: React.UIEvent<HTMLDivElement>) => void;
   createdByFilter?: string;
   agentServerUrlFilter?: string;
+  onRunsLoaded?: (runIds: string[]) => void;
 }
 
 export function BenchmarkTree({
@@ -49,7 +50,8 @@ export function BenchmarkTree({
   onSelectExecution,
   onScroll,
   createdByFilter,
-  agentServerUrlFilter
+  agentServerUrlFilter,
+  onRunsLoaded
 }: BenchmarkTreeProps) {
   const [expandedRuns, setExpandedRuns] = useState<Set<string>>(new Set());
   const [expandedTasks, setExpandedTasks] = useState<Set<string>>(new Set());
@@ -80,6 +82,13 @@ export function BenchmarkTree({
       loadingRef.current = false;
     }
   }, [isLoading]);
+
+  // Notify parent of loaded run IDs (including when empty after filter changes)
+  useEffect(() => {
+    if (onRunsLoaded) {
+      onRunsLoaded(runs.map((run) => run.benchmark_run_id));
+    }
+  }, [runs, onRunsLoaded]);
 
   // Load more runs when scrolling
   const loadMoreRuns = () => {
