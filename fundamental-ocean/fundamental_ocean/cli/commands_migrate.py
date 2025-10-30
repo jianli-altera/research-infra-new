@@ -1,155 +1,118 @@
 """Migration commands for data import."""
 
-from typing import Optional
+from datetime import datetime
+from pathlib import Path
+from typing import List, Optional
+
 import typer  # type: ignore
 from typing_extensions import Annotated
 
-from fundamental_ocean.cli.types import ProfileOption, ConfigOption
-import modal  # type: ignore
+from fundamental_ocean.cli.types import ConfigOption, ProfileOption
+from fundamental_ocean.core.ocean import Ocean
+from fundamental_ocean.migration.migration_interface import LangSmithProject
 
-app = typer.Typer(help="Run data migration jobs on Modal", no_args_is_help=True)
-
-MODAL_DASHBOARD_URL = "https://modal.com/apps/fundamental-ocean-cron"
-
-
-def _print_job_launched(job_name: str, call):
-    """Print standardized job launch message."""
-    typer.echo(f"✅ {job_name} job launched!")
-    typer.echo(f"   Function ID: {call.object_id}")
-    typer.echo(f"   Monitor progress at: {MODAL_DASHBOARD_URL}")
+app = typer.Typer(help="Backfill traces from LangSmith", no_args_is_help=True)
 
 
-@app.command("langsmith")
-def langsmith(
-    hours: Annotated[int, typer.Option("--hours", help="Hours of data to process")] = 5,
+@app.callback(invoke_without_command=True, no_args_is_help=True)
+def migrate(
+    ctx: typer.Context,
+    benchmark_run: Annotated[
+        Optional[List[str]],
+        typer.Option(
+            "--benchmark-run",
+            "-r",
+            help="Benchmark run ID(s) to backfill traces for",
+        ),
+    ] = None,
+    benchmark_run_file: Annotated[
+        Optional[Path],
+        typer.Option(
+            "--benchmark-run-file",
+            "-f",
+            help="File containing benchmark run IDs (one per line)",
+        ),
+    ] = None,
+    start_time: Annotated[
+        Optional[datetime],
+        typer.Option("--start-time", help="Start time for trace export (ISO format)"),
+    ] = None,
+    end_time: Annotated[
+        Optional[datetime],
+        typer.Option("--end-time", help="End time for trace export (ISO format)"),
+    ] = None,
+    buffer_minutes: Annotated[
+        int,
+        typer.Option(
+            "--buffer-minutes",
+            help="Minutes to add before earliest execution start time",
+        ),
+    ] = 30,
     project: Annotated[
-        str, typer.Option("--project", help="LangSmith project name")
-    ] = "longcut-benchmark",
-    dry_run: Annotated[
-        bool, typer.Option("--dry-run", help="Preview without changes")
-    ] = False,
-    profile: ProfileOption = None,
-    config: ConfigOption = None,
-):
-    """Trigger LangSmith to CloudSQL migration."""
-    typer.echo("🚀 Launching LangSmith migration job...")
-    typer.echo(f"   Project: {project}")
-    typer.echo(f"   Hours: {hours}")
-    typer.echo(f"   Dry run: {dry_run}")
-
-    try:
-        migrate_fn = modal.Function.from_name(
-            "fundamental-ocean-cron", "langsmith_to_cloudsql"
-        )
-        call = migrate_fn.spawn(hours=hours, project=project, dry_run=dry_run)
-        _print_job_launched("LangSmith migration", call)
-    except Exception as e:
-        typer.echo(f"❌ Failed to launch job: {e}", err=True)
-        raise typer.Exit(1)
-
-
-@app.command("longcut")
-def longcut(
-    hours: Annotated[int, typer.Option("--hours", help="Hours of data to process")] = 5,
-    bucket: Annotated[
-        Optional[str], typer.Option("--bucket", help="GCS bucket name")
+        Optional[LangSmithProject],
+        typer.Option(
+            "--project",
+            help="LangSmith project: 'longcut-benchmark' or 'longcut-staging' (auto-inferred if not provided)",
+        ),
     ] = None,
-    max_workers: Annotated[
-        int, typer.Option("--max-workers", help="Max parallel workers")
-    ] = 30,
     dry_run: Annotated[
-        bool, typer.Option("--dry-run", help="Preview without changes")
+        bool, typer.Option("--dry-run", help="Preview without making changes")
     ] = False,
     profile: ProfileOption = None,
     config: ConfigOption = None,
 ):
-    """Trigger Longcut GCS to CloudSQL migration."""
-    typer.echo("🚀 Launching Longcut migration job...")
-    typer.echo(f"   Hours: {hours}")
-    typer.echo(f"   Bucket: {bucket or 'default'}")
-    typer.echo(f"   Max workers: {max_workers}")
-    typer.echo(f"   Dry run: {dry_run}")
+    """
+    Backfill LangSmith traces and link to executions (non-blocking).
 
+    This command creates an export job and returns immediately.
+    Processing happens asynchronously when the export completes
+    (via the export poller that runs every 10 minutes).
+
+    Provide EITHER benchmark run IDs OR explicit start/end times (not both).
+
+    Examples:
+        # By benchmark run ID
+        ocean migrate -r benchmark_20251027_030706_c0f7b78d
+
+        # Multiple runs
+        ocean migrate -r benchmark_20251027_... -r benchmark_20251028_...
+
+        # From file
+        ocean migrate -f benchmark_runs.txt
+
+        # By explicit timeframe
+        ocean migrate --start-time "2024-10-27T00:00:00" --end-time "2024-10-28T00:00:00"
+    """
     try:
-        migrate_fn = modal.Function.from_name(
-            "fundamental-ocean-cron", "longcut_gcs_to_cloudsql"
-        )
-        call = migrate_fn.spawn(
-            hours=hours,
-            bucket=bucket,
-            max_workers=max_workers,
-            dry_run=dry_run,
-        )
-        _print_job_launched("Longcut migration", call)
-    except Exception as e:
-        typer.echo(f"❌ Failed to launch job: {e}", err=True)
+        with Ocean() as ocean:
+            result = ocean.migrate.backfill(
+                benchmark_runs=list(benchmark_run) if benchmark_run else None,
+                benchmark_run_file=benchmark_run_file,
+                start_time=start_time,
+                end_time=end_time,
+                buffer_minutes=buffer_minutes,
+                project=project,
+                dry_run=dry_run,
+            )
+
+        # Display export details (backfill already prints most info)
+        typer.echo("")
+        typer.echo(f"📦 Job ID: {result['export_id']}")
+        typer.echo(f"📊 Status: {result['status']}")
+
+        typer.echo("\n⏳ Modal job will create the export and return immediately.")
+        typer.echo("   Processing will start automatically when export completes.")
+        typer.echo("   Polling happens every 10 minutes.")
+
+        typer.echo("\n🔗 Monitor progress:")
+        typer.echo(f"   {result['monitor_url']}")
+
+    except ValueError as e:
+        typer.echo(f"❌ {e}", err=True)
         raise typer.Exit(1)
-
-
-@app.command("shortcut")
-def shortcut(
-    hours: Annotated[int, typer.Option("--hours", help="Hours of data to process")] = 5,
-    bucket: Annotated[
-        Optional[str], typer.Option("--bucket", help="GCS bucket name")
-    ] = None,
-    max_workers: Annotated[
-        int, typer.Option("--max-workers", help="Max parallel workers")
-    ] = 30,
-    dry_run: Annotated[
-        bool, typer.Option("--dry-run", help="Preview without changes")
-    ] = False,
-    profile: ProfileOption = None,
-    config: ConfigOption = None,
-):
-    """Trigger Shortcut GCS to CloudSQL migration."""
-    typer.echo("🚀 Launching Shortcut migration job...")
-    typer.echo(f"   Hours: {hours}")
-    typer.echo(f"   Bucket: {bucket or 'default'}")
-    typer.echo(f"   Max workers: {max_workers}")
-    typer.echo(f"   Dry run: {dry_run}")
-
-    try:
-        migrate_fn = modal.Function.from_name(
-            "fundamental-ocean-cron", "shortcut_gcs_to_cloudsql"
-        )
-        call = migrate_fn.spawn(
-            hours=hours,
-            bucket=bucket,
-            dry_run=dry_run,
-        )
-        _print_job_launched("Shortcut migration", call)
-    except Exception as e:
-        typer.echo(f"❌ Failed to launch job: {e}", err=True)
+    except FileNotFoundError as e:
+        typer.echo(f"❌ {e}", err=True)
         raise typer.Exit(1)
-
-
-@app.command("programmatic")
-def programmatic(
-    hours: Annotated[int, typer.Option("--hours", help="Hours of data to process")] = 5,
-    max_workers: Annotated[
-        int, typer.Option("--max-workers", help="Max parallel workers")
-    ] = 30,
-    dry_run: Annotated[
-        bool, typer.Option("--dry-run", help="Preview without changes")
-    ] = False,
-    profile: ProfileOption = None,
-    config: ConfigOption = None,
-):
-    """Trigger programmatic verification migration."""
-    typer.echo("🚀 Launching programmatic verification migration job...")
-    typer.echo(f"   Hours: {hours}")
-    typer.echo(f"   Max workers: {max_workers}")
-    typer.echo(f"   Dry run: {dry_run}")
-
-    try:
-        migrate_fn = modal.Function.from_name(
-            "fundamental-ocean-cron", "programmatic_verification_to_cloudsql"
-        )
-        call = migrate_fn.spawn(
-            hours=hours,
-            dry_run=dry_run,
-        )
-        _print_job_launched("Programmatic verification migration", call)
     except Exception as e:
-        typer.echo(f"❌ Failed to launch job: {e}", err=True)
+        typer.echo(f"❌ Failed to create export: {e}", err=True)
         raise typer.Exit(1)

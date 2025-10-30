@@ -183,15 +183,15 @@ class LangSmithBulkExporter:
     def get_export_stats(self, export_id: str) -> tuple[int, int, int]:
         """
         Get statistics for a completed export.
-        
+
         Args:
             export_id: The export ID to get stats for
-            
+
         Returns:
             Tuple of (total_rows, total_files, num_partitions)
         """
         runs = self.list_export_runs(export_id)
-        
+
         total_rows = 0
         total_files = 0
         for run in runs:
@@ -200,18 +200,13 @@ class LangSmithBulkExporter:
                 total_rows += result.get("rows_written", 0)
                 exported_files = result.get("exported_files", [])
                 total_files += len(exported_files)
-        
-        return total_rows, total_files, len(runs)
-
-    def _print_export_summary(self, export_status: Dict[str, Any]):
-        """Print a summary of the completed export."""
-        export_id = export_status["id"]
-        total_rows, total_files, num_partitions = self.get_export_stats(export_id)
 
         print("\n📊 Export Summary:")
         print(f"   Total rows exported: {total_rows:,}")
         print(f"   Total files created: {total_files}")
-        print(f"   Number of partitions: {num_partitions}")
+        print(f"   Number of partitions: {len(runs)}")
+
+        export_status = self.get_export_status(export_id)
 
         if export_status.get("destination_type") == "s3":
             config = export_status.get("destination_config", {})

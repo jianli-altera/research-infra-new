@@ -11,6 +11,7 @@ Usage:
 import argparse
 import json
 import os
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from typing import Any, Dict, List, Optional
 
 import pandas as pd
@@ -43,11 +44,18 @@ class LangsmithBulkExportToOcean:
     Args:
         save_to_db: If True, save processed threads to PostgreSQL
         save_to_files: If True, save processed threads to local JSON files
+        post_save_callback: Optional callback function(threads: Dict) called after saving each file
     """
 
-    def __init__(self, save_to_db: bool = False, save_to_files: bool = True):
+    def __init__(
+        self,
+        save_to_db: bool = False,
+        save_to_files: bool = True,
+        post_save_callback: Optional[callable] = None,
+    ):
         self.save_to_db = save_to_db
         self.save_to_files = save_to_files
+        self.post_save_callback = post_save_callback
 
     @staticmethod
     def _normalize_bulk_export_run(run_dict: Dict) -> Dict:
@@ -84,7 +92,12 @@ class LangsmithBulkExportToOcean:
 
         # Convert pandas NaT to None for datetime fields
         # NaT gets converted to string 'NaT' which PostgreSQL rejects
-        datetime_fields = ["start_time", "end_time", "completion_start_time", "completion_end_time"]
+        datetime_fields = [
+            "start_time",
+            "end_time",
+            "completion_start_time",
+            "completion_end_time",
+        ]
         for field in datetime_fields:
             if field in run_dict:
                 value = run_dict[field]
@@ -100,8 +113,17 @@ class LangsmithBulkExportToOcean:
         endpoint_url: Optional[str] = None,
         error_threshold: float = 80.0,
         limit: Optional[int] = None,
+        max_workers: int = 10,
     ) -> Dict[str, List[Dict]]:
-        """Process Parquet files from S3."""
+        """Process Parquet files from S3.
+
+        Args:
+            s3_path: S3/GCS path to export (e.g., 's3://bucket/prefix' or 'gs://bucket/prefix')
+            endpoint_url: Optional S3-compatible endpoint URL
+            error_threshold: Error percentage threshold for filtering threads
+            limit: Optional limit on number of threads to process
+            max_workers: Maximum number of parallel workers (default: 50)
+        """
         # Parse S3 path
         if s3_path.startswith("s3://"):
             bucket_and_key = s3_path[5:]
@@ -176,15 +198,25 @@ class LangsmithBulkExportToOcean:
 
         print(f"📁 Found {len(parquet_files)} Parquet files to process")
 
-        return self._process_parquet_files(parquet_files, fs_s3, error_threshold, limit)
+        return self._process_parquet_files(
+            parquet_files, fs_s3, error_threshold, limit, max_workers
+        )
 
     def process_local_export(
         self,
         local_path: str,
         error_threshold: float = 80.0,
         limit: Optional[int] = None,
+        max_workers: int = 50,
     ) -> Dict[str, List[Dict]]:
-        """Process Parquet files from local directory."""
+        """Process Parquet files from local directory.
+
+        Args:
+            local_path: Local directory path containing Parquet files
+            error_threshold: Error percentage threshold for filtering threads
+            limit: Optional limit on number of threads to process
+            max_workers: Maximum number of parallel workers (default: 50)
+        """
         # Find all Parquet files
         parquet_files = []
         for root, _, files in os.walk(local_path):
@@ -198,8 +230,65 @@ class LangsmithBulkExportToOcean:
         fs_local = fs.LocalFileSystem()
 
         return self._process_parquet_files(
-            parquet_files, fs_local, error_threshold, limit
+            parquet_files, fs_local, error_threshold, limit, max_workers
         )
+
+    def _process_single_file(
+        self,
+        file_path: str,
+        filesystem: Any,
+        error_threshold: float,
+        file_num: int,
+        total_files: int,
+    ) -> Dict[str, List[Dict]]:
+        """Process a single Parquet file and return threads."""
+        print(
+            f"\n📄 Processing file {file_num}/{total_files}: {os.path.basename(file_path)}"
+        )
+
+        # Read Parquet file using ParquetFile to handle dictionary-encoded columns
+        parquet_file = pq.ParquetFile(file_path, filesystem=filesystem)
+        table = parquet_file.read()
+
+        # Decode dictionary-encoded columns to plain strings to avoid type conflicts
+        for col_idx, field in enumerate(table.schema):
+            if pa.types.is_dictionary(field.type):
+                col = table.column(col_idx)
+                decoded_col = col.dictionary_decode()
+                table = table.set_column(col_idx, field.name, decoded_col)
+
+        df = table.to_pandas()
+        print(f"   Rows in file: {len(df)}")
+
+        # Convert DataFrame rows to run dictionaries
+        runs = []
+        for _, row in df.iterrows():
+            run_dict = row.to_dict()
+
+            # Parse JSON fields if they're stored as strings
+            for field in [
+                "inputs",
+                "outputs",
+                "extra",
+                "metadata",
+                "tags",
+                "serialized",
+            ]:
+                if field in run_dict and isinstance(run_dict[field], str):
+                    try:
+                        run_dict[field] = json.loads(run_dict[field])
+                    except (json.JSONDecodeError, TypeError):
+                        pass
+
+            # Normalize to match Client API format
+            run_dict = self._normalize_bulk_export_run(run_dict)
+            runs.append(run_dict)
+
+        # Process runs into threads
+        threads = process_batch_to_threads(runs, error_threshold)
+        print(f"   Threads found: {len(threads)}")
+
+        return threads
 
     def _process_parquet_files(
         self,
@@ -207,88 +296,94 @@ class LangsmithBulkExportToOcean:
         filesystem: Any,
         error_threshold: float,
         limit: Optional[int],
+        max_workers: int = 50,
     ) -> Dict[str, List[Dict]]:
-        """Process a list of Parquet files."""
+        """Process Parquet files in parallel and save incrementally.
+
+        Args:
+            parquet_files: List of Parquet file paths to process
+            filesystem: PyArrow filesystem instance
+            error_threshold: Error percentage threshold for filtering
+            limit: Optional limit on number of threads to process
+            max_workers: Maximum number of parallel workers (default: 50)
+        """
         all_threads = {}
-        total_runs_processed = 0
+        total_files = len(parquet_files)
 
-        for i, file_path in enumerate(parquet_files):
-            print(
-                f"\n📄 Processing file {i + 1}/{len(parquet_files)}: {os.path.basename(file_path)}"
-            )
+        # Process files in parallel
+        workers = min(max_workers, len(parquet_files))
+        print(
+            f"\n🚀 Processing {total_files} files with {workers} workers (max: {max_workers})..."
+        )
 
-            # Read Parquet file using ParquetFile to handle dictionary-encoded columns
-            # Use ParquetFile instead of read_table to avoid schema merging issues
-            parquet_file = pq.ParquetFile(file_path, filesystem=filesystem)
-            table = parquet_file.read()
+        with ThreadPoolExecutor(max_workers=workers) as executor:
+            # Submit all file processing tasks
+            future_to_file = {
+                executor.submit(
+                    self._process_single_file,
+                    file_path,
+                    filesystem,
+                    error_threshold,
+                    i + 1,
+                    total_files,
+                ): file_path
+                for i, file_path in enumerate(parquet_files)
+            }
 
-            # Decode dictionary-encoded columns to plain strings to avoid type conflicts
-            for col_idx, field in enumerate(table.schema):
-                if pa.types.is_dictionary(field.type):
-                    col = table.column(col_idx)
-                    decoded_col = col.dictionary_decode()
-                    table = table.set_column(col_idx, field.name, decoded_col)
+            # Process results as they complete
+            for future in as_completed(future_to_file):
+                file_path = future_to_file[future]
+                try:
+                    threads = future.result()
 
-            df = table.to_pandas()
+                    # Merge threads
+                    for trace_id, thread_runs in threads.items():
+                        if trace_id not in all_threads:
+                            all_threads[trace_id] = []
+                        all_threads[trace_id].extend(thread_runs)
 
-            print(f"   Rows in file: {len(df)}")
+                    # Save to database incrementally if enabled
+                    print(
+                        f"   DEBUG: save_to_db={self.save_to_db}, threads_count={len(threads)}, file={os.path.basename(file_path)}"
+                    )
+                    if self.save_to_db and threads:
+                        print(f"   💾 Saving {len(threads)} threads from this file...")
+                        save_threads_to_database(threads)
 
-            # Convert DataFrame rows to run dictionaries
-            runs = []
-            for _, row in df.iterrows():
-                run_dict = row.to_dict()
+                        # Call post-save callback for linking or other operations
+                        if self.post_save_callback:
+                            try:
+                                self.post_save_callback(threads)
+                            except Exception as e:
+                                print(f"   ⚠️  Post-save callback failed: {e}")
+                    else:
+                        print(
+                            f"   ⚠️  SKIPPING SAVE: save_to_db={self.save_to_db}, has_threads={bool(threads)}"
+                        )
 
-                # Parse JSON fields if they're stored as strings
-                for field in [
-                    "inputs",
-                    "outputs",
-                    "extra",
-                    "metadata",
-                    "tags",
-                    "serialized",
-                ]:
-                    if field in run_dict and isinstance(run_dict[field], str):
-                        try:
-                            run_dict[field] = json.loads(run_dict[field])
-                        except (json.JSONDecodeError, TypeError):
-                            pass
+                    print(
+                        f"   ✅ File complete. Total threads so far: {len(all_threads)}"
+                    )
 
-                # Normalize to match Client API format (handles id->run_id, extra.metadata->metadata, None->defaults)
-                run_dict = self._normalize_bulk_export_run(run_dict)
+                    # Check if we've reached the limit
+                    if limit and len(all_threads) >= limit:
+                        print(
+                            f"\n🎯 Reached limit of {limit} threads - canceling remaining files"
+                        )
+                        # Cancel pending futures
+                        for f in future_to_file:
+                            f.cancel()
+                        # Trim to exact limit
+                        all_threads = dict(list(all_threads.items())[:limit])
+                        break
 
-                runs.append(run_dict)
-
-            # Process runs into threads
-            print("DEBUG: Processing runs into threads")
-            # print(runs[0].keys())
-            # print(runs[0].get("metadata").get("run_id") == runs[0].get("run_id"))
-            threads = process_batch_to_threads(runs, error_threshold)
-
-            # Merge with existing threads
-            for trace_id, thread_runs in threads.items():
-                if trace_id not in all_threads:
-                    all_threads[trace_id] = []
-                all_threads[trace_id].extend(thread_runs)
-
-            total_runs_processed += len(runs)
-            print(f"   Threads found: {len(threads)}")
-            print(f"   Total threads so far: {len(all_threads)}")
-
-            # Check if we've reached the limit
-            if limit and len(all_threads) >= limit:
-                print(f"\n🎯 Reached limit of {limit} threads - stopping early")
-                # Trim to exact limit
-                all_threads = dict(list(all_threads.items())[:limit])
-                break
+                except Exception as e:
+                    print(f"   ❌ Error processing {os.path.basename(file_path)}: {e}")
 
         print("\n📊 Processing complete:")
-        print(f"   Total runs processed: {total_runs_processed}")
         print(f"   Total threads extracted: {len(all_threads)}")
 
-        # Save results
-        if self.save_to_db:
-            print("\n💾 Saving to database...")
-            save_threads_to_database(all_threads)
+        # Note: Database saving now happens incrementally, not at the end
 
         if self.save_to_files:
             print("\n📝 Saving to files...")

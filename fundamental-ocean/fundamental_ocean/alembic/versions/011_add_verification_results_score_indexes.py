@@ -64,6 +64,4 @@ def downgrade() -> None:
         DROP INDEX IF EXISTS idx_verification_results_benchmark_scores;
     """)
 
-    print(
-        "✅ Removed score aggregation indexes from verification_results table"
-    )
+    print("✅ Removed score aggregation indexes from verification_results table")

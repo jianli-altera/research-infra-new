@@ -15,6 +15,10 @@ from fundamental_ocean import Ocean
 from fundamental_ocean.migration.langsmith_export.langsmith_utils.core import (
     fetch_traces_from_langsmith,
 )
+from fundamental_ocean.migration.migration_interface import (
+    STAGING_PROJECT,
+    infer_project_from_api_url,
+)
 from fundamental_ocean.migration.utils import (
     find_agent_trace_by_client_id,
 )
@@ -34,12 +38,6 @@ from benchmarking.type.event import ScoreDataPoint, ShortcutRunnerResult
 from .database import BenchmarkDatabase
 
 db = BenchmarkDatabase()
-
-STAGING_PROJECT_PATTERN = "staging.tryshortcut.ai"
-STAGING_PROJECT = "longcut-staging"
-
-PROD_PROJECT_PATTERN = "longcut"  # URLs with this pattern will be sent to the production langsmith project: https://staging.tryshortcut.ai?apiUrl=https://longcut-xkfx.onrender.com
-PROD_PROJECT = "longcut-benchmark"
 
 
 def extract_user_from_auth_header(authorization: Optional[str]) -> Optional[str]:
@@ -692,9 +690,9 @@ def link_langsmith_trace_to_benchmark_execution(
     client_id: str,
     api_url: Optional[str],
 ):
-    project = STAGING_PROJECT
-    if api_url and PROD_PROJECT_PATTERN in api_url:
-        project = PROD_PROJECT
+    project = (
+        infer_project_from_api_url(api_url).value if api_url else STAGING_PROJECT.value
+    )
 
     print(
         f"Fetching traces for {benchmark_run_id} from {datetime.now(timezone.utc) - timedelta(minutes=30)} to {datetime.now(timezone.utc)}"
