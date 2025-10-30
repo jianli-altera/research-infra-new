@@ -8,8 +8,10 @@
 
 import { FastTooltip } from '@/components/ui/FastTooltip';
 import { useBenchmarkRun } from '@/hooks/useBenchmarkApi';
+import { sortTasksByStatusThenAlphabetically } from '@/lib/taskSorting';
 import { ChevronDown, ChevronRight, Loader2 } from 'lucide-react';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
+import ExecutionSummary from './ExecutionSummary';
 
 interface BenchmarkRunDetail {
   benchmark_run_id: string;
@@ -47,6 +49,18 @@ export function BenchmarkDetailPane({
 
   // SWR hook - automatically cached and shared with BenchmarkTree
   const { run: runDetail, isLoading: loading } = useBenchmarkRun(apiUrl, benchmarkRunId);
+
+  // Memoize sorted tasks to avoid re-sorting on every render
+  // This MUST be before any conditional returns to follow Rules of Hooks
+  const sortedTasks = useMemo(
+    () =>
+      runDetail?.task_runs
+        ? sortTasksByStatusThenAlphabetically(
+            Object.entries(runDetail.task_runs) as [string, any][]
+          )
+        : [],
+    [runDetail?.task_runs]
+  );
 
   if (!benchmarkRunId) {
     return (
@@ -299,47 +313,14 @@ export function BenchmarkDetailPane({
 
           {/* Execution Stats */}
           <div className="border-t pt-3">
-            <div className="flex flex-wrap items-center gap-4 text-sm">
-              <div className="font-semibold text-gray-700">
-                Total: <span className="text-base">{runDetail.total_executions}</span>
-              </div>
-              {(runDetail.execution_summary.completed || 0) > 0 && (
-                <div className="font-medium text-green-600">
-                  Completed: {runDetail.execution_summary.completed}
-                </div>
-              )}
-              {(runDetail.execution_summary.agent_running || 0) > 0 && (
-                <div className="font-medium text-blue-600">
-                  Running: {runDetail.execution_summary.agent_running}
-                </div>
-              )}
-              {(runDetail.execution_summary.verifying || 0) > 0 && (
-                <div className="font-medium text-blue-600">
-                  Verifying: {runDetail.execution_summary.verifying}
-                </div>
-              )}
-              {(runDetail.execution_summary.analysing || 0) > 0 && (
-                <div className="font-medium text-blue-600">
-                  Analysing: {runDetail.execution_summary.analysing}
-                </div>
-              )}
-              {(runDetail.execution_summary.agent_failed || 0) > 0 && (
-                <div className="font-medium text-red-600">
-                  Agent Failed: {runDetail.execution_summary.agent_failed}
-                </div>
-              )}
-              {(runDetail.execution_summary.verification_failed || 0) > 0 && (
-                <div className="font-medium text-orange-600">
-                  Verification Failed: {runDetail.execution_summary.verification_failed}
-                </div>
-              )}
-              {((runDetail.execution_summary.cancelled || 0) > 0 ||
-                (unaccountedExecutions > 0 && runDetail.status.toLowerCase() === 'cancelled')) && (
-                <div className="font-medium text-gray-600">
-                  Cancelled: {runDetail.execution_summary.cancelled || unaccountedExecutions}
-                </div>
-              )}
-            </div>
+            <ExecutionSummary
+              data={{
+                total_executions: runDetail.total_executions,
+                execution_summary: runDetail.execution_summary,
+                status: runDetail.status
+              }}
+              mode="detailed"
+            />
           </div>
 
           {/* Additional Info */}
@@ -368,20 +349,21 @@ export function BenchmarkDetailPane({
           Tasks ({Object.keys(runDetail.task_runs).length})
         </h3>
         <div className="max-h-96 space-y-2 overflow-y-auto">
-          {Object.entries(runDetail.task_runs).map(([taskId, taskData]: [string, any]) => (
+          {sortedTasks.map(([taskId, taskData]: [string, any]) => (
             <div key={taskId} className="rounded bg-gray-50 p-3">
               <div className="flex items-center justify-between">
                 <div className="font-mono text-xs text-gray-600">{taskId}</div>
-                <div className={`text-xs ${getStatusColor(taskData.status)}`}>
-                  {taskData.status || 'unknown'}
+                <div className="text-xs">
+                  <ExecutionSummary
+                    data={{
+                      total_executions: taskData.total_executions || 0,
+                      execution_summary: taskData.execution_summary || {},
+                      status: taskData.status
+                    }}
+                    mode="compact"
+                  />
                 </div>
               </div>
-              {taskData.executions && (
-                <div className="mt-1 text-xs text-gray-500">
-                  {taskData.executions.length} execution
-                  {taskData.executions.length !== 1 ? 's' : ''}
-                </div>
-              )}
             </div>
           ))}
         </div>

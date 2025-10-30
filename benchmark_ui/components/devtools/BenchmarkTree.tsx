@@ -7,8 +7,10 @@
 
 import { Button } from '@/components/ui/button';
 import { useBenchmarkRun, useBenchmarkRuns } from '@/hooks/useBenchmarkApi';
+import { sortTasksByStatusThenAlphabetically } from '@/lib/taskSorting';
 import { ChevronDown, ChevronRight, Loader2 } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import ExecutionSummary from './ExecutionSummary';
 
 interface BenchmarkRun {
   benchmark_run_id: string;
@@ -252,6 +254,15 @@ function BenchmarkRunItem({
     }
   };
 
+  // Memoize sorted tasks to avoid re-sorting on every render
+  const sortedTasks = useMemo(
+    () =>
+      details
+        ? sortTasksByStatusThenAlphabetically(Object.entries(details.task_runs) as [string, any][])
+        : [],
+    [details?.task_runs]
+  );
+
   return (
     <div key={run.benchmark_run_id} className="space-y-1">
       {/* Benchmark Run */}
@@ -295,62 +306,19 @@ function BenchmarkRunItem({
                 {new Date(run.created_at).toLocaleString()}
               </span>
             )}
-            {run.total_executions > 0 &&
-              (() => {
-                const completed = run.execution_summary.completed || 0;
-                const agent_running = run.execution_summary.agent_running || 0;
-                const verifying = run.execution_summary.verifying || 0;
-                const analysing = run.execution_summary.analysing || 0;
-                const agent_failed = run.execution_summary.agent_failed || 0;
-                const verification_failed = run.execution_summary.verification_failed || 0;
-                let cancelled = run.execution_summary.cancelled || 0;
-
-                // Calculate unaccounted executions for cancelled runs
-                if (cancelled === 0 && run.status.toLowerCase() === 'cancelled') {
-                  const accountedExecutions = Object.values(run.execution_summary).reduce(
-                    (sum: number, count: number) => sum + (count || 0),
-                    0
-                  );
-                  const unaccountedExecutions = run.total_executions - accountedExecutions;
-                  if (unaccountedExecutions > 0) {
-                    cancelled = unaccountedExecutions;
-                  }
-                }
-
-                const in_progress = agent_running + verifying + analysing;
-                const failed = agent_failed + verification_failed;
-
-                return (
-                  <span>
-                    {' • '}
-                    <span>{run.total_executions}</span>
-                    {completed > 0 && (
-                      <>
-                        {' • '}
-                        <span className="text-green-600">{completed} ✓</span>
-                      </>
-                    )}
-                    {in_progress > 0 && (
-                      <>
-                        {' • '}
-                        <span className="text-blue-600">{in_progress} ↻</span>
-                      </>
-                    )}
-                    {failed > 0 && (
-                      <>
-                        {' • '}
-                        <span className="text-red-600">{failed} ✗</span>
-                      </>
-                    )}
-                    {cancelled > 0 && (
-                      <>
-                        {' • '}
-                        <span className="text-gray-500">{cancelled} –</span>
-                      </>
-                    )}
-                  </span>
-                );
-              })()}
+            {run.total_executions > 0 && (
+              <>
+                {' • '}
+                <ExecutionSummary
+                  data={{
+                    total_executions: run.total_executions,
+                    execution_summary: run.execution_summary,
+                    status: run.status
+                  }}
+                  mode="compact"
+                />
+              </>
+            )}
           </div>
         </div>
       </div>
@@ -358,7 +326,7 @@ function BenchmarkRunItem({
       {/* Tasks (when expanded) */}
       {isExpanded && details && (
         <div className="ml-4 space-y-1">
-          {Object.entries(details.task_runs).map(([taskId, taskData]: [string, any]) => {
+          {sortedTasks.map(([taskId, taskData]: [string, any]) => {
             const taskKey = `${run.benchmark_run_id}-${taskId}`;
             const isTaskExpanded = expandedTasks.has(taskKey);
             const isTaskSelected =
@@ -393,10 +361,21 @@ function BenchmarkRunItem({
                     className="flex-1 text-xs"
                     onClick={() => onSelectTask(run.benchmark_run_id, taskId)}
                   >
-                    <div className="truncate font-medium">{taskId}</div>
-                    <div className={`text-xs ${getStatusColor(taskData.status)}`}>
-                      {executions.length} execution
-                      {executions.length !== 1 ? 's' : ''}
+                    <div className="truncate font-medium">
+                      {taskId}
+                      {taskData.total_executions > 0 && (
+                        <span className="ml-1 text-gray-600">
+                          {' • '}
+                          <ExecutionSummary
+                            data={{
+                              total_executions: taskData.total_executions || 0,
+                              execution_summary: taskData.execution_summary || {},
+                              status: taskData.status
+                            }}
+                            mode="compact"
+                          />
+                        </span>
+                      )}
                     </div>
                   </div>
                 </div>
