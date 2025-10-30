@@ -86,6 +86,8 @@ async def list_benchmark_runs(
                         created_by=extract_created_by(run.metadata or {}),
                         total_executions=run.total_executions or 0,
                         execution_summary=run.execution_summary or {},
+                        avg_programmatic_score=run.avg_programmatic_score,
+                        score_stats_by_type=run.score_stats_by_type,
                     )
                 )
 

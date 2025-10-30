@@ -5,11 +5,17 @@ from datetime import datetime
 from typing import List, Optional
 
 from fundamental_ocean.db.database import Database
+from fundamental_ocean.db.helpers.score_aggregation import (
+    build_benchmark_run_score_query,
+    build_task_score_query,
+)
 from fundamental_ocean.models import (
     BenchmarkRun,
     BenchmarkRunResponse,
     BenchmarkRunStatus,
     ExecutionStatus,
+    ScoreStats,
+    TaskScoreDetail,
 )
 
 
@@ -20,22 +26,35 @@ class BenchmarkRunQueries:
         self.db = database
 
     def get_by_id(self, benchmark_run_id: str) -> Optional[BenchmarkRunResponse]:
-        """Get a benchmark run by ID with computed fields."""
-        query = """
+        """Get a benchmark run by ID with computed fields and score breakdown."""
+        # Query 1: Get benchmark run with run-level scores
+        cte_sql, score_columns = build_benchmark_run_score_query(
+            include_task_breakdown=False
+        )
+
+        query = f"""
+        WITH {cte_sql}
         SELECT
-            run_id,
-            task_runs,
-            agent_server_url,
-            description,
-            agent_commit_id,
-            api_url,
-            created_at,
-            updated_at,
-            metadata,
-            status,
-            status_by_execution_id
-        FROM ocean_benchmark_runs
-        WHERE run_id = %s
+            br.run_id,
+            br.task_runs,
+            br.agent_server_url,
+            br.description,
+            br.agent_commit_id,
+            br.api_url,
+            br.created_at,
+            br.updated_at,
+            br.metadata,
+            br.status,
+            br.status_by_execution_id,
+            {score_columns}
+        FROM ocean_benchmark_runs br
+        LEFT JOIN overall_stats os ON br.run_id = os.benchmark_run_id
+        LEFT JOIN verification_stats vs ON br.run_id = vs.benchmark_run_id
+        WHERE br.run_id = %s
+        GROUP BY br.run_id, br.task_runs, br.agent_server_url, br.description,
+                 br.agent_commit_id, br.api_url, br.created_at, br.updated_at,
+                 br.metadata, br.status, br.status_by_execution_id,
+                 os.overall_avg_score
         """
 
         result = self.db.execute(query, (benchmark_run_id,))
@@ -90,6 +109,62 @@ class BenchmarkRunQueries:
             )
             completion_pct = (terminal_count / total_executions) * 100
 
+        # Parse run-level score statistics
+        # If there are no valid verifications, set all score fields to None
+        avg_programmatic_score = row.get("avg_programmatic_score")
+        score_stats_by_type = None
+
+        if avg_programmatic_score is not None and row.get("score_stats_by_type"):
+            score_stats_raw = (
+                row["score_stats_by_type"]
+                if isinstance(row["score_stats_by_type"], dict)
+                else json.loads(row["score_stats_by_type"])
+            )
+            if score_stats_raw:
+                score_stats_by_type = {
+                    type_name: ScoreStats(**stats)
+                    for type_name, stats in score_stats_raw.items()
+                }
+
+        # Query 2: Get per-task score breakdown (only if run has valid scores)
+        task_score_details = None
+        if avg_programmatic_score is not None:
+            task_score_query = build_task_score_query()
+            task_score_result = self.db.execute(
+                task_score_query, (benchmark_run_id, benchmark_run_id, benchmark_run_id)
+            )
+
+            if task_score_result:
+                task_score_details = {}
+                for task_row in task_score_result:
+                    task_avg = task_row.get("avg_programmatic_score")
+                    task_score_stats = None
+
+                    # Only parse stats if task has valid scores
+                    if task_avg is not None and task_row.get("score_stats_by_type"):
+                        task_score_stats_raw = (
+                            task_row["score_stats_by_type"]
+                            if isinstance(task_row["score_stats_by_type"], dict)
+                            else json.loads(task_row["score_stats_by_type"])
+                        )
+                        if task_score_stats_raw:
+                            task_score_stats = {
+                                type_name: ScoreStats(**stats)
+                                for type_name, stats in task_score_stats_raw.items()
+                            }
+
+                    # Only include task if it has valid scores
+                    if task_avg is not None:
+                        task_score_details[task_row["task_id"]] = TaskScoreDetail(
+                            task_id=task_row["task_id"],
+                            avg_programmatic_score=task_avg,
+                            score_stats_by_type=task_score_stats,
+                        )
+
+                # If no tasks have valid scores, set to None instead of empty dict
+                if not task_score_details:
+                    task_score_details = None
+
         return BenchmarkRunResponse(
             benchmark_run_id=row["run_id"],
             task_runs=task_runs_dict,
@@ -109,6 +184,9 @@ class BenchmarkRunQueries:
             completion_percentage=completion_pct,
             total_executions=total_executions,
             execution_summary=execution_summary,
+            avg_programmatic_score=avg_programmatic_score,
+            score_stats_by_type=score_stats_by_type,
+            task_score_details=task_score_details,
         )
 
     def get_status(self, benchmark_run_id: str) -> Optional[BenchmarkRun]:
@@ -170,7 +248,7 @@ class BenchmarkRunQueries:
         limit: int = 20,
         offset: int = 0,
     ) -> List[BenchmarkRunResponse]:
-        """List benchmark runs with optional filtering.
+        """List benchmark runs with optional filtering and score aggregation.
 
         Args:
             status: Filter by benchmark run status
@@ -180,43 +258,56 @@ class BenchmarkRunQueries:
             offset: Number of results to skip
 
         Returns:
-            List of BenchmarkRunResponse objects matching the filters
+            List of BenchmarkRunResponse objects with programmatic scores
         """
         where_conditions = []
         params = []
 
         if status:
-            where_conditions.append("status = %s")
+            where_conditions.append("br.status = %s")
             params.append(status.value)
 
         if created_by:
-            where_conditions.append("metadata->>'username' = %s")
+            where_conditions.append("br.metadata->>'username' = %s")
             params.append(created_by)
 
         if agent_server_url:
-            where_conditions.append("agent_server_url = %s")
+            where_conditions.append("br.agent_server_url = %s")
             params.append(agent_server_url)
 
         where_clause = ""
         if where_conditions:
             where_clause = "WHERE " + " AND ".join(where_conditions)
 
+        # Build score aggregation CTEs
+        cte_sql, score_columns = build_benchmark_run_score_query(
+            include_task_breakdown=False
+        )
+
         query = f"""
+        WITH {cte_sql}
         SELECT
-            run_id,
-            task_runs,
-            agent_server_url,
-            description,
-            agent_commit_id,
-            api_url,
-            created_at,
-            updated_at,
-            metadata,
-            status,
-            status_by_execution_id
-        FROM ocean_benchmark_runs
+            br.run_id,
+            br.task_runs,
+            br.agent_server_url,
+            br.description,
+            br.agent_commit_id,
+            br.api_url,
+            br.created_at,
+            br.updated_at,
+            br.metadata,
+            br.status,
+            br.status_by_execution_id,
+            {score_columns}
+        FROM ocean_benchmark_runs br
+        LEFT JOIN overall_stats os ON br.run_id = os.benchmark_run_id
+        LEFT JOIN verification_stats vs ON br.run_id = vs.benchmark_run_id
         {where_clause}
-        ORDER BY created_at DESC
+        GROUP BY br.run_id, br.task_runs, br.agent_server_url, br.description,
+                 br.agent_commit_id, br.api_url, br.created_at, br.updated_at,
+                 br.metadata, br.status, br.status_by_execution_id,
+                 os.overall_avg_score
+        ORDER BY br.created_at DESC
         LIMIT %s OFFSET %s
         """
 
@@ -271,6 +362,23 @@ class BenchmarkRunQueries:
                 )
                 completion_pct = (terminal_count / total_executions) * 100
 
+            # Parse score statistics
+            # If there are no valid verifications, set all score fields to None
+            avg_programmatic_score = row.get("avg_programmatic_score")
+            score_stats_by_type = None
+
+            if avg_programmatic_score is not None and row.get("score_stats_by_type"):
+                score_stats_raw = (
+                    row["score_stats_by_type"]
+                    if isinstance(row["score_stats_by_type"], dict)
+                    else json.loads(row["score_stats_by_type"])
+                )
+                if score_stats_raw:
+                    score_stats_by_type = {
+                        type_name: ScoreStats(**stats)
+                        for type_name, stats in score_stats_raw.items()
+                    }
+
             runs.append(
                 BenchmarkRunResponse(
                     benchmark_run_id=row["run_id"],
@@ -295,6 +403,8 @@ class BenchmarkRunQueries:
                     completion_percentage=completion_pct,
                     total_executions=total_executions,
                     execution_summary=execution_summary,
+                    avg_programmatic_score=avg_programmatic_score,
+                    score_stats_by_type=score_stats_by_type,
                 )
             )
 

@@ -46,7 +46,7 @@ def build_full_executions_query(
                 'langgraph_trace', at.langgraph_trace,
                 'created_at', at.created_at
             ) as agent_trace,
-            -- Aggregate verification scores
+            -- Aggregate verification scores (filtering out invalid scores)
             ROUND(AVG(vr.score)::numeric, 2) as avg_verification_score,
             COUNT(vr.verification_id) as verification_count,
             ROUND(MIN(vr.score)::numeric, 2) as min_verification_score,
@@ -54,6 +54,7 @@ def build_full_executions_query(
         FROM traces t
         LEFT JOIN agent_traces at ON t.agent_trace_id = at.id
         LEFT JOIN verification_results vr ON t.id = vr.trace_id
+            AND vr.score >= 0 AND vr.score <= 10
         """
     if where_clauses:
         query += " WHERE " + " AND ".join(where_clauses)

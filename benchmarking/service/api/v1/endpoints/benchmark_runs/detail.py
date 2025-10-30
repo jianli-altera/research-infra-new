@@ -73,6 +73,9 @@ async def get_benchmark_run(
                 status_by_execution_id=run.status_by_execution_id,
                 total_executions=run.total_executions or 0,
                 execution_summary=run.execution_summary or {},
+                avg_programmatic_score=run.avg_programmatic_score,
+                score_stats_by_type=run.score_stats_by_type,
+                task_score_details=run.task_score_details,
             )
 
             return detail

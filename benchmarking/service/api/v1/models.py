@@ -2,7 +2,7 @@
 
 from typing import Any, Dict, List, Optional
 
-from fundamental_ocean.models import ExecutionStatus
+from fundamental_ocean.models import ExecutionStatus, ScoreStats, TaskScoreDetail
 from pydantic import BaseModel, Field
 
 
@@ -20,6 +20,14 @@ class BenchmarkRunBase(BaseModel):
     execution_summary: Dict[ExecutionStatus, int] = Field(
         default_factory=dict,
         description="Map of ExecutionStatus to count of executions in that status",
+    )
+    avg_programmatic_score: Optional[float] = Field(
+        None,
+        description="Overall average programmatic score across all verification types and tasks (filters out scores < 0 or > 10)",
+    )
+    score_stats_by_type: Optional[Dict[str, ScoreStats]] = Field(
+        None,
+        description="Score statistics broken down by verification type (e.g., accuracy_verification, root_cause_verification)",
     )
 
 
@@ -60,6 +68,10 @@ class BenchmarkRunDetail(BenchmarkRunBase):
     )
     status_by_execution_id: Optional[Dict[str, str]] = Field(
         None, description="Execution status by execution ID"
+    )
+    task_score_details: Optional[Dict[str, TaskScoreDetail]] = Field(
+        None,
+        description="Per-task score breakdown with averages and stats by verification type",
     )
 
 

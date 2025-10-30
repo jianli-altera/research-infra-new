@@ -284,6 +284,32 @@ class ExecutionAnalysisResponse(ExecutionAnalysis):
 # ============================================================================
 
 
+class ScoreStats(OceanModel):
+    """Statistics for verification scores of a specific type"""
+
+    avg: float
+    min: float
+    max: float
+    count: int  # Number of verifications
+
+
+class TaskScoreDetail(OceanModel):
+    """Score details for a specific task within a benchmark run"""
+
+    task_id: str
+    avg_programmatic_score: float | None = None  # Overall avg across all types
+    score_stats_by_type: dict[str, ScoreStats] | None = None
+
+    @field_serializer("score_stats_by_type")
+    def serialize_score_stats(
+        self, value: dict[str, ScoreStats] | None
+    ) -> dict[str, dict] | None:
+        """Serialize ScoreStats objects to dictionaries."""
+        if value is None:
+            return None
+        return {type_name: stats.model_dump() for type_name, stats in value.items()}
+
+
 class BenchmarkRunResponse(BenchmarkRun):
     """Response model for benchmark run with additional computed fields"""
 
@@ -291,3 +317,25 @@ class BenchmarkRunResponse(BenchmarkRun):
     estimated_completion_time: str | None = None
     execution_summary: dict[ExecutionStatus, int] | None = None
     total_executions: int | None = None
+    # Programmatic score fields
+    avg_programmatic_score: float | None = None
+    score_stats_by_type: dict[str, ScoreStats] | None = None
+    task_score_details: dict[str, TaskScoreDetail] | None = None
+
+    @field_serializer("score_stats_by_type")
+    def serialize_score_stats(
+        self, value: dict[str, ScoreStats] | None
+    ) -> dict[str, dict] | None:
+        """Serialize ScoreStats objects to dictionaries."""
+        if value is None:
+            return None
+        return {type_name: stats.model_dump() for type_name, stats in value.items()}
+
+    @field_serializer("task_score_details")
+    def serialize_task_score_details(
+        self, value: dict[str, TaskScoreDetail] | None
+    ) -> dict[str, dict] | None:
+        """Serialize TaskScoreDetail objects to dictionaries."""
+        if value is None:
+            return None
+        return {task_id: detail.model_dump() for task_id, detail in value.items()}

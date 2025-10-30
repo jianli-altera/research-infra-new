@@ -176,9 +176,51 @@ def test_v1_api_consistency_with_legacy_and_ocean(base_url, completed_type1_benc
         ), f"Agent commit IDs don't match: v1={v1_commit}, ocean={ocean_commit}"
         print(f"   ✅ Agent commit IDs match: {v1_commit}")
 
+    # NEW: Verify score fields are present and consistent
+    print("\n🔍 Step 5: Verifying score fields...")
+
+    v1_avg = v1_data.get("avg_programmatic_score")
+    ocean_avg = ocean_run.avg_programmatic_score
+
+    # Score fields should be present (may be null)
+    assert "avg_programmatic_score" in v1_data, "Missing avg_programmatic_score in v1 API"
+    assert hasattr(ocean_run, "avg_programmatic_score"), "Missing avg_programmatic_score in Ocean SDK"
+
+    # For type_1 benchmark, we expect a score of 10.0 (perfect match)
+    assert v1_avg is not None, (
+        f"Expected avg_programmatic_score to be 10.0 for type_1 benchmark, but got None. "
+        f"This likely means the v1 API endpoint is not passing through score fields from Ocean SDK."
+    )
+    assert v1_avg == 10.0, (
+        f"Expected avg_programmatic_score of 10.0 for type_1 benchmark, but got {v1_avg}"
+    )
+    print(f"   ✅ avg_programmatic_score = 10.0 (expected for type_1)")
+
+    # Verify v1 and Ocean scores match
+    assert v1_avg == ocean_avg, (
+        f"Score mismatch between v1 and Ocean: v1={v1_avg}, ocean={ocean_avg}"
+    )
+    print(f"   ✅ v1 API and Ocean SDK scores match: {v1_avg}")
+
+    # Verify score_stats_by_type is present and has data
+    v1_score_stats = v1_data.get("score_stats_by_type")
+    assert v1_score_stats is not None, "Missing score_stats_by_type in v1 API"
+    assert len(v1_score_stats) > 0, "score_stats_by_type should have at least one verification type"
+
+    ocean_score_stats = ocean_run.score_stats_by_type or {}
+
+    v1_types = set(v1_score_stats.keys())
+    ocean_types = set(ocean_score_stats.keys())
+
+    assert v1_types == ocean_types, (
+        f"Verification types mismatch: v1={v1_types}, ocean={ocean_types}"
+    )
+    print(f"   ✅ Verification types match: {v1_types}")
+
     print("\n🎉 All consistency checks passed!")
     print("   ✅ v1 API returns same data as legacy API")
     print("   ✅ v1 API returns same data as Ocean SDK")
+    print("   ✅ Score fields are consistent")
 
 
 def test_v1_csv_export(base_url, completed_type1_benchmark):
@@ -400,6 +442,147 @@ def test_v1_agent_server_url_filtering(base_url, completed_type1_benchmark):
         print("   ✅ Agent server URL filtering verified")
     else:
         print("   ⚠️  Run has no agent_server_url, skipping filter test")
+
+
+def test_v1_list_includes_score_fields(base_url, completed_type1_benchmark):
+    """
+    Test that list endpoint includes new score fields.
+
+    Verifies:
+    - avg_programmatic_score field is present
+    - score_stats_by_type field is present
+    - Fields can be null for runs without verifications
+    """
+    print("\n🧪 Testing score fields in list response (P0)")
+
+    response = requests.get(
+        f"{base_url}/v1/benchmark-runs",
+        params={"page": 1, "page_size": 20},
+        timeout=30,
+    )
+
+    assert response.status_code == 200, f"List API failed: {response.text}"
+    data = response.json()
+
+    assert len(data["runs"]) > 0, "Expected at least one run in list"
+
+    # Find our completed benchmark run
+    our_run = None
+    for run in data["runs"]:
+        if run["benchmark_run_id"] == completed_type1_benchmark:
+            our_run = run
+            break
+
+    assert our_run is not None, f"Our run {completed_type1_benchmark} not found in list"
+
+    # Score fields should be present
+    assert "avg_programmatic_score" in our_run, "Missing avg_programmatic_score field"
+    assert "score_stats_by_type" in our_run, "Missing score_stats_by_type field"
+
+    # For type_1 benchmark, score should be 10.0
+    avg_score = our_run.get("avg_programmatic_score")
+    assert avg_score is not None, (
+        f"Expected avg_programmatic_score to be 10.0 for type_1 benchmark, but got None. "
+        f"This likely means the v1 API list endpoint is not passing through score fields."
+    )
+    assert avg_score == 10.0, f"Expected avg_programmatic_score of 10.0 for type_1 benchmark, but got {avg_score}"
+    print(f"   ✅ avg_programmatic_score = 10.0 (expected for type_1)")
+
+    # Verify score_stats_by_type structure
+    stats = our_run.get("score_stats_by_type")
+    assert stats is not None, "score_stats_by_type should not be None for type_1 benchmark"
+    assert isinstance(stats, dict), "score_stats_by_type should be a dict"
+    assert len(stats) > 0, "score_stats_by_type should have at least one verification type"
+    print(f"   ✅ score_stats_by_type has {len(stats)} verification types")
+
+    # Check first type has correct structure
+    if stats:
+        first_type = next(iter(stats.keys()))
+        first_stats = stats[first_type]
+        required_fields = ["avg", "min", "max", "count"]
+        for field in required_fields:
+            assert field in first_stats, f"Missing '{field}' in score stats"
+        print(f"   ✅ Score stats structure valid: {first_type} = {first_stats}")
+
+    print("   ✅ List API score fields verified")
+
+
+def test_v1_detail_includes_score_fields(base_url, completed_type1_benchmark):
+    """
+    Test that detail endpoint includes new score fields including per-task breakdown.
+
+    Verifies:
+    - avg_programmatic_score field is present
+    - score_stats_by_type field is present
+    - task_score_details field is present (detail only)
+    """
+    print("\n🧪 Testing score fields in detail response (P0)")
+
+    response = requests.get(
+        f"{base_url}/v1/benchmark-runs/{completed_type1_benchmark}",
+        timeout=30,
+    )
+
+    assert response.status_code == 200, f"Detail API failed: {response.text}"
+    data = response.json()
+
+    # Score fields should be present
+    assert "avg_programmatic_score" in data, "Missing avg_programmatic_score"
+    assert "score_stats_by_type" in data, "Missing score_stats_by_type"
+    assert "task_score_details" in data, "Missing task_score_details"
+
+    # For type_1 benchmark, score should be 10.0
+    avg_score = data.get("avg_programmatic_score")
+    assert avg_score is not None, (
+        f"Expected avg_programmatic_score to be 10.0 for type_1 benchmark, but got None. "
+        f"This likely means the v1 API detail endpoint is not passing through score fields."
+    )
+    assert avg_score == 10.0, f"Expected avg_programmatic_score of 10.0 for type_1 benchmark, but got {avg_score}"
+    print(f"   ✅ avg_programmatic_score = 10.0 (expected for type_1)")
+
+    # Verify score_stats_by_type structure
+    stats = data.get("score_stats_by_type")
+    assert stats is not None, "score_stats_by_type should not be None for type_1 benchmark"
+    assert isinstance(stats, dict), "score_stats_by_type should be a dict"
+    assert len(stats) > 0, "score_stats_by_type should have at least one verification type"
+    print(f"   ✅ score_stats_by_type has {len(stats)} verification types")
+
+    # Check structure
+    first_type = next(iter(stats.keys()))
+    first_stats = stats[first_type]
+    required_fields = ["avg", "min", "max", "count"]
+    for field in required_fields:
+        assert field in first_stats, f"Missing '{field}' in score stats"
+    assert first_stats["avg"] == 10.0, f"Expected per-type avg of 10.0, got {first_stats['avg']}"
+    print(f"   ✅ Score stats structure valid: {first_type} = {first_stats}")
+
+    # Verify task_score_details structure
+    task_details = data.get("task_score_details")
+    assert task_details is not None, "task_score_details should not be None for type_1 benchmark"
+    assert isinstance(task_details, dict), "task_score_details should be a dict"
+    assert len(task_details) > 0, "task_score_details should have at least one task"
+    print(f"   ✅ task_score_details has {len(task_details)} tasks")
+
+    # Check first task structure
+    first_task_id = next(iter(task_details.keys()))
+    first_task = task_details[first_task_id]
+
+    assert "task_id" in first_task, "Missing task_id in task_score_details"
+    assert "avg_programmatic_score" in first_task, "Missing avg_programmatic_score in task"
+    assert "score_stats_by_type" in first_task, "Missing score_stats_by_type in task"
+
+    # Verify task_id matches key
+    assert first_task["task_id"] == first_task_id, "task_id mismatch in task_score_details"
+
+    # Verify task score is also 10.0
+    task_avg = first_task.get("avg_programmatic_score")
+    assert task_avg == 10.0, f"Expected task avg_programmatic_score of 10.0, got {task_avg}"
+
+    print(f"   ✅ Task structure valid: {first_task_id}")
+    print(f"      - avg: {first_task.get('avg_programmatic_score')}")
+    print(f"      - types: {list(first_task.get('score_stats_by_type', {}).keys())}")
+
+    print("   ✅ Detail API score fields verified")
 
 
 def test_v1_404_handling(base_url):

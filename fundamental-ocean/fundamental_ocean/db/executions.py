@@ -239,9 +239,8 @@ class ExecutionQueries:
             FROM traces t
             LEFT JOIN agent_traces at ON t.agent_trace_id = at.id
             LEFT JOIN verification_results vr ON t.id = vr.trace_id
-            WHERE """
-            + " AND ".join(where_clauses)
-            + """
+                AND vr.score >= 0 AND vr.score <= 10
+            WHERE """ + " AND ".join(where_clauses) + """
             GROUP BY t.id, t.trace_type, t.task_id, t.benchmark_run_id, t.agent_trace_id,
                      t.code_execution_environment, t.output_files, t.metadata, t.execution_context,
                      t.started_at, t.ended_at, t.duration_ms, t.source, t.verification_ids,
