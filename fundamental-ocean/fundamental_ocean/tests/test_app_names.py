@@ -104,15 +104,26 @@ class TestIsModalContainer:
 class TestGetAppName:
     """Test get_app_name function."""
 
-    def test_get_app_name_in_modal_container(self, monkeypatch):
-        """Test returns base name when in Modal container."""
+    def test_get_app_name_in_modal_container_dev(self, monkeypatch):
+        """Test returns username-prefixed name when in Modal container with DEPLOY_USERNAME in dev mode."""
         from fundamental_ocean.modal_utils.app_names import get_app_name
 
         monkeypatch.setenv('MODAL_IMAGE_ID', 'im-1234567890')
         monkeypatch.setenv('ENV', 'dev')
+        monkeypatch.setenv('DEPLOY_USERNAME', 'alice')
 
         app_name = get_app_name('ocean-kraken')
-        assert app_name == 'ocean-kraken'
+        assert app_name == 'alice-ocean-kraken'
+
+    def test_get_app_name_in_modal_container_prod(self, monkeypatch):
+        """Test returns prod-prefixed name when in Modal container in prod mode."""
+        from fundamental_ocean.modal_utils.app_names import get_app_name
+
+        monkeypatch.setenv('MODAL_IMAGE_ID', 'im-1234567890')
+        monkeypatch.setenv('ENV', 'prod')
+
+        app_name = get_app_name('ocean-kraken')
+        assert app_name == 'prod-ocean-kraken'
 
     def test_get_app_name_local_dev(self, monkeypatch):
         """Test returns prefixed name in local dev mode."""
@@ -126,14 +137,14 @@ class TestGetAppName:
             assert app_name == 'alice-ocean-kraken'
 
     def test_get_app_name_production(self, monkeypatch):
-        """Test returns base name in production mode."""
+        """Test returns prod-prefixed name in production mode."""
         from fundamental_ocean.modal_utils.app_names import get_app_name
 
         monkeypatch.delenv('MODAL_IMAGE_ID', raising=False)
         monkeypatch.setenv('ENV', 'prod')
 
         app_name = get_app_name('ocean-kraken')
-        assert app_name == 'ocean-kraken'
+        assert app_name == 'prod-ocean-kraken'
 
 
 class TestGetWorkspace:
@@ -175,7 +186,7 @@ class TestGetModalUrl:
     """Test get_modal_url function."""
 
     def test_get_modal_url_format(self, monkeypatch):
-        """Test URL construction format."""
+        """Test URL construction format in production."""
         from fundamental_ocean.modal_utils.app_names import get_modal_url
 
         monkeypatch.setenv('ENV', 'prod')
@@ -189,7 +200,7 @@ class TestGetModalUrl:
             }
         }):
             url = get_modal_url('test-app', 'test-function')
-            assert url == 'https://test-workspace-test-env--test-app-test-function.modal.run'
+            assert url == 'https://test-workspace-test-env--prod-test-app-test-function.modal.run'
 
     def test_get_modal_url_with_username_prefix(self, monkeypatch):
         """Test URL includes username prefix in dev mode."""
@@ -213,36 +224,39 @@ class TestCreateEnvSecret:
     """Test create_env_secret function."""
 
     def test_create_env_secret_no_extras(self, monkeypatch):
-        """Test creates env secret with just ENV variable."""
+        """Test creates env secret with just ENV variable and DEPLOY_USERNAME in dev mode."""
         from fundamental_ocean.modal_utils.app_names import create_env_secret
 
         monkeypatch.setenv('ENV', 'dev')
 
         with patch('fundamental_ocean.modal_utils.app_names.modal.Secret.from_dict') as mock_secret:
-            mock_secret.return_value = Mock()
+            with patch('fundamental_ocean.modal_utils.app_names.get_username', return_value='alice'):
+                mock_secret.return_value = Mock()
 
-            secrets = create_env_secret()
+                secrets = create_env_secret()
 
-            mock_secret.assert_called_once_with({'ENV': 'dev'})
-            assert len(secrets) == 1
+                mock_secret.assert_called_once_with({'ENV': 'dev', 'DEPLOY_USERNAME': 'alice'})
+                assert len(secrets) == 1
 
     def test_create_env_secret_with_extra_vars(self, monkeypatch):
-        """Test includes extra environment variables."""
+        """Test includes extra environment variables and DEPLOY_USERNAME in dev mode."""
         from fundamental_ocean.modal_utils.app_names import create_env_secret
 
         monkeypatch.setenv('ENV', 'dev')
 
         with patch('fundamental_ocean.modal_utils.app_names.modal.Secret.from_dict') as mock_secret:
-            mock_secret.return_value = Mock()
+            with patch('fundamental_ocean.modal_utils.app_names.get_username', return_value='alice'):
+                mock_secret.return_value = Mock()
 
-            secrets = create_env_secret(PROCESSING_MODE='batch', MAX_WORKERS='10')
+                secrets = create_env_secret(PROCESSING_MODE='batch', MAX_WORKERS='10')
 
-            expected_dict = {
-                'ENV': 'dev',
-                'PROCESSING_MODE': 'batch',
-                'MAX_WORKERS': '10'
-            }
-            mock_secret.assert_called_once_with(expected_dict)
+                expected_dict = {
+                    'ENV': 'dev',
+                    'DEPLOY_USERNAME': 'alice',
+                    'PROCESSING_MODE': 'batch',
+                    'MAX_WORKERS': '10'
+                }
+                mock_secret.assert_called_once_with(expected_dict)
 
     def test_create_env_secret_with_additional_secrets(self, monkeypatch):
         """Test combines env secret with other Modal secrets."""
@@ -254,26 +268,28 @@ class TestCreateEnvSecret:
         mock_secret2 = Mock()
 
         with patch('fundamental_ocean.modal_utils.app_names.modal.Secret.from_dict') as mock_from_dict:
-            mock_env_secret = Mock()
-            mock_from_dict.return_value = mock_env_secret
+            with patch('fundamental_ocean.modal_utils.app_names.get_username', return_value='alice'):
+                mock_env_secret = Mock()
+                mock_from_dict.return_value = mock_env_secret
 
-            secrets = create_env_secret(mock_secret1, mock_secret2)
+                secrets = create_env_secret(mock_secret1, mock_secret2)
 
-            assert len(secrets) == 3
-            assert secrets[0] == mock_env_secret
-            assert secrets[1] == mock_secret1
-            assert secrets[2] == mock_secret2
+                assert len(secrets) == 3
+                assert secrets[0] == mock_env_secret
+                assert secrets[1] == mock_secret1
+                assert secrets[2] == mock_secret2
 
     def test_create_env_secret_defaults_to_dev(self, monkeypatch):
-        """Test defaults to 'dev' when ENV not set."""
+        """Test defaults to 'dev' when ENV not set and includes DEPLOY_USERNAME."""
         from fundamental_ocean.modal_utils.app_names import create_env_secret
 
         monkeypatch.delenv('ENV', raising=False)
 
         with patch('fundamental_ocean.modal_utils.app_names.modal.Secret.from_dict') as mock_secret:
-            mock_secret.return_value = Mock()
+            with patch('fundamental_ocean.modal_utils.app_names.get_username', return_value='alice'):
+                mock_secret.return_value = Mock()
 
-            secrets = create_env_secret()
+                secrets = create_env_secret()
 
-            # Should default to 'dev'
-            mock_secret.assert_called_once_with({'ENV': 'dev'})
+                # Should default to 'dev' and include DEPLOY_USERNAME
+                mock_secret.assert_called_once_with({'ENV': 'dev', 'DEPLOY_USERNAME': 'alice'})

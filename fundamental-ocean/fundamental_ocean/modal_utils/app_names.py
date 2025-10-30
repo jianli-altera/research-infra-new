@@ -69,13 +69,13 @@ def _is_modal_container() -> bool:
 
 def get_app_name(base_name: str) -> str:
     """
-    Get the appropriate Modal app name with optional username prefix.
+    Get the appropriate Modal app name with optional username or prod prefix.
 
     Args:
         base_name: Base app name (e.g., "ocean-kraken")
 
     Returns:
-        App name, prefixed with username if in dev mode (default)
+        App name, prefixed with username if in dev mode (default) or "prod-" if in production
 
     Examples:
         # Dev mode (default, or ENV=dev) - local machine
@@ -85,16 +85,16 @@ def get_app_name(base_name: str) -> str:
         get_app_name("ocean-kraken") -> "roshni-ocean-kraken"
 
         # Production (ENV=prod)
-        get_app_name("ocean-kraken") -> "ocean-kraken"
+        get_app_name("ocean-kraken") -> "prod-ocean-kraken"
 
     Environment Variables:
         ENV: Set to 'prod' or 'production' for production mode
         DEPLOY_USERNAME: Username of deployer (set by create_env_secret in dev mode)
         MODAL_IMAGE_ID: Set by Modal in containers (auto-detected)
     """
-    # Production mode: use base name without prefix
+    # Production mode: prepend "prod-" prefix
     if not is_local_dev():
-        return base_name
+        return f"prod-{base_name}"
 
     # Dev mode: add username prefix
     # Inside Modal containers, use DEPLOY_USERNAME env var (set by create_env_secret)
