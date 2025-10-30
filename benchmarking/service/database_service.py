@@ -193,7 +193,10 @@ class DatabaseServiceImpl:
 
     async def _get_test_case(self, conn, params: Dict):
         result = await conn.fetchrow(
-            """SELECT *,
+            """SELECT task_id, user_query, initial_file, reference_file,
+               golden_query, extracted_ranges, golden_query_hash,
+               verifiers_dict, supplementary_files, tags, golden_diff, metadata,
+               verification_script_path,
                created_at::text as created_at,
                updated_at::text as updated_at
                FROM benchmark_test_cases WHERE task_id = $1""",
@@ -377,7 +380,10 @@ class DatabaseServiceImpl:
 
         results = await conn.fetch(
             """
-            SELECT *,
+            SELECT task_id, user_query, initial_file, reference_file,
+            golden_query, extracted_ranges, golden_query_hash,
+            verifiers_dict, supplementary_files, tags, golden_diff, metadata,
+            verification_script_path,
             created_at::text as created_at,
             updated_at::text as updated_at
             FROM benchmark_test_cases
