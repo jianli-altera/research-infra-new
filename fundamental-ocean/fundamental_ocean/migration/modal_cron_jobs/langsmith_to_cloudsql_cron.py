@@ -44,6 +44,7 @@ from fundamental_ocean.migration.langsmith_to_cloudsql import (
     link_threads_to_executions,
 )
 from fundamental_ocean.migration.modal_cron_jobs.modal_app import app
+from fundamental_ocean.modal_utils.app_names import create_env_secret
 from fundamental_ocean.utils.modal_utils import (
     GCS_SECRET,
     LANGSMITH_SECRET,
@@ -58,7 +59,7 @@ from fundamental_ocean.utils.modal_utils import (
 @app.function(
     schedule=modal.Cron("0 * * * *"),  # Every hour
     timeout=300,  # 5 minutes (fast!)
-    secrets=[LANGSMITH_SECRET, GCS_SECRET],
+    secrets=create_env_secret(LANGSMITH_SECRET, GCS_SECRET),
 )
 def create_export_longcut_benchmark(
     hours: int = 5,
@@ -108,7 +109,7 @@ def create_export_longcut_benchmark(
 @app.function(
     schedule=modal.Cron("0 * * * *"),  # Every hour
     timeout=300,  # 5 minutes (fast!)
-    secrets=[LANGSMITH_SECRET, GCS_SECRET],
+    secrets=create_env_secret(LANGSMITH_SECRET, GCS_SECRET),
 )
 def create_export_longcut_staging(
     hours: int = 5,
@@ -161,7 +162,7 @@ def create_export_longcut_staging(
 @app.function(
     schedule=modal.Cron("*/10 * * * *"),  # Every 10 minutes
     timeout=300,  # 5 minutes
-    secrets=[LANGSMITH_SECRET, GCS_SECRET],
+    secrets=create_env_secret(LANGSMITH_SECRET, GCS_SECRET),
 )
 def poll_and_spawn_processors(
     bucket: str = "longcut-langsmith-exports",
@@ -221,7 +222,7 @@ def poll_and_spawn_processors(
 
 @app.function(
     timeout=7200,  # 2 hours
-    secrets=[LANGSMITH_SECRET, GCS_SECRET],
+    secrets=create_env_secret(LANGSMITH_SECRET, GCS_SECRET),
     volumes={"/data": trace_volume},
     retries=modal.Retries(max_retries=3, backoff_coefficient=2.0),
 )
