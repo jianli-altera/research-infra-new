@@ -38,7 +38,7 @@ db = BenchmarkDatabase()
 STAGING_PROJECT_PATTERN = "staging.tryshortcut.ai"
 STAGING_PROJECT = "longcut-staging"
 
-PROD_PROJECT_PATTERN = "longcut-benchmark-server"
+PROD_PROJECT_PATTERN = "longcut"  # URLs with this pattern will be sent to the production langsmith project: https://staging.tryshortcut.ai?apiUrl=https://longcut-xkfx.onrender.com
 PROD_PROJECT = "longcut-benchmark"
 
 
@@ -692,11 +692,9 @@ def link_langsmith_trace_to_benchmark_execution(
     client_id: str,
     api_url: Optional[str],
 ):
-    project = PROD_PROJECT
+    project = STAGING_PROJECT
     if api_url and PROD_PROJECT_PATTERN in api_url:
         project = PROD_PROJECT
-    elif api_url and STAGING_PROJECT_PATTERN in api_url:
-        project = STAGING_PROJECT
 
     print(
         f"Fetching traces for {benchmark_run_id} from {datetime.now(timezone.utc) - timedelta(minutes=30)} to {datetime.now(timezone.utc)}"
