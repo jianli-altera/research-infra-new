@@ -31,7 +31,7 @@ vol = modal.Volume.from_name("kraken-data", create_if_missing=True)
     secrets=create_env_secret(
         ANTHROPIC_SECRET,
         LANGSMITH_SECRET_TRAINING2,
-        GCS_KRAKEN_SECRET,
+        GCS_KRAKEN_SECRET
     ),
 )
 @modal.fastapi_endpoint(method="POST")

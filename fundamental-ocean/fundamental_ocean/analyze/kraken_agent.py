@@ -10,6 +10,7 @@ import logging
 from typing import Annotated, Any, Dict, List, Literal, TypedDict
 from langchain_anthropic import ChatAnthropic
 from langchain_core.messages import BaseMessage, AIMessage, HumanMessage, ToolMessage, SystemMessage
+from langchain_anthropic.chat_models import convert_to_anthropic_tool
 from langgraph.graph import StateGraph, END
 from langgraph.graph.message import add_messages
 from langgraph.prebuilt import ToolNode
@@ -51,22 +52,37 @@ class KrakenAgent:
         """Initialize the Kraken agent with LangGraph StateGraph."""
         self.model_name = model_name
 
-        # Configure ChatAnthropic
+        # Configure ChatAnthropic with extended cache TTL (1 hour instead of 5 minutes)
         self.llm = ChatAnthropic(
             model=model_name,
             temperature=0.1,
             max_tokens=4000,
+            model_kwargs={
+                "extra_headers": {
+                    "anthropic-beta": "prompt-caching-2024-07-31,extended-cache-ttl-2025-04-11"
+                }
+            }
         )
 
         # Define the tools list
-        self.tools = [get_trace_tool, get_file_tool, query_excel_tool]
+        tools_list = [get_trace_tool, get_file_tool, query_excel_tool]
 
-        # Bind tools to the model with cache control
-        # The last tool in the list will have cache_control to cache all tools
-        self.llm_with_tools = self.llm.bind_tools(
-            self.tools,
-            cache_control={"type": "ephemeral"}  # This enables caching for all tools
-        )
+        # Convert tools to Anthropic format and add cache_control to the last tool
+        # This caches all tools as a single prefix (per Anthropic docs)
+        tools_for_binding = []
+        for i, tool in enumerate(tools_list):
+            tool_dict = convert_to_anthropic_tool(tool)
+            # Add cache_control to the LAST tool to cache all tools together
+            # Using 1-hour TTL with extended-cache-ttl-2025-04-11 beta
+            if i == len(tools_list) - 1:
+                tool_dict["cache_control"] = {"type": "ephemeral", "ttl": "1h"}
+            tools_for_binding.append(tool_dict)
+
+        # Bind tools to the model
+        self.llm_with_tools = self.llm.bind_tools(tools_for_binding)
+
+        # Keep original tools list for ToolNode
+        self.tools = tools_list
 
         # Build the graph
         self.graph = self._build_graph()
@@ -153,16 +169,17 @@ class KrakenAgent:
 
                 # Handle both string and cache control format
                 if isinstance(system_prompt_content, list):
-                    # Cache control format - extract the text
-                    system_text = system_prompt_content[0]["text"]
-                    # Create SystemMessage with cache control in additional_kwargs
-                    system_message = SystemMessage(
-                        content=system_text,
-                        additional_kwargs={"cache_control": {"type": "ephemeral"}}
-                    )
-                else:
-                    # Plain string format
+                    # Cache control format already has correct structure
                     system_message = SystemMessage(content=system_prompt_content)
+                else:
+                    # Plain string format - wrap in cache control structure with 1-hour TTL
+                    system_message = SystemMessage(content=[
+                        {
+                            "type": "text",
+                            "text": system_prompt_content,
+                            "cache_control": {"type": "ephemeral", "ttl": "1h"}
+                        }
+                    ])
 
                 # Create initial state with system message and user message
                 initial_state = {

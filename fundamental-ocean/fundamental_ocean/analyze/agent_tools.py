@@ -10,11 +10,13 @@ import os
 import logging
 import json
 import re
-from typing import Any, Dict, List
+from typing import Any, Dict, List, Tuple
 
 from langchain_core.tools import StructuredTool
 from google.cloud import storage
 import openpyxl
+
+from fundamental_ocean.models import Task, BenchmarkExecutionResponse, UserExecutionResponse
 
 logger = logging.getLogger(__name__)
 
@@ -271,7 +273,7 @@ def query_excel(input_string: str) -> str:
     except Exception as e:
         return f"Error in query_excel: {str(e)}"
 
-def _convert_query_to_python(natural_query: str, wb: Any) -> tuple[str, str]:
+def _convert_query_to_python(natural_query: str, wb: Any) -> Tuple[str, str]:
     """
     Convert a natural language query to Python code using LLM.
 
@@ -411,17 +413,17 @@ def get_trace(trace_id: str) -> str:
         clean_id = trace_id.strip()
 
         with Ocean() as ocean:
-            executions = ocean.executions.get(clean_id)
-            if not executions:
+            # Ocean client always returns BenchmarkExecutionResponse or UserExecutionResponse (Pydantic models)
+            execution = ocean.executions.get(clean_id)
+            if not execution:
                 return f"No trace found with ID: {clean_id}"
 
-            # Parse the trace to get message history
-            parsed_trace = parse_ocean_objects(executions)
-        
-        mh = []
-        agent_trace = parsed_trace["agent_trace"]
-        mh = agent_trace.get("message_history", [])
-        
+            # Directly access agent_trace from the Pydantic model (no conversion needed)
+            if not execution.agent_trace:
+                return f"# Shortcut/Longcut Agent Failure Report\n\nTrace ID: {clean_id}\n\nNo agent trace found."
+
+            mh = execution.agent_trace.message_history
+
         if not mh:
             return f"# Shortcut/Longcut Agent Failure Report\n\nTrace ID: {clean_id}\n\nNo message history found in trace."
 
@@ -511,11 +513,31 @@ def get_file(trace_id: str, file_type: str) -> str:
             file_name = None
 
             if file_type == "golden":
-                if hasattr(executions, 'verifications') and executions.verifications:
-                    file_path = executions.verifications[0].metadata.get('golden_file')
+                # Get task_id from executions
+                task_id = executions.task_id if hasattr(executions, 'task_id') else None
+                if not task_id:
+                    return "No task_id found in trace"
+
+                # Ocean client always returns List[TaskResponse] (Pydantic models)
+                task_results = ocean.tasks.query(task_id=task_id)
+                if not task_results:
+                    return f"No task found with ID: {task_id}"
+
+                # Directly access fields from TaskResponse model (no conversion needed)
+                task_data = task_results[0]
+
+                # Get reference_data_files (GCS path in shortcut_bg_task/benchmarks/)
+                # Handle both str and list[str] types as defined in Task model
+                if task_data.reference_data_files:
+                    ref_file = (
+                        task_data.reference_data_files
+                        if isinstance(task_data.reference_data_files, str)
+                        else task_data.reference_data_files[0]
+                    )
+                    file_path = f"/benchmarks/{ref_file.lstrip('/')}"
                     file_name = "golden file"
                 else:
-                    return "No verifications found in trace"
+                    return "No reference_data_files found in task"
 
             elif file_type == "output":
                 if hasattr(executions, 'output_files') and executions.output_files:

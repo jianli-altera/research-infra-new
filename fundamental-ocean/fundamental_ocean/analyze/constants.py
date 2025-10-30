@@ -125,7 +125,7 @@ IMPORTANT: You MUST retrieve ALL available information before generating your an
    - get_file(trace_id, "golden") - Downloads the golden/reference file and returns the file path
    - get_file(trace_id, "output") - Downloads the agent-generated output file and returns the file path
    - get_file(trace_id, "diff") - Downloads the annotated diff file showing differences and returns the file path
-3. Query the downloaded Excel files using query_excel to analyze their contents.
+3. Query the downloaded Excel files using query_excel to analyze their contents. Plan before making queries such that you make 10 queries at most.
    - IMPORTANT: query_excel takes a SINGLE STRING parameter containing query + file path
    - Format: "query text /data/kraken-data/traces/trace_id/file.xlsx"
    - query: natural language description of what to analyze
@@ -162,7 +162,7 @@ CRITICAL CONSTRAINTS FOR FINAL REPORT:
 Your final answer should only contain the final report in the format below, no other text.
 Final Report Format:
 1. Status of Files Used for Analysis (4 lines)
-    - Trace: [Found with ID or Not Found]
+    - Trace: [Found (trace_id) | Not Found]
     - Output file: [File name without path]
     - Golden file: [File name without path]
     - Diff file: [File name without path]
@@ -189,13 +189,13 @@ def get_kraken_system_prompt_for_agent():
     Get the Kraken system prompt with cache control for LangGraph StateGraph.
 
     Returns:
-        List with cache_control marker if ENABLE_PROMPT_CACHING is True,
+        List with cache_control marker (1-hour TTL) if ENABLE_PROMPT_CACHING is True,
         otherwise returns plain string.
     """
     if ENABLE_PROMPT_CACHING:
         return [{
             "type": "text",
             "text": KRAKEN_SYSTEM_PROMPT,
-            "cache_control": {"type": "ephemeral"}
+            "cache_control": {"type": "ephemeral", "ttl": "1h"}
         }]
     return KRAKEN_SYSTEM_PROMPT

@@ -81,28 +81,36 @@ def get_app_name(base_name: str) -> str:
         # Dev mode (default, or ENV=dev) - local machine
         get_app_name("ocean-kraken") -> "roshni-ocean-kraken"
 
-        # Production (ENV=prod)
-        get_app_name("ocean-kraken") -> "ocean-kraken"
+        # Dev mode - inside Modal container (ENV=dev)
+        get_app_name("ocean-kraken") -> "roshni-ocean-kraken"
 
-        # Inside Modal container (any environment)
+        # Production (ENV=prod)
         get_app_name("ocean-kraken") -> "ocean-kraken"
 
     Environment Variables:
         ENV: Set to 'prod' or 'production' for production mode
+        DEPLOY_USERNAME: Username of deployer (set by create_env_secret in dev mode)
         MODAL_IMAGE_ID: Set by Modal in containers (auto-detected)
     """
-    # If running inside a Modal container, never add username prefix
-    # This prevents "root-appname" issues
-    if _is_modal_container():
+    # Production mode: use base name without prefix
+    if not is_local_dev():
         return base_name
 
-    # In local dev mode, add username prefix
-    if is_local_dev():
+    # Dev mode: add username prefix
+    # Inside Modal containers, use DEPLOY_USERNAME env var (set by create_env_secret)
+    # Outside Modal, use getpass.getuser()
+    if _is_modal_container():
+        username = os.getenv("DEPLOY_USERNAME", "")
+        if not username:
+            raise RuntimeError(
+                f"Dev mode detected (ENV={os.getenv('ENV', 'dev')}) but DEPLOY_USERNAME not set in Modal container. "
+                f"This usually means the Modal app was not deployed with create_env_secret(). "
+                f"Cannot determine correct app name for '{base_name}'."
+            )
+    else:
         username = get_username()
-        return f"{username}-{base_name}"
 
-    # Production mode: use base name
-    return base_name
+    return f"{username}-{base_name}"
 
 
 def get_workspace(base_name: str) -> str:
@@ -226,6 +234,12 @@ def create_env_secret(*secrets: modal.Secret, **extra_vars: str) -> list[modal.S
         )
     """
     env_dict = {"ENV": os.getenv("ENV", "dev")}
+
+    # In dev mode, pass the deployer's username so Modal containers can construct
+    # correct app names when calling other services (e.g., kraken calling ocean-kraken)
+    if is_local_dev():
+        env_dict["DEPLOY_USERNAME"] = get_username()
+
     env_dict.update(extra_vars)
     env_secret = modal.Secret.from_dict(env_dict)
     return [env_secret, *secrets]
