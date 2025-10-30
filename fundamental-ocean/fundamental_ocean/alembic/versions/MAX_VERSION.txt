@@ -1,0 +1,12 @@
+011
+
+This file tracks the highest alembic migration version number in this directory.
+Purpose: Catch duplicate migration version numbers early via merge conflicts.
+
+When you create a new migration:
+1. Check this file for the current max version
+2. Increment the version by 1 for your new migration
+3. Update this file with your new version number
+
+This ensures that two developers working on migrations simultaneously will
+encounter a merge conflict here, alerting them to the version collision.
