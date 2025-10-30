@@ -28,7 +28,7 @@ export_volume = Volume.from_name("export-data", create_if_missing=True)
 
 # Define common secrets that cron jobs will use
 # These need to be created in Modal dashboard before deployment
-LANGSMITH_SECRET = Secret.from_name("langsmith-secret")
+LANGSMITH_SECRET = Secret.from_name("langsmith-secret", environment_name="longdev")
 # POSTGRES_PASSWORD is included in gcp-credentials secret
-POSTGRES_SECRET = Secret.from_name("gcp-credentials")
-GCS_SECRET = Secret.from_name("gcp-credentials")
+POSTGRES_SECRET = Secret.from_name("gcp-credentials", environment_name="longdev")
+GCS_SECRET = Secret.from_name("gcp-credentials", environment_name="longdev")

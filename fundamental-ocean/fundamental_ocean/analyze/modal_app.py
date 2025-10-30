@@ -11,12 +11,12 @@ from fundamental_ocean.analyze.models import KrakenAnalysisRequest, KrakenAnalys
 from fundamental_ocean.analyze.constants import KRAKEN_ERROR_PREFIX
 from fundamental_ocean.modal_utils.app_names import get_app_name, create_env_secret
 from fundamental_ocean.modal_utils.constants import OCEAN_KRAKEN
-from fundamental_ocean.utils.modal_utils import (
-    ANTHROPIC_SECRET,
-    LANGSMITH_SECRET,
-    GCS_KRAKEN_SECRET,
-    base_image,
-)
+from fundamental_ocean.utils.modal_utils import base_image
+
+# Secrets for fairies/training2 environment (used by analyze/kraken)
+ANTHROPIC_SECRET = modal.Secret.from_name("anthropic-api-key", environment_name="training2")
+LANGSMITH_SECRET_TRAINING2 = modal.Secret.from_name("langsmith-secret", environment_name="training2")
+GCS_KRAKEN_SECRET = modal.Secret.from_name("gcs-kraken-credentials", environment_name="training2")
 
 # Modal app configuration
 app = modal.App(get_app_name(OCEAN_KRAKEN))
@@ -30,7 +30,7 @@ vol = modal.Volume.from_name("kraken-data", create_if_missing=True)
     volumes={"/data/kraken-data": vol},
     secrets=create_env_secret(
         ANTHROPIC_SECRET,
-        LANGSMITH_SECRET,
+        LANGSMITH_SECRET_TRAINING2,
         GCS_KRAKEN_SECRET,
     ),
 )

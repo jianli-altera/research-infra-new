@@ -28,8 +28,10 @@ export_volume = Volume.from_name("export-data", create_if_missing=True)
 
 # Define common secrets that cron jobs will use
 # These need to be created in Modal dashboard before deployment
-LANGSMITH_SECRET = Secret.from_name("langsmith-secret")
-# POSTGRES_PASSWORD is included in gcp-credentials secret
-GCS_SECRET = Secret.from_name("gcp-credentials")
-ANTHROPIC_SECRET = Secret.from_name("anthropic-api-key")
-GCS_KRAKEN_SECRET = Secret.from_name("gcs-kraken-credentials")
+#
+# NOTE: These secrets are for shortcut/longdev environment (used by migration cron jobs)
+# The analyze/kraken app uses fairies/training2 and defines its own secrets in analyze/modal_app.py
+
+# Secrets for shortcut/longdev (used by migration cron jobs)
+LANGSMITH_SECRET = Secret.from_name("langsmith-secret", environment_name="longdev")
+GCS_SECRET = Secret.from_name("gcp-credentials", environment_name="longdev")
