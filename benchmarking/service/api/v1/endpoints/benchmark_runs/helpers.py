@@ -1,6 +1,49 @@
 """Helper functions for benchmark run endpoints."""
 
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
+
+from fundamental_ocean.models import BenchmarkRunStatus, ExecutionStatus
+
+
+def compute_missing_execution_status(
+    run_status: Optional[BenchmarkRunStatus],
+    missing_count: int,
+    existing_cancelled_count: int = 0
+) -> Tuple[ExecutionStatus, Dict[str, int]]:
+    """
+    Determine status and summary for missing executions based on run status.
+
+    When executions are expected but not found in the database, this function
+    determines whether they should be marked as "cancelled" (if the run was
+    cancelled) or "not_started" (if the run is still active or completed).
+
+    Args:
+        run_status: Current status of the benchmark run (BenchmarkRunStatus enum or None)
+        missing_count: Number of executions that are missing/unaccounted for
+        existing_cancelled_count: Existing count of cancelled executions (for aggregation)
+
+    Returns:
+        Tuple of (execution_status, summary_dict) where:
+        - execution_status: ExecutionStatus.CANCELLED or ExecutionStatus.NOT_STARTED
+        - summary_dict: {status_name: count} for the missing executions
+
+    Examples:
+        >>> compute_missing_execution_status(BenchmarkRunStatus.CANCELLED, 5, 0)
+        (ExecutionStatus.CANCELLED, {"cancelled": 5})
+
+        >>> compute_missing_execution_status(BenchmarkRunStatus.RUNNING, 3, 0)
+        (ExecutionStatus.NOT_STARTED, {"not_started": 3})
+    """
+    if run_status == BenchmarkRunStatus.CANCELLED:
+        # Run was cancelled - missing executions are also cancelled
+        return ExecutionStatus.CANCELLED, {
+            ExecutionStatus.CANCELLED.value: existing_cancelled_count + missing_count
+        }
+    else:
+        # Run is active/completed - missing executions haven't started yet
+        return ExecutionStatus.NOT_STARTED, {
+            ExecutionStatus.NOT_STARTED.value: missing_count
+        }
 
 
 def extract_created_by(metadata: dict) -> Optional[str]:

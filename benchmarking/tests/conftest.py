@@ -21,12 +21,19 @@ Usage in test files:
 """
 
 import os
+import sys
 import time
 from pathlib import Path
 
 import pytest
 import requests
 from filelock import FileLock
+
+# Add parent directory of benchmarking to Python path for imports
+# This allows tests to import from benchmarking.service.* modules
+project_root = Path(__file__).parent.parent.parent
+if str(project_root) not in sys.path:
+    sys.path.insert(0, str(project_root))
 
 DEFAULT_BASE_URL = "https://shortcut-longdev--benchmark-service-benchmark-api.modal.run"
 

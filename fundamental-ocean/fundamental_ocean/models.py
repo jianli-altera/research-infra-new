@@ -42,6 +42,7 @@ class ExecutionStatus(str, Enum):
     AGENT_FAILED = "agent_failed"
     VERIFICATION_FAILED = "verification_failed"
     CANCELLED = "cancelled"
+    NOT_STARTED = "not_started"
 
     @property
     def is_terminal(self) -> bool:
