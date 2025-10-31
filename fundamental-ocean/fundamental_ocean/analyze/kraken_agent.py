@@ -144,7 +144,7 @@ class KrakenAgent:
         # Otherwise, we're done
         return "end"
 
-    @traceable(name="Kraken Agent Analysis", run_type="chain")
+    @traceable(name="Kraken Analysis", run_type="chain")
     def analyze(self, query: str, max_retries: int = 3) -> str:
         """
         Analyze a query using the StateGraph agent.

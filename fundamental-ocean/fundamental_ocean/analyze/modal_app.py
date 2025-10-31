@@ -4,7 +4,6 @@ import traceback
 
 import modal
 import os
-from langsmith import traceable
 
 from fundamental_ocean.analyze.kraken_agent import KrakenAgent
 from fundamental_ocean.analyze.models import KrakenAnalysisRequest, KrakenAnalysisResponse
@@ -15,8 +14,9 @@ from fundamental_ocean.utils.modal_utils import base_image
 
 # Secrets for longdev environment (used by analyze/kraken)
 ANTHROPIC_SECRET = modal.Secret.from_name("anthropic-api-key", environment_name="longdev")
-LANGSMITH_SECRET_TRAINING2 = modal.Secret.from_name("langsmith-secret", environment_name="longdev")
+KRAKEN_LANGSMITH_SECRET = modal.Secret.from_name("kraken-langsmith-secret", environment_name="longdev")
 GCS_KRAKEN_SECRET = modal.Secret.from_name("gcs-kraken-credentials", environment_name="longdev")
+POSTGRES_KRAKEN_SECRET = modal.Secret.from_name("gcp-credentials", environment_name="longdev")
 
 # Modal app configuration
 app = modal.App(get_app_name(OCEAN_KRAKEN))
@@ -30,12 +30,12 @@ vol = modal.Volume.from_name("kraken-data", create_if_missing=True)
     volumes={"/data/kraken-data": vol},
     secrets=create_env_secret(
         ANTHROPIC_SECRET,
-        LANGSMITH_SECRET_TRAINING2,
-        GCS_KRAKEN_SECRET
+        KRAKEN_LANGSMITH_SECRET,
+        GCS_KRAKEN_SECRET,
+        POSTGRES_KRAKEN_SECRET
     ),
 )
 @modal.fastapi_endpoint(method="POST")
-@traceable(name="Kraken Analysis", run_type="chain")
 def run_analysis(request: dict):
     """
     FastAPI POST endpoint and Model functionfor Kraken Agent analysis that accepts JSON request body.
