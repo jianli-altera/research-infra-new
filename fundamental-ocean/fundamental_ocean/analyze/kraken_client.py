@@ -28,6 +28,7 @@ from fundamental_ocean.analyze.constants import (
     TASK_COMBINATION_PROMPT,
     KRAKEN_ERROR_PREFIX,
 )
+from fundamental_ocean.models import ExecutionStatus
 
 
 logger = logging.getLogger(__name__)
@@ -120,6 +121,28 @@ class KrakenAgentClient:
         else:
             print(message)
 
+    def _update_execution_status(
+        self,
+        benchmark_run_id: str,
+        execution_id: str,
+        status: ExecutionStatus,
+    ) -> None:
+        """Update execution status in Ocean.
+
+        Args:
+            benchmark_run_id: The benchmark run ID
+            execution_id: The execution ID (trace ID)
+            status: The execution status to set
+        """
+        try:
+            self.ocean.benchmark_runs.update_status(
+                benchmark_run_id=benchmark_run_id,
+                execution_statuses={execution_id: status},
+            )
+            logger.info(f"Updated execution {execution_id} status to {status.value}")
+        except Exception as e:
+            logger.error(f"Failed to update execution status for {execution_id}: {e}")
+
     def _process_trace(self, benchmark_run_id: str, task_id: str, trace_ids: List[str]) -> List[Dict[str, Any]]:
         """Process trace analysis - analyzes multiple traces in parallel and saves each.
 
@@ -148,6 +171,13 @@ class KrakenAgentClient:
                         trace_ids=[tid]
                     )
                     if existing:
+                        # Analysis already exists, update status
+                        if benchmark_run_id:
+                            self._update_execution_status(
+                                benchmark_run_id=benchmark_run_id,
+                                execution_id=tid,
+                                status=ExecutionStatus.COMPLETED,
+                            )
                         return {
                             "trace_id": tid,
                             "status": "skipped",
@@ -155,11 +185,27 @@ class KrakenAgentClient:
                             "analysis": existing.analysis
                         }
 
+                # Update execution status to ANALYSING
+                if benchmark_run_id:
+                    self._update_execution_status(
+                        benchmark_run_id=benchmark_run_id,
+                        execution_id=tid,
+                        status=ExecutionStatus.ANALYSING,
+                    )
+
                 # Run analysis
                 analysis = self._analyze_single_trace(tid)
 
                 # Check for errors
                 if analysis.startswith(KRAKEN_ERROR_PREFIX):
+                    # Update execution status to ANALYSIS_FAILED
+                    # (the analysis error is stored, and execution status reflects the failure)
+                    if benchmark_run_id:
+                        self._update_execution_status(
+                            benchmark_run_id=benchmark_run_id,
+                            execution_id=tid,
+                            status=ExecutionStatus.ANALYSIS_FAILED,
+                        )
                     return {
                         "trace_id": tid,
                         "status": "failed",
@@ -183,6 +229,14 @@ class KrakenAgentClient:
                         task_id=task_id,
                         trace_ids=[tid]
                     )
+
+                    # Update execution status to COMPLETED after successful analysis
+                    self._update_execution_status(
+                        benchmark_run_id=benchmark_run_id,
+                        execution_id=tid,
+                        status=ExecutionStatus.COMPLETED,
+                    )
+
                     return {
                         "trace_id": tid,
                         "status": "success",
@@ -190,6 +244,14 @@ class KrakenAgentClient:
                     }
                 except Exception as save_error:
                     logger.error(f"Failed to save trace analysis for {tid}: {save_error}")
+
+                    # Update to ANALYSIS_FAILED if save fails (even though analysis succeeded)
+                    self._update_execution_status(
+                        benchmark_run_id=benchmark_run_id,
+                        execution_id=tid,
+                        status=ExecutionStatus.ANALYSIS_FAILED,
+                    )
+
                     return {
                         "trace_id": tid,
                         "status": "success",
@@ -199,6 +261,14 @@ class KrakenAgentClient:
 
             except Exception as e:
                 logger.exception(f"Error processing trace {tid}: {e}")
+                # Update execution status to ANALYSIS_FAILED on exception
+                # (the error is captured, and execution status reflects the failure)
+                if benchmark_run_id:
+                    self._update_execution_status(
+                        benchmark_run_id=benchmark_run_id,
+                        execution_id=tid,
+                        status=ExecutionStatus.ANALYSIS_FAILED,
+                    )
                 return {
                     "trace_id": tid,
                     "status": "error",

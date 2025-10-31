@@ -52,15 +52,15 @@ ocean analyze benchmark-task <benchmark_run_id> <task_id>
 ```python
 from fundamental_ocean.analyze.kraken_client import KrakenAgentClient
 
-client = KrakenAgentClient()
+# Use context manager to ensure proper cleanup
+with KrakenAgentClient() as client:
+    # Summary
+    result = client.summary_analysis(benchmark_run_id="abc123")
+    print(result.result)
 
-# Summary
-result = client.summary_analysis(benchmark_run_id="abc123")
-print(result.result)
-
-# Task
-result = client.task_analysis(benchmark_run_id="abc123", task_id="task_456")
-print(result.result)
+    # Task
+    result = client.task_analysis(benchmark_run_id="abc123", task_id="task_456")
+    print(result.result)
 ```
 
 ## Architecture
@@ -178,11 +178,11 @@ from fundamental_ocean.analyze.kraken_client import KrakenAgentClient
 with Ocean() as ocean:
     execs = ocean.executions.query(benchmark_run_id="abc123", max_score=8.0)
 
-# Analyze each
-client = KrakenAgentClient()
-for exec in execs:
-    result = client.task_analysis("abc123", exec.task_id)
-    print(f"{exec.task_id}: {result.success}")
+# Analyze each - use context manager to ensure proper cleanup
+with KrakenAgentClient() as client:
+    for exec in execs:
+        result = client.task_analysis("abc123", exec.task_id)
+        print(f"{exec.task_id}: {result.success}")
 ```
 
 ## Troubleshooting
@@ -235,18 +235,18 @@ report = agent.task_process("Investigate failure", "abc123", "task_456")
 ```python
 from fundamental_ocean.analyze.kraken_client import KrakenAgentClient
 
-client = KrakenAgentClient()
+# Use context manager to ensure proper cleanup
+with KrakenAgentClient() as client:
+    # Summary
+    result = client.summary_analysis(benchmark_run_id="abc123")
 
-# Summary
-result = client.summary_analysis(benchmark_run_id="abc123")
+    # Task
+    result = client.task_analysis(benchmark_run_id="abc123", task_id="task_456")
 
-# Task
-result = client.task_analysis(benchmark_run_id="abc123", task_id="task_456")
-
-# Check response
-if result.success:
-    print(result.result)  # Report markdown
-else:
+    # Check response
+    if result.success:
+        print(result.result)  # Report markdown
+    else:
     print(result.error)
 ```
 

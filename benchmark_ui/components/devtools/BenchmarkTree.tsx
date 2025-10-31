@@ -140,6 +140,23 @@ export function BenchmarkTree({
     setExpandedTasks(newExpanded);
   };
 
+  const getStatusColor = (status: string) => {
+    switch (status?.toLowerCase()) {
+      case 'completed':
+      case 'success':
+        return 'text-green-600';
+      case 'running':
+      case 'in_progress':
+        return 'text-blue-600';
+      case 'failed':
+      case 'error':
+      case 'analysis_failed':
+        return 'text-red-600';
+      default:
+        return 'text-gray-600';
+    }
+  };
+
   // Show loading spinner on initial load
   if (isLoading && runs.length === 0) {
     return (
@@ -248,6 +265,7 @@ function BenchmarkRunItem({
         return 'text-blue-600';
       case 'failed':
       case 'error':
+      case 'analysis_failed':
         return 'text-red-600';
       default:
         return 'text-gray-600';

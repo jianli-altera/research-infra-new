@@ -1,3 +1,4 @@
+import asyncio
 import json
 import logging
 import os
@@ -27,6 +28,7 @@ from benchmarking.service.utils import (
     load_run_metadata,
     load_run_tasks,
     runs_cache,
+    trigger_kraken_analysis_background,
 )
 from benchmarking.type.event import (
     LongcutPrompt,
@@ -1900,49 +1902,10 @@ async def analyze_benchmark(run_id: str):
             logging.warning(f"Could not update Ocean database metadata for {run_id}: {e}")
             # Continue anyway - analysis can still run
 
-        # Import dependencies
-        from fundamental_ocean.analyze.kraken_client import KrakenAgentClient
-        from fundamental_ocean.models import ExecutionStatus
-        from benchmarking.service.utils import update_benchmark_status
-        import asyncio
-
         logging.info(f"Starting Kraken analysis for benchmark run: {run_id}")
 
-        # Create background task wrapper that handles status updates
-        async def run_analysis_with_status():
-            """Run Kraken analysis with proper status tracking"""
-            # Use a special execution_id for manual analysis triggers
-            execution_id = f"manual_analysis_{run_id}"
-
-            try:
-                # Update status to ANALYSING before starting
-                update_benchmark_status(
-                    benchmark_run_id=run_id,
-                    execution_id=execution_id,
-                    status=ExecutionStatus.ANALYSING,
-                )
-
-                # Run Kraken analysis (blocking operation)
-                kraken_client = KrakenAgentClient()
-                kraken_result = await asyncio.to_thread(
-                    kraken_client.summary_process,
-                    benchmark_run_id=run_id
-                )
-                logging.info(f"Kraken analysis completed for {run_id}: {kraken_result}")
-
-            except Exception as e:
-                logging.error(f"Kraken analysis failed for {run_id}: {e}")
-
-            finally:
-                # Always set status back to COMPLETED
-                update_benchmark_status(
-                    benchmark_run_id=run_id,
-                    execution_id=execution_id,
-                    status=ExecutionStatus.COMPLETED,
-                )
-
         # Start background task with status tracking
-        asyncio.create_task(run_analysis_with_status())
+        asyncio.create_task(trigger_kraken_analysis_background(run_id))
 
         return JSONResponse(
             status_code=200,

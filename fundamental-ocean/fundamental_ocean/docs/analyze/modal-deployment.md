@@ -112,18 +112,18 @@ modal volume put kraken-data ./local-dir /data/benchmarks/<id>
 ```python
 from fundamental_ocean.analyze.kraken_client import KrakenAgentClient
 
-client = KrakenAgentClient()
+# Use context manager to ensure proper cleanup
+with KrakenAgentClient() as client:
+    # Summary analysis
+    result = client.summary_analysis(benchmark_run_id="abc123")
 
-# Summary analysis
-result = client.summary_analysis(benchmark_run_id="abc123")
+    # Task analysis
+    result = client.task_analysis(benchmark_run_id="abc123", task_id="task_456")
 
-# Task analysis
-result = client.task_analysis(benchmark_run_id="abc123", task_id="task_456")
-
-if result.success:
-    print(result.result)  # Report markdown
-else:
-    print(f"Error: {result.error}")
+    if result.success:
+        print(result.result)  # Report markdown
+    else:
+        print(f"Error: {result.error}")
 ```
 
 ## Monitoring

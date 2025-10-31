@@ -12,15 +12,12 @@ from typing import List, Optional
 
 import modal
 from fundamental_ocean import Ocean
-from fundamental_ocean.migration.langsmith_export.langsmith_utils.core import (
-    fetch_traces_from_langsmith,
-)
-from fundamental_ocean.migration.migration_interface import (
-    STAGING_PROJECT,
-    infer_project_from_api_url,
-)
+from fundamental_ocean.analyze.kraken_client import KrakenAgentClient
 from fundamental_ocean.migration.utils import (
     find_agent_trace_by_client_id,
+)
+from fundamental_ocean.migration.langsmith_export.langsmith_utils.core import (
+    fetch_traces_from_langsmith,
 )
 from fundamental_ocean.models import (
     BenchmarkRunStatus,
@@ -38,6 +35,12 @@ from benchmarking.type.event import ScoreDataPoint, ShortcutRunnerResult
 from .database import BenchmarkDatabase
 
 db = BenchmarkDatabase()
+
+STAGING_PROJECT_PATTERN = "staging.tryshortcut.ai"
+STAGING_PROJECT = "longcut-staging"
+
+PROD_PROJECT_PATTERN = "longcut"  # URLs with this pattern will be sent to the production langsmith project: https://staging.tryshortcut.ai?apiUrl=https://longcut-xkfx.onrender.com
+PROD_PROJECT = "longcut-benchmark"
 
 
 def extract_user_from_auth_header(authorization: Optional[str]) -> Optional[str]:
@@ -690,44 +693,34 @@ def link_langsmith_trace_to_benchmark_execution(
     client_id: str,
     api_url: Optional[str],
 ):
-    project = (
-        infer_project_from_api_url(api_url).value if api_url else STAGING_PROJECT.value
-    )
+    project = STAGING_PROJECT
+    if api_url and PROD_PROJECT_PATTERN in api_url:
+        project = PROD_PROJECT
 
     print(
-        f"Fetching trace for client_id {client_id} from {datetime.now(timezone.utc) - timedelta(minutes=30)} to {datetime.now(timezone.utc)}"
+        f"Fetching traces for {benchmark_run_id} from {datetime.now(timezone.utc) - timedelta(minutes=30)} to {datetime.now(timezone.utc)}"
     )
-    # Use exact_match=True with the specific client_id to fetch only the trace we need
-    _, client_id_to_agent_trace_id = fetch_traces_from_langsmith(
-        client_id_pattern=client_id,
+    fetch_traces_from_langsmith(
+        client_id_pattern=benchmark_run_id,
         start_time=datetime.now(timezone.utc) - timedelta(minutes=30),
         project=project,
         save_to_db=True,
         local_save=False,
         hours_window=2,
-        exact_match=True,
     )
 
-    # Get agent_trace_id from the mapping returned by fetch_traces_from_langsmith
-    agent_trace_id = client_id_to_agent_trace_id.get(client_id)
+    traces = find_agent_trace_by_client_id(client_id)
+    if len(traces) == 0:
+        print(f"No traces found for benchmark run {benchmark_run_id}")
+        return False
 
+    if len(traces) > 1:
+        print(f"Found {len(traces)} agent trace ids for {client_id}")
+
+    agent_trace_id, agent_trace = traces[0]
     if not agent_trace_id:
-        # Fallback to database query for existing traces (e.g., if trace was skipped)
-        print(
-            f"No agent_trace_id in mapping for {client_id}, trying database lookup..."
-        )
-        traces = find_agent_trace_by_client_id(client_id)
-        if len(traces) == 0:
-            print(f"No traces found for client_id {client_id}")
-            return False
-
-        if len(traces) > 1:
-            print(f"Found {len(traces)} agent trace ids for {client_id}")
-
-        agent_trace_id, agent_trace = traces[0]
-        if not agent_trace_id:
-            print(f"No agent trace id found for {client_id}")
-            return False
+        print(f"No agent trace id found for {client_id}")
+        return False
 
     with Ocean() as ocean:
         updated_execution = ocean.executions.update(
@@ -899,3 +892,28 @@ def update_benchmark_status(
         print(f"🔵 Updated status to {status.upper()} for {execution_id}")
     except Exception as e:
         print(f"⚠️ Failed to update status to {status.upper()}: {e}")
+
+
+async def trigger_kraken_analysis_background(benchmark_run_id: str) -> None:
+    """
+    Trigger Kraken analysis in background without blocking the caller.
+
+    This function runs Kraken analysis (a potentially long-running operation)
+    in a background task, logging results/errors without raising exceptions.
+
+    Args:
+        benchmark_run_id: The benchmark run ID to analyze
+    """
+    try:
+        # Run Kraken analysis (blocking operation) with proper resource cleanup
+        with KrakenAgentClient() as kraken_client:
+            kraken_result = await asyncio.to_thread(
+                kraken_client.summary_process,
+                benchmark_run_id=benchmark_run_id,
+            )
+            print(f"🔵 Kraken analysis completed: {kraken_result}")
+            logging.info(f"Kraken analysis completed for {benchmark_run_id}: {kraken_result}")
+
+    except Exception as e:
+        print(f"⚠️ Kraken analysis failed: {e}")
+        logging.error(f"Kraken analysis failed for {benchmark_run_id}: {e}")

@@ -1,3 +1,4 @@
+import asyncio
 import logging
 import os
 import shutil
@@ -20,6 +21,7 @@ from benchmarking.service.constants import get_shortcut_runner_app_name
 from benchmarking.service.database import BenchmarkDatabase
 from benchmarking.service.utils import (
     save_programmatic_verification,
+    trigger_kraken_analysis_background,
     update_benchmark_status,
 )
 
@@ -118,42 +120,16 @@ async def run_verification_impl(
         # only returns True for the FIRST verification that completes the benchmark
         if benchmark_newly_complete and trigger_analysis:
             print(
-                f"🔵 Benchmark {benchmark_run_id} is now complete. Triggering Kraken analysis..."
+                f"🔵 Benchmark {benchmark_run_id} is now complete. Triggering Kraken analysis in background..."
             )
-            try:
-                # Lazy import to work around Modal limitation
-                from fundamental_ocean.analyze.kraken_client import KrakenAgentClient
 
-                # Update status to ANALYSING before starting analysis
-                update_benchmark_status(
-                    benchmark_run_id=benchmark_run_id,
-                    execution_id=execution_id,
-                    status=ExecutionStatus.ANALYSING,
-                )
+            # Start background task - don't await it
+            asyncio.create_task(trigger_kraken_analysis_background(benchmark_run_id))
 
-                kraken_client = KrakenAgentClient()
-                # Call summary_process which will generate all analyses:
-                # - Trace analyses for all traces in all tasks
-                # - Task analyses for all tasks
-                # - Summary analysis combining all tasks
-                kraken_result = kraken_client.summary_process(
-                    benchmark_run_id=benchmark_run_id,
-                )
-                print(f"🔵 Kraken analysis completed: {kraken_result}")
-
-            except Exception as e:
-                print(f"⚠️ Kraken analysis failed: {e}")
-                logger.error(f"Kraken analysis failed for {benchmark_run_id}: {e}")
-
-            finally:
-                # Always set status back to COMPLETED, whether analysis succeeded or failed
-                update_benchmark_status(
-                    benchmark_run_id=benchmark_run_id,
-                    execution_id=execution_id,
-                    status=ExecutionStatus.COMPLETED,
-                )
-        else:
-            # No analysis triggered, just mark verification as completed
+        # Mark verification as completed
+        # Note: Only update status if analysis is NOT being triggered
+        # (Kraken analysis handles status updates itself: ANALYSING → COMPLETED)
+        if not trigger_analysis:
             update_benchmark_status(
                 benchmark_run_id=benchmark_run_id,
                 execution_id=execution_id,

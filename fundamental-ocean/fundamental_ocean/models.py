@@ -41,6 +41,7 @@ class ExecutionStatus(str, Enum):
     COMPLETED = "completed"
     AGENT_FAILED = "agent_failed"
     VERIFICATION_FAILED = "verification_failed"
+    ANALYSIS_FAILED = "analysis_failed"
     CANCELLED = "cancelled"
     NOT_STARTED = "not_started"
 
@@ -51,6 +52,7 @@ class ExecutionStatus(str, Enum):
             ExecutionStatus.COMPLETED,
             ExecutionStatus.AGENT_FAILED,
             ExecutionStatus.VERIFICATION_FAILED,
+            ExecutionStatus.ANALYSIS_FAILED,
             ExecutionStatus.CANCELLED,
         }
 
@@ -59,6 +61,7 @@ class BenchmarkRunStatus(str, Enum):
     """Status types for benchmark runs"""
 
     RUNNING = "running"  # Run is actively executing tasks
+    ANALYSING = "analysing"  # Run is being analyzed by Kraken
     COMPLETED = "completed"  # All tasks completed successfully
     FAILED = "failed"  # Run failed due to errors
     CANCELLED = "cancelled"  # Run was cancelled by user

@@ -95,6 +95,9 @@ export const ExecutionSummary: React.FC<ExecutionSummaryProps> = ({
           Verification Failed: {stats.verification_failed}
         </div>
       )}
+      {stats.analysis_failed > 0 && (
+        <div className="font-medium text-red-600">Analysis Failed: {stats.analysis_failed}</div>
+      )}
       {stats.cancelled > 0 && (
         <div className="font-medium text-gray-600">Cancelled: {stats.cancelled}</div>
       )}

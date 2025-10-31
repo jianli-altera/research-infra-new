@@ -501,10 +501,13 @@ class BenchmarkRunQueries:
     ) -> bool:
         """Update benchmark run status(es).
 
-        Automatically sets overall status to COMPLETED when all executions reach
-        terminal states (COMPLETED, FAILED, CANCELLED, TIMEOUT). The benchmark run
-        is considered COMPLETED if all tasks finished running, regardless of individual
-        task outcomes. FAILED overall status is only for infrastructure/launch failures.
+        Automatically derives overall benchmark status from execution statuses:
+        - ANALYSING: When any execution is in ANALYSING status
+        - COMPLETED: When all executions reach terminal states
+
+        The benchmark run is considered COMPLETED if all tasks finished running,
+        regardless of individual task outcomes. FAILED overall status is only for
+        infrastructure/launch failures.
 
         Args:
             benchmark_run_id: The benchmark run ID to update
@@ -539,24 +542,36 @@ class BenchmarkRunQueries:
             updates.append("status_by_execution_id = %s")
             params.append(json.dumps(merged_execution_statuses))
 
-            # Check if all executions are in terminal states
-            all_terminal = all(
-                ExecutionStatus(status).is_terminal
-                for status in merged_execution_statuses.values()
-            )
-
-            # Auto-calculate overall status if all executions are terminal
-            # and no explicit overall_status was provided
-            if all_terminal and overall_status is None and merged_execution_statuses:
-                # If all executions have reached terminal states, the benchmark run
-                # itself has COMPLETED successfully, regardless of individual execution
-                # outcomes. The execution-level statuses tell us which tasks succeeded/failed.
-                # FAILED overall status is only for infrastructure/launch failures.
-                overall_status = BenchmarkRunStatus.COMPLETED
-
-                print(
-                    f"🔵 Auto-calculated overall status: {overall_status} (all {len(merged_execution_statuses)} executions terminal)"
+            # Auto-calculate overall status based on execution statuses
+            # Only auto-calculate if no explicit overall_status was provided
+            if overall_status is None and merged_execution_statuses:
+                # Check if any executions are ANALYSING
+                any_analysing = any(
+                    ExecutionStatus(status) == ExecutionStatus.ANALYSING
+                    for status in merged_execution_statuses.values()
                 )
+
+                # Check if all executions are in terminal states
+                all_terminal = all(
+                    ExecutionStatus(status).is_terminal
+                    for status in merged_execution_statuses.values()
+                )
+
+                if any_analysing:
+                    # At least one execution is being analyzed
+                    overall_status = BenchmarkRunStatus.ANALYSING
+                    print(
+                        f"🔵 Auto-calculated overall status: {overall_status} (executions being analyzed)"
+                    )
+                elif all_terminal:
+                    # All executions have reached terminal states
+                    # The benchmark run is COMPLETED regardless of individual execution outcomes
+                    # The execution-level statuses tell us which tasks succeeded/failed
+                    # FAILED overall status is only for infrastructure/launch failures
+                    overall_status = BenchmarkRunStatus.COMPLETED
+                    print(
+                        f"🔵 Auto-calculated overall status: {overall_status} (all {len(merged_execution_statuses)} executions terminal)"
+                    )
 
         if overall_status is not None:
             updates.append("status = %s")
