@@ -109,7 +109,7 @@ ocean select executions \
 
 # Select with raw SQL
 ocean select raw \
-  "SELECT * FROM traces WHERE model='claude-3-5-sonnet'" \
+  "SELECT * FROM executions WHERE model='claude-3-5-sonnet'" \
   --dataset custom-data
 
 # Select verifications

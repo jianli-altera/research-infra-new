@@ -730,7 +730,7 @@ class ExecutionQueries:
     ) -> Optional[Union[BenchmarkExecutionResponse, UserExecutionResponse]]:
         """Add verifications to an existing execution without removing existing ones.
         Args:
-            execution_id: The execution ID (database UUID from traces.id)
+            execution_id: The execution ID (database UUID FROM executions.id)
             verifications: List of VerificationResult model instances to append
         Returns:
             Updated execution model

@@ -47,7 +47,7 @@ SELECT
   COUNT(DISTINCT t.task_id) AS total_tasks,
   COUNT(DISTINCT vr.verification_id) AS total_verifications,
   AVG(vr.score) AS avg_score
-FROM traces t
+FROM executions t
 LEFT JOIN verification_results vr ON t.id = vr.trace_id
 WHERE t.code_execution_environment = 'spreadjs'
 GROUP BY t.benchmark_run_id
@@ -61,7 +61,7 @@ SELECT
   t.benchmark_run_id,
   t.task_id,
   t.verification_ids
-FROM traces t
+FROM executions t
 WHERE t.code_execution_environment = 'spreadjs'
   AND (t.verification_ids IS NULL OR array_length(t.verification_ids, 1) = 0);
 ```
@@ -74,7 +74,7 @@ SELECT
   t.task_id,
   at.agent_name,
   at.trace_id AS external_trace_id
-FROM traces t
+FROM executions t
 JOIN agent_traces at ON t.agent_trace_id = at.id
 WHERE t.code_execution_environment = 'spreadjs'
 LIMIT 10;

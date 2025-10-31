@@ -260,7 +260,7 @@ psql $DATABASE_URL -c "
     source,
     code_execution_environment,
     COUNT(*) as count
-  FROM traces
+  FROM executions
   GROUP BY trace_type, source, code_execution_environment;
 "
 ```
@@ -272,7 +272,7 @@ psql $DATABASE_URL -c "
     t.trace_type,
     vr.type AS verification_type,
     COUNT(*) as count
-  FROM traces t
+  FROM executions t
   LEFT JOIN verification_results vr ON t.id = vr.trace_id
   GROUP BY t.trace_type, vr.type;
 "
@@ -285,7 +285,7 @@ psql $DATABASE_URL -c "
   SELECT COUNT(*)
   FROM agent_traces at
   WHERE NOT EXISTS (
-    SELECT 1 FROM traces t WHERE t.agent_trace_id = at.id
+    SELECT 1 FROM executions t WHERE t.agent_trace_id = at.id
   );
 "
 
@@ -294,7 +294,7 @@ psql $DATABASE_URL -c "
   SELECT COUNT(*)
   FROM verification_results vr
   WHERE NOT EXISTS (
-    SELECT 1 FROM traces t WHERE t.id = vr.trace_id
+    SELECT 1 FROM executions t WHERE t.id = vr.trace_id
   );
 "
 ```
@@ -306,14 +306,14 @@ psql $DATABASE_URL -c "
 SELECT
   'Total Traces' AS metric,
   COUNT(*) AS value
-FROM traces
+FROM executions
 
 UNION ALL
 
 SELECT
   'Benchmark Traces',
   COUNT(*)
-FROM traces
+FROM executions
 WHERE trace_type = 'benchmark'
 
 UNION ALL
@@ -321,7 +321,7 @@ UNION ALL
 SELECT
   'User Traces',
   COUNT(*)
-FROM traces
+FROM executions
 WHERE trace_type = 'user'
 
 UNION ALL
@@ -345,7 +345,7 @@ UNION ALL
 SELECT
   'Shortcut Traces',
   COUNT(*)
-FROM traces
+FROM executions
 WHERE code_execution_environment = 'spreadjs'
 
 UNION ALL
@@ -353,7 +353,7 @@ UNION ALL
 SELECT
   'Longcut Traces',
   COUNT(*)
-FROM traces
+FROM executions
 WHERE code_execution_environment = 'excel';
 ```
 
@@ -405,7 +405,7 @@ WHERE code_execution_environment = 'excel'
 -- Remove verifications
 DELETE FROM verification_results
 WHERE trace_id IN (
-  SELECT id FROM traces WHERE code_execution_environment = 'excel'
+  SELECT id FROM executions WHERE code_execution_environment = 'excel'
 );
 ```
 

@@ -252,7 +252,7 @@ SELECT
     at.agent_name, at.model,
     vr.score, vr.reason,
     btc.user_query
-FROM traces t
+FROM executions t
 LEFT JOIN agent_traces at ON t.agent_trace_id = at.id
 LEFT JOIN verification_results vr ON t.id = vr.trace_id
 LEFT JOIN benchmark_test_cases btc ON t.task_id = btc.task_id
@@ -302,7 +302,7 @@ PostgreSQL JSONB for flexible, queryable JSON data:
 SELECT * FROM benchmark_test_cases WHERE tags->>'difficulty' = 'hard';
 
 -- Query nested JSON
-SELECT * FROM traces WHERE metadata->'execution'->>'retry' = 'true';
+SELECT * FROM executions WHERE metadata->'execution'->>'retry' = 'true';
 
 -- Check if key exists
 SELECT * FROM benchmark_test_cases WHERE tags ? 'domain';

@@ -96,7 +96,7 @@ Longcut verification IDs: `{run_id}_{task_id}_{index}`
 
 ```sql
 SELECT COUNT(*) AS longcut_benchmark_traces
-FROM traces
+FROM executions
 WHERE code_execution_environment = 'excel' AND trace_type = 'benchmark';
 ```
 
@@ -107,7 +107,7 @@ SELECT
   t.id, t.task_id,
   at.langgraph_trace->'metadata'->>'client_id' AS client_id,
   jsonb_array_length(at.langgraph_trace->'runs') AS run_count
-FROM traces t
+FROM executions t
 JOIN agent_traces at ON t.agent_trace_id = at.id
 WHERE t.code_execution_environment = 'excel'
 LIMIT 10;
@@ -121,7 +121,7 @@ SELECT
   COUNT(DISTINCT t.task_id) AS total_tasks,
   COUNT(DISTINCT vr.verification_id) AS total_verifications,
   AVG(vr.score) AS avg_score
-FROM traces t
+FROM executions t
 LEFT JOIN verification_results vr ON t.id = vr.trace_id
 WHERE t.code_execution_environment = 'excel' AND t.trace_type = 'benchmark'
 GROUP BY t.benchmark_run_id;

@@ -15,7 +15,7 @@ from fundamental_ocean.db.aliases import QueryAlias
 
 alias = QueryAlias(
     name="high-scores",
-    query="SELECT * FROM traces WHERE {AND score} {LIMIT limit}",
+    query="SELECT * FROM executions WHERE {AND score} {LIMIT limit}",
     description="Get high-scoring executions",
     parameters=[
         Parameter(name="score", description="Minimum score", required=False),

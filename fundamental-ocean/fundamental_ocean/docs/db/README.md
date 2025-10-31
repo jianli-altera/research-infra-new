@@ -30,7 +30,7 @@ Layer 2: Domain Queries (High-level)
   ↓ ocean.verifications.query(trace_id="xyz")
 
 Layer 1: Raw SQL (Low-level)
-  ↓ ocean.db.execute("SELECT * FROM traces WHERE ...")
+  ↓ ocean.db.execute("SELECT * FROM executions WHERE ...")
 
 PostgreSQL Database
 ```
@@ -356,7 +356,7 @@ with Ocean() as ocean:
             COUNT(DISTINCT t.id) as execution_count,
             AVG(vr.score) as avg_score,
             PERCENTILE_CONT(0.95) WITHIN GROUP (ORDER BY vr.score) as p95
-        FROM traces t
+        FROM executions t
         JOIN verification_results vr ON t.id = vr.trace_id
         WHERE t.benchmark_run_id = %s
         GROUP BY t.task_id

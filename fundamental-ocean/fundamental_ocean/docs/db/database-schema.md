@@ -334,7 +334,7 @@ SELECT
     t.task_id,
     t.benchmark_run_id,
     AVG(vr.score) as avg_score
-FROM traces t
+FROM executions t
 LEFT JOIN verification_results vr ON t.id = vr.trace_id
 WHERE t.benchmark_run_id = 'benchmark_123'
 GROUP BY t.id, t.task_id, t.benchmark_run_id

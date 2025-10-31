@@ -71,7 +71,7 @@ with Ocean() as ocean:
             t.task_id,
             at.langgraph_trace->'metadata'->>'client_id' as client_id,
             AVG(vr.score) as avg_score
-        FROM traces t
+        FROM executions t
         JOIN agent_traces at ON t.agent_trace_id = at.id
         LEFT JOIN verification_results vr ON t.id = vr.trace_id
         WHERE t.benchmark_run_id = %s
@@ -438,7 +438,7 @@ custom_results = ocean.db.execute("""
         t.task_id,
         COUNT(*) as attempts,
         AVG(vr.score) as avg_score
-    FROM traces t
+    FROM executions t
     LEFT JOIN verification_results vr ON t.id = vr.trace_id
     WHERE t.benchmark_run_id = %s
     GROUP BY t.task_id

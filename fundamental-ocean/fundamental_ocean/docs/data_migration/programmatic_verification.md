@@ -14,7 +14,7 @@ created_at: '2024-10-15T10:05:00Z'
 
 ```sql
 -- Find trace
-SELECT id FROM traces
+SELECT id FROM executions
 WHERE benchmark_run_id = 'benchmark_20241015_abc'
   AND task_id = 'task_spreadjs_01'
 → 550e8400-e29b-41d4-a716-446655440000
@@ -88,7 +88,7 @@ SELECT
   AVG(CASE WHEN vr.type = 'programmatic' THEN vr.score END) AS avg_prog_score,
   COUNT(CASE WHEN vr.type = 'agent' THEN 1 END) AS agent_count,
   COUNT(CASE WHEN vr.type = 'programmatic' THEN 1 END) AS prog_count
-FROM traces t
+FROM executions t
 JOIN verification_results vr ON t.id = vr.trace_id
 WHERE t.trace_type = 'benchmark'
 GROUP BY t.benchmark_run_id, t.task_id
@@ -104,7 +104,7 @@ SELECT
   t.benchmark_run_id,
   t.task_id,
   array_agg(vr.type) AS verification_types
-FROM traces t
+FROM executions t
 JOIN verification_results vr ON t.id = vr.trace_id
 WHERE t.trace_type = 'benchmark'
 GROUP BY t.id, t.benchmark_run_id, t.task_id

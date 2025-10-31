@@ -240,12 +240,12 @@ All migration scripts support re-running safely:
 Always verify migrations:
 ```bash
 # Count migrated traces
-psql $DATABASE_URL -c "SELECT trace_type, COUNT(*) FROM traces GROUP BY trace_type;"
+psql $DATABASE_URL -c "SELECT trace_type, COUNT(*) FROM executions GROUP BY trace_type;"
 
 # Check verification linkage
 psql $DATABASE_URL -c "
   SELECT t.trace_type, COUNT(DISTINCT vr.verification_id)
-  FROM traces t
+  FROM executions t
   LEFT JOIN verification_results vr ON t.id = vr.trace_id
   GROUP BY t.trace_type;
 "
@@ -268,7 +268,7 @@ psql $DATABASE_URL -c "
 # Check if trace exists with correct client_id
 psql $DATABASE_URL -c "
   SELECT id, agent_trace_id
-  FROM traces t
+  FROM executions t
   JOIN agent_traces at ON t.agent_trace_id = at.id
   WHERE at.langgraph_trace->>'metadata'->>'client_id' = 'your_run_id';
 "

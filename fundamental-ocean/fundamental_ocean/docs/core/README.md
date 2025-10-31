@@ -46,7 +46,7 @@ with Ocean(profile="dev") as ocean:
 # Or provide custom config path
 from pathlib import Path
 with Ocean(config_path=Path("./my-config.toml")) as ocean:
-    results = ocean.db.execute("SELECT * FROM traces LIMIT 10")
+    results = ocean.db.execute("SELECT * FROM executions LIMIT 10")
 ```
 
 ### 2. Query Data (Two-Layer Interface)

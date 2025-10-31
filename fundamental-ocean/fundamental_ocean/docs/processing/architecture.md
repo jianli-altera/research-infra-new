@@ -9,7 +9,7 @@
 
 ocean.manifests.from_executions(min_score=9.0)
   ↓ ExecutionQueries.query()
-PostgreSQL: SELECT * FROM traces WHERE score >= 9.0
+PostgreSQL: SELECT * FROM executions WHERE score >= 9.0
   ↓ create_entries_from_executions()
 Manifest: [ManifestEntry(...), ...]
   ↓ Manifest.save()

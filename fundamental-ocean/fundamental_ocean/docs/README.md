@@ -68,7 +68,7 @@ with Ocean() as ocean:
 
     # Raw SQL (for complex queries)
     results = ocean.db.execute(
-        "SELECT * FROM traces WHERE task_id = %s",
+        "SELECT * FROM executions WHERE task_id = %s",
         params=("Task_35",)
     )
 ```

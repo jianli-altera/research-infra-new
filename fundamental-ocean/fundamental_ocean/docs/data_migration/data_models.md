@@ -112,7 +112,7 @@ SELECT
   vr.verification_id,
   vr.score,
   vr.type
-FROM traces t
+FROM executions t
 JOIN verification_results vr ON t.id = vr.trace_id
 WHERE t.trace_type = 'benchmark'
 ORDER BY t.benchmark_run_id, t.task_id, vr.verification_id;
@@ -127,7 +127,7 @@ SELECT
   at.agent_name,
   at.message_history,
   at.model
-FROM traces t
+FROM executions t
 JOIN agent_traces at ON t.agent_trace_id = at.id
 WHERE t.benchmark_run_id = 'run_20241015_123456';
 ```
@@ -139,7 +139,7 @@ SELECT
   t.task_id,
   AVG(CASE WHEN vr.type = 'agent' THEN vr.score END) AS avg_agent_score,
   AVG(CASE WHEN vr.type = 'programmatic' THEN vr.score END) AS avg_prog_score
-FROM traces t
+FROM executions t
 JOIN verification_results vr ON t.id = vr.trace_id
 WHERE t.benchmark_run_id = 'run_20241015_123456'
 GROUP BY t.task_id;
@@ -155,7 +155,7 @@ SELECT
   vr.score,
   vr.reason,
   at.message_history
-FROM traces t
+FROM executions t
 JOIN verification_results vr ON t.id = vr.trace_id
 JOIN agent_traces at ON t.agent_trace_id = at.id
 WHERE vr.score < 5.0
