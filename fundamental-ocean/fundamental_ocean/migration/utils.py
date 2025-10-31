@@ -47,7 +47,6 @@ ON
     t.agent_trace_id = at.id 
 WHERE 
     at.langgraph_trace->'runs'->0->'metadata'->>'client_id' = %s
-    AND t.code_execution_environment = 'excel'
 LIMIT 1
 """
 

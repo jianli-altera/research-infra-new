@@ -20,7 +20,7 @@ import pyarrow.fs as fs
 import pyarrow.parquet as pq
 from dotenv import load_dotenv
 from fundamental_ocean.migration.langsmith_export.langsmith_utils.db_operations import (
-    save_threads_to_database,
+    save_agent_traces_only,
 )
 from fundamental_ocean.migration.langsmith_export.langsmith_utils.file_saver import (
     save_threads_to_files,
@@ -39,7 +39,7 @@ class LangsmithBulkExportToOcean:
     Reads Parquet files from cloud storage (GCS/S3), converts them to run dictionaries,
     groups runs by trace_id into threads, and filters by error threshold. Uses the same
     processing pipeline as the main fetch function (process_batch_to_threads
-    and save_threads_to_database), so data ends up in the same database format.
+    and save_agent_traces_only), so data ends up in the same database format.
 
     Args:
         save_to_db: If True, save processed threads to PostgreSQL
@@ -348,7 +348,7 @@ class LangsmithBulkExportToOcean:
                     )
                     if self.save_to_db and threads:
                         print(f"   💾 Saving {len(threads)} threads from this file...")
-                        save_threads_to_database(threads)
+                        save_agent_traces_only(threads)
 
                         # Call post-save callback for linking or other operations
                         if self.post_save_callback:

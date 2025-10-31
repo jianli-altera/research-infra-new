@@ -695,29 +695,39 @@ def link_langsmith_trace_to_benchmark_execution(
     )
 
     print(
-        f"Fetching traces for {benchmark_run_id} from {datetime.now(timezone.utc) - timedelta(minutes=30)} to {datetime.now(timezone.utc)}"
+        f"Fetching trace for client_id {client_id} from {datetime.now(timezone.utc) - timedelta(minutes=30)} to {datetime.now(timezone.utc)}"
     )
-    fetch_traces_from_langsmith(
-        client_id_pattern=benchmark_run_id,
+    # Use exact_match=True with the specific client_id to fetch only the trace we need
+    _, client_id_to_agent_trace_id = fetch_traces_from_langsmith(
+        client_id_pattern=client_id,
         start_time=datetime.now(timezone.utc) - timedelta(minutes=30),
         project=project,
         save_to_db=True,
         local_save=False,
         hours_window=2,
+        exact_match=True,
     )
 
-    traces = find_agent_trace_by_client_id(client_id)
-    if len(traces) == 0:
-        print(f"No traces found for benchmark run {benchmark_run_id}")
-        return False
+    # Get agent_trace_id from the mapping returned by fetch_traces_from_langsmith
+    agent_trace_id = client_id_to_agent_trace_id.get(client_id)
 
-    if len(traces) > 1:
-        print(f"Found {len(traces)} agent trace ids for {client_id}")
-
-    agent_trace_id, agent_trace = traces[0]
     if not agent_trace_id:
-        print(f"No agent trace id found for {client_id}")
-        return False
+        # Fallback to database query for existing traces (e.g., if trace was skipped)
+        print(
+            f"No agent_trace_id in mapping for {client_id}, trying database lookup..."
+        )
+        traces = find_agent_trace_by_client_id(client_id)
+        if len(traces) == 0:
+            print(f"No traces found for client_id {client_id}")
+            return False
+
+        if len(traces) > 1:
+            print(f"Found {len(traces)} agent trace ids for {client_id}")
+
+        agent_trace_id, agent_trace = traces[0]
+        if not agent_trace_id:
+            print(f"No agent trace id found for {client_id}")
+            return False
 
     with Ocean() as ocean:
         updated_execution = ocean.executions.update(

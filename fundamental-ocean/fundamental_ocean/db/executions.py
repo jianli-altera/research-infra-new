@@ -35,6 +35,7 @@ class CreatedExecution:
 
     id: str  # Database-generated UUID
     trace_id: str  # Ocean trace ID
+    agent_trace_id: Optional[str]  # Database-generated agent trace UUID
     benchmark_run_id: Optional[str]  # From BenchmarkExecution
     task_id: Optional[str]  # From both execution types
 
@@ -240,7 +241,9 @@ class ExecutionQueries:
             LEFT JOIN agent_traces at ON t.agent_trace_id = at.id
             LEFT JOIN verification_results vr ON t.id = vr.trace_id
                 AND vr.score >= 0 AND vr.score <= 10
-            WHERE """ + " AND ".join(where_clauses) + """
+            WHERE """
+            + " AND ".join(where_clauses)
+            + """
             GROUP BY t.id, t.trace_type, t.task_id, t.benchmark_run_id, t.agent_trace_id,
                      t.code_execution_environment, t.output_files, t.metadata, t.execution_context,
                      t.started_at, t.ended_at, t.duration_ms, t.source, t.verification_ids,
@@ -436,6 +439,7 @@ class ExecutionQueries:
             created_execution = CreatedExecution(
                 id=result[0]["id"],
                 trace_id=trace_id,
+                agent_trace_id=data.get("agent_trace_id"),
                 benchmark_run_id=getattr(execution, "benchmark_run_id", None),
                 task_id=getattr(execution, "task_id", None),
             )

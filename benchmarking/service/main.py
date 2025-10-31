@@ -13,7 +13,7 @@ import modal
 
 # Ocean SDK imports for writing executions and verifications
 from fundamental_ocean import Ocean
-from fundamental_ocean.models import AgentTrace, BenchmarkExecution
+from fundamental_ocean.models import BenchmarkExecution
 from modal import current_function_call_id
 
 from benchmarking.service.constants import (
@@ -553,16 +553,8 @@ async def run_shortcut_impl(
     ocean_execution_id = None
     try:
         with Ocean() as ocean:
-            # Add agent trace and model to execution metadata
-            agent_trace = AgentTrace(
-                agent_name="shortcut",
-                model=task_definition.model,
-                message_history=result.conversation_parts,  # TODO: This is no longer populated
-            )
-
             # Create BenchmarkExecution model for the ocean write
             execution = BenchmarkExecution(
-                agent_trace=agent_trace,
                 benchmark_run_id=task_definition.request_id,
                 task_id=task_definition.original_task_id,
                 output_files=[result.output_file],

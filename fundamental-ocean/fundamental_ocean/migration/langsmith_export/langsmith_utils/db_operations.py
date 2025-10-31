@@ -6,62 +6,85 @@ This module handles saving AgentTrace and BenchmarkExecution objects to the data
 """
 
 import logging
-from typing import Dict, List
+from typing import Dict, List, Tuple
 
 from fundamental_ocean import Ocean
+from fundamental_ocean.db.helpers import agent_trace_operations
+from fundamental_ocean.migration.langsmith_export.langsmith_utils.trace_builder import (
+    build_agent_trace,
+)
 from fundamental_ocean.migration.utils import (
     trace_already_exists,
 )
 
-from .trace_builder import build_agent_trace, build_execution
-
 logger = logging.getLogger(__name__)
 
 
-def save_threads_to_database(threads: Dict[str, List[Dict]]) -> Dict[str, int]:
+def save_agent_traces_only(
+    threads: Dict[str, List[Dict]],
+) -> Tuple[Dict[str, int], Dict[str, str]]:
     """
-    Save conversation threads to the database using Ocean SDK.
+    Save ONLY AgentTrace objects to the database without creating executions.
 
-    For each thread:
-    1. Check if already exists (by trace_id)
-    2. Build AgentTrace and BenchmarkExecution objects
-    3. Save atomically using Ocean SDK
+    This is useful when you want to link traces to existing executions rather than
+    creating new dummy executions.
 
     Args:
         threads: Dictionary mapping trace_id to list of run dictionaries
 
     Returns:
-        Dictionary with counts: {"success": int, "failed": int, "skipped": int}
+        Tuple of:
+        - Dictionary with counts: {"success": int, "failed": int, "skipped": int}
+        - Dictionary mapping client_id to agent_trace_id for newly created traces
     """
     success_count = 0
     failure_count = 0
     skipped_count = 0
+    client_id_to_agent_trace_id = {}
 
-    print(f"\n💾 Saving {len(threads)} threads to database...")
+    print(
+        f"\n💾 Saving {len(threads)} agent traces to database (without executions)..."
+    )
 
-    for trace_id, thread_runs in threads.items():
-        try:
-            # Check if already exists
-            if trace_already_exists(trace_id):
-                logger.info(f"Trace {trace_id} already exists, skipping")
-                skipped_count += 1
-                continue
+    with Ocean() as ocean:
+        for trace_id, thread_runs in threads.items():
+            try:
+                # Check if already exists
+                if trace_already_exists(trace_id):
+                    logger.info(f"Trace {trace_id} already exists, skipping")
+                    skipped_count += 1
+                    # Still add to mapping if we can find it in DB
+                    client_id = _extract_client_id(thread_runs)
+                    if client_id:
+                        # Query to get existing agent_trace_id
+                        result = ocean.db.execute(
+                            "SELECT id FROM agent_traces WHERE trace_id = %s",
+                            (trace_id,),
+                        )
+                        if result and len(result) > 0:
+                            client_id_to_agent_trace_id[client_id] = result[0]["id"]
+                    continue
 
-            # Build database objects
-            agent_trace = build_agent_trace(trace_id, thread_runs)
-            execution = build_execution(trace_id, thread_runs)
+                # Build and save ONLY the agent trace
+                agent_trace = build_agent_trace(trace_id, thread_runs)
+                agent_trace_id, _ = agent_trace_operations.insert_agent_trace(
+                    ocean.db, agent_trace
+                )
 
-            # Save atomically
-            execution.agent_trace = agent_trace
-            with Ocean() as ocean:
-                result = ocean.executions.create(execution)
+                logger.info(f"Saved agent trace {trace_id} with ID {agent_trace_id}")
+                success_count += 1
 
-            logger.info(f"Saved trace {trace_id} as execution {result.id}")
-            success_count += 1
+                # Extract client_id from metadata and store mapping
+                client_id = _extract_client_id(thread_runs)
+                if client_id:
+                    client_id_to_agent_trace_id[client_id] = agent_trace_id
+                    logger.info(
+                        f"Mapped client_id {client_id} to agent_trace_id {agent_trace_id}"
+                    )
 
-        except Exception as e:
-            logger.error(f"Failed to save trace {trace_id}: {e}")
-            failure_count += 1
+            except Exception as e:
+                logger.error(f"Failed to save trace {trace_id}: {e}")
+                failure_count += 1
 
     # Print summary
     print(f"✅ Saved: {success_count}")
@@ -74,4 +97,20 @@ def save_threads_to_database(threads: Dict[str, List[Dict]]) -> Dict[str, int]:
         "success": success_count,
         "failed": failure_count,
         "skipped": skipped_count,
-    }
+    }, client_id_to_agent_trace_id
+
+
+def _extract_client_id(thread_runs: List[Dict]) -> str | None:
+    """
+    Extract client_id from thread run metadata.
+
+    Args:
+        thread_runs: List of run dictionaries for this thread
+
+    Returns:
+        client_id if found, None otherwise
+    """
+    for run in thread_runs:
+        if run.get("metadata") and run["metadata"].get("client_id"):
+            return run["metadata"]["client_id"]
+    return None
