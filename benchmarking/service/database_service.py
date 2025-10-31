@@ -79,8 +79,15 @@ class DatabaseServiceImpl:
 
     @staticmethod
     def _parse_jsonb_fields(row: dict, jsonb_fields: List[str]) -> dict:
-        """Parse JSONB fields that asyncpg returns as JSON strings"""
+        """Parse JSONB fields that asyncpg returns as JSON strings and convert UUID objects to strings."""
         result = dict(row)
+
+        # Convert UUID objects to strings for JSON serialization
+        # asyncpg returns UUIDs as uuid.UUID objects which are not JSON serializable
+        if 'uuid' in result and result['uuid'] is not None:
+            result['uuid'] = str(result['uuid'])
+
+        # Parse JSONB fields
         for field in jsonb_fields:
             if field in result and isinstance(result[field], str):
                 try:
@@ -201,7 +208,7 @@ class DatabaseServiceImpl:
             """SELECT task_id, user_query, initial_file, reference_file,
                golden_query, extracted_ranges, golden_query_hash,
                verifiers_dict, supplementary_files, tags, golden_diff, metadata,
-               verification_script_path,
+               verification_script_path, uuid,
                created_at::text as created_at,
                updated_at::text as updated_at
                FROM benchmark_test_cases WHERE task_id = $1""",
@@ -262,7 +269,7 @@ class DatabaseServiceImpl:
             SELECT task_id, user_query, initial_file, reference_file,
                    golden_query, extracted_ranges, golden_query_hash,
                    verifiers_dict, supplementary_files, tags, golden_diff,
-                   metadata,
+                   metadata, uuid,
                    created_at::text as created_at,
                    updated_at::text as updated_at
             FROM benchmark_test_cases
@@ -388,7 +395,7 @@ class DatabaseServiceImpl:
             SELECT task_id, user_query, initial_file, reference_file,
             golden_query, extracted_ranges, golden_query_hash,
             verifiers_dict, supplementary_files, tags, golden_diff, metadata,
-            verification_script_path,
+            verification_script_path, uuid,
             created_at::text as created_at,
             updated_at::text as updated_at
             FROM benchmark_test_cases
