@@ -59,7 +59,7 @@ Query executions with common filters.
 - All fields from the base `BaseExecution` class
 - `agent_trace` (AgentTrace model)
 - For `BenchmarkExecutionResponse`: `verifications` (list of VerificationResultResponse models)
-- Type-safe attribute access: `execution.task_id`, `execution.agent_trace.model`
+- Type-safe attribute access: `execution.task_id`, `execution.agent_traces[0].model`
 - Pydantic features: validation, serialization with `.model_dump()`, `.model_dump_json()`
 
 Get single execution by ID.

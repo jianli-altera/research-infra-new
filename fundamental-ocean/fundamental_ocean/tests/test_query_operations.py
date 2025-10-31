@@ -42,7 +42,8 @@ uv run pytest fundamental_ocean/tests/test_query_operations.py -v -s
 """
 
 from datetime import datetime, timedelta
-from fundamental_ocean.models import BenchmarkExecution, AgentTrace, VerificationResult
+
+from fundamental_ocean.models import AgentTrace, BenchmarkExecution, VerificationResult
 
 
 class TestBasicQueryFilters:
@@ -92,7 +93,7 @@ class TestBasicQueryFilters:
         result = ocean.executions.create(execution)
         cleanup_execution(result.id if result else None)
 
-        agent_name = test_execution_data["agent_trace"].agent_name
+        agent_name = test_execution_data["agent_traces"][0].agent_name
 
         # Query by agent_name with benchmark_run_id to limit scope
         results = ocean.executions.query(
@@ -103,7 +104,8 @@ class TestBasicQueryFilters:
         # Assert we get results with correct agent name
         assert len(results) > 0
         assert all(
-            r.agent_trace and r.agent_trace.agent_name == agent_name for r in results
+            r.agent_traces and r.agent_traces[0].agent_name == agent_name
+            for r in results
         )
 
     def test_query_by_model(self, ocean, test_execution_data, cleanup_execution):
@@ -113,7 +115,7 @@ class TestBasicQueryFilters:
         result = ocean.executions.create(execution)
         cleanup_execution(result.id if result else None)
 
-        model = test_execution_data["agent_trace"].model
+        model = test_execution_data["agent_traces"][0].model
 
         # Query by model with benchmark_run_id to limit scope
         results = ocean.executions.query(
@@ -122,7 +124,7 @@ class TestBasicQueryFilters:
 
         # Assert we get results with correct model
         assert len(results) > 0
-        assert all(r.agent_trace and r.agent_trace.model == model for r in results)
+        assert all(r.agent_traces and r.agent_traces[0].model == model for r in results)
 
     def test_query_by_code_execution_environment(
         self, ocean, unique_id, cleanup_execution
@@ -386,7 +388,7 @@ class TestQueryCombinations:
         # Query with multiple filters (WHERE + HAVING)
         results = ocean.executions.query(
             benchmark_run_id=test_execution_data["benchmark_run_id"],
-            agent_name=test_execution_data["agent_trace"].agent_name,
+            agent_name=test_execution_data["agent_traces"][0].agent_name,
             min_score=8.0,
             limit=10,
         )
@@ -426,7 +428,7 @@ class TestQueryModelConversion:
             # Should have BenchmarkExecutionResponse or UserExecutionResponse attributes
             assert hasattr(r, "benchmark_run_id")
             assert hasattr(r, "task_id")
-            assert hasattr(r, "agent_trace")
+            assert hasattr(r, "agent_traces")
             assert hasattr(r, "avg_verification_score")
             assert hasattr(r, "verification_count")
 
@@ -456,12 +458,15 @@ class TestQueryModelConversion:
         assert len(results) > 0
         for r in results:
             if r.task_id == test_execution_data["task_id"]:
-                assert r.agent_trace is not None
+                assert r.agent_traces is not None
                 assert (
-                    r.agent_trace.agent_name
-                    == test_execution_data["agent_trace"].agent_name
+                    r.agent_traces[0].agent_name
+                    == test_execution_data["agent_traces"][0].agent_name
                 )
-                assert r.agent_trace.model == test_execution_data["agent_trace"].model
+                assert (
+                    r.agent_traces[0].model
+                    == test_execution_data["agent_traces"][0].model
+                )
                 break
 
     def test_query_includes_verifications(
@@ -579,7 +584,7 @@ class TestCountOperations:
         # Count with filters
         count = ocean.executions.count(
             benchmark_run_id=test_execution_data["benchmark_run_id"],
-            agent_name=test_execution_data["agent_trace"].agent_name,
+            agent_name=test_execution_data["agent_traces"][0].agent_name,
         )
 
         # Should have at least our execution

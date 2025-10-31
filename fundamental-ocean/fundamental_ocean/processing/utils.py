@@ -101,33 +101,44 @@ def fetch_dataset_from_manifest(
                 t.trace_type,
                 t.task_id,
                 t.benchmark_run_id,
-                t.agent_trace_id,
+                t.agent_trace_ids,
                 t.code_execution_environment,
                 t.started_at,
                 t.ended_at,
                 t.duration_ms,
                 t.source,
                 t.verification_ids,
-                jsonb_build_object(
-                    'id', at.id,
-                    'agent_name', at.agent_name,
-                    'trace_id', at.trace_id,
-                    'message_history', at.message_history,
-                    'tools', at.tools,
-                    'model', at.model,
-                    'langgraph_trace', at.langgraph_trace,
-                    'created_at', at.created_at
-                ) as agent_trace,
+                COALESCE(
+                    (
+                        SELECT jsonb_agg(
+                            jsonb_build_object(
+                                'id', at_inner.id,
+                                'agent_name', at_inner.agent_name,
+                                'trace_id', at_inner.trace_id,
+                                'message_history', at_inner.message_history,
+                                'tools', at_inner.tools,
+                                'model', at_inner.model,
+                                'langgraph_trace', at_inner.langgraph_trace,
+                                'created_at', at_inner.created_at
+                            )
+                        )
+                        FROM agent_traces at_inner
+                        WHERE at_inner.id = ANY(t.agent_trace_ids)
+                    ),
+                    '[]'::jsonb
+                ) as agent_traces,
                 ROUND(AVG(vr.score)::numeric, 2) as avg_verification_score,
                 COUNT(vr.verification_id) as verification_count
             FROM executions t
-            LEFT JOIN agent_traces at ON t.agent_trace_id = at.id
             LEFT JOIN verification_results vr ON t.id = vr.trace_id
-            WHERE at.trace_id = ANY(%s)
-            GROUP BY t.id, t.trace_type, t.task_id, t.benchmark_run_id, t.agent_trace_id,
+            WHERE EXISTS (
+                SELECT 1 FROM agent_traces at_check 
+                WHERE at_check.id = ANY(t.agent_trace_ids) 
+                AND at_check.trace_id = ANY(%s)
+            )
+            GROUP BY t.id, t.trace_type, t.task_id, t.benchmark_run_id, t.agent_trace_ids,
                      t.code_execution_environment, t.started_at, t.ended_at, t.duration_ms,
-                     t.source, t.verification_ids, at.id, at.agent_name, at.trace_id,
-                     at.message_history, at.tools, at.model, at.langgraph_trace, at.created_at
+                     t.source, t.verification_ids
             """
             results = ocean.db.execute(query, (ids,))
 

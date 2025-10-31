@@ -1,6 +1,6 @@
 """Migration commands for data import."""
 
-from datetime import datetime
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import List, Optional
 
@@ -10,6 +10,59 @@ from typing_extensions import Annotated
 from fundamental_ocean.cli.types import ConfigOption, ProfileOption
 from fundamental_ocean.core.ocean import Ocean
 from fundamental_ocean.migration.migration_interface import LangSmithProject
+
+
+def parse_datetime_with_timezone(dt_str: str) -> datetime:
+    """Parse datetime string with optional timezone, defaulting to UTC.
+
+    Supports formats:
+    - ISO 8601 with timezone: "2025-10-30T00:00:00+00:00" or "2025-10-30T00:00:00Z"
+    - ISO 8601 without timezone: "2025-10-30T00:00:00" (assumes UTC)
+    - Date only: "2025-10-30" (assumes UTC, time 00:00:00)
+    """
+    # Try parsing with timezone first
+    for fmt in [
+        "%Y-%m-%dT%H:%M:%S%z",  # e.g., 2025-10-30T00:00:00+00:00
+        "%Y-%m-%d %H:%M:%S%z",  # e.g., 2025-10-30 00:00:00+00:00
+    ]:
+        try:
+            return datetime.strptime(dt_str, fmt)
+        except ValueError:
+            continue
+
+    # Handle 'Z' suffix (UTC)
+    if dt_str.endswith("Z"):
+        dt_str = dt_str[:-1]
+        dt = datetime.fromisoformat(dt_str)
+        return dt.replace(tzinfo=timezone.utc)
+
+    # Try parsing without timezone, then add UTC
+    for fmt in [
+        "%Y-%m-%dT%H:%M:%S",  # e.g., 2025-10-30T00:00:00
+        "%Y-%m-%d %H:%M:%S",  # e.g., 2025-10-30 00:00:00
+        "%Y-%m-%d",  # e.g., 2025-10-30
+    ]:
+        try:
+            dt = datetime.strptime(dt_str, fmt)
+            # Make timezone-aware with UTC
+            return dt.replace(tzinfo=timezone.utc)
+        except ValueError:
+            continue
+
+    # If all else fails, try fromisoformat
+    try:
+        dt = datetime.fromisoformat(dt_str)
+        if dt.tzinfo is None:
+            dt = dt.replace(tzinfo=timezone.utc)
+        return dt
+    except ValueError:
+        pass
+
+    raise ValueError(
+        f"Unable to parse datetime: {dt_str}. "
+        f"Supported formats: YYYY-MM-DD, YYYY-MM-DDTHH:MM:SS, YYYY-MM-DDTHH:MM:SS+00:00, YYYY-MM-DDTHH:MM:SSZ"
+    )
+
 
 app = typer.Typer(help="Backfill traces from LangSmith", no_args_is_help=True)
 
@@ -34,12 +87,18 @@ def migrate(
         ),
     ] = None,
     start_time: Annotated[
-        Optional[datetime],
-        typer.Option("--start-time", help="Start time for trace export (ISO format)"),
+        Optional[str],
+        typer.Option(
+            "--start-time",
+            help="Start time for trace export (ISO format, assumes UTC if no timezone specified)",
+        ),
     ] = None,
     end_time: Annotated[
-        Optional[datetime],
-        typer.Option("--end-time", help="End time for trace export (ISO format)"),
+        Optional[str],
+        typer.Option(
+            "--end-time",
+            help="End time for trace export (ISO format, assumes UTC if no timezone specified)",
+        ),
     ] = None,
     buffer_minutes: Annotated[
         int,
@@ -80,16 +139,25 @@ def migrate(
         # From file
         ocean migrate -f benchmark_runs.txt
 
-        # By explicit timeframe
+        # By explicit timeframe (assumes UTC if no timezone specified)
         ocean migrate --start-time "2024-10-27T00:00:00" --end-time "2024-10-28T00:00:00"
+
+        # With explicit timezone
+        ocean migrate --start-time "2024-10-27T00:00:00Z" --end-time "2024-10-28T00:00:00Z"
     """
     try:
+        # Parse datetime strings if provided
+        parsed_start_time = (
+            parse_datetime_with_timezone(start_time) if start_time else None
+        )
+        parsed_end_time = parse_datetime_with_timezone(end_time) if end_time else None
+
         with Ocean() as ocean:
             result = ocean.migrate.backfill(
                 benchmark_runs=list(benchmark_run) if benchmark_run else None,
                 benchmark_run_file=benchmark_run_file,
-                start_time=start_time,
-                end_time=end_time,
+                start_time=parsed_start_time,
+                end_time=parsed_end_time,
                 buffer_minutes=buffer_minutes,
                 project=project,
                 dry_run=dry_run,

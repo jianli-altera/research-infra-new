@@ -15,8 +15,6 @@ the database schema in line with the application layer.
 """
 
 from alembic import op
-import sqlalchemy as sa
-
 
 # revision identifiers, used by Alembic.
 revision = "014"
@@ -31,9 +29,7 @@ def upgrade() -> None:
     # Step 1: Drop foreign key constraint from verification_results to traces
     # We need to drop and recreate it because it references the old table name
     op.drop_constraint(
-        "verification_results_trace_id_fkey",
-        "verification_results",
-        type_="foreignkey"
+        "verification_results_trace_id_fkey", "verification_results", type_="foreignkey"
     )
 
     # Step 2: Rename the table
@@ -44,9 +40,11 @@ def upgrade() -> None:
         "verification_results_execution_id_fkey",
         "verification_results",
         "executions",
-        ["trace_id"],  # Column name in verification_results (keeping as trace_id for now)
+        [
+            "trace_id"
+        ],  # Column name in verification_results (keeping as trace_id for now)
         ["id"],
-        ondelete="CASCADE"
+        ondelete="CASCADE",
     )
 
     # Step 4: Rename all indexes
@@ -60,9 +58,13 @@ def upgrade() -> None:
 
     op.execute("ALTER INDEX idx_traces_trace_type RENAME TO idx_executions_trace_type")
     op.execute("ALTER INDEX idx_traces_task_id RENAME TO idx_executions_task_id")
-    op.execute("ALTER INDEX idx_traces_benchmark_run_id RENAME TO idx_executions_benchmark_run_id")
+    op.execute(
+        "ALTER INDEX idx_traces_benchmark_run_id RENAME TO idx_executions_benchmark_run_id"
+    )
     op.execute("ALTER INDEX idx_traces_duration RENAME TO idx_executions_duration")
-    op.execute("ALTER INDEX idx_traces_environment RENAME TO idx_executions_environment")
+    op.execute(
+        "ALTER INDEX idx_traces_environment RENAME TO idx_executions_environment"
+    )
     op.execute("ALTER INDEX idx_traces_source RENAME TO idx_executions_source")
 
     # Step 5: Rename the primary key constraint
@@ -122,7 +124,7 @@ def downgrade() -> None:
     op.drop_constraint(
         "verification_results_execution_id_fkey",
         "verification_results",
-        type_="foreignkey"
+        type_="foreignkey",
     )
 
     # Step 2: Rename the table back
@@ -135,15 +137,19 @@ def downgrade() -> None:
         "traces",
         ["trace_id"],
         ["id"],
-        ondelete="CASCADE"
+        ondelete="CASCADE",
     )
 
     # Step 4: Rename all indexes back
     op.execute("ALTER INDEX idx_executions_trace_type RENAME TO idx_traces_trace_type")
     op.execute("ALTER INDEX idx_executions_task_id RENAME TO idx_traces_task_id")
-    op.execute("ALTER INDEX idx_executions_benchmark_run_id RENAME TO idx_traces_benchmark_run_id")
+    op.execute(
+        "ALTER INDEX idx_executions_benchmark_run_id RENAME TO idx_traces_benchmark_run_id"
+    )
     op.execute("ALTER INDEX idx_executions_duration RENAME TO idx_traces_duration")
-    op.execute("ALTER INDEX idx_executions_environment RENAME TO idx_traces_environment")
+    op.execute(
+        "ALTER INDEX idx_executions_environment RENAME TO idx_traces_environment"
+    )
     op.execute("ALTER INDEX idx_executions_source RENAME TO idx_traces_source")
 
     # Step 5: Rename the primary key constraint back

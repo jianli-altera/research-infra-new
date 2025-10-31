@@ -17,7 +17,7 @@ CLIENT_ID_QUERY = """
 SELECT 
     t.id as trace_id,
     t.trace_type,
-    t.agent_trace_id,
+    t.agent_trace_ids,
     t.output_files,
     t.code_execution_environment,
     t.started_at,
@@ -40,11 +40,12 @@ SELECT
     at.agent_name,
     at.langgraph_trace
 FROM 
-    executions t 
+    executions t,
+    unnest(t.agent_trace_ids) AS trace_id_element
 JOIN 
     agent_traces at 
 ON 
-    t.agent_trace_id = at.id 
+    trace_id_element = at.id 
 WHERE 
     at.langgraph_trace->'runs'->0->'metadata'->>'client_id' = %s
 LIMIT 1
@@ -53,9 +54,9 @@ LIMIT 1
 
 def find_agent_trace_by_client_id(client_id: str) -> List[Tuple[str, AgentTrace]]:
     """Find agent trace ID in PostgreSQL by client_id in langgraph_trace metadata.
-
-    Returns:
-        A list of tuples containing the agent_trace_id (database UUID) and the AgentTrace object if found, an empty list otherwise
+    i
+        Returns:
+            A list of tuples containing the agent_trace_id (database UUID) and the AgentTrace object if found, an empty list otherwise
     """
     with Ocean() as ocean:
         result = ocean.db.execute(

@@ -5,7 +5,7 @@ This module provides functions for verification-related database operations.
 NAMING CLARIFICATION:
 =====================
 - execution_id = executions.id (the execution's database UUID primary key)
-- agent_trace_id = agent_traces.id (foreign key in executions table)
+- agent_trace_ids = agent_traces.id[] (array of foreign keys in executions table)
 - agent_trace.trace_id = Ocean/LangGraph application trace identifier
 
 Note: The verification_results table has a 'trace_id' column which is actually

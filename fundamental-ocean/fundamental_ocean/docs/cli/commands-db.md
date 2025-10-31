@@ -336,7 +336,7 @@ ocean db executions \
   --format json > high_quality.json
 
 # 4. Analyze with jq
-cat high_quality.json | jq '.[] | .agent_trace.model' | sort | uniq -c
+cat high_quality.json | jq '.[] | .agent_traces[0].model' | sort | uniq -c
 ```
 
 ### Compare Agents

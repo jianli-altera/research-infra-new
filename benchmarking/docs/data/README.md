@@ -84,7 +84,7 @@ The benchmarking system uses a **three-tier storage architecture** for different
 
 ## Traces & Debug Info
 
-**Conversation Traces**: Stored in Ocean `BenchmarkExecution.agent_trace.message_history`
+**Conversation Traces**: Stored in Ocean `BenchmarkExecution.agent_traces[0].message_history`
 - Full conversation including tool calls and responses
 
 **Network Traces**: In `ShortcutRunnerResult.network_trace` (GCS)
@@ -111,7 +111,9 @@ scores = await db.get_programmatic_scores(run_id=request_id)
 ```python
 with Ocean() as ocean:
     execution = ocean.executions.get(execution_id=exec_id)
-    conversation = execution.agent_trace.message_history
+    # Get the first agent trace (executions can have multiple traces)
+    if execution.agent_traces:
+        conversation = execution.agent_traces[0].message_history
 ```
 
 **Check completion** (fastest):

@@ -3,11 +3,12 @@
 This module provides a configuration-based alias system for commonly used database queries.
 """
 
+import re
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Dict, Optional, Any, List
+from typing import Any, Dict, List, Optional
+
 import toml
-import re
 
 
 @dataclass
@@ -93,39 +94,53 @@ BUILTIN_ALIASES = {
                 t.trace_type,
                 t.task_id,
                 t.benchmark_run_id,
-                t.agent_trace_id,
+                t.agent_trace_ids,
                 t.code_execution_environment,
                 t.started_at,
                 t.ended_at,
                 t.duration_ms,
                 t.source,
                 t.verification_ids,
-                at.langgraph_trace->'runs'->0->'metadata'->>'client_id' as client_id,
-                -- Full agent trace content
-                jsonb_build_object(
-                    'id', at.id,
-                    'agent_name', at.agent_name,
-                    'trace_id', at.trace_id,
-                    'message_history', at.message_history,
-                    'tools', at.tools,
-                    'model', at.model,
-                    'langgraph_trace', at.langgraph_trace,
-                    'created_at', at.created_at
-                ) as agent_trace,
+                (SELECT at_inner.langgraph_trace->'runs'->0->'metadata'->>'client_id' 
+                 FROM agent_traces at_inner 
+                 WHERE at_inner.id = ANY(t.agent_trace_ids) 
+                 LIMIT 1) as client_id,
+                -- Array of agent trace objects
+                COALESCE(
+                    (
+                        SELECT jsonb_agg(
+                            jsonb_build_object(
+                                'id', at_inner.id,
+                                'agent_name', at_inner.agent_name,
+                                'trace_id', at_inner.trace_id,
+                                'message_history', at_inner.message_history,
+                                'tools', at_inner.tools,
+                                'model', at_inner.model,
+                                'langgraph_trace', at_inner.langgraph_trace,
+                                'created_at', at_inner.created_at
+                            )
+                        )
+                        FROM agent_traces at_inner
+                        WHERE at_inner.id = ANY(t.agent_trace_ids)
+                    ),
+                    '[]'::jsonb
+                ) as agent_traces,
                 -- Aggregate verification scores
                 ROUND(AVG(vr.score)::numeric, 2) as avg_verification_score,
                 COUNT(vr.verification_id) as verification_count,
                 ROUND(MIN(vr.score)::numeric, 2) as min_verification_score,
                 ROUND(MAX(vr.score)::numeric, 2) as max_verification_score
             FROM executions t 
-            LEFT JOIN agent_traces at ON t.agent_trace_id = at.id 
             LEFT JOIN verification_results vr ON t.id = vr.trace_id
-            WHERE at.langgraph_trace->'runs'->0->'metadata'->>'client_id' {operator} '{client_id}'
+            WHERE EXISTS (
+                SELECT 1 FROM agent_traces at_check 
+                WHERE at_check.id = ANY(t.agent_trace_ids) 
+                AND at_check.langgraph_trace->'runs'->0->'metadata'->>'client_id' {operator} '{client_id}'
+            )
             {AND environment}
-            GROUP BY t.id, t.trace_type, t.task_id, t.benchmark_run_id, t.agent_trace_id,
+            GROUP BY t.id, t.trace_type, t.task_id, t.benchmark_run_id, t.agent_trace_ids,
                      t.code_execution_environment, t.started_at, t.ended_at, t.duration_ms,
-                     t.source, t.verification_ids, at.id, at.agent_name, at.trace_id, 
-                     at.message_history, at.tools, at.model, at.langgraph_trace, at.created_at
+                     t.source, t.verification_ids
             ORDER BY t.started_at DESC
             {LIMIT limit}
         """,
@@ -167,11 +182,14 @@ BUILTIN_ALIASES = {
                 t.task_id,
                 t.code_execution_environment,
                 t.started_at,
-                at.agent_name,
-                at.langgraph_trace->'runs'->0->'metadata'->>'client_id' as client_id
+                (SELECT at_inner.agent_name FROM agent_traces at_inner WHERE at_inner.id = ANY(t.agent_trace_ids) LIMIT 1) as agent_name,
+                (SELECT at_inner.langgraph_trace->'runs'->0->'metadata'->>'client_id' FROM agent_traces at_inner WHERE at_inner.id = ANY(t.agent_trace_ids) LIMIT 1) as client_id
             FROM executions t 
-            JOIN agent_traces at ON t.agent_trace_id = at.id 
-            WHERE at.langgraph_trace->'runs'->0->'metadata'->>'client_id' LIKE '%{pattern}%'
+            WHERE EXISTS (
+                SELECT 1 FROM agent_traces at_check 
+                WHERE at_check.id = ANY(t.agent_trace_ids) 
+                AND at_check.langgraph_trace->'runs'->0->'metadata'->>'client_id' LIKE '%{pattern}%'
+            )
             {AND environment}
             ORDER BY t.started_at DESC
             LIMIT {limit}
@@ -203,38 +221,45 @@ BUILTIN_ALIASES = {
                 t.trace_type,
                 t.task_id,
                 t.benchmark_run_id,
-                t.agent_trace_id,
+                t.agent_trace_ids,
                 t.code_execution_environment,
                 t.started_at,
                 t.ended_at,
                 t.duration_ms,
                 t.source,
                 t.verification_ids,
-                -- Full agent trace content
-                jsonb_build_object(
-                    'id', at.id,
-                    'agent_name', at.agent_name,
-                    'trace_id', at.trace_id,
-                    'message_history', at.message_history,
-                    'tools', at.tools,
-                    'model', at.model,
-                    'langgraph_trace', at.langgraph_trace,
-                    'created_at', at.created_at
-                ) as agent_trace,
+                -- Array of agent trace objects
+                COALESCE(
+                    (
+                        SELECT jsonb_agg(
+                            jsonb_build_object(
+                                'id', at_inner.id,
+                                'agent_name', at_inner.agent_name,
+                                'trace_id', at_inner.trace_id,
+                                'message_history', at_inner.message_history,
+                                'tools', at_inner.tools,
+                                'model', at_inner.model,
+                                'langgraph_trace', at_inner.langgraph_trace,
+                                'created_at', at_inner.created_at
+                            )
+                        )
+                        FROM agent_traces at_inner
+                        WHERE at_inner.id = ANY(t.agent_trace_ids)
+                    ),
+                    '[]'::jsonb
+                ) as agent_traces,
                 -- Aggregate verification scores
                 ROUND(AVG(vr.score)::numeric, 2) as avg_verification_score,
                 COUNT(vr.verification_id) as verification_count,
                 ROUND(MIN(vr.score)::numeric, 2) as min_verification_score,
                 ROUND(MAX(vr.score)::numeric, 2) as max_verification_score
             FROM executions t 
-            LEFT JOIN agent_traces at ON t.agent_trace_id = at.id 
             LEFT JOIN verification_results vr ON t.id = vr.trace_id
             WHERE t.benchmark_run_id {operator} '{benchmark_run_id}'
             {AND environment}
-            GROUP BY t.id, t.trace_type, t.task_id, t.benchmark_run_id, t.agent_trace_id,
+            GROUP BY t.id, t.trace_type, t.task_id, t.benchmark_run_id, t.agent_trace_ids,
                      t.code_execution_environment, t.started_at, t.ended_at, t.duration_ms,
-                     t.source, t.verification_ids, at.id, at.agent_name, at.trace_id, 
-                     at.message_history, at.tools, at.model, at.langgraph_trace, at.created_at
+                     t.source, t.verification_ids
             ORDER BY t.started_at DESC
             {LIMIT limit}
         """,
@@ -273,10 +298,9 @@ BUILTIN_ALIASES = {
                 t.code_execution_environment,
                 t.started_at,
                 t.duration_ms,
-                at.agent_name,
-                at.model
+                (SELECT at_inner.agent_name FROM agent_traces at_inner WHERE at_inner.id = ANY(t.agent_trace_ids) LIMIT 1) as agent_name,
+                (SELECT at_inner.model FROM agent_traces at_inner WHERE at_inner.id = ANY(t.agent_trace_ids) LIMIT 1) as model
             FROM executions t 
-            JOIN agent_traces at ON t.agent_trace_id = at.id 
             WHERE {field} {operator} '{value}'
             {AND environment}
             ORDER BY t.started_at DESC

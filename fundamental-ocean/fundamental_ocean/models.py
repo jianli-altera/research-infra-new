@@ -1,16 +1,11 @@
-import json
 from datetime import datetime
 from enum import Enum
-from typing import Any, Literal, Union
+from typing import Any
 
 from langchain_core.messages import (
-    AIMessage,
     BaseMessage,
-    HumanMessage,
-    SystemMessage,
-    ToolMessage,
 )
-from pydantic import BaseModel, Field, field_serializer, field_validator, model_validator
+from pydantic import BaseModel, Field, field_serializer, field_validator
 
 # ============================================================================
 # DAO Models
@@ -79,6 +74,7 @@ class BenchmarkRunStatus(str, Enum):
 # - HumanMessage: for user/human input (maps to "user" role)
 # - AIMessage: for assistant/AI responses with optional tool_calls
 # - ToolMessage: for tool execution results with tool_call_id
+
 
 class AgentTrace(OceanModel):
     agent_name: str  # verifier, shortcut, longcut
@@ -156,7 +152,7 @@ class Task(OceanModel):
 class BaseExecution(OceanModel):
     """Base class for all execution types"""
 
-    agent_trace: AgentTrace | None = None
+    agent_traces: list[AgentTrace] | None = None  # Multiple agent traces per execution
     output_files: list[str] | None = None
     code_execution_environment: str | None = None  # excel, spreadjs
     started_at: str | None = None

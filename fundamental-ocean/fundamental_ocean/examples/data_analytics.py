@@ -14,11 +14,10 @@ from collections import Counter, defaultdict
 from datetime import datetime
 from typing import Any, Dict, List
 
-from rich.console import Console
-from rich.table import Table
-
 from fundamental_ocean import Ocean
 from fundamental_ocean.models import BenchmarkExecution
+from rich.console import Console
+from rich.table import Table
 
 
 class BenchmarkAnalytics:
@@ -58,10 +57,13 @@ class BenchmarkAnalytics:
         }
 
         for execution in self.executions:
-            if not execution.agent_trace or not execution.agent_trace.message_history:
+            if (
+                not execution.agent_traces
+                or not execution.agent_traces[0].message_history
+            ):
                 continue
 
-            messages = execution.agent_trace.message_history
+            messages = execution.agent_traces[0].message_history
             num_messages = len(messages)
 
             message_stats["total_messages"] += num_messages
@@ -76,11 +78,11 @@ class BenchmarkAnalytics:
                     "system": "system",
                     "human": "user",
                     "ai": "assistant",
-                    "tool": "tool"
+                    "tool": "tool",
                 }
                 role = role_map.get(msg_type, msg_type)
                 content = msg.content
-                tool_calls = getattr(msg, 'tool_calls', None)
+                tool_calls = getattr(msg, "tool_calls", None)
 
                 # Count message roles
                 message_stats["message_role_distribution"][role] += 1
@@ -98,7 +100,11 @@ class BenchmarkAnalytics:
                 if tool_calls:
                     for tool_call in tool_calls:
                         # tool_call is a dict like: {'name': 'func', 'args': {...}, 'id': '...', 'type': 'tool_call'}
-                        tool_name = tool_call.get("name", "unknown") if isinstance(tool_call, dict) else getattr(tool_call, "name", "unknown")
+                        tool_name = (
+                            tool_call.get("name", "unknown")
+                            if isinstance(tool_call, dict)
+                            else getattr(tool_call, "name", "unknown")
+                        )
                         message_stats["tool_calls"][tool_name] += 1
 
         # Calculate averages
@@ -137,10 +143,10 @@ class BenchmarkAnalytics:
         }
 
         for execution in self.executions:
-            if not execution.agent_trace:
+            if not execution.agent_traces:
                 continue
 
-            trace = execution.agent_trace
+            trace = execution.agent_traces[0]
 
             # Count agents and models
             agent_stats["agents"][trace.agent_name] += 1
@@ -264,9 +270,9 @@ class BenchmarkAnalytics:
             if execution.duration_ms:
                 task_stats[task_id]["execution_times"].append(execution.duration_ms)
 
-            if execution.agent_trace:
+            if execution.agent_traces:
                 task_stats[task_id]["agents_used"][
-                    execution.agent_trace.agent_name
+                    execution.agent_traces[0].agent_name
                 ] += 1
 
             # Collect verification scores
@@ -552,14 +558,14 @@ class BenchmarkAnalytics:
         if (
             self.executions
             and self.executions[0].agent_trace
-            and self.executions[0].agent_trace.message_history
+            and self.executions[0].agent_traces[0].message_history
         ):
             self.console.print(
                 "\n[bold]Sample Message History (First Execution):[/bold]"
             )
-            messages = self.executions[0].agent_trace.message_history[
-                :3
-            ]  # Show first 3 messages
+            messages = (
+                self.executions[0].agent_traces[0].message_history[:3]
+            )  # Show first 3 messages
             for i, msg in enumerate(messages):
                 # Messages are LangChain BaseMessage instances
                 msg_type = msg.type
@@ -567,7 +573,7 @@ class BenchmarkAnalytics:
                     "system": "system",
                     "human": "user",
                     "ai": "assistant",
-                    "tool": "tool"
+                    "tool": "tool",
                 }
                 role = role_map.get(msg_type, msg_type)
                 content = msg.content
@@ -650,15 +656,17 @@ def main():
         if analytics.executions:
             messages_data = []
             for i, execution in enumerate(analytics.executions):
-                if execution.agent_trace and execution.agent_trace.message_history:
+                if execution.agent_traces and execution.agent_traces[0].message_history:
                     messages_data.append(
                         {
                             "execution_index": i,
                             "task_id": execution.task_id,
-                            "agent_name": execution.agent_trace.agent_name,
-                            "model": execution.agent_trace.model,
-                            "message_count": len(execution.agent_trace.message_history),
-                            "messages": execution.agent_trace.message_history,
+                            "agent_name": execution.agent_traces[0].agent_name,
+                            "model": execution.agent_traces[0].model,
+                            "message_count": len(
+                                execution.agent_traces[0].message_history
+                            ),
+                            "messages": execution.agent_traces[0].message_history,
                         }
                     )
 

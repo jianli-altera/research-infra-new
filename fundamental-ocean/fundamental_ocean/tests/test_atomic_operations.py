@@ -217,12 +217,14 @@ class TestBatchOperations:
                 execution = BenchmarkExecution(
                     benchmark_run_id=f"benchmark_20250102_batch_{unique_id}_{i}",
                     task_id=f"Task_Batch_{unique_id}_{i}",
-                    agent_trace=AgentTrace(
-                        agent_name="test_agent",
-                        trace_id=f"trace_batch_{unique_id}_{i}",
-                        message_history=[],
-                        model="gpt-4",
-                    ),
+                    agent_traces=[
+                        AgentTrace(
+                            agent_name="test_agent",
+                            trace_id=f"trace_batch_{unique_id}_{i}",
+                            message_history=[],
+                            model="gpt-4",
+                        )
+                    ],
                 )
 
                 verifications = [

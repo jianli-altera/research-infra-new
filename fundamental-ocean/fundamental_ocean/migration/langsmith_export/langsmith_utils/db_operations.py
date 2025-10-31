@@ -22,7 +22,7 @@ logger = logging.getLogger(__name__)
 
 def save_agent_traces_only(
     threads: Dict[str, List[Dict]],
-) -> Tuple[Dict[str, int], Dict[str, str]]:
+) -> Tuple[Dict[str, int], Dict[str, List[str]]]:
     """
     Save ONLY AgentTrace objects to the database without creating executions.
 
@@ -35,12 +35,12 @@ def save_agent_traces_only(
     Returns:
         Tuple of:
         - Dictionary with counts: {"success": int, "failed": int, "skipped": int}
-        - Dictionary mapping client_id to agent_trace_id for newly created traces
+        - Dictionary mapping client_id to list of agent_trace_ids (supports multiple traces per client_id)
     """
     success_count = 0
     failure_count = 0
     skipped_count = 0
-    client_id_to_agent_trace_id = {}
+    client_id_to_agent_trace_ids = {}
 
     print(
         f"\n💾 Saving {len(threads)} agent traces to database (without executions)..."
@@ -62,7 +62,12 @@ def save_agent_traces_only(
                             (trace_id,),
                         )
                         if result and len(result) > 0:
-                            client_id_to_agent_trace_id[client_id] = result[0]["id"]
+                            # Append to list (may have multiple traces for same client_id)
+                            if client_id not in client_id_to_agent_trace_ids:
+                                client_id_to_agent_trace_ids[client_id] = []
+                            client_id_to_agent_trace_ids[client_id].append(
+                                result[0]["id"]
+                            )
                     continue
 
                 # Build and save ONLY the agent trace
@@ -77,9 +82,13 @@ def save_agent_traces_only(
                 # Extract client_id from metadata and store mapping
                 client_id = _extract_client_id(thread_runs)
                 if client_id:
-                    client_id_to_agent_trace_id[client_id] = agent_trace_id
+                    # Append to list (may have multiple traces for same client_id)
+                    if client_id not in client_id_to_agent_trace_ids:
+                        client_id_to_agent_trace_ids[client_id] = []
+                    client_id_to_agent_trace_ids[client_id].append(agent_trace_id)
                     logger.info(
-                        f"Mapped client_id {client_id} to agent_trace_id {agent_trace_id}"
+                        f"Mapped client_id {client_id} to agent_trace_id {agent_trace_id} "
+                        f"(total: {len(client_id_to_agent_trace_ids[client_id])} traces)"
                     )
 
             except Exception as e:
@@ -97,7 +106,7 @@ def save_agent_traces_only(
         "success": success_count,
         "failed": failure_count,
         "skipped": skipped_count,
-    }, client_id_to_agent_trace_id
+    }, client_id_to_agent_trace_ids
 
 
 def _extract_client_id(thread_runs: List[Dict]) -> str | None:

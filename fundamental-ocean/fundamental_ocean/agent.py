@@ -30,8 +30,8 @@ with Ocean() as ocean:
     # Access execution data
     for exec in executions:
         print(f"Task: {exec.task_id}")
-        print(f"Agent: {exec.agent_trace.agent_name}")
-        print(f"Model: {exec.agent_trace.model}")
+        print(f"Agent: {exec.agent_traces[0].agent_name}")
+        print(f"Model: {exec.agent_traces[0].model}")
 
         # Check type and access specific fields
         if isinstance(exec, BenchmarkExecutionResponse):
@@ -127,6 +127,6 @@ exec_json = execution.model_dump_json()
 ## Tips
 - The `filter` parameter accepts raw SQL for complex queries
 - All queries return Pydantic models with full type safety
-- Access nested data directly: `exec.agent_trace.model`
+- Access nested data directly: `exec.agent_traces[0].model`
 - ILIKE for case-insensitive search, LIKE for case-sensitive
 """

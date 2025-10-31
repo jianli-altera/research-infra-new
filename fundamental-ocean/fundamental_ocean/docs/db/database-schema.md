@@ -22,7 +22,7 @@ CREATE TABLE executions (
     source VARCHAR,                   -- 'benchmark' or 'user'
     benchmark_run_id VARCHAR,         -- Links to benchmark run
     task_id VARCHAR,                  -- Links to task
-    agent_trace_id UUID,              -- FK → agent_traces.id
+    agent_trace_ids UUID[],           -- Array of agent trace UUIDs → agent_traces.id
     code_execution_environment VARCHAR, -- 'excel', 'spreadjs', etc.
     output_files TEXT[],              -- Array of output file paths
     metadata JSONB,                   -- Additional metadata
@@ -36,9 +36,14 @@ CREATE TABLE executions (
 ```
 
 **Indexes**:
-- `idx_traces_benchmark_run_id` on `benchmark_run_id`
-- `idx_traces_task_id` on `task_id`
-- `idx_traces_agent_trace_id` on `agent_trace_id`
+- `idx_executions_benchmark_run_id` on `benchmark_run_id`
+- `idx_executions_task_id` on `task_id`
+- `idx_executions_agent_trace_ids` on `agent_trace_ids` (GIN index for array operations)
+
+**Migration Notes**:
+- **v015**: Changed `agent_trace_id` (single UUID) to `agent_trace_ids` (UUID array) to support multiple agent traces per execution
+- Foreign key constraint removed (PostgreSQL doesn't support FKs on array elements)
+- Use GIN index for efficient array containment queries
 
 **Naming Note**: `traces.id` is also referred to as `execution_id` in code.
 

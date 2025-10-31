@@ -31,14 +31,14 @@ def to_response_models(
     model_instances = []
 
     for execution_data in results:
-        # Convert agent_trace if present
-        agent_trace = convert_agent_trace(execution_data.get("agent_trace"))
+        # Convert agent_traces array if present
+        agent_traces = convert_agent_traces(execution_data.get("agent_traces", []))
 
         # Convert verifications if present
         verifications = convert_verifications(execution_data.get("verifications", []))
 
         # Prepare base execution data
-        execution_data["agent_trace"] = agent_trace
+        execution_data["agent_traces"] = agent_traces
 
         # Fetch execution analyses for this execution
         execution_analyses = fetch_execution_analyses(execution_data, analyses_queries)
@@ -73,6 +73,32 @@ def convert_agent_trace(
         return None
 
     return AgentTrace.model_validate(agent_trace_data)
+
+
+def convert_agent_traces(
+    agent_traces_data: Union[List[Dict[str, Any]], Any],
+) -> List[AgentTrace]:
+    """Convert agent_traces array data to list of AgentTrace models.
+
+    Args:
+        agent_traces_data: Raw agent traces data from database (JSONB array)
+
+    Returns:
+        List of AgentTrace models
+    """
+    if not agent_traces_data:
+        return []
+
+    # Handle case where data is already a list
+    if not isinstance(agent_traces_data, list):
+        return []
+
+    traces = []
+    for trace_data in agent_traces_data:
+        if trace_data and trace_data.get("id"):
+            traces.append(AgentTrace.model_validate(trace_data))
+
+    return traces
 
 
 def convert_verifications(
@@ -141,10 +167,11 @@ def fetch_execution_analyses(result: Dict[str, Any], analyses_queries) -> List[A
             task_id=result.get("task_id"),
         )
     else:  # source == "user"
-        # For user executions, get analyses by trace_id
-        if result.get("agent_trace") and result["agent_trace"].get("trace_id"):
+        # For user executions, get analyses by trace_id from first agent trace
+        agent_traces = result.get("agent_traces", [])
+        if agent_traces and len(agent_traces) > 0 and agent_traces[0].get("trace_id"):
             return analyses_queries.get_by_trace(
-                trace_id=result["agent_trace"]["trace_id"],
+                trace_id=agent_traces[0]["trace_id"],
             )
     return []
 

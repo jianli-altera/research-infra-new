@@ -99,8 +99,8 @@ def print_execution_summary(
     # Agent breakdown
     agents = {}
     for r in results:
-        if r.agent_trace and r.agent_trace.agent_name:
-            agent = r.agent_trace.agent_name
+        if r.agent_traces and r.agent_traces[0].agent_name:
+            agent = r.agent_traces[0].agent_name
             agents[agent] = agents.get(agent, 0) + 1
         else:
             agents["unknown"] = agents.get("unknown", 0) + 1

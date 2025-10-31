@@ -35,7 +35,7 @@ class CreatedExecution:
 
     id: str  # Database-generated UUID
     trace_id: str  # Ocean trace ID
-    agent_trace_id: Optional[str]  # Database-generated agent trace UUID
+    agent_trace_ids: Optional[List[str]]  # Database-generated agent trace UUIDs
     benchmark_run_id: Optional[str]  # From BenchmarkExecution
     task_id: Optional[str]  # From both execution types
 
@@ -212,7 +212,7 @@ class ExecutionQueries:
                 t.trace_type,
                 t.task_id,
                 t.benchmark_run_id,
-                t.agent_trace_id,
+                t.agent_trace_ids,
                 t.code_execution_environment,
                 t.output_files,
                 t.metadata,
@@ -222,33 +222,39 @@ class ExecutionQueries:
                 t.duration_ms,
                 t.source,
                 t.verification_ids,
-                jsonb_build_object(
-                    'id', at.id,
-                    'agent_trace_id', at.id,
-                    'agent_name', at.agent_name,
-                    'trace_id', at.trace_id,
-                    'message_history', at.message_history,
-                    'tools', at.tools,
-                    'model', at.model,
-                    'langgraph_trace', at.langgraph_trace,
-                    'created_at', at.created_at
-                ) as agent_trace,
+                COALESCE(
+                    (
+                        SELECT jsonb_agg(
+                            jsonb_build_object(
+                                'id', at_inner.id,
+                                'agent_trace_id', at_inner.id,
+                                'agent_name', at_inner.agent_name,
+                                'trace_id', at_inner.trace_id,
+                                'message_history', at_inner.message_history,
+                                'tools', at_inner.tools,
+                                'model', at_inner.model,
+                                'langgraph_trace', at_inner.langgraph_trace,
+                                'created_at', at_inner.created_at
+                            )
+                        )
+                        FROM agent_traces at_inner
+                        WHERE at_inner.id = ANY(t.agent_trace_ids)
+                    ),
+                    '[]'::jsonb
+                ) as agent_traces,
                 ROUND(AVG(vr.score)::numeric, 2) as avg_verification_score,
                 COUNT(vr.verification_id) as verification_count,
                 ROUND(MIN(vr.score)::numeric, 2) as min_verification_score,
                 ROUND(MAX(vr.score)::numeric, 2) as max_verification_score
             FROM executions t
-            LEFT JOIN agent_traces at ON t.agent_trace_id = at.id
             LEFT JOIN verification_results vr ON t.id = vr.trace_id
                 AND vr.score >= 0 AND vr.score <= 10
             WHERE """
             + " AND ".join(where_clauses)
             + """
-            GROUP BY t.id, t.trace_type, t.task_id, t.benchmark_run_id, t.agent_trace_id,
+            GROUP BY t.id, t.trace_type, t.task_id, t.benchmark_run_id, t.agent_trace_ids,
                      t.code_execution_environment, t.output_files, t.metadata, t.execution_context,
-                     t.started_at, t.ended_at, t.duration_ms, t.source, t.verification_ids,
-                     at.id, at.agent_name, at.trace_id, at.message_history, at.tools, at.model,
-                     at.langgraph_trace, at.created_at
+                     t.started_at, t.ended_at, t.duration_ms, t.source, t.verification_ids
             LIMIT 1
         """
         )
@@ -315,30 +321,32 @@ class ExecutionQueries:
         """Create a new execution with optional verifications.
 
         Args:
-            execution: BenchmarkExecution or UserExecution model instance (agent_trace is optional)
+            execution: BenchmarkExecution or UserExecution model instance (agent_traces is optional)
             verifications: Optional list of VerificationResult model instances to create atomically
 
         Returns:
             CreatedExecution with database-generated ID and key fields
 
         Example:
-            # Create execution without agent_trace or verifications
+            # Create execution without agent_traces or verifications
             execution = BenchmarkExecution(
                 benchmark_run_id="benchmark_20250101_120000_abc12345",
                 task_id="Task_1"
             )
             result = ocean.executions.create(execution)
 
-            # Create execution with agent_trace
+            # Create execution with agent_traces
             execution = BenchmarkExecution(
                 benchmark_run_id="benchmark_20250101_120000_abc12345",
                 task_id="Task_1",
-                agent_trace=AgentTrace(
-                    agent_name="longcut",
-                    trace_id="trace_123",
-                    message_history=[],
-                    model="gpt-4"
-                )
+                agent_traces=[
+                    AgentTrace(
+                        agent_name="longcut",
+                        trace_id="trace_123",
+                        message_history=[],
+                        model="gpt-4"
+                    )
+                ]
             )
             result = ocean.executions.create(execution)
 
@@ -366,15 +374,15 @@ class ExecutionQueries:
             trace_type = "user"  # Manual user interaction
             source = "user"
 
-        # Extract agent_trace as a model (will be inserted by helper function if provided)
-        agent_trace = execution.agent_trace
+        # Extract agent_traces (will be inserted by helper function if provided)
+        agent_traces = execution.agent_traces if execution.agent_traces else []
 
         # Prepare data for insertion by converting the execution model to a dictionary
         # exclude_unset=True means only fields that were explicitly set are included
         data = execution.model_dump(exclude_unset=True)
 
-        # Remove agent_trace from data since it will be inserted separately
-        data.pop("agent_trace", None)
+        # Remove agent_traces from data since they will be inserted separately
+        data.pop("agent_traces", None)
 
         data["trace_type"] = trace_type  # Add required database fields
         data["source"] = source
@@ -407,26 +415,32 @@ class ExecutionQueries:
 
         # Always use a transaction for consistency
         with self.db.transaction():
-            # Insert agent_trace if provided and get its ID and trace_id
-            if agent_trace is not None:
-                agent_trace_id, trace_id = agent_trace_operations.insert_agent_trace(
-                    self.db, agent_trace
-                )
-                data["agent_trace_id"] = agent_trace_id
+            # Insert agent_traces if provided and get their IDs
+            agent_trace_ids = []
+            trace_id = None
+            if agent_traces:
+                for trace in agent_traces:
+                    trace_id_single, trace_id_str = (
+                        agent_trace_operations.insert_agent_trace(self.db, trace)
+                    )
+                    agent_trace_ids.append(trace_id_single)
+                    # Keep the first trace_id for backwards compatibility
+                    if trace_id is None:
+                        trace_id = trace_id_str
+                data["agent_trace_ids"] = agent_trace_ids
             else:
-                data["agent_trace_id"] = None
-                trace_id = None
+                data["agent_trace_ids"] = None
 
             # Insert execution into executions table
             query = """
                 INSERT INTO executions (
                     trace_type, source, benchmark_run_id, task_id,
-                    agent_trace_id, code_execution_environment, initial_files, output_files, metadata, execution_context,
+                    agent_trace_ids, code_execution_environment, initial_files, output_files, metadata, execution_context,
                     started_at, ended_at, duration_ms
                 )
                 VALUES (
                     %(trace_type)s, %(source)s, %(benchmark_run_id)s, %(task_id)s,
-                    %(agent_trace_id)s, %(code_execution_environment)s, %(initial_files)s, %(output_files)s, %(metadata)s, %(execution_context)s,
+                    %(agent_trace_ids)s::UUID[], %(code_execution_environment)s, %(initial_files)s, %(output_files)s, %(metadata)s, %(execution_context)s,
                     %(started_at)s, %(ended_at)s, %(duration_ms)s
                 )
                 RETURNING *
@@ -439,7 +453,7 @@ class ExecutionQueries:
             created_execution = CreatedExecution(
                 id=result[0]["id"],
                 trace_id=trace_id,
-                agent_trace_id=data.get("agent_trace_id"),
+                agent_trace_ids=agent_trace_ids if agent_trace_ids else None,
                 benchmark_run_id=getattr(execution, "benchmark_run_id", None),
                 task_id=getattr(execution, "task_id", None),
             )
@@ -474,8 +488,12 @@ class ExecutionQueries:
         output_files: Optional[List[str]] = None,
         metadata: Optional[Dict[str, Any]] = None,
         execution_context: Optional[Dict[str, Any]] = None,
-        agent_trace_id: Optional[str] = None,
-        agent_trace: Optional[Any] = None,  # AgentTrace model instance
+        agent_trace_ids: Optional[
+            List[str]
+        ] = None,  # List of agent trace UUIDs to set (replaces array)
+        agent_traces: Optional[
+            List[Any]
+        ] = None,  # List of AgentTrace instances (creates and replaces array)
         started_at: Optional[datetime] = None,
         ended_at: Optional[datetime] = None,
         duration_ms: Optional[int] = None,
@@ -484,13 +502,13 @@ class ExecutionQueries:
         """Update an execution by execution ID with optional verifications update.
 
         Args:
-            execution_id: The execution ID (database UUID from traces.id)
+            execution_id: The execution ID (database UUID from executions.id)
             code_execution_environment: Update execution environment (e.g., "excel", "spreadjs")
             output_files: Update output files list
             metadata: Update metadata (JSONB field)
             execution_context: Update execution context (JSONB field)
-            agent_trace_id: Update agent trace ID reference (use this if you have an existing agent_trace_id)
-            agent_trace: Update with a new AgentTrace model instance (creates new agent trace and updates reference)
+            agent_trace_ids: Replace the entire agent_trace_ids array with this list of UUIDs
+            agent_traces: List of AgentTrace instances - creates new traces and replaces the array
             started_at: Update start timestamp
             ended_at: Update end timestamp
             duration_ms: Update duration in milliseconds
@@ -532,61 +550,41 @@ class ExecutionQueries:
                 ]
             )
 
-            # Update with new agent trace
+            # Update with new agent traces
             updated = ocean.executions.update(
                 "abc-123-uuid",
-                agent_trace=AgentTrace(
-                    agent_name="updated_agent",
-                    trace_id="trace_456",
-                    message_history=[],
-                    model="gpt-4o"
-                )
+                agent_traces=[
+                    AgentTrace(
+                        agent_name="shortcut",
+                        trace_id="trace_456",
+                        message_history=[],
+                        model="gpt-4o"
+                    ),
+                    AgentTrace(
+                        agent_name="verifier",
+                        trace_id="trace_789",
+                        message_history=[],
+                        model="gpt-4o"
+                    )
+                ]
             )
         """
         # Build UPDATE query dynamically based on provided parameters
         update_fields = []
         params = {"execution_id": execution_id}
 
-        # Handle agent_trace update if provided (creates new agent trace record)
-        new_agent_trace_id = None
-        if agent_trace is not None:
-            # Convert agent_trace model to dict
-            agent_trace_data = agent_trace.model_dump(exclude_unset=True)
+        # Handle agent traces updates
+        new_agent_trace_ids_list = []
 
-            # Convert JSONB fields to JSON strings
-            if isinstance(agent_trace_data.get("message_history"), list):
-                agent_trace_data["message_history"] = json.dumps(
-                    agent_trace_data["message_history"]
+        # Option 1: agent_traces provided (list of AgentTrace instances) - creates and replaces entire array
+        if agent_traces is not None:
+            for trace in agent_traces:
+                trace_id_single, _ = agent_trace_operations.insert_agent_trace(
+                    self.db, trace
                 )
-            if isinstance(agent_trace_data.get("tools"), dict):
-                agent_trace_data["tools"] = json.dumps(agent_trace_data["tools"])
-            if agent_trace_data.get("langgraph_trace") and not isinstance(
-                agent_trace_data["langgraph_trace"], str
-            ):
-                agent_trace_data["langgraph_trace"] = json.dumps(
-                    agent_trace_data["langgraph_trace"]
-                )
-
-            # Handle optional fields
-            for field in ["tools", "langgraph_trace"]:
-                if field not in agent_trace_data:
-                    agent_trace_data[field] = None
-
-            # Insert new agent trace and get its ID
-            agent_trace_query = """
-                INSERT INTO agent_traces (
-                    agent_name, trace_id, message_history, tools, model, langgraph_trace
-                )
-                VALUES (
-                    %(agent_name)s, %(trace_id)s, %(message_history)s, %(tools)s, %(model)s, %(langgraph_trace)s
-                )
-                RETURNING id
-            """
-            agent_trace_result = self.db.execute(agent_trace_query, agent_trace_data)
-            if agent_trace_result and len(agent_trace_result) > 0:
-                new_agent_trace_id = agent_trace_result[0]["id"]
-                # Use this new agent_trace_id for the update
-                agent_trace_id = new_agent_trace_id
+                new_agent_trace_ids_list.append(trace_id_single)
+            # Replace the entire array
+            agent_trace_ids = new_agent_trace_ids_list
 
         # Check which fields were provided and add them to the update
         if code_execution_environment is not None:
@@ -615,9 +613,10 @@ class ExecutionQueries:
                 else execution_context
             )
 
-        if agent_trace_id is not None:
-            update_fields.append("agent_trace_id = %(agent_trace_id)s")
-            params["agent_trace_id"] = agent_trace_id
+        # Handle agent_trace_ids update (replaces entire array)
+        if agent_trace_ids is not None:
+            update_fields.append("agent_trace_ids = %(agent_trace_ids)s::UUID[]")
+            params["agent_trace_ids"] = agent_trace_ids
 
         if started_at is not None:
             update_fields.append("started_at = %(started_at)s")
@@ -635,8 +634,8 @@ class ExecutionQueries:
         if not update_fields and verifications is None:
             return None
 
-        # If verifications are provided or agent_trace was created, use a transaction for atomic operation
-        if verifications is not None or new_agent_trace_id is not None:
+        # If verifications are provided or agent_traces were created, use a transaction for atomic operation
+        if verifications is not None or new_agent_trace_ids_list:
             with self.db.transaction():
                 # Update execution fields if any
                 if update_fields:

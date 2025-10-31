@@ -59,10 +59,10 @@ Example Usage:
     ocean db verifications --filter "vr.score > 8" --format csv > verifications.csv
 
 16. Execute raw SQL queries (supports any PostgreSQL syntax including JSONB):
-    ocean db raw "SELECT t.id, at.langgraph_trace->'runs'->0->'metadata'->>'client_id' as client_id FROM executions t JOIN agent_traces at ON t.agent_trace_id = at.id WHERE t.code_execution_environment = 'excel' LIMIT 5"
+    ocean db raw "SELECT t.id, at.langgraph_trace->'runs'->0->'metadata'->>'client_id' as client_id FROM executions t, unnest(t.agent_trace_ids) AS trace_id JOIN agent_traces at ON at.id = trace_id WHERE t.code_execution_environment = 'excel' LIMIT 5"
     
 17. Complex JSONB queries:
-    ocean db raw "SELECT t.*, at.langgraph_trace->'metadata' as metadata FROM executions t JOIN agent_traces at ON t.agent_trace_id = at.id WHERE at.langgraph_trace @> '{\"source\": \"langsmith\"}' LIMIT 10"
+    ocean db raw "SELECT t.*, at.langgraph_trace->'metadata' as metadata FROM executions t, unnest(t.agent_trace_ids) AS trace_id JOIN agent_traces at ON at.id = trace_id WHERE at.langgraph_trace @> '{\"source\": \"langsmith\"}' LIMIT 10"
 
 18. Export raw query results to JSON:
     ocean db raw "SELECT * FROM executions WHERE source = 'user' LIMIT 100" --format json > user_traces.json

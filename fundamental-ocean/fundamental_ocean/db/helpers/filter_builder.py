@@ -66,11 +66,15 @@ def build_filters(
         params.append(task_id)
 
     if agent_name:
-        where_clauses.append("at.agent_name = %s")
+        where_clauses.append(
+            "EXISTS (SELECT 1 FROM agent_traces at_filter WHERE at_filter.id = ANY(t.agent_trace_ids) AND at_filter.agent_name = %s)"
+        )
         params.append(agent_name)
 
     if model:
-        where_clauses.append("at.model = %s")
+        where_clauses.append(
+            "EXISTS (SELECT 1 FROM agent_traces at_filter WHERE at_filter.id = ANY(t.agent_trace_ids) AND at_filter.model = %s)"
+        )
         params.append(model)
 
     if code_execution_environment:

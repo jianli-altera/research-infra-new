@@ -28,7 +28,12 @@ class TestAgentTraceJSONFields:
     ):
         """Test that message_history (list of dicts) is properly stored and retrieved."""
         # Create execution with complex message_history using LangChain format
-        from langchain_core.messages import SystemMessage, HumanMessage, AIMessage, ToolMessage
+        from langchain_core.messages import (
+            AIMessage,
+            HumanMessage,
+            SystemMessage,
+            ToolMessage,
+        )
 
         complex_messages = [
             SystemMessage(content="You are a helpful assistant"),
@@ -43,12 +48,14 @@ class TestAgentTraceJSONFields:
             ToolMessage(content="Execution successful", tool_call_id="call_123"),
         ]
 
-        test_execution_data["agent_trace"] = AgentTrace(
-            agent_name="test_agent",
-            trace_id=f"trace_{unique_id}",
-            message_history=complex_messages,
-            model="gpt-4",
-        )
+        test_execution_data["agent_traces"] = [
+            AgentTrace(
+                agent_name="test_agent",
+                trace_id=f"trace_{unique_id}",
+                message_history=complex_messages,
+                model="gpt-4",
+            )
+        ]
 
         execution = BenchmarkExecution(**test_execution_data)
         result = ocean.executions.create(execution)
@@ -57,24 +64,26 @@ class TestAgentTraceJSONFields:
         # Retrieve and verify
         fetched = ocean.executions.get(created_id)
         assert fetched is not None
-        assert fetched.agent_trace is not None
-        assert fetched.agent_trace.message_history is not None
-        assert isinstance(fetched.agent_trace.message_history, list)
-        assert len(fetched.agent_trace.message_history) == 4
+        assert fetched.agent_traces is not None
+        assert fetched.agent_traces[0].message_history is not None
+        assert isinstance(fetched.agent_traces[0].message_history, list)
+        assert len(fetched.agent_traces[0].message_history) == 4
 
         # Verify structure is preserved
         # LangChain messages use .type instead of .role
-        assert fetched.agent_trace.message_history[0].type == "system"
+        assert fetched.agent_traces[0].message_history[0].type == "system"
         # Metadata is stored in additional_kwargs
         assert (
-            fetched.agent_trace.message_history[1].additional_kwargs["metadata"]["timestamp"]
+            fetched.agent_traces[0]
+            .message_history[1]
+            .additional_kwargs["metadata"]["timestamp"]
             == "2025-01-01T00:00:00Z"
         )
         # Tool calls are dicts, not objects - use dict access
         assert (
-            fetched.agent_trace.message_history[2].tool_calls[0]["id"] == "call_123"
+            fetched.agent_traces[0].message_history[2].tool_calls[0]["id"] == "call_123"
         )
-        assert fetched.agent_trace.message_history[3].tool_call_id == "call_123"
+        assert fetched.agent_traces[0].message_history[3].tool_call_id == "call_123"
 
     def test_tools_dict_serialization(
         self, ocean, test_execution_data, unique_id, cleanup_execution
@@ -107,13 +116,15 @@ class TestAgentTraceJSONFields:
             },
         ]
 
-        test_execution_data["agent_trace"] = AgentTrace(
-            agent_name="test_agent",
-            trace_id=f"trace_{unique_id}",
-            message_history=[],
-            model="gpt-4",
-            tools=tools_list,
-        )
+        test_execution_data["agent_traces"] = [
+            AgentTrace(
+                agent_name="test_agent",
+                trace_id=f"trace_{unique_id}",
+                message_history=[],
+                model="gpt-4",
+                tools=tools_list,
+            )
+        ]
 
         execution = BenchmarkExecution(**test_execution_data)
         result = ocean.executions.create(execution)
@@ -122,18 +133,18 @@ class TestAgentTraceJSONFields:
         # Retrieve and verify
         fetched = ocean.executions.get(created_id)
         assert fetched is not None
-        assert fetched.agent_trace is not None
-        assert fetched.agent_trace.tools is not None
-        assert isinstance(fetched.agent_trace.tools, list)
-        assert len(fetched.agent_trace.tools) == 2
+        assert fetched.agent_traces is not None
+        assert fetched.agent_traces[0].tools is not None
+        assert isinstance(fetched.agent_traces[0].tools, list)
+        assert len(fetched.agent_traces[0].tools) == 2
 
         # Find tools by name
-        tool_names = [tool["name"] for tool in fetched.agent_trace.tools]
+        tool_names = [tool["name"] for tool in fetched.agent_traces[0].tools]
         assert "read_file" in tool_names
         assert "write_file" in tool_names
 
         read_file_tool = next(
-            t for t in fetched.agent_trace.tools if t["name"] == "read_file"
+            t for t in fetched.agent_traces[0].tools if t["name"] == "read_file"
         )
         assert read_file_tool["name"] == "read_file"
         assert (
@@ -162,13 +173,15 @@ class TestAgentTraceJSONFields:
             "config": {"temperature": 0.7, "max_tokens": 1000},
         }
 
-        test_execution_data["agent_trace"] = AgentTrace(
-            agent_name="test_agent",
-            trace_id=f"trace_{unique_id}",
-            message_history=[],
-            model="gpt-4",
-            langgraph_trace=langgraph_data,
-        )
+        test_execution_data["agent_traces"] = [
+            AgentTrace(
+                agent_name="test_agent",
+                trace_id=f"trace_{unique_id}",
+                message_history=[],
+                model="gpt-4",
+                langgraph_trace=langgraph_data,
+            )
+        ]
 
         execution = BenchmarkExecution(**test_execution_data)
         result = ocean.executions.create(execution)
@@ -177,17 +190,17 @@ class TestAgentTraceJSONFields:
         # Retrieve and verify
         fetched = ocean.executions.get(created_id)
         assert fetched is not None
-        assert fetched.agent_trace is not None
-        assert fetched.agent_trace.langgraph_trace is not None
-        assert isinstance(fetched.agent_trace.langgraph_trace, dict)
-        assert "runs" in fetched.agent_trace.langgraph_trace
-        assert len(fetched.agent_trace.langgraph_trace["runs"]) == 1
+        assert fetched.agent_traces is not None
+        assert fetched.agent_traces[0].langgraph_trace is not None
+        assert isinstance(fetched.agent_traces[0].langgraph_trace, dict)
+        assert "runs" in fetched.agent_traces[0].langgraph_trace
+        assert len(fetched.agent_traces[0].langgraph_trace["runs"]) == 1
         assert (
-            fetched.agent_trace.langgraph_trace["runs"][0]["metadata"]["client_id"]
+            fetched.agent_traces[0].langgraph_trace["runs"][0]["metadata"]["client_id"]
             == f"client_{unique_id}"
         )
-        assert len(fetched.agent_trace.langgraph_trace["runs"][0]["steps"]) == 2
-        assert fetched.agent_trace.langgraph_trace["config"]["temperature"] == 0.7
+        assert len(fetched.agent_traces[0].langgraph_trace["runs"][0]["steps"]) == 2
+        assert fetched.agent_traces[0].langgraph_trace["config"]["temperature"] == 0.7
 
 
 class TestTraceJSONFields:
@@ -274,13 +287,15 @@ class TestEdgeCases:
         self, ocean, test_execution_data, unique_id, cleanup_execution
     ):
         """Test that empty lists and dicts are handled correctly."""
-        test_execution_data["agent_trace"] = AgentTrace(
-            agent_name="test_agent",
-            trace_id=f"trace_{unique_id}",
-            message_history=[],  # Empty list
-            model="gpt-4",
-            tools=[],  # Empty list
-        )
+        test_execution_data["agent_traces"] = [
+            AgentTrace(
+                agent_name="test_agent",
+                trace_id=f"trace_{unique_id}",
+                message_history=[],  # Empty list
+                model="gpt-4",
+                tools=[],  # Empty list
+            )
+        ]
         test_execution_data["metadata"] = {}  # Empty dict
 
         execution = BenchmarkExecution(**test_execution_data)
@@ -290,15 +305,15 @@ class TestEdgeCases:
         # Retrieve and verify
         fetched = ocean.executions.get(created_id)
         assert fetched is not None
-        assert fetched.agent_trace.message_history == []
-        assert fetched.agent_trace.tools == []
+        assert fetched.agent_traces[0].message_history == []
+        assert fetched.agent_traces[0].tools == []
         assert fetched.metadata == {}
 
     def test_unicode_and_special_chars(
         self, ocean, test_execution_data, unique_id, cleanup_execution
     ):
         """Test that unicode and special characters are handled correctly."""
-        from langchain_core.messages import HumanMessage, AIMessage
+        from langchain_core.messages import AIMessage, HumanMessage
 
         special_messages = [
             HumanMessage(content="Hello 世界 🌍"),
@@ -309,12 +324,14 @@ class TestEdgeCases:
             ),
         ]
 
-        test_execution_data["agent_trace"] = AgentTrace(
-            agent_name="test_agent",
-            trace_id=f"trace_{unique_id}",
-            message_history=special_messages,
-            model="gpt-4",
-        )
+        test_execution_data["agent_traces"] = [
+            AgentTrace(
+                agent_name="test_agent",
+                trace_id=f"trace_{unique_id}",
+                message_history=special_messages,
+                model="gpt-4",
+            )
+        ]
 
         test_execution_data["metadata"] = {
             "emoji": "🎉🚀💻",
@@ -328,9 +345,9 @@ class TestEdgeCases:
         # Retrieve and verify
         fetched = ocean.executions.get(created_id)
         assert fetched is not None
-        assert fetched.agent_trace.message_history[0].content == "Hello 世界 🌍"
+        assert fetched.agent_traces[0].message_history[0].content == "Hello 世界 🌍"
         assert (
-            fetched.agent_trace.message_history[1].content
+            fetched.agent_traces[0].message_history[1].content
             == "Привет мир! 你好世界! مرحبا بالعالم"
         )
         assert fetched.metadata["emoji"] == "🎉🚀💻"
@@ -341,13 +358,15 @@ class TestEdgeCases:
     ):
         """Test that None/NULL and empty collections are distinguished correctly."""
         # Test with None for optional fields
-        test_execution_data["agent_trace"] = AgentTrace(
-            agent_name="test_agent",
-            trace_id=f"trace_{unique_id}",
-            message_history=[],
-            model="gpt-4",
-            # tools and langgraph_trace not set (will be None)
-        )
+        test_execution_data["agent_traces"] = [
+            AgentTrace(
+                agent_name="test_agent",
+                trace_id=f"trace_{unique_id}",
+                message_history=[],
+                model="gpt-4",
+                # tools and langgraph_trace not set (will be None)
+            )
+        ]
         # Don't set metadata or execution_context
 
         execution = BenchmarkExecution(**test_execution_data)
@@ -357,7 +376,7 @@ class TestEdgeCases:
         # Retrieve and verify
         fetched = ocean.executions.get(created_id)
         assert fetched is not None
-        assert fetched.agent_trace.message_history == []  # Empty list was set
+        assert fetched.agent_traces[0].message_history == []  # Empty list was set
         # tools may be None or not set, depending on model
         # metadata may be None or not set
         # This is expected behavior - optional fields can be None
@@ -435,9 +454,9 @@ class TestVerificationFields:
 
         # Assert all types are correct
         assert types_found.get("agent") == "agent", "Agent type not preserved"
-        assert (
-            types_found.get("programmatic") == "programmatic"
-        ), "Programmatic type not preserved"
+        assert types_found.get("programmatic") == "programmatic", (
+            "Programmatic type not preserved"
+        )
         assert types_found.get("human") == "human", "Human type not preserved"
         assert types_found.get("null") is None, "NULL type should remain None"
 
@@ -449,8 +468,14 @@ class TestComplexRealWorldScenarios:
         self, ocean, test_execution_data, unique_id, cleanup_execution
     ):
         """Test a realistic full agent conversation with all fields populated."""
-        from langchain_core.messages import SystemMessage, HumanMessage, AIMessage, ToolMessage
         import json
+
+        from langchain_core.messages import (
+            AIMessage,
+            HumanMessage,
+            SystemMessage,
+            ToolMessage,
+        )
 
         # Simulate a realistic agent trace from a coding session
         message_history = [
@@ -461,7 +486,9 @@ class TestComplexRealWorldScenarios:
                 tool_calls=[
                     {
                         "name": "write_file",
-                        "args": json.loads('{"file_path": "fib.py", "contents": "def fib(n):\\n    if n <= 1:\\n        return n\\n    return fib(n-1) + fib(n-2)"}'),
+                        "args": json.loads(
+                            '{"file_path": "fib.py", "contents": "def fib(n):\\n    if n <= 1:\\n        return n\\n    return fib(n-1) + fib(n-2)"}'
+                        ),
                         "id": "call_abc123",
                     }
                 ],
@@ -490,14 +517,16 @@ class TestComplexRealWorldScenarios:
             ]
         }
 
-        test_execution_data["agent_trace"] = AgentTrace(
-            agent_name="coding_agent",
-            trace_id=f"trace_{unique_id}",
-            message_history=message_history,
-            model="gpt-4",
-            tools=tools,
-            langgraph_trace=langgraph_trace,
-        )
+        test_execution_data["agent_traces"] = [
+            AgentTrace(
+                agent_name="coding_agent",
+                trace_id=f"trace_{unique_id}",
+                message_history=message_history,
+                model="gpt-4",
+                tools=tools,
+                langgraph_trace=langgraph_trace,
+            )
+        ]
 
         test_execution_data["metadata"] = {
             "session_id": f"session_{unique_id}",
@@ -519,16 +548,18 @@ class TestComplexRealWorldScenarios:
         assert fetched is not None
 
         # Verify agent_trace
-        assert fetched.agent_trace.agent_name == "coding_agent"
-        assert len(fetched.agent_trace.message_history) == 5
+        assert fetched.agent_traces[0].agent_name == "coding_agent"
+        assert len(fetched.agent_traces[0].message_history) == 5
         # Tool calls are dicts in LangChain - use dict access
         assert (
-            fetched.agent_trace.message_history[2].tool_calls[0]["name"]
+            fetched.agent_traces[0].message_history[2].tool_calls[0]["name"]
             == "write_file"
         )
-        tool_names = [tool["name"] for tool in fetched.agent_trace.tools]
+        tool_names = [tool["name"] for tool in fetched.agent_traces[0].tools]
         assert "read_file" in tool_names
-        assert fetched.agent_trace.langgraph_trace["runs"][0]["status"] == "completed"
+        assert (
+            fetched.agent_traces[0].langgraph_trace["runs"][0]["status"] == "completed"
+        )
 
         # Verify metadata
         assert fetched.metadata["session_id"] == f"session_{unique_id}"

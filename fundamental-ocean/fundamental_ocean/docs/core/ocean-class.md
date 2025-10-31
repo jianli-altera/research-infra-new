@@ -129,7 +129,7 @@ with Ocean() as ocean:
 
     for exec in executions:
         print(f"Task: {exec.task_id}")
-        print(f"Model: {exec.agent_trace.model}")
+        print(f"Model: {exec.agent_traces[0].model}")
         print(f"Score: {exec.avg_verification_score:.2f}")
 ```
 

@@ -24,7 +24,7 @@ def build_full_executions_query(
             t.trace_type,
             t.task_id,
             t.benchmark_run_id,
-            t.agent_trace_id,
+            t.agent_trace_ids,
             t.code_execution_environment,
             t.output_files,
             t.metadata,
@@ -34,36 +34,42 @@ def build_full_executions_query(
             t.duration_ms,
             t.source,
             t.verification_ids,
-            -- Full agent trace content
-            jsonb_build_object(
-                'id', at.id,
-                'agent_trace_id', at.id,
-                'agent_name', at.agent_name,
-                'trace_id', at.trace_id,
-                'message_history', at.message_history,
-                'tools', at.tools,
-                'model', at.model,
-                'langgraph_trace', at.langgraph_trace,
-                'created_at', at.created_at
-            ) as agent_trace,
+            -- Array of agent trace objects (aggregated from all linked agent traces)
+            COALESCE(
+                (
+                    SELECT jsonb_agg(
+                        jsonb_build_object(
+                            'id', at_inner.id,
+                            'agent_trace_id', at_inner.id,
+                            'agent_name', at_inner.agent_name,
+                            'trace_id', at_inner.trace_id,
+                            'message_history', at_inner.message_history,
+                            'tools', at_inner.tools,
+                            'model', at_inner.model,
+                            'langgraph_trace', at_inner.langgraph_trace,
+                            'created_at', at_inner.created_at
+                        )
+                    )
+                    FROM agent_traces at_inner
+                    WHERE at_inner.id = ANY(t.agent_trace_ids)
+                ),
+                '[]'::jsonb
+            ) as agent_traces,
             -- Aggregate verification scores (filtering out invalid scores)
             ROUND(AVG(vr.score)::numeric, 2) as avg_verification_score,
             COUNT(vr.verification_id) as verification_count,
             ROUND(MIN(vr.score)::numeric, 2) as min_verification_score,
             ROUND(MAX(vr.score)::numeric, 2) as max_verification_score
         FROM executions t
-        LEFT JOIN agent_traces at ON t.agent_trace_id = at.id
         LEFT JOIN verification_results vr ON t.id = vr.trace_id
             AND vr.score >= 0 AND vr.score <= 10
         """
     if where_clauses:
         query += " WHERE " + " AND ".join(where_clauses)
     query += """
-        GROUP BY t.id, t.trace_type, t.task_id, t.benchmark_run_id, t.agent_trace_id,
+        GROUP BY t.id, t.trace_type, t.task_id, t.benchmark_run_id, t.agent_trace_ids,
                  t.code_execution_environment, t.output_files, t.metadata, t.execution_context,
-                 t.started_at, t.ended_at, t.duration_ms, t.source, t.verification_ids,
-                 at.id, at.agent_name, at.trace_id, at.message_history, at.tools, at.model,
-                 at.langgraph_trace, at.created_at
+                 t.started_at, t.ended_at, t.duration_ms, t.source, t.verification_ids
         """
     if having_clauses:
         query += " HAVING " + " AND ".join(having_clauses)
@@ -103,7 +109,7 @@ def build_select_query(
 
     # Determine which joins are needed based on requested fields
     needs_agent_traces = any(
-        field in include_fields for field in ["agent_trace", "agent_name", "model"]
+        field in include_fields for field in ["agent_traces", "agent_name", "model"]
     )
     needs_verification_results = any(
         field in include_fields
@@ -132,8 +138,8 @@ def build_select_query(
             select_parts.append("t.task_id")
         elif field == "benchmark_run_id":
             select_parts.append("t.benchmark_run_id")
-        elif field == "agent_trace_id":
-            select_parts.append("t.agent_trace_id")
+        elif field == "agent_trace_ids":
+            select_parts.append("t.agent_trace_ids")
         elif field == "code_execution_environment":
             select_parts.append("t.code_execution_environment")
         elif field == "started_at":
@@ -152,21 +158,27 @@ def build_select_query(
             select_parts.append("t.metadata")
         elif field == "execution_context":
             select_parts.append("t.execution_context")
-        elif field == "agent_trace":
-            select_parts.append("""jsonb_build_object(
-                'agent_trace_id', at.id,
-                'agent_name', at.agent_name,
-                'trace_id', at.trace_id,
-                'message_history', at.message_history,
-                'tools', at.tools,
-                'model', at.model,
-                'langgraph_trace', at.langgraph_trace,
-                'created_at', at.created_at
-            ) as agent_trace""")
-        elif field == "agent_name":
-            select_parts.append("at.agent_name")
-        elif field == "model":
-            select_parts.append("at.model")
+        elif field == "agent_traces":
+            select_parts.append("""COALESCE(
+                (
+                    SELECT jsonb_agg(
+                        jsonb_build_object(
+                            'id', at_inner.id,
+                            'agent_trace_id', at_inner.id,
+                            'agent_name', at_inner.agent_name,
+                            'trace_id', at_inner.trace_id,
+                            'message_history', at_inner.message_history,
+                            'tools', at_inner.tools,
+                            'model', at_inner.model,
+                            'langgraph_trace', at_inner.langgraph_trace,
+                            'created_at', at_inner.created_at
+                        )
+                    )
+                    FROM agent_traces at_inner
+                    WHERE at_inner.id = ANY(t.agent_trace_ids)
+                ),
+                '[]'::jsonb
+            ) as agent_traces""")
         elif field == "avg_verification_score":
             select_parts.append(
                 "ROUND(AVG(vr.score)::numeric, 2) as avg_verification_score"
@@ -184,9 +196,7 @@ def build_select_query(
 
     query = "SELECT\n    " + ",\n    ".join(select_parts) + "\nFROM executions t"
 
-    # Add joins only if needed
-    if needs_agent_traces:
-        query += "\nLEFT JOIN agent_traces at ON t.agent_trace_id = at.id"
+    # No explicit JOIN needed for agent_traces anymore - using subqueries
 
     if needs_verification_results:
         query += "\nLEFT JOIN verification_results vr ON t.id = vr.trace_id"
@@ -202,7 +212,7 @@ def build_select_query(
             "t.trace_type",
             "t.task_id",
             "t.benchmark_run_id",
-            "t.agent_trace_id",
+            "t.agent_trace_ids",
             "t.code_execution_environment",
             "t.started_at",
             "t.ended_at",
@@ -213,20 +223,6 @@ def build_select_query(
             "t.metadata",
             "t.execution_context",
         ]
-
-        if needs_agent_traces:
-            group_by_parts.extend(
-                [
-                    "at.id",
-                    "at.agent_name",
-                    "at.trace_id",
-                    "at.message_history",
-                    "at.tools",
-                    "at.model",
-                    "at.langgraph_trace",
-                    "at.created_at",
-                ]
-            )
 
         query += f"\nGROUP BY {', '.join(group_by_parts)}"
 
@@ -267,7 +263,6 @@ def build_count_query(where_clauses: List[str], having_clauses: List[str]) -> st
     FROM (
         SELECT t.id
         FROM executions t
-        LEFT JOIN agent_traces at ON t.agent_trace_id = at.id
         LEFT JOIN verification_results vr ON t.id = vr.trace_id
     """
 

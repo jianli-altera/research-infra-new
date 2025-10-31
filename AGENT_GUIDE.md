@@ -567,7 +567,7 @@ with Ocean() as ocean:
     )
 
     for exec in executions:
-        print(f"{exec.task_id}: {exec.agent_trace.model}")
+        print(f"{exec.task_id}: {exec.agent_traces[0].model}")
 ```
 
 **See:**

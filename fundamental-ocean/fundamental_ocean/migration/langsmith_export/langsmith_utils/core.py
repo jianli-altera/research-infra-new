@@ -34,7 +34,7 @@ def fetch_traces_from_langsmith(
     local_save: bool = False,
     hours_window: int = 2,
     exact_match: bool = False,
-) -> tuple[Dict[str, List[Dict]], Dict[str, str]]:
+) -> tuple[Dict[str, List[Dict]], Dict[str, List[str]]]:
     """
     Fetch conversation traces from LangSmith and optionally save them.
 
@@ -65,7 +65,7 @@ def fetch_traces_from_langsmith(
         Tuple of:
         - Dictionary mapping trace_id to list of run dictionaries representing the
           conversation thread
-        - Dictionary mapping client_id to agent_trace_id for newly created traces
+        - Dictionary mapping client_id to list of agent_trace_ids (supports multiple traces per client_id)
           (only populated if save_to_db=True)
 
     Example:

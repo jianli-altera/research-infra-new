@@ -101,12 +101,14 @@ def test_execution_data(unique_id):
     return {
         "benchmark_run_id": f"benchmark_20250101_120000_{unique_id}",
         "task_id": f"Task_Test_{unique_id}",
-        "agent_trace": AgentTrace(
-            agent_name="test_agent",
-            trace_id=f"trace_{unique_id}",
-            message_history=[HumanMessage(content="Test message")],
-            model="gpt-4",
-        ),
+        "agent_traces": [
+            AgentTrace(
+                agent_name="test_agent",
+                trace_id=f"trace_{unique_id}",
+                message_history=[HumanMessage(content="Test message")],
+                model="gpt-4",
+            )
+        ],
     }
 
 

@@ -28,18 +28,22 @@ def create_entries_from_executions(
     entries = []
 
     for execution in results:
-        # Get agent trace ID from the typed model
-        if not execution.agent_trace or not execution.agent_trace.trace_id:
+        # Get agent trace ID from the typed model (use first trace if multiple exist)
+        if not execution.agent_traces or len(execution.agent_traces) == 0:
             continue
 
-        agent_trace_id = execution.agent_trace.trace_id
+        first_trace = execution.agent_traces[0]
+        if not first_trace.trace_id:
+            continue
+
+        agent_trace_id = first_trace.trace_id
         uri = f"db://traces/{agent_trace_id}"
 
         # Extract key metadata from typed model
         meta = {
             "agent_trace_id": agent_trace_id,  # The TEXT trace_id from agent_traces
-            "agent_name": execution.agent_trace.agent_name,
-            "model": execution.agent_trace.model,
+            "agent_name": first_trace.agent_name,
+            "model": first_trace.model,
             "code_execution_environment": execution.code_execution_environment,
             "duration_ms": execution.duration_ms,
             "source": execution.source,

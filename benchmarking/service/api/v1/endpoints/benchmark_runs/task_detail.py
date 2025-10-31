@@ -8,6 +8,7 @@ from fastapi.responses import JSONResponse
 from fundamental_ocean import Ocean
 
 from benchmarking.service.api.v1.models import TaskExecutionDetail
+
 from .csv_export import generate_task_execution_csv
 from .helpers import calculate_execution_statistics
 
@@ -21,7 +22,9 @@ async def get_benchmark_run_task(
     benchmark_run_id: str,
     task_id: str,
     format: Optional[str] = Query(None, description="Response format: json or csv"),
-    include_verifications: bool = Query(True, description="Include verification details"),
+    include_verifications: bool = Query(
+        True, description="Include verification details"
+    ),
     include_trace: bool = Query(False, description="Include agent trace (large)"),
 ):
     """
@@ -74,8 +77,16 @@ async def get_benchmark_run_task(
 
             # 4. Get task run configuration
             task_run = run.task_runs[task_id]
-            task_repeat_count = task_run.get("task_repeat_count", 0) if isinstance(task_run, dict) else 0
-            verifier_repeat_counts = task_run.get("verifier_repeat_counts_per_task_repeat", {}) if isinstance(task_run, dict) else {}
+            task_repeat_count = (
+                task_run.get("task_repeat_count", 0)
+                if isinstance(task_run, dict)
+                else 0
+            )
+            verifier_repeat_counts = (
+                task_run.get("verifier_repeat_counts_per_task_repeat", {})
+                if isinstance(task_run, dict)
+                else {}
+            )
 
             # 5. Fetch all executions for this task
             # Note: Executions may be stored as "Task_35_run_1", "Task_35_run_2", etc.
@@ -86,32 +97,27 @@ async def get_benchmark_run_task(
                 limit=1000,  # Reasonable limit for task repeats
             )
 
-            # 6. Filter out agent trace if not requested
+            # 6. Filter out agent traces if not requested
             if not include_trace:
                 for execution in executions:
-                    if hasattr(execution, 'agent_trace'):
-                        execution.agent_trace = None
+                    if hasattr(execution, "agent_traces"):
+                        execution.agent_traces = []
 
             # 7. Filter out verifications if not requested
             if not include_verifications:
                 for execution in executions:
-                    if hasattr(execution, 'verifications'):
+                    if hasattr(execution, "verifications"):
                         execution.verifications = []
 
             # 8. Calculate aggregated statistics
             stats = calculate_execution_statistics(
-                executions,
-                run,
-                run.status_by_execution_id
+                executions, run, run.status_by_execution_id
             )
 
             # Handle CSV format
             if format and format.lower() == "csv":
                 return generate_task_execution_csv(
-                    benchmark_run_id,
-                    task_id,
-                    executions,
-                    run.agent_commit_id
+                    benchmark_run_id, task_id, executions, run.agent_commit_id
                 )
 
             # 9. Build response model
@@ -124,7 +130,9 @@ async def get_benchmark_run_task(
                 task_repeat_count=task_repeat_count,
                 verifier_repeat_counts=verifier_repeat_counts,
                 executions=[
-                    execution.model_dump() if hasattr(execution, 'model_dump') else execution
+                    execution.model_dump()
+                    if hasattr(execution, "model_dump")
+                    else execution
                     for execution in executions
                 ],
                 execution_summary=stats["execution_summary"],

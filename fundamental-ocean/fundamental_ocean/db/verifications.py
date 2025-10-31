@@ -1,6 +1,6 @@
 """Verification queries (Layer 2) - Domain-specific query interface."""
 
-from typing import List, Dict, Any, Optional
+from typing import Any, Dict, List, Optional
 
 from fundamental_ocean.db.database import Database
 from fundamental_ocean.models import VerificationResultResponse
@@ -95,11 +95,10 @@ class VerificationQueries:
             vr.ended_at as verification_ended_at,
             vr.duration_ms as verification_duration_ms,
             t.code_execution_environment,
-            at.agent_name,
-            at.model
+            (SELECT at_inner.agent_name FROM agent_traces at_inner WHERE at_inner.id = ANY(t.agent_trace_ids) LIMIT 1) as agent_name,
+            (SELECT at_inner.model FROM agent_traces at_inner WHERE at_inner.id = ANY(t.agent_trace_ids) LIMIT 1) as model
         FROM verification_results vr
         JOIN executions t ON vr.trace_id = t.id
-        LEFT JOIN agent_traces at ON t.agent_trace_id = at.id
         """
 
         if where_clauses:
@@ -186,7 +185,6 @@ class VerificationQueries:
         SELECT COUNT(*) as count
         FROM verification_results vr
         JOIN executions t ON vr.trace_id = t.id
-        LEFT JOIN agent_traces at ON t.agent_trace_id = at.id
         """
 
         if where_clauses:

@@ -69,13 +69,14 @@ with Ocean() as ocean:
         SELECT
             t.id,
             t.task_id,
-            at.langgraph_trace->'metadata'->>'client_id' as client_id,
+            (SELECT at_inner.langgraph_trace->'metadata'->>'client_id' 
+             FROM agent_traces at_inner 
+             WHERE at_inner.id = ANY(t.agent_trace_ids) LIMIT 1) as client_id,
             AVG(vr.score) as avg_score
         FROM executions t
-        JOIN agent_traces at ON t.agent_trace_id = at.id
         LEFT JOIN verification_results vr ON t.id = vr.trace_id
         WHERE t.benchmark_run_id = %s
-        GROUP BY t.id, t.task_id, client_id
+        GROUP BY t.id, t.task_id
         HAVING AVG(vr.score) > %s
     """, params=("abc123", 8.0))
 
@@ -111,7 +112,7 @@ Query executions with common filters.
 - All fields from the base `BaseExecution` class
 - `agent_trace` (AgentTrace model)
 - For `BenchmarkExecutionResponse`: `verifications` (list of VerificationResultResponse models)
-- Type-safe attribute access: `execution.task_id`, `execution.agent_trace.model`
+- Type-safe attribute access: `execution.task_id`, `execution.agent_traces[0].model`
 - Pydantic features: validation, serialization with `.model_dump()`, `.model_dump_json()`
 
 **Example:**
@@ -126,7 +127,7 @@ executions = ocean.executions.query(
 # Access model attributes with type safety
 for execution in executions:
     print(f"Task: {execution.task_id}")
-    print(f"Agent: {execution.agent_trace.agent_name}")
+    print(f"Agent: {execution.agent_traces[0].agent_name}")
     if isinstance(execution, BenchmarkExecutionResponse):
         print(f"Verifications: {len(execution.verifications)}")
         for v in execution.verifications:
@@ -406,7 +407,7 @@ print(f"Found {len(executions)} executions")
 for exec in executions:
     # Type-safe attribute access
     print(f"Task {exec.task_id}")
-    print(f"Agent: {exec.agent_trace.agent_name} ({exec.agent_trace.model})")
+    print(f"Agent: {exec.agent_traces[0].agent_name} ({exec.agent_traces[0].model})")
 
     if isinstance(exec, BenchmarkExecutionResponse):
         avg_score = sum(v.score for v in exec.verifications if v.score) / len(exec.verifications)

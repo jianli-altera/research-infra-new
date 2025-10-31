@@ -119,7 +119,7 @@ def link_threads_to_executions(
     1. Parse threads into LinkingTask objects (client_id, benchmark, task, trial)
     2. Group tasks by (benchmark_run_id, task_id) for batching
     3. For each group, query executions once and build trial->execution map
-    4. Link each task by finding agent_trace_id and updating execution
+    4. Link each task by finding agent_trace_ids and updating execution
 
     Args:
         threads: Dictionary mapping trace_id to list of run dictionaries
@@ -175,7 +175,9 @@ def link_threads_to_executions(
                     continue
 
                 # Skip if already linked
-                if execution.agent_trace and execution.agent_trace.message_history:
+                if execution.agent_traces and all(
+                    trace.message_history for trace in execution.agent_traces
+                ):
                     linked_count += 1
                     print(
                         f"   ⏭️  Already linked: benchmark_run={task.benchmark_run_id}, "
@@ -184,17 +186,25 @@ def link_threads_to_executions(
                     )
                     continue
 
-                # Find agent_trace_id for this client_id
+                # Find agent_trace(s) for this client_id
                 results = find_agent_trace_by_client_id(task.client_id)
                 if not results:
                     print(f"   ⚠️  No agent trace for client_id: {task.client_id}")
                     failed_count += 1
                     continue
 
-                agent_trace_id, _ = results[0]
+                # Collect all agent trace IDs
+                agent_trace_ids = [trace_id for trace_id, _ in results if trace_id]
 
-                # Link execution to agent trace
-                ocean.executions.update(execution.id, agent_trace_id=agent_trace_id)
+                if not agent_trace_ids:
+                    print(
+                        f"   ⚠️  No valid agent trace IDs for client_id: {task.client_id}"
+                    )
+                    failed_count += 1
+                    continue
+
+                # Link execution to agent traces
+                ocean.executions.update(execution.id, agent_trace_ids=agent_trace_ids)
                 linked_count += 1
                 print(
                     f"   🔗 Linked: benchmark_run={task.benchmark_run_id}, "

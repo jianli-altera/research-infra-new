@@ -55,9 +55,9 @@ class TestBasicWriteOperations:
         assert fetched is not None, "Should fetch created execution"
         assert hasattr(fetched, "task_id"), "Should have task_id"
         assert hasattr(fetched, "benchmark_run_id"), "Should have benchmark_run_id"
-        assert hasattr(
-            fetched, "avg_verification_score"
-        ), "Should have avg_verification_score"
+        assert hasattr(fetched, "avg_verification_score"), (
+            "Should have avg_verification_score"
+        )
         assert hasattr(fetched, "verification_count"), "Should have verification_count"
         # Verify data matches what was created
         assert fetched.task_id == test_execution_data["task_id"]
@@ -135,16 +135,16 @@ class TestBasicWriteOperations:
         assert hasattr(result, "id"), "Result should have an ID"
         assert result.benchmark_run_id == execution_data["benchmark_run_id"]
         assert result.task_id == execution_data["task_id"]
-        assert (
-            result.trace_id is None
-        ), "trace_id should be None when no agent_trace provided"
+        assert result.trace_id is None, (
+            "trace_id should be None when no agent_trace provided"
+        )
 
         # Verify it can be fetched
         fetched = ocean.executions.get(result.id)
         assert fetched is not None, "Should fetch created execution"
-        assert (
-            fetched.agent_trace is None
-        ), "agent_trace should be None in fetched execution"
+        assert fetched.agent_traces is None or len(fetched.agent_traces) == 0, (
+            "agent_traces should be None or empty in fetched execution"
+        )
 
 
 class TestQueryIntegration:
