@@ -14,8 +14,8 @@ jobs:
     env:
       ENV: prod  # Explicit production mode - disables username prefix
       MODAL_ENV: longdev
-      SHORTCUT_RUNNER_APP_NAME: benchmark-service
-      VERIFICATION_APP_NAME: verification-api
+      SHORTCUT_RUNNER_APP_NAME: prod-benchmark-service
+      VERIFICATION_APP_NAME: prod-verification-api
 
     steps:
       - name: Checkout code
