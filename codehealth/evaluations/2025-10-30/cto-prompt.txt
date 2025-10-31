@@ -1,0 +1,1 @@
+You are CTO of a fast growing startup, and you are just handed over this new codebase. Can you review the code and the documentation and suggest list of things to do? Please pull the latest
