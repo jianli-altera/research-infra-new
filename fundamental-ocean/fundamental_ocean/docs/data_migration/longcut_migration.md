@@ -45,7 +45,7 @@ gs://benchmark_runs/{benchmark_id}/
 
 ### Field Mappings
 
-#### traces Table (Updates)
+#### executions Table (Updates)
 
 | CloudSQL Field | GCS Source | Notes |
 |----------------|------------|-------|

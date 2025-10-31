@@ -83,12 +83,12 @@ GCS task/{request-id}/
 ```
 LangSmith API
 └── Thread runs                         → agent_traces.langgraph_trace
-                                        → traces (type='user')
+                                        → executions (type='user')
                                             ↓
                                         [Linking phase]
                                             ↓
 GCS benchmark_runs/{run}/
-├── metadata.json                       → Update traces to type='benchmark'
+├── metadata.json                       → Update executions to type='benchmark'
 └── verification_*/result.json         → verification_results (type='agent')
                                         → agent_traces (verifier)
                                             ↓

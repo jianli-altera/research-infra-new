@@ -15,13 +15,13 @@ Six tables tracking benchmarks, agent execution traces, verifications, and repos
 ```
 benchmark_test_cases (task_id)
         ↓
-    traces (task_id) ←─── agent_traces (id)
+    executions (task_id) ←─── agent_traces (id)
         ↓                      ↑
 verification_results ──────────┘
 
 ocean_benchmark_runs (run_id)
         ↓
-    traces (benchmark_run_id)
+    executions (benchmark_run_id)
 
 repodata (standalone)
 ```
@@ -92,7 +92,7 @@ idx_agent_traces_trace_id (trace_id)
 
 ---
 
-### 3. traces
+### 3. executions
 
 **Purpose**: Central execution records (user or benchmark)
 
@@ -101,6 +101,7 @@ idx_agent_traces_trace_id (trace_id)
 
 **Created**: [001:64-92](../../alembic/versions/001_initial_migration_existing_schema.py#L64-L92)
 **Modified**: [002:24-27](../../alembic/versions/002_remove_traces_unique_constraint.py#L24-L27)
+**Renamed**: [014](../../alembic/versions/014_rename_traces_to_executions.py) - Renamed from `traces` to `executions`
 
 #### Key Fields
 
@@ -126,12 +127,12 @@ idx_agent_traces_trace_id (trace_id)
 #### Indexes
 
 ```sql
-idx_traces_trace_type (trace_type)
-idx_traces_task_id (task_id)
-idx_traces_benchmark_run_id (benchmark_run_id)
-idx_traces_duration (duration_ms)
-idx_traces_environment (code_execution_environment)
-idx_traces_source (source)
+idx_executions_trace_type (trace_type)
+idx_executions_task_id (task_id)
+idx_executions_benchmark_run_id (benchmark_run_id)
+idx_executions_duration (duration_ms)
+idx_executions_environment (code_execution_environment)
+idx_executions_source (source)
 ```
 
 ---
@@ -142,7 +143,7 @@ idx_traces_source (source)
 
 **Primary Key**: `(trace_id, verification_id)` (composite)
 **Foreign Keys**:
-- `trace_id` → traces(id) ON DELETE CASCADE
+- `trace_id` → executions(id) ON DELETE CASCADE
 - `verifier_trace_id` → agent_traces(id)
 
 **Created**: [001:95-113](../../alembic/versions/001_initial_migration_existing_schema.py#L95-L113)
@@ -269,7 +270,7 @@ SELECT
     AVG(vr.score) as avg_score,
     AVG(t.duration_ms) as avg_duration_ms
 FROM ocean_benchmark_runs obr
-LEFT JOIN traces t ON t.benchmark_run_id = obr.run_id
+LEFT JOIN executions t ON t.benchmark_run_id = obr.run_id
 LEFT JOIN verification_results vr ON vr.trace_id = t.id
 WHERE obr.run_id = 'run_20241021'
 GROUP BY obr.run_id, obr.benchmark_type;
@@ -284,7 +285,7 @@ SELECT
     AVG(vr.score) as avg_score,
     AVG(t.duration_ms) as avg_duration_ms
 FROM agent_traces at
-JOIN traces t ON t.agent_trace_id = at.id
+JOIN executions t ON t.agent_trace_id = at.id
 LEFT JOIN verification_results vr ON vr.trace_id = t.id
 GROUP BY at.model
 ORDER BY avg_score DESC;
@@ -329,10 +330,11 @@ SELECT task_id, unnest(initial_files) as file_path FROM benchmark_test_cases;
 | Migration | Tables Modified | Changes |
 |-----------|----------------|---------|
 | 001 | Created 5 tables | Initial schema + indexes |
-| 002 | traces | Removed unique constraint on (benchmark_run_id, task_id) |
+| 002 | executions (was traces) | Removed unique constraint on (benchmark_run_id, task_id) |
 | 003 | benchmark_test_cases | Populated metadata field |
 | 004 | Created ocean_benchmark_runs | New table for run tracking |
 | 005 | benchmark_test_cases | Converted file fields to arrays |
+| 014 | executions | Renamed table from traces to executions |
 
 **Details**: [Migration History](./migration-history.md)
 

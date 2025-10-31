@@ -68,8 +68,8 @@ Example Usage:
     ocean db raw "SELECT * FROM executions WHERE source = 'user' LIMIT 100" --format json > user_traces.json
 
 Available table aliases in filter conditions:
-- t: traces table
-- at: agent_traces table  
+- t: executions table
+- at: agent_traces table
 - vr: verification_results table
 - benchmark_test_cases: benchmark_test_cases table (for tasks query)
 

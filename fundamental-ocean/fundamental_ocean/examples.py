@@ -88,8 +88,8 @@ Example Usage:
     ocean db alias --show client-id
 
 Available table aliases in filter conditions:
-- t: traces table
-- at: agent_traces table  
+- t: executions table
+- at: agent_traces table
 - vr: verification_results table
 - benchmark_test_cases: benchmark_test_cases table (for tasks query)
 

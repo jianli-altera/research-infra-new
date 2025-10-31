@@ -116,7 +116,7 @@ alembic upgrade head                         # Try again
 
 **Add column:**
 ```python
-op.execute("ALTER TABLE traces ADD COLUMN IF NOT EXISTS field TEXT")
+op.execute("ALTER TABLE executions ADD COLUMN IF NOT EXISTS field TEXT")
 ```
 
 **Create index:**

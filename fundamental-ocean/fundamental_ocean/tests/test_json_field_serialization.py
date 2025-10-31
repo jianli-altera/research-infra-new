@@ -204,12 +204,12 @@ class TestAgentTraceJSONFields:
 
 
 class TestTraceJSONFields:
-    """Test JSON field serialization in traces table."""
+    """Test JSON field serialization in executions table."""
 
     def test_metadata_dict_serialization(
         self, ocean, test_execution_data, unique_id, cleanup_execution
     ):
-        """Test that metadata (dict) on traces is properly stored and retrieved."""
+        """Test that metadata (dict) on executions is properly stored and retrieved."""
         # Create execution with complex metadata
         test_execution_data["metadata"] = {
             "experiment_id": f"exp_{unique_id}",

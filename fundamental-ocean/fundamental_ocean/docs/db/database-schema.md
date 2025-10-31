@@ -355,7 +355,7 @@ SELECT
     at.model,
     at.message_history
 FROM agent_traces at
-JOIN traces t ON at.id = t.agent_trace_id
+JOIN executions t ON at.id = t.agent_trace_id
 WHERE t.id = 'abc-123-uuid';
 ```
 

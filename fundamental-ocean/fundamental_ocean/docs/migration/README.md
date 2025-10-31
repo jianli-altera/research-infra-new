@@ -72,7 +72,7 @@ Six main tables tracking benchmarks, executions, and verifications:
 
 1. **benchmark_test_cases** - Task definitions
 2. **agent_traces** - Agent execution traces
-3. **traces** - Execution records (links to agent_traces)
+3. **executions** - Execution records (links to agent_traces)
 4. **verification_results** - Verification outcomes
 5. **repodata** - Repository metadata for reproducibility
 6. **ocean_benchmark_runs** - Benchmark run orchestration
@@ -124,21 +124,21 @@ git commit -m "Add email column to repodata"
 
 ```python
 def upgrade() -> None:
-    op.execute("ALTER TABLE traces ADD COLUMN IF NOT EXISTS email TEXT")
+    op.execute("ALTER TABLE executions ADD COLUMN IF NOT EXISTS email TEXT")
 
 def downgrade() -> None:
-    op.execute("ALTER TABLE traces DROP COLUMN IF EXISTS email")
+    op.execute("ALTER TABLE executions DROP COLUMN IF EXISTS email")
 ```
 
 ### 2. Use Idempotent Operations
 
 ```python
 # Good (can run multiple times)
-ALTER TABLE traces ADD COLUMN IF NOT EXISTS email TEXT
-CREATE INDEX IF NOT EXISTS idx_email ON traces(email)
+ALTER TABLE executions ADD COLUMN IF NOT EXISTS email TEXT
+CREATE INDEX IF NOT EXISTS idx_email ON executions(email)
 
 # Bad (fails if run twice)
-ALTER TABLE traces ADD COLUMN email TEXT
+ALTER TABLE executions ADD COLUMN email TEXT
 ```
 
 ### 3. Test Both Directions

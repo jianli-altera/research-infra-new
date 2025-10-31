@@ -8,7 +8,7 @@ All migrated data follows this structure in CloudSQL:
 
 ```sql
 -- Core execution traces
-traces (
+executions (
     id: UUID
     trace_type: 'user' | 'benchmark'
     source: 'user' | 'benchmark' | 'langsmith'
@@ -34,7 +34,7 @@ agent_traces (
 -- Verification results
 verification_results (
     verification_id: TEXT
-    trace_id: UUID -> traces.id
+    trace_id: UUID -> executions.id
     verifier_trace_id: UUID -> agent_traces.id (optional for programmatic)
     type: 'agent' | 'programmatic'
     score: FLOAT
@@ -77,7 +77,7 @@ task/{request-id}/
 
 #### Field Mappings:
 
-**traces table**:
+**executions table**:
 - `trace_type`: 'benchmark'
 - `source`: 'benchmark'
 - `benchmark_run_id`: `task_def["request_id"]` (from task_{uuid}.json)
@@ -125,7 +125,7 @@ task/{request-id}/
 
 #### Field Mappings:
 
-**traces table**:
+**executions table**:
 - `trace_type`: 'user'
 - `source`: 'user'
 - `code_execution_environment`: 'excel'

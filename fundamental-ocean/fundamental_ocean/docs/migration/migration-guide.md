@@ -3,12 +3,12 @@
 ```python
 def upgrade() -> None:
     op.execute("""
-        ALTER TABLE traces
+        ALTER TABLE executions
         ADD COLUMN IF NOT EXISTS priority INTEGER DEFAULT 0
     """)
 
 def downgrade() -> None:
-    op.execute("ALTER TABLE traces DROP COLUMN IF EXISTS priority")
+    op.execute("ALTER TABLE executions DROP COLUMN IF EXISTS priority")
 ```
 
 ### Create Table
@@ -38,12 +38,12 @@ def downgrade() -> None:
 ```python
 def upgrade() -> None:
     op.execute("""
-        CREATE INDEX IF NOT EXISTS idx_traces_duration
-        ON traces(duration_ms)
+        CREATE INDEX IF NOT EXISTS idx_executions_duration
+        ON executions(duration_ms)
     """)
 
 def downgrade() -> None:
-    op.execute("DROP INDEX IF EXISTS idx_traces_duration")
+    op.execute("DROP INDEX IF EXISTS idx_executions_duration")
 ```
 
 ### Add Foreign Key
@@ -53,7 +53,7 @@ def upgrade() -> None:
     op.execute("""
         ALTER TABLE metrics
         ADD CONSTRAINT fk_metrics_trace_id
-        FOREIGN KEY (trace_id) REFERENCES traces(id)
+        FOREIGN KEY (trace_id) REFERENCES executions(id)
         ON DELETE CASCADE
     """)
 
@@ -156,7 +156,7 @@ alembic upgrade head
 
 # 4. Verify
 alembic current  # Should show latest version
-psql $DATABASE_URL -c "\d table_name"  # Verify schema
+psql $DATABASE_URL -c "\d executions"  # Verify schema
 
 # 5. If issues, rollback
 alembic downgrade -1
