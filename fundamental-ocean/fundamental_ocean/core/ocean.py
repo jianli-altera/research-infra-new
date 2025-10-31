@@ -58,7 +58,7 @@ class Ocean:
             Database instance for executing raw SQL
 
         Example:
-            results = ocean.db.execute("SELECT * FROM traces WHERE ...")
+            results = ocean.db.execute("SELECT * FROM executions WHERE ...")
 
         Note:
             If the DSN in config.toml doesn't contain schema routing parameters,

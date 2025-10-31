@@ -608,11 +608,11 @@ def main():
 
             # Query for unique benchmark runs
             runs = ocean.db.execute("""
-                SELECT DISTINCT benchmark_run_id, COUNT(*) as execution_count, 
+                SELECT DISTINCT benchmark_run_id, COUNT(*) as execution_count,
                        MIN(started_at) as first_execution, MAX(started_at) as last_execution
-                FROM traces 
-                WHERE benchmark_run_id IS NOT NULL 
-                GROUP BY benchmark_run_id 
+                FROM executions
+                WHERE benchmark_run_id IS NOT NULL
+                GROUP BY benchmark_run_id
                 ORDER BY last_execution DESC 
                 LIMIT 20
             """)

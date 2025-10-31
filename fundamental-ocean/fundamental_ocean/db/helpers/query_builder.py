@@ -51,7 +51,7 @@ def build_full_executions_query(
             COUNT(vr.verification_id) as verification_count,
             ROUND(MIN(vr.score)::numeric, 2) as min_verification_score,
             ROUND(MAX(vr.score)::numeric, 2) as max_verification_score
-        FROM traces t
+        FROM executions t
         LEFT JOIN agent_traces at ON t.agent_trace_id = at.id
         LEFT JOIN verification_results vr ON t.id = vr.trace_id
             AND vr.score >= 0 AND vr.score <= 10
@@ -182,7 +182,7 @@ def build_select_query(
                 "ROUND(MAX(vr.score)::numeric, 2) as max_verification_score"
             )
 
-    query = "SELECT\n    " + ",\n    ".join(select_parts) + "\nFROM traces t"
+    query = "SELECT\n    " + ",\n    ".join(select_parts) + "\nFROM executions t"
 
     # Add joins only if needed
     if needs_agent_traces:
@@ -266,7 +266,7 @@ def build_count_query(where_clauses: List[str], having_clauses: List[str]) -> st
     SELECT COUNT(*) as count
     FROM (
         SELECT t.id
-        FROM traces t
+        FROM executions t
         LEFT JOIN agent_traces at ON t.agent_trace_id = at.id
         LEFT JOIN verification_results vr ON t.id = vr.trace_id
     """
@@ -349,7 +349,7 @@ def build_benchmark_runs_query(
         ROUND(MAX(vr.score)::numeric, 2) as max_score,
         MIN(t.started_at) as earliest_start,
         MAX(t.ended_at) as latest_end
-    FROM traces t
+    FROM executions t
     LEFT JOIN verification_results vr ON t.id = vr.trace_id
     """
 

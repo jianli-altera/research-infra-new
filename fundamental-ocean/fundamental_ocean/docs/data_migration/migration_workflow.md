@@ -368,10 +368,10 @@ Each phase can be rolled back independently:
 -- Remove imported user traces
 DELETE FROM verification_results
 WHERE trace_id IN (
-  SELECT id FROM traces WHERE source = 'user' AND trace_type = 'user'
+  SELECT id FROM executions WHERE source = 'user' AND trace_type = 'user'
 );
 
-DELETE FROM traces
+DELETE FROM executions
 WHERE source = 'user' AND trace_type = 'user';
 
 -- Orphaned agent traces cleaned up by application logic
@@ -382,17 +382,17 @@ WHERE source = 'user' AND trace_type = 'user';
 -- Remove Shortcut benchmarks
 DELETE FROM verification_results
 WHERE trace_id IN (
-  SELECT id FROM traces WHERE code_execution_environment = 'spreadjs'
+  SELECT id FROM executions WHERE code_execution_environment = 'spreadjs'
 );
 
-DELETE FROM traces
+DELETE FROM executions
 WHERE code_execution_environment = 'spreadjs';
 ```
 
 **Phase 3 (Linking)**:
 ```sql
 -- Revert benchmarks back to user traces
-UPDATE traces
+UPDATE executions
 SET
   trace_type = 'user',
   source = 'user',
@@ -416,7 +416,7 @@ DELETE FROM verification_results
 WHERE type = 'programmatic';
 
 -- Clean up verification_ids arrays
-UPDATE traces
+UPDATE executions
 SET verification_ids = ARRAY(
   SELECT unnest(verification_ids)
   EXCEPT

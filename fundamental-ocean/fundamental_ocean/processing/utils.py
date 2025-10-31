@@ -120,7 +120,7 @@ def fetch_dataset_from_manifest(
                 ) as agent_trace,
                 ROUND(AVG(vr.score)::numeric, 2) as avg_verification_score,
                 COUNT(vr.verification_id) as verification_count
-            FROM traces t
+            FROM executions t
             LEFT JOIN agent_traces at ON t.agent_trace_id = at.id
             LEFT JOIN verification_results vr ON t.id = vr.trace_id
             WHERE at.trace_id = ANY(%s)

@@ -110,7 +110,7 @@ def test_cli():
     # Test 3: Raw SQL
     print("\n3. Testing raw SQL...")
     code, stdout, stderr = run_command(
-        'ocean db raw "SELECT COUNT(*) as count FROM traces LIMIT 1" --format json'
+        'ocean db raw "SELECT COUNT(*) as count FROM executions LIMIT 1" --format json'
     )
     if code == 0:
         try:

@@ -122,13 +122,13 @@ tasks = ocean.tasks.query(
 # Custom query
 with Ocean() as ocean:
     results = ocean.db.execute(
-        "SELECT * FROM traces WHERE benchmark_run_id = %s AND task_id = %s",
+        "SELECT * FROM executions WHERE benchmark_run_id = %s AND task_id = %s",
         params=("benchmark_123", "Task_35")
     )
 
     # Transaction support
     with ocean.db.transaction():
-        ocean.db.execute("INSERT INTO traces ...")
+        ocean.db.execute("INSERT INTO executions ...")
         ocean.db.execute("INSERT INTO verification_results ...")
         # Both commit or both rollback
 ```

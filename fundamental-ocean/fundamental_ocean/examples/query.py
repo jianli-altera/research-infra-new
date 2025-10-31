@@ -22,7 +22,7 @@ def test_sdk():
 
         # Test Layer 1: Raw SQL
         print("\n2. Testing Layer 1 (raw SQL)...")
-        results = ocean.db.execute("SELECT COUNT(*) as count FROM traces LIMIT 1")
+        results = ocean.db.execute("SELECT COUNT(*) as count FROM executions LIMIT 1")
         print(f"✓ Raw SQL works: {results}")
 
         # Test Layer 2: Domain queries

@@ -92,7 +92,7 @@ def raw(
     """Select data using raw SQL query and create a manifest.
 
     Examples:
-        ocean select raw "SELECT * FROM traces WHERE benchmark_run_id = 'abc123'" --dataset my-data
+        ocean select raw "SELECT * FROM executions WHERE benchmark_run_id = 'abc123'" --dataset my-data
         ocean select raw "SELECT * FROM tasks WHERE split = 'train'" --dataset my-data --sample 100
     """
     with Ocean(profile=profile, config_path=config) as ocean:

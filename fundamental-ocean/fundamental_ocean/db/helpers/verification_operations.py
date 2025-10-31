@@ -4,12 +4,12 @@ This module provides functions for verification-related database operations.
 
 NAMING CLARIFICATION:
 =====================
-- execution_id = traces.id (the execution's database UUID primary key)
-- agent_trace_id = agent_traces.id (foreign key in traces table)
+- execution_id = executions.id (the execution's database UUID primary key)
+- agent_trace_id = agent_traces.id (foreign key in executions table)
 - agent_trace.trace_id = Ocean/LangGraph application trace identifier
 
 Note: The verification_results table has a 'trace_id' column which is actually
-a foreign key to traces.id (the execution). This is legacy database naming that
+a foreign key to executions.id (the execution). This is legacy database naming that
 we maintain for backward compatibility, but we use execution_id in function params.
 """
 
@@ -26,7 +26,7 @@ def create_verifications(
 
     Args:
         db: Database instance
-        execution_id: The execution ID (database UUID from traces.id)
+        execution_id: The execution ID (database UUID from executions.id)
         verifications: List of VerificationResult model instances
         execution: The parent execution model
 
@@ -54,7 +54,7 @@ def create_verifications(
         v_data.pop("verifier_trace", None)
 
         # Set trace_id to reference this execution (required foreign key)
-        # Note: verification_results.trace_id is a FK to traces.id
+        # Note: verification_results.trace_id is a FK to executions.id
         v_data["trace_id"] = execution_id
 
         # Ensure required fields are present
@@ -99,7 +99,7 @@ def delete_verifications(db, execution_id: str) -> None:
 
     Args:
         db: Database instance
-        execution_id: The execution ID (database UUID from traces.id)
+        execution_id: The execution ID (database UUID from executions.id)
     """
     delete_query = "DELETE FROM verification_results WHERE trace_id = %(execution_id)s"
     db.execute(delete_query, {"execution_id": execution_id})
@@ -110,7 +110,7 @@ def fetch_verifications(db, execution_id: str) -> List[Dict[str, Any]]:
 
     Args:
         db: Database instance
-        execution_id: The execution ID (database UUID from traces.id)
+        execution_id: The execution ID (database UUID from executions.id)
 
     Returns:
         List of verification dictionaries
@@ -163,7 +163,7 @@ def replace_verifications(
 
     Args:
         db: Database instance
-        execution_id: The execution ID (database UUID from traces.id)
+        execution_id: The execution ID (database UUID from executions.id)
         verifications: List of new VerificationResult model instances
         execution_data: Dict with task_id and benchmark_run_id for inheritance
 
@@ -184,7 +184,7 @@ def append_verifications(
 
     Args:
         db: Database instance
-        execution_id: The execution ID (database UUID from traces.id)
+        execution_id: The execution ID (database UUID from executions.id)
         verifications: List of VerificationResult model instances to append
         execution_data: Dict with task_id and benchmark_run_id for inheritance
 
@@ -208,7 +208,7 @@ def append_verifications(
         # Remove verifier_trace from data since it was already handled
         v_data.pop("verifier_trace", None)
         
-        # Note: trace_id in verification_results table is a foreign key to traces.id (the execution)
+        # Note: trace_id in verification_results table is a foreign key to executions.id (the execution)
         v_data["trace_id"] = execution_id
 
         # Ensure required fields are present from execution

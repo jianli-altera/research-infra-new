@@ -90,8 +90,8 @@ class ExecutionQueries:
         without GROUP BY for use cases that need detailed data but not aggregations.
 
         Args:
-            benchmark_run_id: Filter by benchmark run ID (from traces table)
-            task_id: Filter by task ID (from traces table)
+            benchmark_run_id: Filter by benchmark run ID (from executions table)
+            task_id: Filter by task ID (from executions table)
             agent_name: Filter by agent name from agent_traces (e.g., "shortcut", "longcut", "verifier")
             model: Filter by model name from agent_traces
             code_execution_environment: Filter by execution environment (e.g., "excel", "spreadjs")
@@ -178,7 +178,7 @@ class ExecutionQueries:
         """Get a single execution by execution ID or trace ID with execution analyses.
 
         Args:
-            execution_id: The execution ID (database UUID from traces table) to retrieve
+            execution_id: The execution ID (database UUID from executions table) to retrieve
             trace_id: Alternative parameter name for execution_id (for backwards compatibility)
 
         Returns:
@@ -237,7 +237,7 @@ class ExecutionQueries:
                 COUNT(vr.verification_id) as verification_count,
                 ROUND(MIN(vr.score)::numeric, 2) as min_verification_score,
                 ROUND(MAX(vr.score)::numeric, 2) as max_verification_score
-            FROM traces t
+            FROM executions t
             LEFT JOIN agent_traces at ON t.agent_trace_id = at.id
             LEFT JOIN verification_results vr ON t.id = vr.trace_id
                 AND vr.score >= 0 AND vr.score <= 10
@@ -417,9 +417,9 @@ class ExecutionQueries:
                 data["agent_trace_id"] = None
                 trace_id = None
 
-            # Insert execution into traces table
+            # Insert execution into executions table
             query = """
-                INSERT INTO traces (
+                INSERT INTO executions (
                     trace_type, source, benchmark_run_id, task_id,
                     agent_trace_id, code_execution_environment, initial_files, output_files, metadata, execution_context,
                     started_at, ended_at, duration_ms
@@ -450,9 +450,9 @@ class ExecutionQueries:
                     self.db, created_execution.id, verifications, execution
                 )
 
-                # Update the traces.verification_ids field
+                # Update the executions.verification_ids field
                 update_query = """
-                    UPDATE traces
+                    UPDATE executions
                     SET verification_ids = %(verification_ids)s
                     WHERE id = %(execution_id)s
                 """
@@ -641,7 +641,7 @@ class ExecutionQueries:
                 # Update execution fields if any
                 if update_fields:
                     query = f"""
-                        UPDATE traces
+                        UPDATE executions
                         SET {", ".join(update_fields)}
                         WHERE id = %(execution_id)s
                         RETURNING id, benchmark_run_id, task_id
@@ -656,7 +656,7 @@ class ExecutionQueries:
                     # Just fetch the execution data for verifications
                     query = """
                         SELECT id, benchmark_run_id, task_id
-                        FROM traces
+                        FROM executions
                         WHERE id = %(execution_id)s
                     """
                     result = self.db.execute(query, params)
@@ -671,9 +671,9 @@ class ExecutionQueries:
                     self.db, execution_id, verifications, execution_data
                 )
 
-                # Update the traces.verification_ids field
+                # Update the executions.verification_ids field
                 update_ids_query = """
-                    UPDATE traces
+                    UPDATE executions
                     SET verification_ids = %(verification_ids)s
                     WHERE id = %(execution_id)s
                 """
@@ -690,7 +690,7 @@ class ExecutionQueries:
         else:
             # No verifications - simple update without transaction
             query = f"""
-                UPDATE traces
+                UPDATE executions
                 SET {", ".join(update_fields)}
                 WHERE id = %(execution_id)s
                 RETURNING id
@@ -719,7 +719,7 @@ class ExecutionQueries:
         Example:
             success = ocean.executions.delete("uuid-here")
         """
-        query = "DELETE FROM traces WHERE id = %s RETURNING id"
+        query = "DELETE FROM executions WHERE id = %s RETURNING id"
         result = self.db.execute(query, (id,))
         return len(result) > 0
 
@@ -756,7 +756,7 @@ class ExecutionQueries:
         # Fetch execution data to verify it exists and get task_id/benchmark_run_id
         query = """
             SELECT id, benchmark_run_id, task_id
-            FROM traces
+            FROM executions
             WHERE id = %(execution_id)s
         """
         result = self.db.execute(query, {"execution_id": execution_id})
@@ -771,9 +771,9 @@ class ExecutionQueries:
             self.db, execution_id, verifications, execution_data
         )
 
-        # Update traces.verification_ids to append new IDs to existing ones
+        # Update executions.verification_ids to append new IDs to existing ones
         update_query = """
-            UPDATE traces
+            UPDATE executions
             SET verification_ids = COALESCE(verification_ids, ARRAY[]::text[]) || %(new_ids)s::text[]
             WHERE id = %(execution_id)s
         """

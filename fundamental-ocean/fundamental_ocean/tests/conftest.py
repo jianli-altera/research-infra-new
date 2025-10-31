@@ -200,7 +200,7 @@ def test_db():
     Example usage in tests:
         def test_transaction_rollback(self, test_db, unique_id):
             with test_db.transaction():
-                test_db.execute("INSERT INTO traces ...")
+                test_db.execute("INSERT INTO executions ...")
                 raise Exception("Force rollback")
     """
     config = OceanConfig.load()

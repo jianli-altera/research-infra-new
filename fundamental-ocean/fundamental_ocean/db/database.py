@@ -67,7 +67,7 @@ class Database:
 
         Example:
             results = db.execute(
-                "SELECT * FROM traces WHERE benchmark_run_id = %s",
+                "SELECT * FROM executions WHERE benchmark_run_id = %s",
                 params=("abc123",)
             )
         """
@@ -97,7 +97,7 @@ class Database:
 
         Example:
             with db.transaction():
-                db.execute("INSERT INTO traces ...")
+                db.execute("INSERT INTO executions ...")
                 db.execute("INSERT INTO verification_results ...")
                 # Both commits or both rollback
         """

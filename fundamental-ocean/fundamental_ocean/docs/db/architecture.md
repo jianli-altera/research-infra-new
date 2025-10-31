@@ -14,9 +14,9 @@ User: ocean.executions.query(benchmark_run_id="abc", min_score=9.0)
 User: ocean.executions.create(execution, verifications)
   → db.transaction(): Start
   → agent_trace_operations: Insert agent trace
-  → db.execute: INSERT INTO traces
+  → db.execute: INSERT INTO executions
   → verification_operations: Create verifications
-  → db.execute: UPDATE traces SET verification_ids
+  → db.execute: UPDATE executions SET verification_ids
   → transaction.commit(): All or nothing
   → Returns: CreatedExecution(id, trace_id)
 ```

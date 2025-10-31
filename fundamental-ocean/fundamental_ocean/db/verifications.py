@@ -98,7 +98,7 @@ class VerificationQueries:
             at.agent_name,
             at.model
         FROM verification_results vr
-        JOIN traces t ON vr.trace_id = t.id
+        JOIN executions t ON vr.trace_id = t.id
         LEFT JOIN agent_traces at ON t.agent_trace_id = at.id
         """
 
@@ -185,7 +185,7 @@ class VerificationQueries:
         query = """
         SELECT COUNT(*) as count
         FROM verification_results vr
-        JOIN traces t ON vr.trace_id = t.id
+        JOIN executions t ON vr.trace_id = t.id
         LEFT JOIN agent_traces at ON t.agent_trace_id = at.id
         """
 

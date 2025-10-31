@@ -8,7 +8,7 @@ The Ocean database stores benchmark execution data, agent traces, verification r
 
 ## Main Tables
 
-### traces (Executions)
+### executions (Executions)
 
 **Purpose**: Stores execution records for both benchmark runs and user interactions.
 
@@ -16,7 +16,7 @@ The Ocean database stores benchmark execution data, agent traces, verification r
 
 **Columns**:
 ```sql
-CREATE TABLE traces (
+CREATE TABLE executions (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     trace_type VARCHAR,              -- 'benchmark' or 'user'
     source VARCHAR,                   -- 'benchmark' or 'user'
@@ -63,7 +63,7 @@ CREATE TABLE agent_traces (
 ```
 
 **Naming Clarification**:
-- `agent_traces.id` = Database UUID (foreign key in traces table)
+- `agent_traces.id` = Database UUID (foreign key in executions table)
 - `agent_traces.trace_id` = Ocean/LangGraph application identifier
 
 ### verification_results

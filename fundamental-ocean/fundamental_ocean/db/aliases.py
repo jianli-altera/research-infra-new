@@ -117,7 +117,7 @@ BUILTIN_ALIASES = {
                 COUNT(vr.verification_id) as verification_count,
                 ROUND(MIN(vr.score)::numeric, 2) as min_verification_score,
                 ROUND(MAX(vr.score)::numeric, 2) as max_verification_score
-            FROM traces t 
+            FROM executions t 
             LEFT JOIN agent_traces at ON t.agent_trace_id = at.id 
             LEFT JOIN verification_results vr ON t.id = vr.trace_id
             WHERE at.langgraph_trace->'runs'->0->'metadata'->>'client_id' {operator} '{client_id}'
@@ -169,7 +169,7 @@ BUILTIN_ALIASES = {
                 t.started_at,
                 at.agent_name,
                 at.langgraph_trace->'runs'->0->'metadata'->>'client_id' as client_id
-            FROM traces t 
+            FROM executions t 
             JOIN agent_traces at ON t.agent_trace_id = at.id 
             WHERE at.langgraph_trace->'runs'->0->'metadata'->>'client_id' LIKE '%{pattern}%'
             {AND environment}
@@ -226,7 +226,7 @@ BUILTIN_ALIASES = {
                 COUNT(vr.verification_id) as verification_count,
                 ROUND(MIN(vr.score)::numeric, 2) as min_verification_score,
                 ROUND(MAX(vr.score)::numeric, 2) as max_verification_score
-            FROM traces t 
+            FROM executions t 
             LEFT JOIN agent_traces at ON t.agent_trace_id = at.id 
             LEFT JOIN verification_results vr ON t.id = vr.trace_id
             WHERE t.benchmark_run_id {operator} '{benchmark_run_id}'
@@ -275,7 +275,7 @@ BUILTIN_ALIASES = {
                 t.duration_ms,
                 at.agent_name,
                 at.model
-            FROM traces t 
+            FROM executions t 
             JOIN agent_traces at ON t.agent_trace_id = at.id 
             WHERE {field} {operator} '{value}'
             {AND environment}
