@@ -14,7 +14,7 @@ This guide covers how to create and delete tasks using the benchmarking API.
 
 ## Prerequisites
 
-- Access to the benchmarking service API (typically `https://shortcut-longdev--benchmark-service-benchmark-api.modal.run`)
+- Access to the benchmarking service API (typically `https://shortcut-longdev--prod-benchmark-service-benchmark-api.modal.run`)
 - Files prepared for upload (initial spreadsheet, golden reference, supplementary data)
 - Basic understanding of REST APIs
 

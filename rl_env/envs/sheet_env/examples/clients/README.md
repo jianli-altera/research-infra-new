@@ -116,8 +116,8 @@ All examples use these default service URLs:
 ```python
 SESSION_BASE_URL = "https://fairies-training2--spreadsheet-session-api-session-api.modal.run"
 AGENT_BASE_URL = "https://fairies-training2--agent-proxy-agent-proxy-api.modal.run"
-BENCHMARK_BASE_URL = "https://shortcut-longdev--benchmark-service-benchmark-api.modal.run"
-VERIFICATION_BASE_URL = "https://shortcut-longdev--verification-api-verification-api.modal.run"
+BENCHMARK_BASE_URL = "https://shortcut-longdev--prod-benchmark-service-benchmark-api.modal.run"
+VERIFICATION_BASE_URL = "https://shortcut-longdev--prod-verification-api-verification-api.modal.run"
 from getpass import getuser
 BEARER_TOKEN = getuser()
 ```

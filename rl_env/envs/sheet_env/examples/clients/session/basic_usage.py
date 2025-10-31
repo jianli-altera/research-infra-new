@@ -14,7 +14,7 @@ SESSION_BASE_URL = "https://fairies-training2--spreadsheet-session-api-session-a
 BEARER_TOKEN = getuser()
 SESSION_ID = "my-session"
 SPREADSHEET_TYPE = "spreadjs"
-INIT_FILE_URL = "https://shortcut-longdev--benchmark-service-benchmark-api.modal.run/files/task/benchmark_20251012_030817_50f17180/task_102-20_20251011_012353_run_1/outputs/output_20251012_032808.xlsx"  # Optional - set to None to start with blank sheet
+INIT_FILE_URL = "https://shortcut-longdev--prod-benchmark-service-benchmark-api.modal.run/files/task/benchmark_20251012_030817_50f17180/task_102-20_20251011_012353_run_1/outputs/output_20251012_032808.xlsx"  # Optional - set to None to start with blank sheet
 TIMEOUT_SECONDS = 120
 
 # Infrastructure configuration (optional)

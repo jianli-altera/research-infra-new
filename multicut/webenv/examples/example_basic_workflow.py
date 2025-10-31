@@ -34,7 +34,7 @@ async def main():
             f"{base_url}/sessions",
             json={
                 "session_id": session_id,
-                "init_file_url": "https://shortcut-longdev--benchmark-service-benchmark-api.modal.run/files/task/benchmark_20251012_030817_50f17180/task_102-20_20251011_012353_run_1/outputs/output_20251012_032808.xlsx",
+                "init_file_url": "https://shortcut-longdev--prod-benchmark-service-benchmark-api.modal.run/files/task/benchmark_20251012_030817_50f17180/task_102-20_20251011_012353_run_1/outputs/output_20251012_032808.xlsx",
                 "api_url": "https://pr-sc-2442.shortcut.ai",
                 "agent_url": "http://localhost:8000/agents",
                 "record_video": False,

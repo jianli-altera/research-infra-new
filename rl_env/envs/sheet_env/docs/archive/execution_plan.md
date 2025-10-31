@@ -164,11 +164,11 @@ class Config(BaseSettings):
         description="Agent service base URL"
     )
     benchmark_url: HttpUrl = Field(
-        default="https://shortcut-longdev--benchmark-service-benchmark-api.modal.run",
+        default="https://shortcut-longdev--prod-benchmark-service-benchmark-api.modal.run",
         description="Benchmark service base URL"
     )
     verification_url: HttpUrl = Field(
-        default="https://shortcut-longdev--verification-api-verification-api.modal.run",
+        default="https://shortcut-longdev--prod-verification-api-verification-api.modal.run",
         description="Verification service base URL"
     )
     bearer_token: str = Field(

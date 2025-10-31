@@ -35,7 +35,10 @@ project_root = Path(__file__).parent.parent.parent
 if str(project_root) not in sys.path:
     sys.path.insert(0, str(project_root))
 
-DEFAULT_BASE_URL = "https://shortcut-longdev--benchmark-service-benchmark-api.modal.run"
+from benchmarking.deployment.modal_constants import BENCHMARK_SERVICE
+from benchmarking.deployment.modal_utils import get_modal_url
+
+DEFAULT_BASE_URL = get_modal_url(BENCHMARK_SERVICE, "benchmark-api")
 
 
 @pytest.fixture(scope="session")

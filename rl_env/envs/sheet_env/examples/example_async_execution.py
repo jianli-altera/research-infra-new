@@ -14,7 +14,7 @@ from sheet_env_sdk.v0 import SpreadsheetEnv
 SESSION_BASE_URL = "https://fairies-training2--spreadsheet-session-api-session-api.modal.run"
 AGENT_BASE_URL = "https://fairies-training2--agent-proxy-agent-proxy-api.modal.run/agents"
 BEARER_TOKEN = getuser()
-init_file = "https://shortcut-longdev--benchmark-service-benchmark-api.modal.run/files/task/benchmark_20251012_030817_50f17180/task_102-20_20251011_012353_run_1/outputs/output_20251012_032808.xlsx"
+init_file = "https://shortcut-longdev--prod-benchmark-service-benchmark-api.modal.run/files/task/benchmark_20251012_030817_50f17180/task_102-20_20251011_012353_run_1/outputs/output_20251012_032808.xlsx"
 
 
 async def blocking_mode_example():

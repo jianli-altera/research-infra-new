@@ -13,7 +13,7 @@ export const env = createEnv({
     // Modal API endpoint for benchmark data
     NEXT_PUBLIC_MODAL_API_BASE_URL: z
       .string()
-      .default('https://shortcut-longdev--benchmark-service-benchmark-api.modal.run'),
+      .default('https://shortcut-longdev--prod-benchmark-service-benchmark-api.modal.run'),
     // Shortcut auth URL for popup authentication (required for auth to work)
     NEXT_PUBLIC_SHORTCUT_AUTH_URL: z.string().optional()
   }),

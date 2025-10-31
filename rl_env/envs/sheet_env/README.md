@@ -156,8 +156,8 @@ async with SpreadsheetEnv() as env:
 ```python
 DEFAULT_SESSION_URL = "https://fairies-training2--spreadsheet-session-api-session-api.modal.run"
 DEFAULT_AGENT_URL = "https://fairies-training2--agent-proxy-agent-proxy-api.modal.run"
-DEFAULT_BENCHMARK_URL = "https://shortcut-longdev--benchmark-service-benchmark-api.modal.run"
-DEFAULT_VERIFICATION_URL = "https://shortcut-longdev--verification-api-verification-api.modal.run"
+DEFAULT_BENCHMARK_URL = "https://shortcut-longdev--prod-benchmark-service-benchmark-api.modal.run"
+DEFAULT_VERIFICATION_URL = "https://shortcut-longdev--prod-verification-api-verification-api.modal.run"
 DEFAULT_API_URL = "https://pr-403.shortcut.ai"  # Excel
 DEFAULT_API_URL = "https://pr-sc-2442.shortcut.ai"  # SpreadJS
 from getpass import getuser

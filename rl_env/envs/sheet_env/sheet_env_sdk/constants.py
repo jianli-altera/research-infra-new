@@ -17,10 +17,10 @@ DEFAULT_SESSION_URL = "https://fairies-dev--spreadsheet-session-api-session-api.
 DEFAULT_AGENT_URL = "https://fairies-training2--agent-proxy-agent-proxy-api.modal.run/agents"
 """Default agent service base URL for executing code and managing agents."""
 
-DEFAULT_BENCHMARK_URL = "https://shortcut-longdev--benchmark-service-benchmark-api.modal.run"
+DEFAULT_BENCHMARK_URL = "https://shortcut-longdev--prod-benchmark-service-benchmark-api.modal.run"
 """Default benchmark service base URL for accessing task definitions and files."""
 
-DEFAULT_VERIFICATION_URL = "https://shortcut-longdev--verification-api-verification-api.modal.run"
+DEFAULT_VERIFICATION_URL = "https://shortcut-longdev--prod-verification-api-verification-api.modal.run"
 """Default verification service base URL for programmatic verification."""
 
 DEFAULT_API_URL = "https://pr-sc-2442.shortcut.ai"

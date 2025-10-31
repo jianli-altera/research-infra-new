@@ -14,7 +14,7 @@ Each task can have multiple tags stored as a list of strings. Tags are automatic
 
 ## Prerequisites
 
-- Access to the benchmarking service API (typically `https://shortcut-longdev--benchmark-service-benchmark-api.modal.run`)
+- Access to the benchmarking service API (typically `https://shortcut-longdev--prod-benchmark-service-benchmark-api.modal.run`)
 - The `task_id` of the task you want to edit
 - Basic understanding of REST APIs
 
@@ -57,7 +57,7 @@ The backend automatically sanitizes tags:
 
 ```bash
 # Replace tags for a specific task
-curl -X PUT "https://shortcut-longdev--benchmark-service-benchmark-api.modal.run/set-test-tags/sales_analysis_001" \
+curl -X PUT "https://shortcut-longdev--prod-benchmark-service-benchmark-api.modal.run/set-test-tags/sales_analysis_001" \
   -H "Content-Type: application/json" \
   -d '{
     "tags": ["accuracy", "production", "v2"]
@@ -81,7 +81,7 @@ curl -X PUT "https://shortcut-longdev--benchmark-service-benchmark-api.modal.run
 
 ```bash
 # Remove all tags from a task
-curl -X PUT "https://shortcut-longdev--benchmark-service-benchmark-api.modal.run/set-test-tags/sales_analysis_001" \
+curl -X PUT "https://shortcut-longdev--prod-benchmark-service-benchmark-api.modal.run/set-test-tags/sales_analysis_001" \
   -H "Content-Type: application/json" \
   -d '{
     "tags": []
@@ -93,7 +93,7 @@ curl -X PUT "https://shortcut-longdev--benchmark-service-benchmark-api.modal.run
 ```python
 import requests
 
-API_BASE = "https://shortcut-longdev--benchmark-service-benchmark-api.modal.run"
+API_BASE = "https://shortcut-longdev--prod-benchmark-service-benchmark-api.modal.run"
 
 def set_task_tags(task_id: str, tags: list[str]):
     """Replace all tags for a task"""
@@ -126,7 +126,7 @@ Since the endpoint replaces all tags, you must fetch current tags first:
 ```python
 import requests
 
-API_BASE = "https://shortcut-longdev--benchmark-service-benchmark-api.modal.run"
+API_BASE = "https://shortcut-longdev--prod-benchmark-service-benchmark-api.modal.run"
 
 def add_tags(task_id: str, new_tags: list[str]):
     """Add tags while preserving existing ones"""
@@ -165,7 +165,7 @@ add_tags("sales_analysis_001", ["v3", "updated"])
 ```python
 import requests
 
-API_BASE = "https://shortcut-longdev--benchmark-service-benchmark-api.modal.run"
+API_BASE = "https://shortcut-longdev--prod-benchmark-service-benchmark-api.modal.run"
 
 def remove_tags(task_id: str, tags_to_remove: list[str]):
     """Remove specific tags while keeping others"""
@@ -225,7 +225,7 @@ For editing tags on multiple tasks at once, the benchmarking UI provides a batch
 ```python
 import requests
 
-API_BASE = "https://shortcut-longdev--benchmark-service-benchmark-api.modal.run"
+API_BASE = "https://shortcut-longdev--prod-benchmark-service-benchmark-api.modal.run"
 
 # 1. Get all tasks with v1 tag
 response = requests.post(
@@ -252,7 +252,7 @@ print(f"Migrated {len(v1_tasks)} tasks from v1 to v2")
 ```python
 import requests
 
-API_BASE = "https://shortcut-longdev--benchmark-service-benchmark-api.modal.run"
+API_BASE = "https://shortcut-longdev--prod-benchmark-service-benchmark-api.modal.run"
 
 # Get all accuracy tasks
 response = requests.post(
@@ -287,4 +287,4 @@ print(f"Added 'production' tag to {len(tasks)} accuracy tasks")
 - [Create and Delete Tasks](create_delete_tasks.md) - Creating tasks with initial tags
 - [Check Golden Files](check_golden_files.md) - Filtering tasks by tags
 - [Task Definitions](../data/task_definitions.md) - Task data model and schema
-- [API Reference](https://shortcut-longdev--benchmark-service-benchmark-api.modal.run/docs) - Complete endpoint documentation
+- [API Reference](https://shortcut-longdev--prod-benchmark-service-benchmark-api.modal.run/docs) - Complete endpoint documentation

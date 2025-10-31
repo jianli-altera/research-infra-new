@@ -6,10 +6,11 @@ uv run python benchmarking/service/examples/run_benchmarks_example.py
 
 import requests
 
+from benchmarking.deployment.modal_constants import BENCHMARK_SERVICE
+from benchmarking.deployment.modal_utils import get_modal_url
+
 # Use the new endpoint with correct URL pattern
-URL = (
-    "https://shortcut-longdev--benchmark-service-benchmark-api.modal.run/benchmark-runs"
-)
+URL = f"{get_modal_url(BENCHMARK_SERVICE, 'benchmark-api')}/benchmark-runs"
 
 
 def start_benchmark_run(task_id: str, auth_token: str = None):

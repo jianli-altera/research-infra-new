@@ -13,8 +13,8 @@ from sheet_env_sdk.clients.verification import VerificationClient
 from sheet_env_sdk.models import VerificationResponse
 
 # Configuration - modify these to use different services
-BENCHMARK_BASE_URL = "https://shortcut-longdev--benchmark-service-benchmark-api.modal.run"
-VERIFICATION_BASE_URL = "https://shortcut-longdev--verification-api-verification-api.modal.run"
+BENCHMARK_BASE_URL = "https://shortcut-longdev--prod-benchmark-service-benchmark-api.modal.run"
+VERIFICATION_BASE_URL = "https://shortcut-longdev--prod-verification-api-verification-api.modal.run"
 BEARER_TOKEN = getuser()
 
 # List of task IDs to verify

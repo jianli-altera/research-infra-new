@@ -26,7 +26,7 @@ app = modal.App(name=APP_NAME)
 
 # Dynamically construct benchmark-service URL based on environment
 # In dev: https://shortcut-longdev--{username}-benchmark-service-benchmark-api.modal.run
-# In prod: https://shortcut-longdev--benchmark-service-benchmark-api.modal.run
+# In prod: https://shortcut-longdev--prod-benchmark-service-benchmark-api.modal.run
 MAIN_API = get_modal_url(BENCHMARK_SERVICE, "benchmark-api")
 
 

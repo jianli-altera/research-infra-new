@@ -13,7 +13,7 @@ This guide covers various methods to download these files from task definitions.
 
 ## Prerequisites
 
-- Access to the benchmarking service API (typically `https://shortcut-longdev--benchmark-service-benchmark-api.modal.run`)
+- Access to the benchmarking service API (typically `https://shortcut-longdev--prod-benchmark-service-benchmark-api.modal.run`)
 - Task ID of the task you want to download files from
 - (Optional) Bearer token for authentication if required
 
@@ -25,14 +25,14 @@ Before downloading files, you need to retrieve the task definition. There are se
 **Endpoint**: `GET /tests/{task_id}`
 
 ```bash
-curl "https://shortcut-longdev--benchmark-service-benchmark-api.modal.run/tests/Task_101_7"
+curl "https://shortcut-longdev--prod-benchmark-service-benchmark-api.modal.run/tests/Task_101_7"
 ```
 
 ### 2. Get All Tasks
 **Endpoint**: `GET /tests`
 
 ```bash
-curl "https://shortcut-longdev--benchmark-service-benchmark-api.modal.run/tests"
+curl "https://shortcut-longdev--prod-benchmark-service-benchmark-api.modal.run/tests"
 ```
 
 Returns array of all test cases in the database.
@@ -42,13 +42,13 @@ Returns array of all test cases in the database.
 
 ```bash
 # Get first page with default page size (500)
-curl "https://shortcut-longdev--benchmark-service-benchmark-api.modal.run/benchmark/tasks?page=1&page_size=50"
+curl "https://shortcut-longdev--prod-benchmark-service-benchmark-api.modal.run/benchmark/tasks?page=1&page_size=50"
 
 # Filter by tags
-curl "https://shortcut-longdev--benchmark-service-benchmark-api.modal.run/benchmark/tasks?tags=accuracy&tags=production"
+curl "https://shortcut-longdev--prod-benchmark-service-benchmark-api.modal.run/benchmark/tasks?tags=accuracy&tags=production"
 
 # Search by keyword
-curl "https://shortcut-longdev--benchmark-service-benchmark-api.modal.run/benchmark/tasks?search=sales"
+curl "https://shortcut-longdev--prod-benchmark-service-benchmark-api.modal.run/benchmark/tasks?search=sales"
 ```
 
 **Python Example**:
@@ -77,7 +77,7 @@ for task in data['tasks']:
 ```bash
 # Get tasks with ANY of these tags
 curl -X POST \
-  "https://shortcut-longdev--benchmark-service-benchmark-api.modal.run/tests-by-tags" \
+  "https://shortcut-longdev--prod-benchmark-service-benchmark-api.modal.run/tests-by-tags" \
   -H "Content-Type: application/json" \
   -d '{"tags": ["accuracy", "production"]}'
 ```
@@ -113,7 +113,7 @@ For more details on task management, see [Create and Delete Tasks](create_delete
 Retrieve the task definition using one of the methods above. Here's the simplest approach:
 
 ```bash
-curl "https://shortcut-longdev--benchmark-service-benchmark-api.modal.run/tests/Task_101_7"
+curl "https://shortcut-longdev--prod-benchmark-service-benchmark-api.modal.run/tests/Task_101_7"
 ```
 
 **Example Response**:
@@ -138,15 +138,15 @@ Use the file paths from the task definition with the `/files/` endpoint.
 ```bash
 # Download initial file
 curl -o initial.xlsx \
-  "https://shortcut-longdev--benchmark-service-benchmark-api.modal.run/files/benchmarks/ten_tests/Task_101_7/template.xlsx"
+  "https://shortcut-longdev--prod-benchmark-service-benchmark-api.modal.run/files/benchmarks/ten_tests/Task_101_7/template.xlsx"
 
 # Download golden/reference file
 curl -o golden.xlsx \
-  "https://shortcut-longdev--benchmark-service-benchmark-api.modal.run/files/benchmarks/ten_tests/Task_101_7/golden.xlsx"
+  "https://shortcut-longdev--prod-benchmark-service-benchmark-api.modal.run/files/benchmarks/ten_tests/Task_101_7/golden.xlsx"
 
 # Download supplementary file
 curl -o data.csv \
-  "https://shortcut-longdev--benchmark-service-benchmark-api.modal.run/files/benchmarks/ten_tests/Task_101_7/data.csv"
+  "https://shortcut-longdev--prod-benchmark-service-benchmark-api.modal.run/files/benchmarks/ten_tests/Task_101_7/data.csv"
 ```
 
 ## Method 1: Using Python with httpx/requests
@@ -158,7 +158,7 @@ import httpx
 from pathlib import Path
 
 # Configuration
-BENCHMARK_URL = "https://shortcut-longdev--benchmark-service-benchmark-api.modal.run"
+BENCHMARK_URL = "https://shortcut-longdev--prod-benchmark-service-benchmark-api.modal.run"
 TASK_ID = "Task_101_7"
 
 def download_task_files(task_id: str, output_dir: str = "downloads"):
@@ -227,7 +227,7 @@ import httpx
 from pathlib import Path
 from typing import Optional
 
-BENCHMARK_URL = "https://shortcut-longdev--benchmark-service-benchmark-api.modal.run"
+BENCHMARK_URL = "https://shortcut-longdev--prod-benchmark-service-benchmark-api.modal.run"
 
 async def download_file(
     client: httpx.AsyncClient,
@@ -367,7 +367,7 @@ import asyncio
 import httpx
 from pathlib import Path
 
-BENCHMARK_URL = "https://shortcut-longdev--benchmark-service-benchmark-api.modal.run"
+BENCHMARK_URL = "https://shortcut-longdev--prod-benchmark-service-benchmark-api.modal.run"
 
 async def download_multiple_tasks(task_ids: list[str], output_dir: str = "downloads"):
     """Download files for multiple tasks concurrently."""

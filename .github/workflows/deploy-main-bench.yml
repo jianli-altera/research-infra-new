@@ -45,5 +45,5 @@ jobs:
       - name: Deployment successful
         run: |
           echo "✅ Benchmark backend deployed to production"
-          echo "🔗 URL: https://shortcut-longdev--benchmark-service-benchmark-api.modal.run"
+          echo "🔗 URL: https://shortcut-longdev--prod-benchmark-service-benchmark-api.modal.run"
 

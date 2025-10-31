@@ -89,7 +89,7 @@ def get_modal_url(base_name: str, function_name: str) -> str:
 
         # In prod:
         get_modal_url("benchmark-service", "benchmark-api")
-        -> "https://shortcut-longdev--benchmark-service-benchmark-api.modal.run"
+        -> "https://shortcut-longdev--prod-benchmark-service-benchmark-api.modal.run"
     """
     app_name = get_app_name(base_name)
     workspace = get_workspace(base_name)

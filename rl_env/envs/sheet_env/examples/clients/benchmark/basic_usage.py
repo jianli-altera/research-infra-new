@@ -10,7 +10,7 @@ from getpass import getuser
 from sheet_env_sdk.clients.benchmark import BenchmarkClient
 
 # Configuration - modify these to use different services
-BENCHMARK_BASE_URL = "https://shortcut-longdev--benchmark-service-benchmark-api.modal.run"
+BENCHMARK_BASE_URL = "https://shortcut-longdev--prod-benchmark-service-benchmark-api.modal.run"
 BEARER_TOKEN = getuser()
 TASK_ID = "Task_3"
 

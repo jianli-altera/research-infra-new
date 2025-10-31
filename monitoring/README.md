@@ -95,7 +95,7 @@ mkdir -p betterstack checks integration/tests integration/.github/workflows inte
 cat > shared/endpoints.json <<EOF
 {
   "environment": "longdev",
-  "base_url": "https://shortcut-longdev--benchmark-service-benchmark-api.modal.run",
+  "base_url": "https://shortcut-longdev--prod-benchmark-service-benchmark-api.modal.run",
   "endpoints": {
     "health": "/health",
     "tests": "/tests?limit=1"

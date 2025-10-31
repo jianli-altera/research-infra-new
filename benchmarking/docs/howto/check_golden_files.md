@@ -8,7 +8,7 @@ Golden files (`reference_file` in database) are required for automated verificat
 
 ## Available API Endpoints
 
-Full API documentation: [https://shortcut-longdev--benchmark-service-benchmark-api.modal.run/docs](https://shortcut-longdev--benchmark-service-benchmark-api.modal.run/docs)
+Full API documentation: [https://shortcut-longdev--prod-benchmark-service-benchmark-api.modal.run/docs](https://shortcut-longdev--prod-benchmark-service-benchmark-api.modal.run/docs)
 
 ### Test Case Retrieval
 - `GET /tests` - Get all test cases
@@ -56,7 +56,7 @@ GET /files/{reference_file_path}
 ```python
 import requests
 
-API_BASE = "https://shortcut-longdev--benchmark-service-benchmark-api.modal.run"
+API_BASE = "https://shortcut-longdev--prod-benchmark-service-benchmark-api.modal.run"
 
 # 1. Fetch tasks by tags
 response = requests.post(
@@ -97,7 +97,7 @@ for item in missing:
 import asyncio
 import aiohttp
 
-API_BASE = "https://shortcut-longdev--benchmark-service-benchmark-api.modal.run"
+API_BASE = "https://shortcut-longdev--prod-benchmark-service-benchmark-api.modal.run"
 
 async def check_file(session, task):
     """Check if golden file exists for a task"""
@@ -203,4 +203,4 @@ data={"tags": ["accuracy", "v2", "production"]}
 
 - [Create and Delete Tasks](create_delete_tasks.md) - Managing test cases
 - [Task Definitions](../data/task_definitions.md) - Task data model
-- [API Reference](https://shortcut-longdev--benchmark-service-benchmark-api.modal.run/docs) - Complete endpoint documentation
+- [API Reference](https://shortcut-longdev--prod-benchmark-service-benchmark-api.modal.run/docs) - Complete endpoint documentation

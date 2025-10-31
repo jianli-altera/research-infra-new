@@ -134,7 +134,7 @@ class MigrationInterface:
 
         Returns:
             - Dev: {username}-fundamental-ocean-cron
-            - Prod: fundamental-ocean-cron
+            - Prod: prod-fundamental-ocean-cron
         """
         return get_app_name("fundamental-ocean-cron")
 
@@ -300,6 +300,8 @@ class MigrationInterface:
         status = "spawned"
 
         # Modal dashboard URL for monitoring
+        # Note: This URL should point to the prod-fundamental-ocean-cron app
+        # The app ID may need to be updated after the first production deployment
         dashboard_url = (
             "https://modal.com/apps/shortcut/longdev/ap-FnCpOvaUFmejNCVHhWnHQg"
         )

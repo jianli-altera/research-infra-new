@@ -99,7 +99,7 @@ We currently lack systematic monitoring and uptime visibility for our production
 **Critical Endpoints (P0 - Must Monitor):**
 
 1. **Benchmark API Health Check**
-   - URL: `https://shortcut-longdev--benchmark-service-benchmark-api.modal.run/health`
+   - URL: `https://shortcut-longdev--prod-benchmark-service-benchmark-api.modal.run/health`
    - Method: GET
    - Success: HTTP 200 + JSON `{"status": "ok"}`
    - Check Frequency: Every 1 minute
@@ -107,7 +107,7 @@ We currently lack systematic monitoring and uptime visibility for our production
    - SLO: 99.5% uptime
 
 2. **Benchmark API - Test List (Smoke Test)**
-   - URL: `https://shortcut-longdev--benchmark-service-benchmark-api.modal.run/tests?limit=1`
+   - URL: `https://shortcut-longdev--prod-benchmark-service-benchmark-api.modal.run/tests?limit=1`
    - Method: GET
    - Success: HTTP 200 + JSON array
    - Check Frequency: Every 5 minutes
@@ -115,7 +115,7 @@ We currently lack systematic monitoring and uptime visibility for our production
    - SLO: 99% uptime
 
 3. **Benchmark API - Runs List (Smoke Test)**
-   - URL: `https://shortcut-longdev--benchmark-service-benchmark-api.modal.run/runs-light?limit=1`
+   - URL: `https://shortcut-longdev--prod-benchmark-service-benchmark-api.modal.run/runs-light?limit=1`
    - Method: GET
    - Success: HTTP 200 + JSON array
    - Check Frequency: Every 5 minutes

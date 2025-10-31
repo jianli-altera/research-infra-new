@@ -7,19 +7,20 @@ This test verifies that the verification API can:
 3. Return structured verification results with scores
 """
 
+import os
+
 import pytest
 import requests
+
+from benchmarking.deployment.modal_constants import VERIFICATION_API
+from benchmarking.deployment.modal_utils import get_modal_url
 
 
 @pytest.fixture(scope="session")
 def verification_base_url():
     """Base URL for the verification API."""
-    import os
-
     # Default to longdev verification API
-    default_url = (
-        "https://shortcut-longdev--verification-api-verification-api.modal.run"
-    )
+    default_url = get_modal_url(VERIFICATION_API, "verification-api")
     return os.environ.get("TEST_VERIFICATION_URL", default_url)
 
 

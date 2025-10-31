@@ -30,7 +30,7 @@ PostgreSQL (test cases, runs, scores, grading)
 
 ## API Connection
 
-**Base URL**: `NEXT_PUBLIC_MODAL_API_BASE_URL` (e.g., `https://shortcut-longdev--benchmark-service-benchmark-api.modal.run`)
+**Base URL**: `NEXT_PUBLIC_MODAL_API_BASE_URL` (e.g., `https://shortcut-longdev--prod-benchmark-service-benchmark-api.modal.run`)
 
 **Auth**: Bearer token with username in header (`Authorization: Bearer username`)
 

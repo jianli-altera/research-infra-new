@@ -25,6 +25,9 @@ from typing import Any, Dict, List, Optional
 import requests
 from fundamental_ocean import Ocean
 
+from benchmarking.deployment.modal_constants import BENCHMARK_SERVICE
+from benchmarking.deployment.modal_utils import get_modal_url
+
 task_list = ["say_hi", "type_1", "Underwriting_Inputs", "10k_fetch", "test_pdf_upload"]
 easy_task_list = ["type_1"]
 tag_list = ["infra_simple_batch1", "infra_simple_batch2"]
@@ -498,6 +501,4 @@ def test_small_benchmark(base_url):
 
 
 if __name__ == "__main__":
-    test_small_benchmark(
-        "https://shortcut-longdev--benchmark-service-benchmark-api.modal.run"
-    )
+    test_small_benchmark(get_modal_url(BENCHMARK_SERVICE, "benchmark-api"))

@@ -84,19 +84,19 @@ monitoring/
 **Critical HTTP Endpoints (Better Stack Direct):**
 
 1. **Benchmark API Health**
-   - URL: `https://shortcut-longdev--benchmark-service-benchmark-api.modal.run/health`
+   - URL: `https://shortcut-longdev--prod-benchmark-service-benchmark-api.modal.run/health`
    - Check: Every 60 seconds
    - Success: HTTP 200 + `{"status": "ok"}`
    - SLO: 99.5% uptime
 
 2. **Benchmark API - Test List** (smoke test)
-   - URL: `https://shortcut-longdev--benchmark-service-benchmark-api.modal.run/tests?limit=1`
+   - URL: `https://shortcut-longdev--prod-benchmark-service-benchmark-api.modal.run/tests?limit=1`
    - Check: Every 300 seconds
    - Success: HTTP 200 + JSON array
    - SLO: 99% uptime
 
 3. **File Serving Endpoint**
-   - URL: `https://shortcut-longdev--benchmark-service-benchmark-api.modal.run/health`
+   - URL: `https://shortcut-longdev--prod-benchmark-service-benchmark-api.modal.run/health`
    - Check: Every 180 seconds
    - Success: HTTP 200
    - SLO: 99% uptime
@@ -458,7 +458,7 @@ Day 5: All engineers: Production validation & handoff
 ```json
 {
   "environment": "longdev",
-  "base_url": "https://shortcut-longdev--benchmark-service-benchmark-api.modal.run",
+  "base_url": "https://shortcut-longdev--prod-benchmark-service-benchmark-api.modal.run",
   "endpoints": {
     "health": "/health",
     "tests": "/tests",

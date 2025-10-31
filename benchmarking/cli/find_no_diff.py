@@ -16,9 +16,11 @@ from typing import Dict, List, Optional
 
 import requests
 
-TEST_API_URL = "https://shortcut-longdev--benchmark-service-benchmark-api.modal.run"
+from benchmarking.deployment.modal_constants import BENCHMARK_SERVICE, VERIFICATION_API
+from benchmarking.deployment.modal_utils import get_modal_url
 
-VERIFY_API_URL = "https://shortcut-longdev--verification-api-verification-api.modal.run"
+TEST_API_URL = get_modal_url(BENCHMARK_SERVICE, "benchmark-api")
+VERIFY_API_URL = get_modal_url(VERIFICATION_API, "verification-api")
 
 
 def get_tests(

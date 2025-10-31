@@ -58,4 +58,4 @@ jobs:
         if: always()
         run: |
           echo "🚀 Modal cron jobs deployment completed"
-          echo "View deployments at: https://modal.com/apps/shortcut/main/ap-QlZqvtrFvr0ybUxVucgOJD?activeTab=overview"
+          echo "Note: Cron jobs are deployed with prod- prefix (e.g., prod-fundamental-ocean-cron)"
