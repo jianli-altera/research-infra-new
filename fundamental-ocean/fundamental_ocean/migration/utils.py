@@ -40,7 +40,7 @@ SELECT
     at.agent_name,
     at.langgraph_trace
 FROM 
-    traces t 
+    executions t 
 JOIN 
     agent_traces at 
 ON 
