@@ -79,6 +79,7 @@ def parse_linking_tasks(threads: Dict[str, List[Dict]]) -> List[LinkingTask]:
             continue
 
         # Parse client_id: "benchmark_run_id:task_id_run_trial_number"
+        print(f"   🔍 Parsing client_id: {client_id}")
         try:
             parts = client_id.split(":")
             if len(parts) != 2:
