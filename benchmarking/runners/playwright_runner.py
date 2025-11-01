@@ -461,6 +461,11 @@ class ShortcutRunner(PlaywrightHandlers):
         # Update self.query_params with extracted params
         self.query_params.update(extracted_params)
 
+        # Add default for useInterrupt if not already present
+        # This ensures consistent behavior across all code paths
+        if 'useInterrupt' not in self.query_params:
+            self.query_params['useInterrupt'] = 'false'
+
         logging.info(f"Parsed URL: {parsed_url}")
         logging.info(f"Extracted query params: {extracted_params}")
 

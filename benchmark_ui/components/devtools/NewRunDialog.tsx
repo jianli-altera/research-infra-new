@@ -84,7 +84,7 @@ export function NewRunDialog({
   allTags = []
 }: NewRunDialogProps) {
   const [newRun, setNewRun] = useState<NewRunForm>({
-    targetUrl: 'https://staging.tryshortcut.ai',
+    targetUrl: 'https://staging.tryshortcut.ai/?useInterrupt=false',
     agentUrl: 'https://automation.shortcut.ai',
     selectedTests: new Set<string>(),
     selectedModel: MODEL_NAMES.SONNET45,
@@ -190,7 +190,7 @@ export function NewRunDialog({
 
   const resetForm = () => {
     setNewRun({
-      targetUrl: 'https://staging.tryshortcut.ai',
+      targetUrl: 'https://staging.tryshortcut.ai/?useInterrupt=false',
       agentUrl: 'https://automation.shortcut.ai',
       selectedTests: new Set<string>(),
       selectedModel: MODEL_NAMES.SONNET45,
