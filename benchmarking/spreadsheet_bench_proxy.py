@@ -15,6 +15,7 @@ import requests
 from fastapi import APIRouter, FastAPI, File, HTTPException, UploadFile
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
+from fundamental_ocean.modal_utils.app_names import create_env_secret
 from benchmarking.deployment.modal_constants import BENCHMARK_SERVICE, EXTERNAL_BENCHMARK_API
 from benchmarking.deployment.modal_utils import get_app_name, get_modal_url
 
@@ -78,6 +79,7 @@ class BenchmarkStartRequest(BaseModel):
     )
     .add_local_python_source("fundamental_ocean")
     .add_local_python_source("benchmarking"),
+    secrets=create_env_secret(),
     min_containers=1,
     timeout=1800,
 )
