@@ -99,93 +99,11 @@ echo ""
 
 # Get actual app names from Python
 echo "Your deployed apps:"
-python3 << 'PYTHON_SCRIPT'
-import os
-import getpass
-
-def get_app_name(base_name, env_var=None):
-    # Check for environment variable override (for CI)
-    if env_var:
-        override = os.getenv(env_var)
-        if override:
-            return override
-
-    # Check if in Modal container
-    if os.getenv("MODAL_IMAGE_ID"):
-        return base_name
-
-    # Check if in prod mode
-    env = os.getenv("ENV", "dev").lower()
-    if env in ("prod", "production"):
-        return f"prod-{base_name}"
-
-    # Dev mode: add username prefix
-    # Check for DEPLOY_USERNAME env var first (set in CI)
-    username = os.getenv("DEPLOY_USERNAME", "")
-    if not username:
-        username = getpass.getuser().lower().replace(" ", "-").replace("_", "-")
-    return f"{username}-{base_name}"
-
-apps = [
-    ("benchmark-service", "SHORTCUT_RUNNER_APP_NAME"),
-    ("verification-api", "VERIFICATION_APP_NAME"),
-    ("external-benchmark-api", None),
-    ("ocean-kraken", None),
-    ("fundamental-ocean-cron", None)
-]
-
-for app, env_var in apps:
-    print(f"  • {get_app_name(app, env_var)}")
-PYTHON_SCRIPT
+uv run python scripts/print_app_names.py
 
 echo ""
 echo "View logs:"
-BENCHMARK_APP=$(python3 << 'PYTHON_SCRIPT'
-import os
-import getpass
-
-def get_app_name(base_name, env_var=None):
-    if env_var:
-        override = os.getenv(env_var)
-        if override:
-            return override
-    if os.getenv("MODAL_IMAGE_ID"):
-        return base_name
-    env = os.getenv("ENV", "dev").lower()
-    if env in ("prod", "production"):
-        return f"prod-{base_name}"
-    # Check for DEPLOY_USERNAME env var first (set in CI)
-    username = os.getenv("DEPLOY_USERNAME", "")
-    if not username:
-        username = getpass.getuser().lower().replace(" ", "-").replace("_", "-")
-    return f"{username}-{base_name}"
-
-print(get_app_name("benchmark-service", "SHORTCUT_RUNNER_APP_NAME"))
-PYTHON_SCRIPT
-)
-KRAKEN_APP=$(python3 << 'PYTHON_SCRIPT'
-import os
-import getpass
-
-def get_app_name(base_name):
-    # Check if in Modal container
-    if os.getenv("MODAL_IMAGE_ID"):
-        return base_name
-
-    # Check if in prod mode
-    env = os.getenv("ENV", "dev").lower()
-    if env in ("prod", "production"):
-        return f"prod-{base_name}"
-
-    # Dev mode: add username prefix
-    # Check for DEPLOY_USERNAME env var first (set in CI)
-    username = os.getenv("DEPLOY_USERNAME", "")
-    if not username:
-        username = getpass.getuser().lower().replace(" ", "-").replace("_", "-")
-    return f"{username}-{base_name}"
-
-print(get_app_name("ocean-kraken"))
-PYTHON_SCRIPT
-)
+BENCHMARK_APP=$(uv run python scripts/print_app_names.py benchmark-service)
+KRAKEN_APP=$(uv run python scripts/print_app_names.py ocean-kraken)
 echo "  modal profile activate shortcut && modal app logs $BENCHMARK_APP --env $MODAL_ENV"
 echo "  modal profile activate shortcut && modal app logs $KRAKEN_APP --env $MODAL_ENV"
