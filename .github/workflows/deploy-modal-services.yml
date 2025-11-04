@@ -1,0 +1,67 @@
+name: Deploy Modal Services (Reusable)
+
+on:
+  workflow_call:
+    inputs:
+      environment:
+        description: 'Environment to deploy to (dev or prod)'
+        required: true
+        type: string
+      run_migrations:
+        description: 'Whether to run database migrations before deployment'
+        required: false
+        type: boolean
+        default: false
+    secrets:
+      MODAL_TOKEN_ID:
+        required: true
+      MODAL_TOKEN_SECRET:
+        required: true
+
+jobs:
+  deploy:
+    name: Deploy Modal Services
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Install the latest version of uv
+        uses: astral-sh/setup-uv@v6
+        with:
+          version: "latest"
+
+      - name: Install and configure Modal
+        run: |
+          uv run modal token set --token-id "${{ secrets.MODAL_TOKEN_ID }}" --token-secret "${{ secrets.MODAL_TOKEN_SECRET }}"
+
+      - name: Run database migrations
+        if: inputs.run_migrations == true
+        working-directory: fundamental-ocean/fundamental_ocean
+        run: uv run alembic upgrade head
+        env:
+          ENV: ${{ inputs.environment }}
+          MODAL_TOKEN_ID: ${{ secrets.MODAL_TOKEN_ID }}
+          MODAL_TOKEN_SECRET: ${{ secrets.MODAL_TOKEN_SECRET }}
+          MODAL_ENVIRONMENT: longdev
+
+      - name: Deploy Modal services
+        run: scripts/deploy-modal-dev.sh
+        env:
+          ENV: ${{ inputs.environment }}
+          MODAL_TOKEN_ID: ${{ secrets.MODAL_TOKEN_ID }}
+          MODAL_TOKEN_SECRET: ${{ secrets.MODAL_TOKEN_SECRET }}
+          # For PR checks: Override DEPLOY_USERNAME to use unique pr-check- prefix
+          # This affects all services via get_app_name() function
+          # For prod: ENV=prod makes get_app_name() use prod- prefix, but we set explicit names too
+          DEPLOY_USERNAME: ${{ inputs.environment == 'prod' && 'prod' || format('pr-check-{0}', github.run_id) }}
+          # Explicit names for benchmark services (override get_app_name for these)
+          SHORTCUT_RUNNER_APP_NAME: ${{ inputs.environment == 'prod' && 'prod-benchmark-service' || format('pr-check-{0}-benchmark-service', github.run_id) }}
+          VERIFICATION_APP_NAME: ${{ inputs.environment == 'prod' && 'prod-verification-api' || format('pr-check-{0}-verification-api', github.run_id) }}
+
+      - name: Deployment summary
+        if: always()
+        run: |
+          echo "✅ Modal deployment completed"
+          echo "Environment: ${{ inputs.environment }}"

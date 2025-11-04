@@ -10,40 +10,11 @@ on:
 jobs:
   deploy:
     name: Deploy to Production
-    runs-on: ubuntu-latest
-    env:
-      ENV: prod  # Explicit production mode - disables username prefix
-      MODAL_ENV: longdev
-      SHORTCUT_RUNNER_APP_NAME: prod-benchmark-service
-      VERIFICATION_APP_NAME: prod-verification-api
-
-    steps:
-      - name: Checkout code
-        uses: actions/checkout@v4
-
-      - name: Install the latest version of uv
-        uses: astral-sh/setup-uv@v6
-        with:
-          version: "latest"
-
-      - name: Run database migrations
-        run: |
-          cd fundamental-ocean/fundamental_ocean
-          uv run alembic upgrade head
-        env:
-          ENV: prod
-          MODAL_TOKEN_ID: ${{ secrets.MODAL_TOKEN_ID }}
-          MODAL_TOKEN_SECRET: ${{ secrets.MODAL_TOKEN_SECRET }}
-          MODAL_ENVIRONMENT: longdev
-
-      - name: Deploy benchmark backend
-        run: uv run benchmarking/service/deploy_dev.sh
-        env:
-          MODAL_TOKEN_ID: ${{ secrets.MODAL_TOKEN_ID }}
-          MODAL_TOKEN_SECRET: ${{ secrets.MODAL_TOKEN_SECRET }}
-
-      - name: Deployment successful
-        run: |
-          echo "✅ Benchmark backend deployed to production"
-          echo "🔗 URL: https://shortcut-longdev--prod-benchmark-service-benchmark-api.modal.run"
+    uses: ./.github/workflows/deploy-modal-services.yml
+    with:
+      environment: prod
+      run_migrations: true
+    secrets:
+      MODAL_TOKEN_ID: ${{ secrets.MODAL_TOKEN_ID }}
+      MODAL_TOKEN_SECRET: ${{ secrets.MODAL_TOKEN_SECRET }}
 

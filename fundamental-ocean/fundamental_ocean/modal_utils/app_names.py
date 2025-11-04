@@ -97,17 +97,19 @@ def get_app_name(base_name: str) -> str:
         return f"prod-{base_name}"
 
     # Dev mode: add username prefix
-    # Inside Modal containers, use DEPLOY_USERNAME env var (set by create_env_secret)
-    # Outside Modal, use getpass.getuser()
-    if _is_modal_container():
-        username = os.getenv("DEPLOY_USERNAME", "")
-        if not username:
+    # Check for DEPLOY_USERNAME env var first (set by CI or create_env_secret)
+    # This allows CI to override the username prefix (e.g., pr-check-12345)
+    username = os.getenv("DEPLOY_USERNAME", "")
+
+    if not username:
+        # Inside Modal containers, DEPLOY_USERNAME should be set
+        if _is_modal_container():
             raise RuntimeError(
                 f"Dev mode detected (ENV={os.getenv('ENV', 'dev')}) but DEPLOY_USERNAME not set in Modal container. "
                 f"This usually means the Modal app was not deployed with create_env_secret(). "
                 f"Cannot determine correct app name for '{base_name}'."
             )
-    else:
+        # Outside Modal, use getpass.getuser()
         username = get_username()
 
     return f"{username}-{base_name}"

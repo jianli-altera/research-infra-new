@@ -11,51 +11,17 @@ on:
       - 'fundamental-ocean/fundamental_ocean/migration/**/*.py'
       # Deploy when this workflow changes
       - '.github/workflows/deploy-modal-cron-jobs.yml'
-  
+
   # Allow manual triggering
   workflow_dispatch:
 
 jobs:
   deploy:
     name: Deploy Modal Cron Jobs
-    runs-on: ubuntu-latest
-    
-    steps:
-      - name: Checkout code
-        uses: actions/checkout@v4
-      
-      - name: Set up Python
-        uses: actions/setup-python@v5
-        with:
-          python-version: '3.11'
-      
-      - name: Install uv
-        uses: astral-sh/setup-uv@v5
-        with:
-          enable-cache: true
-
-      - name: Run database migrations
-        run: |
-          cd fundamental-ocean/fundamental_ocean
-          uv run alembic upgrade head
-        env:
-          ENV: prod
-          MODAL_TOKEN_ID: ${{ secrets.MODAL_TOKEN_ID }}
-          MODAL_TOKEN_SECRET: ${{ secrets.MODAL_TOKEN_SECRET }}
-          MODAL_ENVIRONMENT: longdev
-
-      - name: Deploy all cron jobs
-        run: |
-          uv run modal deploy -m fundamental_ocean.migration.modal_cron_jobs.modal_app
-          uv run modal deploy -m fundamental_ocean.analyze.modal_app
-        env:
-          ENV: prod  # Explicit production mode - disables username prefix
-          MODAL_TOKEN_ID: ${{ secrets.MODAL_TOKEN_ID }}
-          MODAL_TOKEN_SECRET: ${{ secrets.MODAL_TOKEN_SECRET }}
-          MODAL_ENVIRONMENT: longdev  # Set default environment for secret lookups
-      
-      - name: Deployment summary
-        if: always()
-        run: |
-          echo "🚀 Modal cron jobs deployment completed"
-          echo "Note: Cron jobs are deployed with prod- prefix (e.g., prod-fundamental-ocean-cron)"
+    uses: ./.github/workflows/deploy-modal-services.yml
+    with:
+      environment: prod
+      run_migrations: true
+    secrets:
+      MODAL_TOKEN_ID: ${{ secrets.MODAL_TOKEN_ID }}
+      MODAL_TOKEN_SECRET: ${{ secrets.MODAL_TOKEN_SECRET }}

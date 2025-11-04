@@ -28,10 +28,26 @@ jobs:
               - 'benchmarking/**'
               - 'benchmarking_ui/**'
 
-  test:
+  deploy-dev:
+    name: Deploy to Dev Environment
     needs: check-fundamental-ocean-changes
+    if: needs.check-fundamental-ocean-changes.outputs.fundamental_ocean_changed == 'true'
+    uses: ./.github/workflows/deploy-modal-services.yml
+    with:
+      environment: dev
+      run_migrations: false
+    secrets:
+      MODAL_TOKEN_ID: ${{ secrets.MODAL_TOKEN_ID }}
+      MODAL_TOKEN_SECRET: ${{ secrets.MODAL_TOKEN_SECRET }}
+
+  test:
+    needs: [check-fundamental-ocean-changes, deploy-dev]
     # Run if fundamental_ocean files changed OR if pushing to main (for coverage)
-    if: needs.check-fundamental-ocean-changes.outputs.fundamental_ocean_changed == 'true' || needs.check-fundamental-ocean-changes.outputs.is_main_push == 'true'
+    # Allow test to run even if deploy-dev was skipped
+    if: |
+      always() &&
+      (needs.check-fundamental-ocean-changes.outputs.fundamental_ocean_changed == 'true' || needs.check-fundamental-ocean-changes.outputs.is_main_push == 'true') &&
+      (needs.deploy-dev.result == 'success' || needs.deploy-dev.result == 'skipped')
     runs-on: ubuntu-latest
 
     services:
