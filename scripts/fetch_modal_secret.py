@@ -5,7 +5,7 @@ All secrets are stored in workspace 'shortcut', environment 'longdev'.
 
 Usage:
     modal profile activate shortcut && modal run --env longdev --quiet scripts/fetch_modal_secret.py --secret-name auth-jwt-token --key JWT_SECRET_BACKEND_AUTH
-    modal profile activate shortcut && modal run --env longdev --quiet scripts/fetch_modal_secret.py --secret-name gcp-credentials --key POSTGRES_PASSWORD
+    modal profile activate shortcut && modal run --env longdev --quiet scripts/fetch_modal_secret.py --secret-name googlecloud-secret --key POSTGRES_PASSWORD
 """
 import modal
 import sys
@@ -20,8 +20,8 @@ app = modal.App("fetch-secret")
 def get_auth_jwt_token(key: str):
     return os.environ.get(key)
 
-@app.function(secrets=[modal.Secret.from_name("gcp-credentials")])
-def get_gcp_credentials(key: str):
+@app.function(secrets=[modal.Secret.from_name("googlecloud-secret")])
+def get_googlecloud_secret(key: str):
     return os.environ.get(key)
 
 @app.local_entrypoint()
@@ -30,7 +30,7 @@ def main(secret_name: str, key: str):
     # Map secret names to their corresponding functions
     secret_functions = {
         "auth-jwt-token": get_auth_jwt_token,
-        "gcp-credentials": get_gcp_credentials,
+        "googlecloud-secret": get_googlecloud_secret,
     }
 
     if secret_name not in secret_functions:

@@ -275,9 +275,9 @@ def _build_torchrun_cmd(
 GCS_BUCKET = os.environ.get("GCS_BUCKET", "training-tianhang")
 GCS_PREFIX = os.environ.get("GCS_PREFIX", "home/tianhangzhu/")  # must end with '/'
 
-gcs_secret = modal.Secret.from_name("googlecloud-secret")
-wandb_secret = modal.Secret.from_name("wandb-secret")
-hf_secret = modal.Secret.from_name("huggingface-secret")
+gcs_secret = modal.Secret.from_name("googlecloud-secret", required_keys=["GOOGLE_ACCESS_KEY_ID", "GOOGLE_ACCESS_KEY_SECRET", "POSTGRES_PASSWORD"])
+wandb_secret = modal.Secret.from_name("wandb-secret", required_keys=[])
+hf_secret = modal.Secret.from_name("huggingface-secret", required_keys=[])
 
 # Create a Modal volume for local checkpoint storage
 checkpoint_volume = modal.Volume.from_name(

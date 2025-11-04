@@ -25,13 +25,13 @@ modal profile activate shortcut > /dev/null 2>&1
 # Get repository root (go up 4 levels: db -> fundamental_ocean -> fundamental-ocean -> repo)
 REPO_ROOT="$( cd "$( dirname "${BASH_SOURCE[0]}" )/../../../.." && pwd )"
 # Use --quiet flag to suppress Modal's deployment messages
-DB_PASSWORD=$(modal run --env longdev --quiet "$REPO_ROOT/scripts/fetch_modal_secret.py" --secret-name gcp-credentials --key POSTGRES_PASSWORD 2>&1 | tr -d '\n')
+DB_PASSWORD=$(modal run --env longdev --quiet "$REPO_ROOT/scripts/fetch_modal_secret.py" --secret-name googlecloud-secret --key POSTGRES_PASSWORD 2>&1 | tr -d '\n')
 
 if [ -z "$DB_PASSWORD" ]; then
     echo -e "${RED}Error: Failed to fetch POSTGRES_PASSWORD from Modal${NC}"
     echo "Please ensure:"
     echo "  1. You're authenticated with Modal (modal token new)"
-    echo "  2. The 'gcp-credentials' secret exists in workspace 'shortcut', environment 'longdev'"
+    echo "  2. The 'googlecloud-secret' secret exists in workspace 'shortcut', environment 'longdev'"
     echo "  3. It contains the key 'POSTGRES_PASSWORD'"
     exit 1
 fi

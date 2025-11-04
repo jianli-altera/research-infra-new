@@ -26,11 +26,9 @@ def build_proxy_image() -> modal.Image:
 longcut_proxy_image = build_proxy_image()
 
 gcs_secret = modal.Secret.from_name(
-    "gcp-credentials",
-    required_keys=[
-        "GOOGLE_ACCESS_KEY_ID",
-        "GOOGLE_ACCESS_KEY_SECRET",
-    ],
+    "googlecloud-secret",
+    environment_name="main",
+    required_keys=["GOOGLE_ACCESS_KEY_ID", "GOOGLE_ACCESS_KEY_SECRET"]
 )
 
 gcp_test_bucket = modal.CloudBucketMount(

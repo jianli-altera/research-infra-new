@@ -49,9 +49,6 @@ def build_proxy_image() -> modal.Image:
         .add_local_python_source(
             "benchmarking",
         )
-        .add_local_python_source(
-            "fundamental_ocean",
-        )
     )
 
 

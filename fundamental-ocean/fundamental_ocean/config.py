@@ -36,11 +36,11 @@ ENVIRONMENT = _get_environment()
 
 
 # Default CloudSQL configuration
-# Read credentials from Modal secret (gcp-credentials)
+# Read credentials from Modal secret (googlecloud-secret)
 def _fetch_modal_secret(key: str, default: str = None) -> str:
     """Fetch a secret from Modal using the fetch_modal_secret.py script.
 
-    Fetches from workspace 'shortcut', environment 'longdev', secret 'gcp-credentials'.
+    Fetches from workspace 'shortcut', environment 'longdev', secret 'googlecloud-secret'.
 
     Args:
         key: Secret key name (validated to prevent injection)
@@ -80,7 +80,7 @@ def _fetch_modal_secret(key: str, default: str = None) -> str:
                 "--quiet",
                 "scripts/fetch_modal_secret.py",
                 "--secret-name",
-                "gcp-credentials",
+                "googlecloud-secret",
                 "--key",
                 key,
             ],
@@ -95,7 +95,7 @@ def _fetch_modal_secret(key: str, default: str = None) -> str:
         if default is not None:
             return default
         raise ValueError(
-            f"Failed to fetch Modal secret key '{key}' from gcp-credentials: {e.stderr}"
+            f"Failed to fetch Modal secret key '{key}' from googlecloud-secret: {e.stderr}"
         )
 
 
@@ -106,7 +106,7 @@ _DEFAULT_CLOUDSQL_CONFIG = None
 def _get_cloudsql_config() -> Dict[str, Any]:
     """Get CloudSQL config from environment variables or Modal secret.
 
-    Reads from environment variables or fetches from Modal secret 'gcp-credentials'
+    Reads from environment variables or fetches from Modal secret 'googlecloud-secret'
     (workspace 'shortcut', environment 'longdev').
 
     Only called if DATABASE_URL is not set and config.toml doesn't exist.

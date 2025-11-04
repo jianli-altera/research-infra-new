@@ -9,7 +9,8 @@ This module provides:
 - Shared secrets configuration
 """
 
-from modal import Image, Secret, Volume  # type: ignore
+import modal
+from modal import Image, Volume  # type: ignore
 
 # Create base image with all common dependencies
 base_image = (
@@ -28,7 +29,8 @@ export_volume = Volume.from_name("export-data", create_if_missing=True)
 
 # Define common secrets that cron jobs will use
 # These need to be created in Modal dashboard before deployment
-LANGSMITH_SECRET = Secret.from_name("langsmith-secret", environment_name="longdev")
-# POSTGRES_PASSWORD is included in gcp-credentials secret
-POSTGRES_SECRET = Secret.from_name("gcp-credentials", environment_name="longdev")
-GCS_SECRET = Secret.from_name("gcp-credentials", environment_name="longdev")
+# Note: environment_name omitted so Modal uses deployment environment
+LANGSMITH_SECRET = modal.Secret.from_name("langsmith-secret", required_keys=["LANGCHAIN_API_KEY", "LANGSMITH_API_KEY"])
+# POSTGRES_PASSWORD is included in googlecloud-secret
+POSTGRES_SECRET = modal.Secret.from_name("googlecloud-secret", required_keys=["GOOGLE_ACCESS_KEY_ID", "GOOGLE_ACCESS_KEY_SECRET", "POSTGRES_PASSWORD"])
+GCS_SECRET = modal.Secret.from_name("googlecloud-secret", required_keys=["GOOGLE_ACCESS_KEY_ID", "GOOGLE_ACCESS_KEY_SECRET", "POSTGRES_PASSWORD"])

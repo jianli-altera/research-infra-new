@@ -9,7 +9,8 @@ This module provides:
 - Shared secrets configuration
 """
 
-from modal import Image, Secret, Volume
+import modal
+from modal import Image, Volume
 
 # Create base image with all common dependencies
 base_image = (
@@ -31,6 +32,6 @@ export_volume = Volume.from_name("export-data", create_if_missing=True)
 #
 # NOTE: All ocean apps now use shortcut/longdev environment
 
-# Secrets for shortcut/longdev
-LANGSMITH_SECRET = Secret.from_name("langsmith-secret", environment_name="longdev")
-GCS_SECRET = Secret.from_name("gcp-credentials", environment_name="longdev")
+# Secrets - environment_name omitted so Modal uses deployment environment
+LANGSMITH_SECRET = modal.Secret.from_name("langsmith-secret", required_keys=["LANGCHAIN_API_KEY", "LANGSMITH_API_KEY"])
+GCS_SECRET = modal.Secret.from_name("googlecloud-secret", required_keys=["GOOGLE_ACCESS_KEY_ID", "GOOGLE_ACCESS_KEY_SECRET", "POSTGRES_PASSWORD"])

@@ -217,7 +217,9 @@ def process(dataset, output_path):
 
 **GCS**: Via Modal Secret (`GCS_SECRET`)
 ```python
-secrets=[modal.Secret.from_name("gcs-credentials")]
+import modal
+
+secrets=[modal.Secret.from_name("googlecloud-secret", environment_name="main")]
 ```
 
 **Database**: Via environment variable (`DATABASE_DSN`)

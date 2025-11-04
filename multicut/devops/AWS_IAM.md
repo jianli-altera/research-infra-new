@@ -136,15 +136,15 @@ First, create a custom IAM policy with the required permissions:
 
 Add the AWS credentials to your Modal server environment:
 
-0. **Update the Secret in Modal Secret**: [fairies/training2](https://modal.com/secrets/fairies/training2) and find the `aws-vm-manager` secret.
+0. **Update the Secret in Modal Secret**: [fairies/training2](https://modal.com/secrets/fairies/training2) and find the `aws-secret` secret.
 
    ```python
    import modal
+
    aws_secret = modal.Secret.from_name(
-     "aws-vm-manager",
-     required_keys=["AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_DEFAULT_REGION"],
-     # Note: we currently use the fairies/training2 environment for the aws credentials
-     environment_name="training2",
+       "aws-secret",
+       environment_name="training2",
+       required_keys=["AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_DEFAULT_REGION"]
    )
    ```
 
@@ -170,10 +170,9 @@ Test the setup by running a simple AWS operation.
 import modal
 
 aws_secret = modal.Secret.from_name(
-  "aws-vm-manager",
-  required_keys=["AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_DEFAULT_REGION"],
-  # Note: we currently use the fairies/training2 environment for the aws credentials
-  environment_name="training2",
+    "aws-secret",
+    environment_name="training2",
+    required_keys=["AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_DEFAULT_REGION"]
 )
 
 app = modal.App(

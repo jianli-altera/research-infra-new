@@ -470,14 +470,14 @@ if STORAGE_URI.startswith("redis://"):
 **File**: `multicut/webenv/cli/modal_session_deployment.py` (MODIFY)
 
 ```python
-from modal import Secret
+import modal
 
 # ADD to session_api function decorator
 @app.function(
     # ... existing config ...
     secrets=[
-        Secret.from_name("spreadjs-api"),
-        Secret.from_name("redis-rate-limiter"),  # ADD THIS
+        modal.Secret.from_name("vercel-secrets", environment_name="main"),
+        # ADD redis secret when needed
     ],
 )
 def session_api():

@@ -12,11 +12,11 @@ from fundamental_ocean.modal_utils.app_names import get_app_name, create_env_sec
 from fundamental_ocean.modal_utils.constants import OCEAN_KRAKEN
 from fundamental_ocean.utils.modal_utils import base_image
 
-# Secrets for longdev environment (used by analyze/kraken)
-ANTHROPIC_SECRET = modal.Secret.from_name("anthropic-api-key", environment_name="longdev")
-KRAKEN_LANGSMITH_SECRET = modal.Secret.from_name("kraken-langsmith-secret", environment_name="longdev")
-GCS_KRAKEN_SECRET = modal.Secret.from_name("gcs-kraken-credentials", environment_name="longdev")
-POSTGRES_KRAKEN_SECRET = modal.Secret.from_name("gcp-credentials", environment_name="longdev")
+# Secrets - environment_name omitted so Modal uses deployment environment
+ANTHROPIC_SECRET = modal.Secret.from_name("anthropic-secret", required_keys=["ANTHROPIC_API_KEY"])
+KRAKEN_LANGSMITH_SECRET = modal.Secret.from_name("kraken-langsmith-secret", required_keys=["LANGSMITH_API_KEY", "LANGSMITH_PROJECT"])
+GCS_KRAKEN_SECRET = modal.Secret.from_name("kraken-googlecloud-secret")
+POSTGRES_KRAKEN_SECRET = modal.Secret.from_name("googlecloud-secret", required_keys=["GOOGLE_ACCESS_KEY_ID", "GOOGLE_ACCESS_KEY_SECRET", "POSTGRES_PASSWORD"])
 
 # Modal app configuration
 app = modal.App(get_app_name(OCEAN_KRAKEN))
