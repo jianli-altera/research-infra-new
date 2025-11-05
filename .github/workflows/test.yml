@@ -125,6 +125,40 @@ jobs:
             sheet_env:
               - 'rl_env/envs/sheet_env/**'
 
+  cleanup-pr-check-apps:
+    name: Cleanup PR Check Modal Apps
+    needs: [check-fundamental-ocean-changes, deploy-dev, test]
+    # Always run cleanup if deploy-dev ran (even if tests failed)
+    if: |
+      always() &&
+      needs.deploy-dev.result == 'success'
+    runs-on: ubuntu-latest
+    env:
+      MODAL_ENV: longdev
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install Modal CLI
+        run: pip install modal
+
+      - name: Configure Modal token
+        run: |
+          modal token set --token-id "${{ secrets.MODAL_TOKEN_ID }}" --token-secret "${{ secrets.MODAL_TOKEN_SECRET }}"
+
+      - name: Cleanup PR check apps
+        run: |
+          python3 .github/scripts/cleanup_pr_check_apps.py "$MODAL_ENV" "${{ github.run_id }}"
+        env:
+          MODAL_TOKEN_ID: ${{ secrets.MODAL_TOKEN_ID }}
+          MODAL_TOKEN_SECRET: ${{ secrets.MODAL_TOKEN_SECRET }}
+
   test-sheet-env:
     needs: check-sheet-env-changes
     # Run if sheet_env files changed OR if pushing to main (for coverage)
