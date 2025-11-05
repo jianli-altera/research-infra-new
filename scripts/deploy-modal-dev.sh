@@ -67,13 +67,26 @@ deploy_service() {
     local env=$2
     local script=$3
     local name=$4
+    local module_mode=$5  # Optional: set to "true" for module mode
 
     echo -e "${YELLOW}Deploying $name...${NC}"
-    if uv run modal profile activate "$workspace" && uv run modal deploy --env "$env" "$script"; then
-        echo -e "${GREEN}✓ $name deployed${NC}"
+    if [ "$module_mode" = "true" ]; then
+        # Module mode: convert path to module notation (e.g., fundamental-ocean/fundamental_ocean/foo -> fundamental_ocean.foo)
+        local module_path=$(echo "$script" | sed 's|fundamental-ocean/||' | sed 's|/|.|g' | sed 's|\.py$||')
+        if uv run modal profile activate "$workspace" && uv run modal deploy --env "$env" -m "$module_path"; then
+            echo -e "${GREEN}✓ $name deployed${NC}"
+        else
+            echo -e "${RED}✗ Failed to deploy $name${NC}"
+            return 1
+        fi
     else
-        echo -e "${RED}✗ Failed to deploy $name${NC}"
-        return 1
+        # File mode (default)
+        if uv run modal profile activate "$workspace" && uv run modal deploy --env "$env" "$script"; then
+            echo -e "${GREEN}✓ $name deployed${NC}"
+        else
+            echo -e "${RED}✗ Failed to deploy $name${NC}"
+            return 1
+        fi
     fi
     echo ""
 }
@@ -89,7 +102,7 @@ deploy_service "shortcut" "$MODAL_ENV" "fundamental-ocean/fundamental_ocean/anal
 
 # Deploy cron jobs (shortcut workspace)
 echo -e "${BLUE}▸ Cron Jobs (shortcut/$MODAL_ENV)${NC}"
-deploy_service "shortcut" "$MODAL_ENV" "fundamental-ocean/fundamental_ocean/migration/modal_cron_jobs/modal_app.py" "Ocean Migration Crons"
+deploy_service "shortcut" "$MODAL_ENV" "fundamental-ocean/fundamental_ocean/migration/modal_cron_jobs/modal_app.py" "Ocean Migration Crons" "true"
 
 echo ""
 echo -e "${GREEN}═══════════════════════════════════════════${NC}"
