@@ -1,1 +1,0 @@
-all ui, tools, etc. for generating evaluations will live in this folder.
