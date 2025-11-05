@@ -22,7 +22,25 @@ from fundamental_ocean.migration.langsmith_export.langsmith_utils.file_saver imp
 from fundamental_ocean.migration.langsmith_export.langsmith_utils.thread_builder import (
     build_threads_from_runs,
 )
+from fundamental_ocean.utils.distributed_rate_limiter import (
+    create_langsmith_rate_limiter,
+)
 from langsmith import Client
+
+# Global rate limiter dict reference - will be initialized on first use
+_rate_limiter_dict = None
+
+
+def _get_rate_limiter_dict():
+    """Get or create the global rate limiter dict."""
+    global _rate_limiter_dict
+    if _rate_limiter_dict is None:
+        import modal
+        _rate_limiter_dict = modal.Dict.from_name(
+            "langsmith-rate-limits",
+            create_if_missing=True
+        )
+    return _rate_limiter_dict
 
 
 def fetch_traces_from_langsmith(
@@ -43,6 +61,7 @@ def fetch_traces_from_langsmith(
     - Filtering by client_id pattern(s)
     - Batched fetching with error filtering
     - Optional database and local file saving
+    - Distributed rate limiting across Modal containers
 
     Args:
         client_id_pattern: String or list of strings to match in client_id metadata.
@@ -58,8 +77,6 @@ def fetch_traces_from_langsmith(
         hours_window: Hours to add to start_time if end_time not provided (default: 2).
         exact_match: If True, uses exact matching for client_id. If False, uses substring
                     matching (default: False).
-        agent_traces_only: If True, saves ONLY AgentTrace without creating executions.
-                          Useful when linking to existing executions (default: False).
 
     Returns:
         Tuple of:
@@ -102,6 +119,14 @@ def fetch_traces_from_langsmith(
 
         client = Client(workspace_id=workspace_id)
 
+        # Create rate limiter internally
+        rate_limiter_dict = _get_rate_limiter_dict()
+        rate_limiter = create_langsmith_rate_limiter(
+            dict_ref=rate_limiter_dict,
+            start_time=start_dt,
+            end_time=end_dt
+        )
+
         # Fetch runs in batches and build threads
         print("\n📥 Fetching and processing traces...")
         threads = build_threads_from_runs(
@@ -111,6 +136,7 @@ def fetch_traces_from_langsmith(
                 start_time=start_dt,
                 end_time=end_dt,
                 metadata_filter=metadata_filter,
+                rate_limiter=rate_limiter,
             ),
             error_threshold=80.0,
         )

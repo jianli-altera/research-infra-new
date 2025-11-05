@@ -13,6 +13,42 @@ from uuid import UUID
 
 from langsmith import Client  # type: ignore
 
+from fundamental_ocean.utils.distributed_rate_limiter import (
+    DistributedRateLimiter,
+    create_langsmith_rate_limiter,
+)
+
+
+def _parse_retry_after(error: Exception) -> Optional[float]:
+    """
+    Try to parse Retry-After header from a rate limit error.
+
+    Args:
+        error: Exception that may contain rate limit info
+
+    Returns:
+        Retry-After value in seconds, or None if not found
+    """
+    # Try to extract from error message
+    error_str = str(error)
+
+    # Look for patterns like "Retry-After: 10" or "retry after 10 seconds"
+    import re
+    patterns = [
+        r"retry[- ]after[:\s]+(\d+)",
+        r"retry in (\d+) second",
+    ]
+
+    for pattern in patterns:
+        match = re.search(pattern, error_str, re.IGNORECASE)
+        if match:
+            try:
+                return float(match.group(1))
+            except (ValueError, IndexError):
+                pass
+
+    return None
+
 
 def fetch_runs_in_batches(
     client: Client,
@@ -20,6 +56,7 @@ def fetch_runs_in_batches(
     start_time: Optional[datetime] = None,
     end_time: Optional[datetime] = None,
     metadata_filter: Optional[Dict] = None,
+    rate_limiter: Optional[DistributedRateLimiter] = None,
 ) -> Generator[list[Dict], None, None]:
     """
     Fetch runs from LangSmith in time-based batches.
@@ -33,12 +70,20 @@ def fetch_runs_in_batches(
         start_time: Start of time window (None = fetch all)
         end_time: End of time window (None = now)
         metadata_filter: Filter dict (e.g., {"client_id": "contains:pattern"})
+        rate_limiter: DistributedRateLimiter instance (required for Modal deployments)
 
     Yields:
         Lists of run dictionaries
     """
     # Build API filter from metadata_filter
     api_filter = _build_api_filter(metadata_filter)
+
+    # Rate limiter is required
+    if rate_limiter is None:
+        raise ValueError(
+            "rate_limiter is required. Pass a DistributedRateLimiter instance "
+            "or use create_langsmith_rate_limiter() helper."
+        )
 
     # Track seen runs to prevent duplicates across batches
     seen_run_ids = set()
@@ -53,7 +98,7 @@ def fetch_runs_in_batches(
     # If no time constraints, fetch everything at once
     if start_time is None:
         for batch in _fetch_all_runs(
-            client, project, api_filter, metadata_filter, seen_run_ids
+            client, project, api_filter, metadata_filter, seen_run_ids, rate_limiter
         ):
             batch_size = len(batch)
             total_runs += batch_size
@@ -83,14 +128,41 @@ def fetch_runs_in_batches(
         )
 
         try:
-            runs = list(
-                client.list_runs(
-                    project_name=project,
-                    start_time=current_start,
-                    end_time=batch_end,
-                    filter=api_filter,
+            # Acquire rate limit permission before making API call
+            rate_limiter.acquire()
+
+            try:
+                runs = list(
+                    client.list_runs(
+                        project_name=project,
+                        start_time=current_start,
+                        end_time=batch_end,
+                        filter=api_filter,
+                    )
                 )
-            )
+            except Exception as e:
+                # Check if this is a rate limit error
+                error_str = str(e).lower()
+                if "429" in error_str or "rate limit" in error_str or "too many requests" in error_str:
+                    # Parse Retry-After header if available
+                    retry_after = _parse_retry_after(e)
+                    rate_limiter.report_rate_limit_error(retry_after)
+
+                    # Wait for backoff period then retry this batch
+                    print(f" ⚠️  Rate limited, waiting...")
+                    rate_limiter.acquire()  # Will block until backoff expires
+
+                    # Retry the request
+                    runs = list(
+                        client.list_runs(
+                            project_name=project,
+                            start_time=current_start,
+                            end_time=batch_end,
+                            filter=api_filter,
+                        )
+                    )
+                else:
+                    raise  # Not a rate limit error, re-raise
 
             if not runs:
                 print(" → No runs")
@@ -130,7 +202,6 @@ def fetch_runs_in_batches(
                 yield batch
 
             current_start = batch_end
-            time.sleep(0.1)  # Rate limiting
 
         except Exception as e:
             print(f" → Error: {e}")
@@ -147,6 +218,7 @@ def _fetch_all_runs(
     api_filter: Optional[str],
     metadata_filter: Optional[Dict],
     seen_run_ids: set,
+    rate_limiter: DistributedRateLimiter,
 ) -> Generator[list[Dict], None, None]:
     """Fetch all runs without time constraints."""
     print("Fetching all runs (no time constraints)")
@@ -155,7 +227,27 @@ def _fetch_all_runs(
     if api_filter:
         kwargs["filter"] = api_filter
 
-    runs = list(client.list_runs(**kwargs))
+    # Acquire rate limit permission before making API call
+    rate_limiter.acquire()
+
+    try:
+        runs = list(client.list_runs(**kwargs))
+    except Exception as e:
+        # Check if this is a rate limit error
+        error_str = str(e).lower()
+        if "429" in error_str or "rate limit" in error_str or "too many requests" in error_str:
+            # Parse Retry-After header if available
+            retry_after = _parse_retry_after(e)
+            rate_limiter.report_rate_limit_error(retry_after)
+
+            # Wait for backoff period then retry
+            print(f"  ⚠️  Rate limited, waiting...")
+            rate_limiter.acquire()  # Will block until backoff expires
+
+            # Retry the request
+            runs = list(client.list_runs(**kwargs))
+        else:
+            raise  # Not a rate limit error, re-raise
 
     if not runs:
         print("  📊 No runs found")
