@@ -8,10 +8,23 @@
 
 import { FastTooltip } from '@/components/ui/FastTooltip';
 import { useBenchmarkRun } from '@/hooks/useBenchmarkApi';
-import { sortTasksByStatusThenAlphabetically } from '@/lib/taskSorting';
 import { ChevronDown, ChevronRight, Loader2 } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import ExecutionSummary from './ExecutionSummary';
+import { ProgrammaticScoreBadge } from './ProgrammaticScoreBadge';
+
+interface ScoreStats {
+  avg: number;
+  min: number;
+  max: number;
+  count: number;
+}
+
+interface TaskScoreDetail {
+  task_id: string;
+  avg_programmatic_score?: number | null;
+  score_stats_by_type?: { [key: string]: ScoreStats } | null;
+}
 
 interface BenchmarkRunDetail {
   benchmark_run_id: string;
@@ -28,6 +41,9 @@ interface BenchmarkRunDetail {
   status_by_execution_id?: { [key: string]: string };
   execution_summary: { [key: string]: number };
   total_executions: number;
+  avg_programmatic_score?: number | null;
+  score_stats_by_type?: { [key: string]: ScoreStats } | null;
+  task_score_details?: { [key: string]: TaskScoreDetail } | null;
 }
 
 interface BenchmarkDetailPaneProps {
@@ -46,21 +62,49 @@ export function BenchmarkDetailPane({
   isRunInLoadedList = true
 }: BenchmarkDetailPaneProps) {
   const [isMetadataExpanded, setIsMetadataExpanded] = useState(false);
+  const [taskSortBy, setTaskSortBy] = useState<'taskId' | 'score' | 'status'>('taskId');
+  const [taskSortOrder, setTaskSortOrder] = useState<'asc' | 'desc'>('asc');
 
   // SWR hook - automatically cached and shared with BenchmarkTree
   const { run: runDetail, isLoading: loading } = useBenchmarkRun(apiUrl, benchmarkRunId);
 
   // Memoize sorted tasks to avoid re-sorting on every render
   // This MUST be before any conditional returns to follow Rules of Hooks
-  const sortedTasks = useMemo(
-    () =>
-      runDetail?.task_runs
-        ? sortTasksByStatusThenAlphabetically(
-            Object.entries(runDetail.task_runs) as [string, any][]
-          )
-        : [],
-    [runDetail?.task_runs]
-  );
+  const sortedTasks = useMemo(() => {
+    if (!runDetail?.task_runs) return [];
+
+    const tasks = Object.entries(runDetail.task_runs) as [string, any][];
+
+    return tasks.sort((a, b) => {
+      const [taskIdA, taskDataA] = a;
+      const [taskIdB, taskDataB] = b;
+
+      let comparison = 0;
+
+      if (taskSortBy === 'score') {
+        const scoreA = runDetail.task_score_details?.[taskIdA]?.avg_programmatic_score ?? -1;
+        const scoreB = runDetail.task_score_details?.[taskIdB]?.avg_programmatic_score ?? -1;
+        comparison = scoreB - scoreA; // Default desc for scores (high to low)
+      } else if (taskSortBy === 'status') {
+        const statusA = taskDataA?.status || 'unknown';
+        const statusB = taskDataB?.status || 'unknown';
+        comparison = statusA.localeCompare(statusB);
+      } else {
+        comparison = taskIdA.localeCompare(taskIdB);
+      }
+
+      return taskSortOrder === 'asc' ? comparison : -comparison;
+    });
+  }, [runDetail?.task_runs, runDetail?.task_score_details, taskSortBy, taskSortOrder]);
+
+  const handleSort = (column: 'taskId' | 'score' | 'status') => {
+    if (taskSortBy === column) {
+      setTaskSortOrder(taskSortOrder === 'asc' ? 'desc' : 'asc');
+    } else {
+      setTaskSortBy(column);
+      setTaskSortOrder(column === 'score' ? 'desc' : 'asc'); // Default desc for scores
+    }
+  };
 
   if (!benchmarkRunId) {
     return (
@@ -152,7 +196,17 @@ export function BenchmarkDetailPane({
 
         <div className="space-y-4 rounded-lg border bg-white p-4">
           <div>
-            <h3 className="mb-2 text-sm font-semibold text-gray-700">Task Info</h3>
+            <div className="mb-2 flex items-center gap-2">
+              <h3 className="text-sm font-semibold text-gray-700">Task Info</h3>
+              {runDetail.task_score_details?.[taskId] && (
+                <ProgrammaticScoreBadge
+                  avgScore={runDetail.task_score_details[taskId].avg_programmatic_score}
+                  scoreStatsByType={runDetail.task_score_details[taskId].score_stats_by_type}
+                  size="md"
+                  showLabel={true}
+                />
+              )}
+            </div>
             <dl className="grid grid-cols-2 gap-3 text-sm">
               <div>
                 <dt className="text-gray-500">Task ID</dt>
@@ -224,8 +278,17 @@ export function BenchmarkDetailPane({
   return (
     <div className="space-y-6 p-6">
       {/* Header with benchmark run ID as title */}
-      <div className="flex items-center gap-2">
+      <div className="flex items-center gap-3">
         <h2 className="font-mono text-2xl font-bold text-gray-900">{benchmarkRunId}</h2>
+        {runDetail.avg_programmatic_score !== null &&
+          runDetail.avg_programmatic_score !== undefined && (
+            <ProgrammaticScoreBadge
+              avgScore={runDetail.avg_programmatic_score}
+              scoreStatsByType={runDetail.score_stats_by_type}
+              size="lg"
+              showLabel={true}
+            />
+          )}
         {!isRunInLoadedList && (
           <FastTooltip content="You're viewing a benchmark run from the URL that isn't in the left-side list">
             <svg
@@ -343,29 +406,91 @@ export function BenchmarkDetailPane({
         </div>
       </div>
 
-      {/* Tasks */}
-      <div className="rounded-lg border bg-white p-4">
-        <h3 className="mb-3 text-sm font-semibold text-gray-700">
-          Tasks ({Object.keys(runDetail.task_runs).length})
-        </h3>
-        <div className="max-h-96 space-y-2 overflow-y-auto">
-          {sortedTasks.map(([taskId, taskData]: [string, any]) => (
-            <div key={taskId} className="rounded bg-gray-50 p-3">
-              <div className="flex items-center justify-between">
-                <div className="font-mono text-xs text-gray-600">{taskId}</div>
-                <div className="text-xs">
-                  <ExecutionSummary
-                    data={{
-                      total_executions: taskData.total_executions || 0,
-                      execution_summary: taskData.execution_summary || {},
-                      status: taskData.status
-                    }}
-                    mode="compact"
-                  />
-                </div>
-              </div>
-            </div>
-          ))}
+      {/* Tasks Table */}
+      <div className="overflow-hidden rounded-lg border bg-white">
+        <div className="border-b bg-gray-50 p-4">
+          <h3 className="text-sm font-semibold text-gray-700">
+            Tasks ({Object.keys(runDetail.task_runs).length})
+          </h3>
+        </div>
+        <div className="overflow-x-auto">
+          <table className="w-full">
+            <thead className="border-b bg-gray-50 text-xs text-gray-600">
+              <tr>
+                <th
+                  className="cursor-pointer p-3 text-left font-medium hover:bg-gray-100"
+                  onClick={() => handleSort('taskId')}
+                >
+                  <div className="flex items-center gap-1">
+                    Task ID
+                    {taskSortBy === 'taskId' && (
+                      <span className="text-gray-400">{taskSortOrder === 'asc' ? '↑' : '↓'}</span>
+                    )}
+                  </div>
+                </th>
+                <th
+                  className="cursor-pointer p-3 text-left font-medium hover:bg-gray-100"
+                  onClick={() => handleSort('status')}
+                >
+                  <div className="flex items-center gap-1">
+                    Status
+                    {taskSortBy === 'status' && (
+                      <span className="text-gray-400">{taskSortOrder === 'asc' ? '↑' : '↓'}</span>
+                    )}
+                  </div>
+                </th>
+                <th className="p-3 text-left font-medium">Executions</th>
+                <th
+                  className="cursor-pointer p-3 text-right font-medium hover:bg-gray-100"
+                  onClick={() => handleSort('score')}
+                >
+                  <div className="flex items-center justify-end gap-1">
+                    Score
+                    {taskSortBy === 'score' && (
+                      <span className="text-gray-400">{taskSortOrder === 'asc' ? '↑' : '↓'}</span>
+                    )}
+                  </div>
+                </th>
+              </tr>
+            </thead>
+            <tbody className="divide-y">
+              {sortedTasks.map(([taskId, taskData]: [string, any]) => (
+                <tr key={taskId} className="hover:bg-gray-50">
+                  <td className="p-3">
+                    <div className="max-w-md truncate font-mono text-xs text-gray-600">
+                      {taskId}
+                    </div>
+                  </td>
+                  <td className="p-3">
+                    <ExecutionSummary
+                      data={{
+                        total_executions: taskData.total_executions || 0,
+                        execution_summary: taskData.execution_summary || {},
+                        status: taskData.status
+                      }}
+                      mode="compact"
+                    />
+                  </td>
+                  <td className="p-3 text-sm text-gray-600">{taskData.total_executions || 0}</td>
+                  <td className="p-3 text-right">
+                    {runDetail.task_score_details?.[taskId] ? (
+                      <div className="flex justify-end">
+                        <ProgrammaticScoreBadge
+                          avgScore={runDetail.task_score_details[taskId].avg_programmatic_score}
+                          scoreStatsByType={
+                            runDetail.task_score_details[taskId].score_stats_by_type
+                          }
+                          size="sm"
+                        />
+                      </div>
+                    ) : (
+                      <span className="text-xs text-gray-400">N/A</span>
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
         </div>
       </div>
 

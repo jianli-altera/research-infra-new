@@ -9,6 +9,13 @@ interface UseBenchmarkRunsParams {
   agentServerUrl?: string;
 }
 
+interface ScoreStats {
+  avg: number;
+  min: number;
+  max: number;
+  count: number;
+}
+
 interface BenchmarkRun {
   benchmark_run_id: string;
   status: string;
@@ -16,6 +23,8 @@ interface BenchmarkRun {
   created_by?: string;
   total_executions: number;
   execution_summary: { [key: string]: number };
+  avg_programmatic_score?: number | null;
+  score_stats_by_type?: { [key: string]: ScoreStats } | null;
 }
 
 interface BenchmarkRunsResponse {

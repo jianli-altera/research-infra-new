@@ -11,6 +11,14 @@ import { sortTasksByStatusThenAlphabetically } from '@/lib/taskSorting';
 import { ChevronDown, ChevronRight, Loader2 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import ExecutionSummary from './ExecutionSummary';
+import { ProgrammaticScoreBadge } from './ProgrammaticScoreBadge';
+
+interface ScoreStats {
+  avg: number;
+  min: number;
+  max: number;
+  count: number;
+}
 
 interface BenchmarkRun {
   benchmark_run_id: string;
@@ -19,6 +27,14 @@ interface BenchmarkRun {
   created_by?: string;
   total_executions: number;
   execution_summary: { [key: string]: number };
+  avg_programmatic_score?: number | null;
+  score_stats_by_type?: { [key: string]: ScoreStats } | null;
+}
+
+interface TaskScoreDetail {
+  task_id: string;
+  avg_programmatic_score?: number | null;
+  score_stats_by_type?: { [key: string]: ScoreStats } | null;
 }
 
 interface BenchmarkRunDetail {
@@ -26,6 +42,7 @@ interface BenchmarkRunDetail {
   status: string;
   task_runs: { [key: string]: any };
   status_by_execution_id?: { [key: string]: string };
+  task_score_details?: { [key: string]: TaskScoreDetail } | null;
 }
 
 interface BenchmarkTreeProps {
@@ -314,30 +331,41 @@ function BenchmarkRunItem({
             <ChevronRight className="h-3 w-3" />
           )}
         </Button>
-        <div className="flex-1 text-sm">
-          <div className="truncate font-medium">{run.benchmark_run_id}</div>
-          <div className="text-xs text-gray-600">
-            {run.created_by && <span>{run.created_by}</span>}
-            {run.created_at && (
-              <span>
-                {run.created_by && ' • '}
-                {new Date(run.created_at).toLocaleString()}
-              </span>
-            )}
-            {run.total_executions > 0 && (
-              <>
-                {' • '}
-                <ExecutionSummary
-                  data={{
-                    total_executions: run.total_executions,
-                    execution_summary: run.execution_summary,
-                    status: run.status
-                  }}
-                  mode="compact"
-                />
-              </>
-            )}
+        <div className="flex flex-1 items-start justify-between gap-2 overflow-hidden">
+          <div className="min-w-0 flex-1 text-sm">
+            <div className="truncate font-medium">{run.benchmark_run_id}</div>
+            <div className="text-xs text-gray-600">
+              {run.created_by && <span>{run.created_by}</span>}
+              {run.created_at && (
+                <span>
+                  {run.created_by && ' • '}
+                  {new Date(run.created_at).toLocaleString()}
+                </span>
+              )}
+              {run.total_executions > 0 && (
+                <>
+                  {' • '}
+                  <ExecutionSummary
+                    data={{
+                      total_executions: run.total_executions,
+                      execution_summary: run.execution_summary,
+                      status: run.status
+                    }}
+                    mode="compact"
+                  />
+                </>
+              )}
+            </div>
           </div>
+          {run.avg_programmatic_score !== null && run.avg_programmatic_score !== undefined && (
+            <div className="flex-shrink-0">
+              <ProgrammaticScoreBadge
+                avgScore={run.avg_programmatic_score}
+                scoreStatsByType={run.score_stats_by_type}
+                size="sm"
+              />
+            </div>
+          )}
         </div>
       </div>
 
@@ -376,14 +404,13 @@ function BenchmarkRunItem({
                     )}
                   </Button>
                   <div
-                    className="flex-1 text-xs"
+                    className="flex flex-1 items-start justify-between gap-2 overflow-hidden"
                     onClick={() => onSelectTask(run.benchmark_run_id, taskId)}
                   >
-                    <div className="truncate font-medium">
-                      {taskId}
+                    <div className="min-w-0 flex-1 text-xs">
+                      <div className="truncate font-medium">{taskId}</div>
                       {taskData.total_executions > 0 && (
-                        <span className="ml-1 text-gray-600">
-                          {' • '}
+                        <div className="text-gray-600">
                           <ExecutionSummary
                             data={{
                               total_executions: taskData.total_executions || 0,
@@ -392,9 +419,18 @@ function BenchmarkRunItem({
                             }}
                             mode="compact"
                           />
-                        </span>
+                        </div>
                       )}
                     </div>
+                    {details.task_score_details?.[taskId] && (
+                      <div className="flex-shrink-0">
+                        <ProgrammaticScoreBadge
+                          avgScore={details.task_score_details[taskId].avg_programmatic_score}
+                          scoreStatsByType={details.task_score_details[taskId].score_stats_by_type}
+                          size="sm"
+                        />
+                      </div>
+                    )}
                   </div>
                 </div>
 
