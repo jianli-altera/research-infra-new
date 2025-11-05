@@ -8,6 +8,10 @@ KRAKEN_ERROR_PREFIX = "[KRAKEN ERROR]"
 # Enable prompt caching for cost optimization
 ENABLE_PROMPT_CACHING = True
 
+# Default timeout for analysis operations (in seconds)
+# Used by e2e tests to verify analysis completes in reasonable time
+DEFAULT_ANALYSIS_TIMEOUT = 300
+
 # Query Excel code generation prompt template
 QUERY_EXCEL_CODE_GENERATION_PROMPT_TEMPLATE = """Convert this natural language query to Python code using openpyxl, and classify the query complexity.
 
