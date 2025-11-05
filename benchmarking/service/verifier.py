@@ -1,14 +1,16 @@
-import asyncio
 import logging
 import os
 import shutil
 from datetime import datetime, timezone
 from typing import Optional
 
+import httpx
 import modal
 from fundamental_ocean import Ocean
 from fundamental_ocean.models import ExecutionStatus, Task, VerificationType
 
+from benchmarking.deployment.modal_constants import BENCHMARK_SERVICE
+from benchmarking.deployment.modal_utils import get_modal_url
 from benchmarking.programmatic_verification.verification_core import (
     VerificationResponse,
     add_ai_summary_to_result,
@@ -21,7 +23,6 @@ from benchmarking.service.constants import get_shortcut_runner_app_name
 from benchmarking.service.database import BenchmarkDatabase
 from benchmarking.service.utils import (
     save_programmatic_verification,
-    trigger_kraken_analysis_background,
     update_benchmark_status,
 )
 
@@ -120,21 +121,30 @@ async def run_verification_impl(
         # only returns True for the FIRST verification that completes the benchmark
         if benchmark_newly_complete and trigger_analysis:
             print(
-                f"🔵 Benchmark {benchmark_run_id} is now complete. Triggering Kraken analysis in background..."
+                f"🔵 Benchmark {benchmark_run_id} is now complete. Triggering Kraken analysis..."
             )
+            try:
+                # Construct the benchmark API URL dynamically
+                benchmark_api_url = get_modal_url(BENCHMARK_SERVICE, "benchmark-api")
+                analyze_endpoint = f"{benchmark_api_url}/analyze_benchmark/{benchmark_run_id}"
 
-            # Start background task - don't await it
-            asyncio.create_task(trigger_kraken_analysis_background(benchmark_run_id))
+                # Call the analyze_benchmark endpoint asynchronously
+                # The endpoint will handle status updates and analysis execution
+                async with httpx.AsyncClient(timeout=30.0) as client:
+                    response = await client.post(analyze_endpoint)
+                    response.raise_for_status()
+                    result = response.json()
 
-        # Mark verification as completed
-        # Note: Only update status if analysis is NOT being triggered
-        # (Kraken analysis handles status updates itself: ANALYSING → COMPLETED)
-        if not trigger_analysis:
-            update_benchmark_status(
-                benchmark_run_id=benchmark_run_id,
-                execution_id=execution_id,
-                status=ExecutionStatus.COMPLETED,
-            )
+            except Exception as e:
+                logger.error(f"Failed to trigger Kraken analysis for {benchmark_run_id}: {e}")
+                # Analysis can still be triggered manually later via the endpoint
+
+        # Mark verification as completed (analysis runs independently)
+        update_benchmark_status(
+            benchmark_run_id=benchmark_run_id,
+            execution_id=execution_id,
+            status=ExecutionStatus.COMPLETED,
+        )
 
     # Generate AI summary if annotated output exists
     if (

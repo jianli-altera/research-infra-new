@@ -10,9 +10,15 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import List, Optional
 
+import httpx
 import modal
 from fundamental_ocean import Ocean
 from fundamental_ocean.analyze.kraken_client import KrakenAgentClient
+from benchmarking.deployment.modal_utils import get_modal_url
+from benchmarking.deployment.modal_constants import BENCHMARK_SERVICE
+from fundamental_ocean.migration.utils import (
+    find_agent_trace_by_client_id,
+)
 from fundamental_ocean.migration.langsmith_export.langsmith_utils.core import (
     fetch_traces_from_langsmith,
 )
@@ -927,3 +933,40 @@ async def trigger_kraken_analysis_background(benchmark_run_id: str) -> None:
     except Exception as e:
         print(f"⚠️ Kraken analysis failed: {e}")
         logging.error(f"Kraken analysis failed for {benchmark_run_id}: {e}")
+
+
+async def trigger_kraken_analysis_via_endpoint(benchmark_run_id: str) -> None:
+    """
+    Trigger Kraken analysis via HTTP endpoint in background without blocking the caller.
+
+    This function calls the analyze_benchmark endpoint to trigger Kraken analysis,
+    centralizing the analysis logic in one place and ensuring consistent behavior
+    for both automatic and manual triggers.
+
+    Args:
+        benchmark_run_id: The benchmark run ID to analyze
+    """
+    try:
+        # Construct the benchmark service URL
+        # In Modal: https://{workspace}-{env}--{app-name}-benchmark-api.modal.run
+        # This automatically handles dev username prefixes and prod URLs
+        service_url = get_modal_url(BENCHMARK_SERVICE, "benchmark-api")
+        endpoint = f"{service_url}/analyze_benchmark/{benchmark_run_id}"
+
+        logging.info(f"Calling analyze_benchmark endpoint: {endpoint}")
+
+        # Make POST request to trigger analysis
+        # The endpoint handles:
+        # - Metadata updates
+        # - Background task creation
+        # - Analysis execution
+        async with httpx.AsyncClient(timeout=30.0) as client:
+            response = await client.post(endpoint)
+            response.raise_for_status()
+            result = response.json()
+            logging.info(f"Kraken analysis triggered successfully: {result}")
+
+    except httpx.HTTPError as e:
+        logging.error(f"HTTP error triggering analysis for {benchmark_run_id}: {e}")
+    except Exception as e:
+        logging.error(f"Unexpected error triggering analysis for {benchmark_run_id}: {e}")

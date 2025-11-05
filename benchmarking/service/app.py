@@ -104,6 +104,8 @@ def initialize_playwright_queue():
     volumes={"/data": gcp_test_bucket},
     secrets=create_env_secret(
         gcs_secret,
+        anthropic_secret,  # Required for Kraken analysis combining step
+        langsmith_secret,  # Required for Kraken analysis tracing
         SHORTCUT_RUNNER_APP_NAME=SHORTCUT_RUNNER_APP_NAME,
         VERIFICATION_APP_NAME=VERIFICATION_APP_NAME,
     ),
