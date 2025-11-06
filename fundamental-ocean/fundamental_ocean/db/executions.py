@@ -220,6 +220,8 @@ class ExecutionQueries:
                 t.started_at,
                 t.ended_at,
                 t.duration_ms,
+                t.status,
+                t.status_reason,
                 t.source,
                 t.verification_ids,
                 COALESCE(
@@ -379,7 +381,8 @@ class ExecutionQueries:
 
         # Prepare data for insertion by converting the execution model to a dictionary
         # exclude_unset=True means only fields that were explicitly set are included
-        data = execution.model_dump(exclude_unset=True)
+        # mode='json' triggers field serializers (e.g., ExecutionStatus enum -> string)
+        data = execution.model_dump(exclude_unset=True, mode='json')
 
         # Remove agent_traces from data since they will be inserted separately
         data.pop("agent_traces", None)
@@ -400,6 +403,8 @@ class ExecutionQueries:
             "started_at",
             "ended_at",
             "duration_ms",
+            "status",
+            "status_reason",
         ]:
             if field not in data:
                 # Field is missing from the execution model - set to NULL for database
@@ -412,6 +417,8 @@ class ExecutionQueries:
                 # Convert Python dict to JSON string for database compatibility
                 # Use default=str to handle datetime and other non-JSON-serializable objects
                 data[field] = json.dumps(data[field], default=str)
+
+        # Status enum is automatically serialized by @field_serializer in model class
 
         # Always use a transaction for consistency
         with self.db.transaction():
@@ -436,12 +443,12 @@ class ExecutionQueries:
                 INSERT INTO executions (
                     trace_type, source, benchmark_run_id, task_id,
                     agent_trace_ids, code_execution_environment, initial_files, output_files, metadata, execution_context,
-                    started_at, ended_at, duration_ms
+                    started_at, ended_at, duration_ms, status, status_reason
                 )
                 VALUES (
                     %(trace_type)s, %(source)s, %(benchmark_run_id)s, %(task_id)s,
                     %(agent_trace_ids)s::UUID[], %(code_execution_environment)s, %(initial_files)s, %(output_files)s, %(metadata)s, %(execution_context)s,
-                    %(started_at)s, %(ended_at)s, %(duration_ms)s
+                    %(started_at)s, %(ended_at)s, %(duration_ms)s, %(status)s, %(status_reason)s
                 )
                 RETURNING *
             """
