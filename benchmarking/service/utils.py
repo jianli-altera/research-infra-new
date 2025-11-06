@@ -863,24 +863,36 @@ def update_benchmark_status(
     error_message: Optional[str] = None,
 ) -> None:
     """
-    Helper function to update benchmark execution status.
+    Helper function to update benchmark execution status using unified status manager.
 
     Args:
         benchmark_run_id: The benchmark run ID
         execution_id: The execution ID (ocean_execution_id)
         status: The execution status to set
-        overall_status: Optional overall benchmark run status to update
-        error_message: Optional error message to store in execution metadata when status is FAILED/TIMEOUT/CANCELLED
+        overall_status: Optional overall benchmark run status to update (deprecated - auto-calculated)
+        error_message: Optional error message to store as status_reason
     """
     try:
         with Ocean() as ocean:
-            ocean.benchmark_runs.update_status(
-                benchmark_run_id=benchmark_run_id,
-                execution_statuses={execution_id: status},
-                overall_status=overall_status,
-            )
+            # Use unified status manager for dual-write consistency
+            # Note: overall_status is now auto-calculated, but we still accept it for backward compatibility
+            if overall_status:
+                # If explicit overall_status provided, use bulk update to force it
+                ocean.status.bulk_update_execution_status(
+                    benchmark_run_id=benchmark_run_id,
+                    execution_statuses={execution_id: status},
+                    overall_status=overall_status,
+                )
+            else:
+                # Standard path: update execution status with auto-calculated overall status
+                ocean.status.update_execution_status(
+                    execution_id=execution_id,
+                    status=status,
+                    status_reason=error_message,
+                    benchmark_run_id=benchmark_run_id,
+                )
 
-            # If error message provided and status is a failure state, update execution metadata
+            # If error message provided and status is a failure state, also update execution metadata
             if error_message and execution_id and status.is_terminal:
                 try:
                     execution = ocean.executions.get(execution_id)
@@ -903,9 +915,9 @@ def update_benchmark_status(
                         f"⚠️ Failed to update execution metadata with error: {meta_error}"
                     )
 
-        print(f"🔵 Updated status to {status.upper()} for {execution_id}")
+        print(f"🔵 Updated status to {status.value} for {execution_id}")
     except Exception as e:
-        print(f"⚠️ Failed to update status to {status.upper()}: {e}")
+        print(f"⚠️ Failed to update status to {status.value}: {e}")
 
 
 async def trigger_kraken_analysis_background(benchmark_run_id: str) -> None:

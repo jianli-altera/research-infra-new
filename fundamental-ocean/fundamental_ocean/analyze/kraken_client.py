@@ -126,18 +126,22 @@ class KrakenAgentClient:
         benchmark_run_id: str,
         execution_id: str,
         status: ExecutionStatus,
+        status_reason: Optional[str] = None,
     ) -> None:
-        """Update execution status in Ocean.
+        """Update execution status in Ocean using unified status manager.
 
         Args:
             benchmark_run_id: The benchmark run ID
             execution_id: The execution ID (trace ID)
             status: The execution status to set
+            status_reason: Optional reason for the status (especially for failures)
         """
         try:
-            self.ocean.benchmark_runs.update_status(
+            self.ocean.status.update_execution_status(
+                execution_id=execution_id,
+                status=status,
+                status_reason=status_reason,
                 benchmark_run_id=benchmark_run_id,
-                execution_statuses={execution_id: status},
             )
             logger.info(f"Updated execution {execution_id} status to {status.value}")
         except Exception as e:
@@ -205,6 +209,7 @@ class KrakenAgentClient:
                             benchmark_run_id=benchmark_run_id,
                             execution_id=tid,
                             status=ExecutionStatus.ANALYSIS_FAILED,
+                            status_reason=f"Kraken analysis failed: {analysis[:200]}",
                         )
                     return {
                         "trace_id": tid,
@@ -250,6 +255,7 @@ class KrakenAgentClient:
                         benchmark_run_id=benchmark_run_id,
                         execution_id=tid,
                         status=ExecutionStatus.ANALYSIS_FAILED,
+                        status_reason=f"Failed to save analysis: {str(save_error)[:200]}",
                     )
 
                     return {
@@ -268,6 +274,7 @@ class KrakenAgentClient:
                         benchmark_run_id=benchmark_run_id,
                         execution_id=tid,
                         status=ExecutionStatus.ANALYSIS_FAILED,
+                        status_reason=f"Exception during analysis: {str(e)[:200]}",
                     )
                 return {
                     "trace_id": tid,

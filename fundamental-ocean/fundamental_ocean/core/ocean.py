@@ -10,6 +10,7 @@ from fundamental_ocean.db.benchmark_runs import BenchmarkRunQueries
 from fundamental_ocean.db.database import Database
 from fundamental_ocean.db.executions import ExecutionQueries
 from fundamental_ocean.db.repodata import RepoDataQueries
+from fundamental_ocean.db.status_manager import StatusManager
 from fundamental_ocean.db.tasks import TaskQueries
 from fundamental_ocean.db.verifications import VerificationQueries
 from fundamental_ocean.migration.migration_interface import MigrationInterface
@@ -49,6 +50,7 @@ class Ocean:
         self._manifests = None
         self._repodata = None
         self._migrate = None
+        self._status_manager = None
 
     @property
     def db(self) -> Database:
@@ -235,6 +237,24 @@ class Ocean:
         if self._migrate is None:
             self._migrate = MigrationInterface()
         return self._migrate
+
+    @property
+    def status(self) -> StatusManager:
+        """Get status manager for unified execution status updates.
+
+        Returns:
+            StatusManager instance for updating execution statuses
+
+        Example:
+            ocean.status.update_execution_status(
+                execution_id="abc-123-uuid",
+                status=ExecutionStatus.COMPLETED,
+                benchmark_run_id="benchmark_20250101_120000"
+            )
+        """
+        if self._status_manager is None:
+            self._status_manager = StatusManager(self.db)
+        return self._status_manager
 
     def validate(self, src: str, schema: str, rules: Optional[str] = None) -> bool:
         """Validate data against schema and quality rules.

@@ -1,6 +1,7 @@
 """Benchmark run database queries."""
 
 import json
+import warnings
 from datetime import datetime
 from typing import List, Optional
 
@@ -501,6 +502,17 @@ class BenchmarkRunQueries:
     ) -> bool:
         """Update benchmark run status(es).
 
+        .. deprecated:: 2025-01
+            This method is deprecated and will be removed in a future version.
+            Use the unified StatusManager instead:
+
+            - For execution status updates: ocean.status.update_execution_status()
+            - For bulk updates: ocean.status.bulk_update_execution_status()
+            - For run status only: ocean.status.update_benchmark_run_status()
+
+            The new StatusManager ensures dual-write consistency between
+            executions.status and ocean_benchmark_runs.status_by_execution_id.
+
         Automatically derives overall benchmark status from execution statuses:
         - ANALYSING: When any execution is in ANALYSING status
         - COMPLETED: When all executions reach terminal states
@@ -517,6 +529,16 @@ class BenchmarkRunQueries:
         Returns:
             True if update successful, False otherwise
         """
+        warnings.warn(
+            "benchmark_runs.update_status() is deprecated and will be REMOVED in version 2025.2. "
+            "Use ocean.status instead for dual-write consistency:\n"
+            "  - Single execution: ocean.status.update_execution_status(exec_id, status, benchmark_run_id)\n"
+            "  - Multiple executions: ocean.status.bulk_update_execution_status(run_id, {...})\n"
+            "  - Run status only: ocean.status.update_benchmark_run_status(run_id, status)\n"
+            "See StatusManager documentation for details.",
+            DeprecationWarning,
+            stacklevel=2
+        )
         # Get current benchmark run to merge execution statuses
         current_run = None
         if execution_statuses is not None:

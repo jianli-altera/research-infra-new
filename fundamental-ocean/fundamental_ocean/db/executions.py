@@ -17,6 +17,7 @@ from fundamental_ocean.db.helpers import (
 from fundamental_ocean.models import (
     BenchmarkExecution,
     BenchmarkExecutionResponse,
+    ExecutionStatus,
     UserExecution,
     UserExecutionResponse,
     VerificationResult,
@@ -504,6 +505,8 @@ class ExecutionQueries:
         started_at: Optional[datetime] = None,
         ended_at: Optional[datetime] = None,
         duration_ms: Optional[int] = None,
+        status: Optional[ExecutionStatus] = None,
+        status_reason: Optional[str] = None,
         verifications: Optional[List[VerificationResult]] = None,
     ) -> Optional[Union[BenchmarkExecutionResponse, UserExecutionResponse]]:
         """Update an execution by execution ID with optional verifications update.
@@ -519,6 +522,8 @@ class ExecutionQueries:
             started_at: Update start timestamp
             ended_at: Update end timestamp
             duration_ms: Update duration in milliseconds
+            status: Update execution status (ExecutionStatus enum)
+            status_reason: Update status reason (human-readable explanation for failures)
             verifications: Optional list of VerificationResult model instances to replace existing verifications.
                           If provided, all existing verifications will be deleted and replaced
                           with the new ones atomically in a transaction.
@@ -636,6 +641,15 @@ class ExecutionQueries:
         if duration_ms is not None:
             update_fields.append("duration_ms = %(duration_ms)s")
             params["duration_ms"] = duration_ms
+
+        if status is not None:
+            update_fields.append("status = %(status)s::execution_status_enum")
+            # Convert ExecutionStatus enum to string value
+            params["status"] = status.value if isinstance(status, ExecutionStatus) else status
+
+        if status_reason is not None:
+            update_fields.append("status_reason = %(status_reason)s")
+            params["status_reason"] = status_reason
 
         # If no fields to update and no verifications, return None
         if not update_fields and verifications is None:

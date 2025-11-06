@@ -13,7 +13,7 @@ import modal
 from fastapi import APIRouter, Header
 from fastapi.responses import JSONResponse
 from fundamental_ocean import Ocean
-from fundamental_ocean.models import BenchmarkRunStatus
+from fundamental_ocean.models import BenchmarkRunStatus, ExecutionStatus
 from google.cloud import storage
 
 from benchmarking.service.constants import get_shortcut_runner_app_name
@@ -1799,13 +1799,40 @@ async def cancel_benchmark(run_id: str):
     # Store cancelled function IDs in database metadata
     await db.add_cancelled_function_ids(run_id, cancelled_functions)
 
-    # Update benchmark run status in Ocean
+    # Update benchmark run status in Ocean and mark all executions as CANCELLED
     try:
         with Ocean() as ocean:
-            ocean.benchmark_runs.update_status(
-                benchmark_run_id=run_id,
-                overall_status=BenchmarkRunStatus.CANCELLED,
-            )
+            # Get the benchmark run to find all execution IDs
+            benchmark_run = ocean.benchmark_runs.get_by_id(run_id)
+            if benchmark_run and benchmark_run.status_by_execution_id:
+                # Build dict of execution_id -> CANCELLED for all non-terminal executions
+                execution_statuses = {}
+                for exec_id, current_status in benchmark_run.status_by_execution_id.items():
+                    # Only update executions that aren't already in a terminal state
+                    status_enum = ExecutionStatus(current_status)
+                    if not status_enum.is_terminal:
+                        execution_statuses[exec_id] = ExecutionStatus.CANCELLED
+
+                # Use bulk update to mark all non-terminal executions as cancelled
+                if execution_statuses:
+                    ocean.status.bulk_update_execution_status(
+                        benchmark_run_id=run_id,
+                        execution_statuses=execution_statuses,
+                        overall_status=BenchmarkRunStatus.CANCELLED,
+                    )
+                    logging.info(f"Marked {len(execution_statuses)} executions as CANCELLED for run {run_id}")
+                else:
+                    # No executions to update, just update overall status
+                    ocean.status.update_benchmark_run_status(
+                        benchmark_run_id=run_id,
+                        overall_status=BenchmarkRunStatus.CANCELLED,
+                    )
+            else:
+                # Fallback: just update overall status (no executions exist yet)
+                ocean.status.update_benchmark_run_status(
+                    benchmark_run_id=run_id,
+                    overall_status=BenchmarkRunStatus.CANCELLED,
+                )
         logging.info(f"Updated benchmark run {run_id} status to CANCELLED in Ocean")
     except Exception as e:
         logging.error(f"Failed to update benchmark run status in Ocean: {e}")
