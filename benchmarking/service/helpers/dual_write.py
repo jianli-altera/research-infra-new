@@ -82,6 +82,7 @@ async def write_to_ocean_benchmark_runs(
                 description=description,
                 agent_commit_id=agent_commit_id,
                 metadata=metadata,
+                status_by_execution_id={},
             )
             created = ocean.benchmark_runs.create(benchmark_run)
 

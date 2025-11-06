@@ -80,6 +80,7 @@ def create_execution_in_ocean(
                 started_at=execution_start_time,
                 metadata=execution_metadata,
                 execution_context=execution_context,
+                status=ExecutionStatus.NOT_STARTED,
             )
 
             # Write to Ocean
@@ -123,18 +124,6 @@ def update_execution_in_ocean(
             if hasattr(result, "share_link") and result.share_link:
                 updated_metadata["share_link"] = result.share_link
 
-            # Update execution with results
-            updated_execution = BenchmarkExecution(
-                id=ocean_execution_id,
-                benchmark_run_id=benchmark_run_id,
-                task_id=existing_execution.task_id,
-                output_files=[result.output_file],
-                code_execution_environment="spreadjs",
-                ended_at=execution_end_time,
-                metadata=updated_metadata,
-                execution_context=existing_execution.execution_context,
-            )
-
             # Construct client_id for trace linking
             client_id = construct_client_id(
                 benchmark_run_id=benchmark_run_id,
@@ -149,7 +138,14 @@ def update_execution_in_ocean(
                 api_url=api_url,
             )
 
-            ocean.executions.update(updated_execution)
+            # Update execution with results using proper API
+            # Note: Status is managed by the caller (will be set to COMPLETED or VERIFYING)
+            ocean.executions.update(
+                execution_id=ocean_execution_id,
+                output_files=[result.output_file],
+                ended_at=execution_end_time,
+                metadata=updated_metadata,
+            )
             print(f"🔵 Successfully updated execution {ocean_execution_id} in Ocean")
 
     except Exception as e:

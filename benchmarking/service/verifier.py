@@ -133,7 +133,7 @@ async def run_verification_impl(
                 async with httpx.AsyncClient(timeout=30.0) as client:
                     response = await client.post(analyze_endpoint)
                     response.raise_for_status()
-                    result = response.json()
+                    analysis_result = response.json()
 
             except Exception as e:
                 logger.error(f"Failed to trigger Kraken analysis for {benchmark_run_id}: {e}")

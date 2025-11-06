@@ -158,6 +158,7 @@ async def execute_benchmark_run(
                 agent_server_url=request.agent_server_url,
                 api_url=request.api_url,
                 description=request.description,
+                status_by_execution_id={},
             )
             created_benchmark_run = ocean.benchmark_runs.create(benchmark_run)
             if not created_benchmark_run:

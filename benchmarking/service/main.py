@@ -13,7 +13,7 @@ import modal
 
 # Ocean SDK imports for writing executions and verifications
 from fundamental_ocean import Ocean
-from fundamental_ocean.models import BenchmarkExecution
+from fundamental_ocean.models import BenchmarkExecution, ExecutionStatus
 from modal import current_function_call_id
 
 from benchmarking.service.constants import (
@@ -560,6 +560,7 @@ async def run_shortcut_impl(
                 duration_ms=duration_ms,
                 metadata=execution_metadata,
                 execution_context=execution_context,
+                status=ExecutionStatus.COMPLETED,
             )
 
             # Write to Ocean
@@ -820,6 +821,7 @@ async def run_longcut_impl(
                         "error": str(e),
                         "api_url": run_definition.api_url,
                     },
+                    status=ExecutionStatus.AGENT_FAILED,
                 )
                 created_execution = ocean.executions.create(benchmark_execution)
                 logging.info(
@@ -855,6 +857,7 @@ async def run_longcut_impl(
                     **run_info,
                     "api_url": run_definition.api_url,
                 },
+                status=ExecutionStatus.COMPLETED,
             )
 
             # Write to Ocean
