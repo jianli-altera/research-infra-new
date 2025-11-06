@@ -14,7 +14,7 @@ The routers are included in a specific order to ensure proper route matching:
 
 from fastapi import APIRouter
 
-from . import detail, list, task_detail
+from benchmarking.service.api.v1.endpoints.benchmark_runs import create, detail, list, task_detail
 
 # Create main router for all benchmark run endpoints
 router = APIRouter()
@@ -30,10 +30,14 @@ router = APIRouter()
 #    MUST be first so they don't get caught by path parameters
 router.include_router(list.router, tags=["benchmark-runs"])
 
-# 2. Task detail (two-segment path - /{benchmark_run_id}/{task_id})
+# 2. Create endpoint (POST /)
+#    Included after list router to ensure both GET and POST on / are available
+router.include_router(create.router, tags=["benchmark-runs"])
+
+# 3. Task detail (two-segment path - /{benchmark_run_id}/{task_id})
 #    Must be before single segment to avoid conflicts
 router.include_router(task_detail.router, tags=["benchmark-runs", "tasks"])
 
-# 3. Run detail (one-segment path - /{benchmark_run_id})
+# 4. Run detail (one-segment path - /{benchmark_run_id})
 #    Must be after literal paths and two-segment paths
 router.include_router(detail.router, tags=["benchmark-runs"])

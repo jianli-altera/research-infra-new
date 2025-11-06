@@ -11,6 +11,7 @@ import { UnifiedRun } from '@/lib/types/unified-types';
 import { FolderOpen, Play, Plus } from 'lucide-react';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { memo, useEffect, useMemo, useState } from 'react';
+import { mutate } from 'swr';
 import { BatchImportDialog } from './BatchImportDialog';
 import type { BenchmarkRun, LongcutBenchmarkRunHttp, TestCase } from './benchmark-types';
 import { MODAL_API_BASE_URL } from './benchmark-types';
@@ -536,6 +537,8 @@ export const BenchmarkDashboard = memo(function BenchmarkDashboard({
         const result = await response.json();
         // Refresh runs after starting
         loadBenchmarkRuns();
+        // Also invalidate SWR cache for tree view
+        mutate((key) => typeof key === 'string' && key.includes('/v1/benchmark-runs'));
         setShowNewRunDialog(false);
         return result;
       } else {
@@ -597,6 +600,8 @@ export const BenchmarkDashboard = memo(function BenchmarkDashboard({
         const result = await response.json();
         // Refresh runs after starting
         loadBenchmarkRuns();
+        // Also invalidate SWR cache for tree view
+        mutate((key) => typeof key === 'string' && key.includes('/v1/benchmark-runs'));
         setShowNewRunDialog(false);
         return result;
       } else {
@@ -755,33 +760,59 @@ export const BenchmarkDashboard = memo(function BenchmarkDashboard({
   // If tree view mode is enabled, show tree view layout instead
   if (viewMode === 'tree') {
     return (
-      <div className="absolute inset-0 flex flex-col bg-white">
-        <div className="flex items-center justify-between border-b bg-white px-6 py-4">
-          <div className="flex items-center gap-3">
-            <h2 className="text-2xl font-bold">Benchmark Runs (Tree View)</h2>
-            <div className="flex items-center gap-2 rounded-md border border-yellow-200 bg-yellow-50 px-3 py-1.5">
-              <span className="text-2xl">🚧</span>
-              <span className="text-sm font-medium text-yellow-800">Under Construction</span>
+      <>
+        <div className="absolute inset-0 flex flex-col bg-white">
+          <div className="flex items-center justify-between border-b bg-white px-6 py-4">
+            <div className="flex items-center gap-3">
+              <h2 className="text-2xl font-bold">Benchmark Runs (Tree View)</h2>
+              <div className="flex items-center gap-2 rounded-md border border-yellow-200 bg-yellow-50 px-3 py-1.5">
+                <span className="text-2xl">🚧</span>
+                <span className="text-sm font-medium text-yellow-800">Under Construction</span>
+              </div>
+            </div>
+            <div className="flex items-center gap-2">
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => {
+                  const params = new URLSearchParams(searchParams.toString());
+                  params.delete('view');
+                  router.push(`${pathname}?${params.toString()}`);
+                }}
+              >
+                Switch to List View
+              </Button>
+              <Button
+                onClick={() => setShowNewRunDialog(true)}
+                size="sm"
+                className="flex items-center gap-2"
+              >
+                <Plus className="h-4 w-4" />
+                New Run
+              </Button>
             </div>
           </div>
-          <div className="flex items-center gap-2">
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => {
-                const params = new URLSearchParams(searchParams.toString());
-                params.delete('view');
-                router.push(`${pathname}?${params.toString()}`);
-              }}
-            >
-              Switch to List View
-            </Button>
+          <div className="flex-1 overflow-hidden">
+            <TreeViewLayout apiUrl={apiUrl} />
           </div>
         </div>
-        <div className="flex-1 overflow-hidden">
-          <TreeViewLayout apiUrl={apiUrl} />
-        </div>
-      </div>
+
+        {/* New Run Dialog - shared between list and tree views */}
+        <NewRunDialog
+          open={showNewRunDialog}
+          onOpenChange={setShowNewRunDialog}
+          availableTests={availableTests}
+          testsLoading={testsLoading}
+          onStartRun={handleStartBenchmarkRun}
+          onLongcutTest={handleLongcutTest}
+          loading={loading}
+          allTags={allTags}
+          currentPage={testsPagination?.currentPage}
+          hasNext={testsPagination?.hasNext}
+          hasPrev={testsPagination?.hasPrev}
+          onPageChange={onTestsPageChange}
+        />
+      </>
     );
   }
 

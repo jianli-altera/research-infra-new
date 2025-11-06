@@ -9,8 +9,8 @@ import requests
 from benchmarking.deployment.modal_constants import BENCHMARK_SERVICE
 from benchmarking.deployment.modal_utils import get_modal_url
 
-# Use the new endpoint with correct URL pattern
-URL = f"{get_modal_url(BENCHMARK_SERVICE, 'benchmark-api')}/benchmark-runs"
+# Use the v1 REST API endpoint
+URL = f"{get_modal_url(BENCHMARK_SERVICE, 'benchmark-api')}/v1/benchmark-runs"
 
 
 def start_benchmark_run(task_id: str, auth_token: str = None):
@@ -25,7 +25,7 @@ def start_benchmark_run(task_id: str, auth_token: str = None):
                 "verifier_repeat_counts_per_task_repeat": {"accuracy_verification": 1},
             }
         },
-        "model": "claude-3-5-sonnet-20241022",
+        "model": "claude-sonnet-4-5-20250929",
         "agent_server_url": "https://longcut-xkfx.onrender.com",
         "api_url": "https://staging.tryshortcut.ai",
         "bypass_rate_limit": False,

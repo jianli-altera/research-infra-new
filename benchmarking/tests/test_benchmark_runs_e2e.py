@@ -1,8 +1,8 @@
 """
-End-to-end integration test for /benchmark-runs endpoint.
+End-to-end integration test for /v1/benchmark-runs endpoint.
 
-This test verifies the complete benchmark workflow using the new endpoint:
-1. Start benchmark using /benchmark-runs endpoint
+This test verifies the complete benchmark workflow using the v1 REST API:
+1. Start benchmark using /v1/benchmark-runs endpoint
 2. Wait for completion using Ocean SDK (not status endpoint)
 3. Retrieve benchmark details from Ocean
 4. Verify programmatic score is saved and equals 10.0
@@ -18,16 +18,16 @@ import pytest
 import requests
 from fundamental_ocean import Ocean
 
-# TODO: Re-enable in CI once /benchmark-runs endpoint is stable
+# TODO: Re-enable in CI once /v1/benchmark-runs endpoint is stable
 pytestmark = pytest.mark.skip_ci
 
 
 def test_benchmark_runs_endpoint_e2e(base_url):
     """
-    End-to-end test for /benchmark-runs endpoint with programmatic verification.
+    End-to-end test for /v1/benchmark-runs endpoint with programmatic verification.
 
     This test:
-    1. Starts a type_1 benchmark using the new /benchmark-runs endpoint
+    1. Starts a type_1 benchmark using the v1 /benchmark-runs endpoint
     2. Waits for completion using Ocean SDK (not status endpoint)
     3. Retrieves run details from Ocean
     4. Validates programmatic score equals 10.0 (perfect match for type_1)
@@ -40,10 +40,10 @@ def test_benchmark_runs_endpoint_e2e(base_url):
             "TEST_BASE_URL environment variable must be explicitly set for this test"
         )
 
-    print("\n🧪 Testing /benchmark-runs endpoint e2e with programmatic verification")
+    print("\n🧪 Testing /v1/benchmark-runs endpoint e2e with programmatic verification")
 
-    # Step 1: Start benchmark using new endpoint
-    print("\n🚀 Step 1: Starting benchmark with /benchmark-runs endpoint...")
+    # Step 1: Start benchmark using v1 endpoint
+    print("\n🚀 Step 1: Starting benchmark with /v1/benchmark-runs endpoint...")
 
     task_id = "type_1"
 
@@ -67,13 +67,13 @@ def test_benchmark_runs_endpoint_e2e(base_url):
     headers = {"Authorization": "Bearer test-benchmark-runs-e2e"}
 
     response = requests.post(
-        f"{base_url}/benchmark-runs",
+        f"{base_url}/v1/benchmark-runs",
         json=payload,
         headers=headers,
         timeout=90,
     )
 
-    assert response.status_code == 200, f"Failed to start benchmark: {response.text}"
+    assert response.status_code == 201, f"Failed to start benchmark: {response.text}"
 
     result = response.json()
     benchmark_run_id = result["benchmark_run_id"]
@@ -269,7 +269,7 @@ def test_benchmark_runs_endpoint_e2e(base_url):
         print("   ✅ Verification properly linked to benchmark run and task")
 
     print(
-        "\n🎉 All tests passed! /benchmark-runs endpoint e2e workflow verified successfully."
+        "\n🎉 All tests passed! /v1/benchmark-runs endpoint e2e workflow verified successfully."
     )
 
 

@@ -202,9 +202,6 @@ def create_benchmark_api():
     from benchmarking.service.routes.benchmark_routes import benchmark_router
     from benchmarking.service.routes.grading_routes import grading_router
     from benchmarking.service.routes.helper_routes import helper_router
-    from benchmarking.service.routes.new_benchmark_routes import (
-        new_benchmark_router,
-    )
     from benchmarking.service.routes.test_handler_routes import test_handler_router
     from benchmarking.service.routes.visualization_routes import visualization_router
 
@@ -212,7 +209,6 @@ def create_benchmark_api():
         title="Benchmark API",
         routers=[
             benchmark_router,  # Legacy route
-            new_benchmark_router,
             helper_router,
             test_handler_router,
             visualization_router,

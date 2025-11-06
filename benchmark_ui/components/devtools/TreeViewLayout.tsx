@@ -112,7 +112,7 @@ export function TreeViewLayout({ apiUrl }: TreeViewLayoutProps) {
           <div className="flex h-full flex-col">
             {/* Filter bar */}
             <div className="border-b bg-white p-2">
-              <div className="flex gap-2">
+              <div className="flex items-center gap-2">
                 {/* Creator Filter */}
                 <div className="flex-1">
                   <div className="relative">
