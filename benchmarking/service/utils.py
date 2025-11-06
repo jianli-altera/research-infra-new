@@ -3,6 +3,7 @@ import glob
 import json
 import logging
 import os
+import time
 import traceback
 import uuid
 from contextlib import asynccontextmanager
@@ -855,15 +856,102 @@ def resolve_path(path: str) -> str:
     return path
 
 
+def _update_execution_error_metadata(
+    ocean: Ocean, execution_id: str, error_message: str
+) -> None:
+    """Update execution metadata with error information."""
+    try:
+        execution = ocean.executions.get(execution_id)
+        if not execution:
+            return
+
+        updated_metadata = execution.metadata or {}
+        updated_metadata["error"] = error_message
+        updated_metadata["error_timestamp"] = datetime.now(timezone.utc).isoformat()
+
+        ocean.executions.update(execution_id=execution_id, metadata=updated_metadata)
+        print(f"🔵 Stored error message in execution metadata for {execution_id}")
+
+    except Exception as meta_error:
+        # Don't fail the whole update if metadata update fails
+        print(f"⚠️ Failed to update execution metadata with error: {meta_error}")
+
+
+def _try_update_status_once(
+    benchmark_run_id: str,
+    execution_id: str,
+    status: ExecutionStatus,
+    overall_status: Optional[BenchmarkRunStatus],
+    error_message: Optional[str],
+) -> None:
+    """Attempt a single status update using unified status manager (may raise exceptions)."""
+    with Ocean() as ocean:
+        # Use unified status manager for dual-write consistency
+        # Note: overall_status is now auto-calculated, but we still support it for backward compatibility
+        if overall_status:
+            # If explicit overall_status provided, use bulk update to force it
+            success = ocean.status.bulk_update_execution_status(
+                benchmark_run_id=benchmark_run_id,
+                execution_statuses={execution_id: status},
+                overall_status=overall_status,
+            )
+        else:
+            # Standard path: update execution status with auto-calculated overall status
+            success = ocean.status.update_execution_status(
+                execution_id=execution_id,
+                status=status,
+                status_reason=error_message,
+                benchmark_run_id=benchmark_run_id,
+            )
+
+        if not success:
+            raise Exception(f"update_status returned False for {execution_id}")
+
+        # Update execution metadata if error message provided
+        if error_message and execution_id and status.is_terminal:
+            _update_execution_error_metadata(ocean, execution_id, error_message)
+
+    print(f"🔵 Updated status to {status.value} for {execution_id}")
+
+
+def _log_permanent_failure(
+    benchmark_run_id: str,
+    execution_id: str,
+    status: ExecutionStatus,
+    error: Exception,
+    max_retries: int,
+) -> None:
+    """Log when status update fails permanently after all retries."""
+    print(
+        f"❌ Failed to update status to {status.upper()} for {execution_id} "
+        f"after {max_retries} attempts. Last error: {error}"
+    )
+    logging.error(
+        f"Status update failed permanently for {execution_id}",
+        extra={
+            "benchmark_run_id": benchmark_run_id,
+            "execution_id": execution_id,
+            "status": status,
+            "error": str(error),
+        },
+        exc_info=True,
+    )
+
+
 def update_benchmark_status(
     benchmark_run_id: str,
     execution_id: str,
     status: ExecutionStatus,
     overall_status: Optional[BenchmarkRunStatus] = None,
     error_message: Optional[str] = None,
-) -> None:
+    max_retries: int = 3,
+) -> bool:
     """
-    Helper function to update benchmark execution status using unified status manager.
+    Helper function to update benchmark execution status with retry logic.
+
+    Uses exponential backoff to retry failed updates, reducing the risk of
+    losing status information due to transient network or database issues.
+    Uses the unified status manager for dual-write consistency.
 
     Args:
         benchmark_run_id: The benchmark run ID
@@ -871,53 +959,40 @@ def update_benchmark_status(
         status: The execution status to set
         overall_status: Optional overall benchmark run status to update (deprecated - auto-calculated)
         error_message: Optional error message to store as status_reason
+        max_retries: Maximum number of retry attempts (default 3)
+
+    Returns:
+        True if status update succeeded, False if all retries failed
     """
-    try:
-        with Ocean() as ocean:
-            # Use unified status manager for dual-write consistency
-            # Note: overall_status is now auto-calculated, but we still accept it for backward compatibility
-            if overall_status:
-                # If explicit overall_status provided, use bulk update to force it
-                ocean.status.bulk_update_execution_status(
-                    benchmark_run_id=benchmark_run_id,
-                    execution_statuses={execution_id: status},
-                    overall_status=overall_status,
+    last_error = None
+
+    for attempt in range(max_retries):
+        try:
+            _try_update_status_once(
+                benchmark_run_id, execution_id, status, overall_status, error_message
+            )
+            return True
+
+        except Exception as e:
+            last_error = e
+            is_final_attempt = attempt >= max_retries - 1
+
+            if is_final_attempt:
+                _log_permanent_failure(
+                    benchmark_run_id, execution_id, status, e, max_retries
                 )
-            else:
-                # Standard path: update execution status with auto-calculated overall status
-                ocean.status.update_execution_status(
-                    execution_id=execution_id,
-                    status=status,
-                    status_reason=error_message,
-                    benchmark_run_id=benchmark_run_id,
-                )
+                break
 
-            # If error message provided and status is a failure state, also update execution metadata
-            if error_message and execution_id and status.is_terminal:
-                try:
-                    execution = ocean.executions.get(execution_id)
-                    if execution:
-                        updated_metadata = execution.metadata or {}
-                        updated_metadata["error"] = error_message
-                        updated_metadata["error_timestamp"] = datetime.now(
-                            timezone.utc
-                        ).isoformat()
+            # Exponential backoff: 1s, 2s, 4s
+            backoff_time = 2**attempt
+            print(
+                f"⚠️ Attempt {attempt + 1}/{max_retries} failed to update status "
+                f"to {status.upper()} for {execution_id}: {e}. "
+                f"Retrying in {backoff_time}s..."
+            )
+            time.sleep(backoff_time)
 
-                        ocean.executions.update(
-                            execution_id=execution_id,
-                            metadata=updated_metadata,
-                        )
-                        print(
-                            f"🔵 Stored error message in execution metadata for {execution_id}"
-                        )
-                except Exception as meta_error:
-                    print(
-                        f"⚠️ Failed to update execution metadata with error: {meta_error}"
-                    )
-
-        print(f"🔵 Updated status to {status.value} for {execution_id}")
-    except Exception as e:
-        print(f"⚠️ Failed to update status to {status.value}: {e}")
+    return False
 
 
 async def trigger_kraken_analysis_background(benchmark_run_id: str) -> None:

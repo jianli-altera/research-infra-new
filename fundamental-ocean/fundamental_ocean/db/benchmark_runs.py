@@ -3,7 +3,7 @@
 import json
 import warnings
 from datetime import datetime
-from typing import List, Optional
+from typing import List, Optional, Tuple
 
 from fundamental_ocean.db.database import Database
 from fundamental_ocean.db.helpers.score_aggregation import (
@@ -494,6 +494,73 @@ class BenchmarkRunQueries:
             traceback.print_exc()
             return None
 
+    def _calculate_overall_status_from_executions(
+        self, execution_statuses: dict[str, ExecutionStatus]
+    ) -> Optional[BenchmarkRunStatus]:
+        """
+        Calculate overall benchmark run status from execution statuses.
+
+        Returns:
+            ANALYSING if any execution is analyzing
+            COMPLETED if all executions are in terminal states
+            None otherwise
+        """
+        if not execution_statuses:
+            return None
+
+        # Check if any executions are ANALYSING
+        any_analysing = any(
+            ExecutionStatus(status) == ExecutionStatus.ANALYSING
+            for status in execution_statuses.values()
+        )
+        if any_analysing:
+            return BenchmarkRunStatus.ANALYSING
+
+        # Check if all executions are in terminal states
+        all_terminal = all(
+            ExecutionStatus(status).is_terminal
+            for status in execution_statuses.values()
+        )
+        if all_terminal:
+            # The benchmark run is COMPLETED regardless of individual execution outcomes
+            # The execution-level statuses tell us which tasks succeeded/failed
+            # FAILED overall status is only for infrastructure/launch failures
+            return BenchmarkRunStatus.COMPLETED
+
+        return None
+
+    def _prepare_execution_status_update(
+        self,
+        benchmark_run_id: str,
+        execution_statuses: dict[str, ExecutionStatus],
+        overall_status: Optional[BenchmarkRunStatus],
+    ) -> Tuple[List[str], list, Optional[BenchmarkRunStatus]]:
+        """
+        Prepare SQL update fragments for execution statuses.
+
+        Returns:
+            Tuple of (update_clauses, params, calculated_overall_status)
+        """
+        # Verify benchmark run exists
+        current_run = self.get_by_id(benchmark_run_id)
+        if not current_run:
+            print(f"Benchmark run not found: {benchmark_run_id}")
+            return [], [], None
+
+        # Use PostgreSQL's || operator for atomic JSONB merge
+        # Convert enum values to strings for JSON serialization
+        updates = ["status_by_execution_id = COALESCE(status_by_execution_id, '{}'::jsonb) || %s::jsonb"]
+        params = [json.dumps({k: v.value for k, v in execution_statuses.items()})]
+
+        # Auto-calculate overall status if not explicitly provided
+        if overall_status is None:
+            # Merge current and new statuses to calculate overall status
+            merged_statuses = dict(current_run.status_by_execution_id or {})
+            merged_statuses.update(execution_statuses)
+            overall_status = self._calculate_overall_status_from_executions(merged_statuses)
+
+        return updates, params, overall_status
+
     def update_status(
         self,
         benchmark_run_id: str,
@@ -539,68 +606,38 @@ class BenchmarkRunQueries:
             DeprecationWarning,
             stacklevel=2
         )
-        # Get current benchmark run to merge execution statuses
-        current_run = None
-        if execution_statuses is not None:
-            current_run = self.get_by_id(benchmark_run_id)
-            if not current_run:
-                print(f"Benchmark run not found: {benchmark_run_id}")
-                return False
-
         updates = []
         params = []
 
-        # Merge execution statuses with existing ones
-        merged_execution_statuses = None
+        # Handle execution status updates with atomic JSONB merge
         if execution_statuses is not None:
-            # Start with existing statuses (enums serialize as strings automatically)
-            merged_execution_statuses = {}
-            if current_run and current_run.status_by_execution_id:
-                merged_execution_statuses = dict(current_run.status_by_execution_id)
+            exec_updates, exec_params, calculated_status = self._prepare_execution_status_update(
+                benchmark_run_id, execution_statuses, overall_status
+            )
+            if not exec_updates:
+                return False  # Benchmark run not found
 
-            # Update with new statuses
-            merged_execution_statuses.update(execution_statuses)
+            updates.extend(exec_updates)
+            params.extend(exec_params)
+            overall_status = calculated_status
 
-            updates.append("status_by_execution_id = %s")
-            params.append(json.dumps(merged_execution_statuses))
-
-            # Auto-calculate overall status based on execution statuses
-            # Only auto-calculate if no explicit overall_status was provided
-            if overall_status is None and merged_execution_statuses:
-                # Check if any executions are ANALYSING
-                any_analysing = any(
-                    ExecutionStatus(status) == ExecutionStatus.ANALYSING
-                    for status in merged_execution_statuses.values()
-                )
-
-                # Check if all executions are in terminal states
-                all_terminal = all(
-                    ExecutionStatus(status).is_terminal
-                    for status in merged_execution_statuses.values()
-                )
-
-                if any_analysing:
-                    # At least one execution is being analyzed
-                    overall_status = BenchmarkRunStatus.ANALYSING
-                elif all_terminal:
-                    # All executions have reached terminal states
-                    # The benchmark run is COMPLETED regardless of individual execution outcomes
-                    # The execution-level statuses tell us which tasks succeeded/failed
-                    # FAILED overall status is only for infrastructure/launch failures
-                    overall_status = BenchmarkRunStatus.COMPLETED
+        # Add overall status update if provided or calculated
         if overall_status is not None:
             updates.append("status = %s")
             params.append(overall_status)
 
+        # Nothing to update
         if not updates:
             return True
 
+        # Add updated_at timestamp and benchmark_run_id
         updates.append("updated_at = %s")
         params.append(datetime.now())
         params.append(benchmark_run_id)
 
+        # Execute update query
         query = f"""
-        UPDATE ocean_benchmark_runs 
+        UPDATE ocean_benchmark_runs
         SET {", ".join(updates)}
         WHERE run_id = %s
         """
