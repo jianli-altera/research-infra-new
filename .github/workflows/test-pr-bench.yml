@@ -4,6 +4,7 @@ on:
   pull_request:
     paths:
       - "benchmarking/**"
+      - "fundamental-ocean/**"
       - ".github/workflows/test-pr-bench.yml"
   workflow_dispatch:
     inputs:
