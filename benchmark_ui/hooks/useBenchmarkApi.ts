@@ -1,3 +1,4 @@
+import { shouldContinuePolling } from '@/lib/utils/executionStatus';
 import { useEffect, useRef, useState } from 'react';
 import useSWR from 'swr';
 
@@ -107,11 +108,9 @@ export function useBenchmarkRun(apiUrl: string, runId: string | null) {
   const key = runId ? `${apiUrl}/v1/benchmark-runs/${runId}` : null;
 
   const { data, error, isLoading, mutate } = useSWR(key, {
-    // Poll every 5 seconds if status is running
+    // Poll every 15 seconds if there are any non-terminal executions
     refreshInterval: (data) => {
-      if (!data) return 0;
-      const isRunning = data.status === 'running' || data.status === 'in_progress';
-      return isRunning ? 5000 : 0; // 5s when running, disabled otherwise
+      return shouldContinuePolling(data) ? 15000 : 0;
     }
   });
 
