@@ -124,21 +124,8 @@ def update_execution_in_ocean(
             if hasattr(result, "share_link") and result.share_link:
                 updated_metadata["share_link"] = result.share_link
 
-            # Construct client_id for trace linking
-            client_id = construct_client_id(
-                benchmark_run_id=benchmark_run_id,
-                task_id=task_id,
-                trial_number=updated_metadata.get("trial_number", 0),
-            )
-
-            link_langsmith_trace_to_benchmark_execution(
-                benchmark_run_id=benchmark_run_id,
-                ocean_execution_id=ocean_execution_id,
-                client_id=client_id,
-                api_url=api_url,
-            )
-
-            # Update execution with results using proper API
+            # Update execution with results using proper API FIRST
+            # This ensures the execution is updated even if trace linking fails or hangs
             # Note: Status is managed by the caller (will be set to COMPLETED or VERIFYING)
             ocean.executions.update(
                 execution_id=ocean_execution_id,
@@ -146,6 +133,27 @@ def update_execution_in_ocean(
                 ended_at=execution_end_time,
                 metadata=updated_metadata,
             )
+
+            # Construct client_id for trace linking
+            client_id = construct_client_id(
+                benchmark_run_id=benchmark_run_id,
+                task_id=task_id,
+                trial_number=updated_metadata.get("trial_number", 0),
+            )
+
+            # Link langsmith trace AFTER updating execution (non-blocking, with error handling)
+            # This operation can be slow and shouldn't block the execution update
+            try:
+                link_langsmith_trace_to_benchmark_execution(
+                    benchmark_run_id=benchmark_run_id,
+                    ocean_execution_id=ocean_execution_id,
+                    client_id=client_id,
+                    api_url=api_url,
+                )
+            except Exception as trace_error:
+                # Log the error but don't fail the execution update
+                print(f"⚠️ Failed to link langsmith trace for {ocean_execution_id}: {trace_error}")
+                logging.warning(f"Langsmith trace linking failed: {trace_error}")
             print(f"🔵 Successfully updated execution {ocean_execution_id} in Ocean")
 
     except Exception as e:

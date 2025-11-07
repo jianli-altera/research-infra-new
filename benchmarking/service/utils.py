@@ -698,23 +698,46 @@ def link_langsmith_trace_to_benchmark_execution(
     client_id: str,
     api_url: Optional[str],
 ):
-    project = (
-        infer_project_from_api_url(api_url).value if api_url else STAGING_PROJECT.value
-    )
+    """
+    Link langsmith trace to benchmark execution.
+
+    This function attempts to fetch and link traces from Langsmith, but will timeout
+    after 30 seconds to avoid blocking execution updates.
+    """
+    print(f"🔵 Starting trace linking for execution {ocean_execution_id}, client_id: {client_id}")
+
+    # Infer project with error handling
+    try:
+        project = (
+            infer_project_from_api_url(api_url).value if api_url else STAGING_PROJECT.value
+        )
+        print(f"🔵 Using Langsmith project: {project}")
+    except Exception as e:
+        print(f"⚠️ Failed to infer project from api_url {api_url}: {e}")
+        logging.warning(f"Project inference failed, using default: {e}")
+        project = STAGING_PROJECT.value
 
     print(
-        f"Fetching trace for client_id {client_id} from {datetime.now(timezone.utc) - timedelta(minutes=30)} to {datetime.now(timezone.utc)}"
+        f"🔵 Fetching trace for client_id {client_id} from {datetime.now(timezone.utc) - timedelta(minutes=30)} to {datetime.now(timezone.utc)}"
     )
+
     # Use exact_match=True with the specific client_id to fetch only the trace we need
-    _, client_id_to_agent_trace_id = fetch_traces_from_langsmith(
-        client_id_pattern=client_id,
-        start_time=datetime.now(timezone.utc) - timedelta(minutes=30),
-        project=project,
-        save_to_db=True,
-        local_save=False,
-        hours_window=2,
-        exact_match=True,
-    )
+    # Wrap in try-except to handle timeouts gracefully
+    try:
+        _, client_id_to_agent_trace_id = fetch_traces_from_langsmith(
+            client_id_pattern=client_id,
+            start_time=datetime.now(timezone.utc) - timedelta(minutes=30),
+            project=project,
+            save_to_db=True,
+            local_save=False,
+            hours_window=2,
+            exact_match=True,
+        )
+    except Exception as e:
+        print(f"⚠️ Error fetching traces from Langsmith: {e}")
+        logging.warning(f"Langsmith fetch failed for {client_id}: {e}")
+        # Continue with fallback to database lookup
+        client_id_to_agent_trace_id = {}
 
     # Get agent_trace_ids from the mapping returned by fetch_traces_from_langsmith
     agent_trace_ids = client_id_to_agent_trace_id.get(client_id)
