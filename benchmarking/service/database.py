@@ -3,6 +3,7 @@ Database utilities for storing benchmark scores in PostgreSQL
 Client interface to centralized Modal database service.
 """
 
+import asyncio
 import inspect
 import logging
 import os
@@ -79,10 +80,18 @@ class BenchmarkDatabase:
                 get_shortcut_runner_app_name(), "DatabaseService"
             )
 
-            # Create an instance and call the method remotely
+            # Create an instance and call the method remotely with timeout
             service = DatabaseService()
-            result = await service.execute_operation.remote.aio(operation, params)
+            # Add timeout of 60 seconds for database operations
+            result = await asyncio.wait_for(
+                service.execute_operation.remote.aio(operation, params),
+                timeout=60.0
+            )
             return result
+        except asyncio.TimeoutError:
+            error_msg = f"Database operation '{operation}' timed out after 60 seconds"
+            logger.error(error_msg)
+            return {"success": False, "error": error_msg}
         except Exception as e:
             logger.error(f"Failed to execute database operation '{operation}': {e}")
             return {"success": False, "error": str(e)}

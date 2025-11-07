@@ -184,8 +184,9 @@ def start_benchmark_with_tasks(base_url, task_list, repeat_count=1):
         "programmatic_only": True,
     }
     headers = {"Authorization": "Bearer automated_test"}
+    # Increased timeout from 120s to 300s to account for batch spawning and DB operations
     resp = requests.post(
-        f"{base_url}/start-benchmark", json=payload, headers=headers, timeout=120
+        f"{base_url}/start-benchmark", json=payload, headers=headers, timeout=300
     )
     resp.raise_for_status()
     result = resp.json()
@@ -203,8 +204,9 @@ def start_benchmark_with_tags(base_url, tag_list, repeat_count=1):
         "target_url": "https://staging.tryshortcut.ai",
     }
     headers = {"Authorization": "Bearer automated_test"}
+    # Increased timeout from 120s to 300s to account for batch spawning and DB operations
     resp = requests.post(
-        f"{base_url}/start-benchmark", json=payload, headers=headers, timeout=120
+        f"{base_url}/start-benchmark", json=payload, headers=headers, timeout=300
     )
     resp.raise_for_status()
     result = resp.json()

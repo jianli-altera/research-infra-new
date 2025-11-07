@@ -1604,6 +1604,8 @@ async def start_benchmark(
     failed = []
     spawned_functions = []
 
+    # Prepare all task definitions first (non-blocking)
+    tasks_to_spawn = []
     for test_id, repeat_count in tests_to_run.items():
         test_data = test_cases_map.get(test_id)
         if not test_data:
@@ -1645,19 +1647,64 @@ async def start_benchmark(
                 trigger_analysis=request.trigger_analysis,
             )
 
-            try:
-                function_call = runner.spawn(
-                    task_def,
-                    url=request.target_url,
-                    report_task_function=None,
-                    existing_run_id=request.existing_run_id,
-                )
-                spawned.append(unique_task_id)
-                spawned_functions.append(
-                    {"task_id": unique_task_id, "function_id": function_call.object_id}
-                )
-            except Exception as e:
-                failed.append({"test_id": unique_task_id, "error": str(e)})
+            tasks_to_spawn.append((unique_task_id, task_def))
+
+    # Spawn tasks in batches to avoid overwhelming the Modal API
+    # and to reduce total spawn time by parallelizing the calls
+    BATCH_SIZE = 50  # Spawn 50 tasks concurrently at a time
+
+    # Helper function to spawn a single task (defined at function scope to avoid closure issues)
+    async def spawn_single_task(task_id, task_def, runner_func, target_url, existing_run_id):
+        """Spawn a single task and return result"""
+        try:
+            # Run the synchronous spawn call in a thread pool
+            function_call = await asyncio.to_thread(
+                runner_func.spawn,
+                task_def,
+                url=target_url,
+                report_task_function=None,
+                existing_run_id=existing_run_id,
+            )
+            return {
+                "success": True,
+                "task_id": task_id,
+                "function_id": function_call.object_id
+            }
+        except Exception as e:
+            return {
+                "success": False,
+                "task_id": task_id,
+                "error": str(e)
+            }
+
+    # Process batches
+    for i in range(0, len(tasks_to_spawn), BATCH_SIZE):
+        batch = tasks_to_spawn[i:i + BATCH_SIZE]
+
+        # Spawn all tasks in this batch concurrently
+        batch_results = await asyncio.gather(*[
+            spawn_single_task(
+                task_id,
+                task_def,
+                runner,
+                request.target_url,
+                request.existing_run_id
+            )
+            for task_id, task_def in batch
+        ])
+
+        for result in batch_results:
+            if result["success"]:
+                spawned.append(result["task_id"])
+                spawned_functions.append({
+                    "task_id": result["task_id"],
+                    "function_id": result["function_id"]
+                })
+            else:
+                failed.append({
+                    "test_id": result["task_id"],
+                    "error": result["error"]
+                })
 
     # Create benchmark run tracking record in database
     total_tasks = len(spawned)
@@ -1700,7 +1747,6 @@ async def start_benchmark(
 
     # Dual-write to ocean_benchmark_runs for migration to Ocean data lake
     # Run in background to avoid blocking the response
-    import asyncio
     from benchmarking.service.helpers.dual_write import write_to_ocean_benchmark_runs
 
     asyncio.create_task(
