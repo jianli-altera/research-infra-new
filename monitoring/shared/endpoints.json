@@ -1,0 +1,129 @@
+{
+  "environment": "longdev",
+  "base_url": "https://shortcut-longdev--prod-benchmark-service-benchmark-api.modal.run",
+  "verification_base_url": "https://shortcut-longdev--prod-verification-api-verification-api.modal.run",
+  "description": "Research infrastructure monitoring endpoints",
+  "last_updated": "2025-10-30",
+
+  "http_monitors": [
+    {
+      "id": "benchmark_api_health",
+      "name": "Benchmark API Health",
+      "url": "https://shortcut-longdev--prod-benchmark-service-benchmark-api.modal.run/docs",
+      "method": "GET",
+      "check_frequency_seconds": 60,
+      "timeout_seconds": 10,
+      "expected_status": 200,
+      "expected_response_contains": null,
+      "slo_uptime_percent": 99.5,
+      "critical": false,
+      "description": "Main API health check"
+    },
+    {
+      "id": "benchmark_api_tests",
+      "name": "Benchmark API - Test List",
+      "url": "https://shortcut-longdev--prod-benchmark-service-benchmark-api.modal.run/tests/Task_3",
+      "method": "GET",
+      "check_frequency_seconds": 300,
+      "timeout_seconds": 15,
+      "expected_status": 200,
+      "expected_response_contains": null,
+      "slo_uptime_percent": 99.0,
+      "critical": false,
+      "description": "Smoke test for test listing endpoint"
+    },
+    {
+      "id": "benchmark_api_runs",
+      "name": "Benchmark API - Runs List",
+      "url": "https://shortcut-longdev--prod-benchmark-service-benchmark-api.modal.run/runs-light?hours=1",
+      "method": "GET",
+      "check_frequency_seconds": 300,
+      "timeout_seconds": 15,
+      "expected_status": 200,
+      "expected_response_contains": null,
+      "slo_uptime_percent": 99.0,
+      "critical": false,
+      "description": "Smoke test for runs listing endpoint"
+    }
+  ],
+
+  "synthetic_checks": [
+    {
+      "id": "api_endpoints",
+      "name": "API Endpoints Check",
+      "type": "heartbeat",
+      "check_frequency_seconds": 900,
+      "grace_period_seconds": 300,
+      "timeout_seconds": 120,
+      "slo_success_rate_percent": 90.0,
+      "critical": false,
+      "description": "Modal check of benchmark API endpoints (/tests, /runs-light) every 15 minutes",
+      "implementation": {
+        "modal_function": "api_endpoints_cron",
+        "app_name": "shortcut-monitoring",
+        "endpoints": [
+          "/tests",
+          "/tests/Task_3",
+          "/runs-light"
+        ]
+      }
+    },
+    {
+      "id": "verification",
+      "name": "Verification Pipeline Check",
+      "type": "heartbeat",
+      "check_frequency_seconds": 1800,
+      "grace_period_seconds": 600,
+      "timeout_seconds": 180,
+      "slo_success_rate_percent": 90.0,
+      "critical": false,
+      "description": "Modal check of verification API endpoint every 30 minutes",
+      "implementation": {
+        "modal_function": "verification_cron",
+        "app_name": "shortcut-monitoring",
+        "endpoint": "/verify"
+      }
+    }
+  ],
+
+  "alert_routing": {
+    "email": {
+      "enabled": false,
+      "recipients": ["feitong@altera.al", "roshni@altera.al", "shuying@altera.al", "felix@altera.al"]
+    },
+    "slack": {
+      "enabled": false,
+      "channel": "#infra-alert",
+      "mention_on_critical": true
+    },
+    "pagerduty": {
+      "enabled": false,
+      "integration_key": null
+    }
+  },
+
+  "status_page": {
+    "enabled": true,
+    "custom_domain": null,
+    "default_url_prefix": "frl-research-infra",
+    "public": false,
+    "password_protected": false,
+    "monitor_groups": [
+      {
+        "name": "API Endpoints",
+        "monitors": ["benchmark_api_health", "benchmark_api_tests", "benchmark_api_runs"]
+      },
+      {
+        "name": "Sanity Checks",
+        "monitors": ["api_endpoints", "verification"]
+      }
+    ]
+  },
+
+  "notes": {
+    "environment": "Using shortcut/longdev modal environment URLs for now",
+    "status_page": "Starting with Better Stack default URL, not custom domain",
+    "alerts": "Starting with email only, Slack to be added after tuning",
+    "slo": "SLOs are aspirational targets, not contractual obligations yet"
+  }
+}

@@ -1,0 +1,14 @@
+{
+  "generated_at": "2025-10-31T21:37:00.088767+00:00",
+  "description": "Heartbeat URLs for Modal synthetic checks",
+  "heartbeats": {
+    "api_endpoints": {
+      "betterstack_id": "dry_run_id",
+      "heartbeat_url": "https://heartbeat.betterstack.com/dry_run"
+    },
+    "verification": {
+      "betterstack_id": "dry_run_id",
+      "heartbeat_url": "https://heartbeat.betterstack.com/dry_run"
+    }
+  }
+}
