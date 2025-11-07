@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """
-Cleanup script for PR check Modal apps.
+Cleanup script for benchmark test Modal apps.
 
-This script stops all Modal apps matching the pr-check-{run_id}-* pattern
-after PR checks complete. 
+This script stops all Modal apps matching the bench-test-{run_id} and
+verify-api-test-{run_id} patterns after benchmark tests complete.
 """
 
 import json
@@ -29,15 +29,7 @@ def run_modal_command(command: List[str], env: str) -> str:
 
 
 def get_apps(env: str) -> tuple[bool, List[Dict]]:
-    """
-    Get list of all Modal apps in JSON format.
-
-    Returns:
-        Tuple of (success: bool, apps: List[Dict])
-        - (True, []): Successfully retrieved, no apps found
-        - (True, [...]): Successfully retrieved apps
-        - (False, []): Failed to retrieve apps (error)
-    """
+    """Get list of all Modal apps in JSON format."""
     output = run_modal_command(["app", "list", "--json"], env)
     if not output:
         return (False, [])
@@ -65,14 +57,21 @@ def stop_app(app_name: str, env: str) -> bool:
 def main():
     """Main cleanup function."""
     if len(sys.argv) != 3:
-        print("Usage: cleanup_pr_check_apps.py <env> <run_id>")
+        print("Usage: cleanup_benchmark_test_apps.py <env> <run_id>")
         sys.exit(1)
 
     env = sys.argv[1]
     run_id = sys.argv[2]
-    app_prefix = f"pr-check-{run_id}-"
 
-    print(f"🔍 Searching for PR check apps matching pattern: {app_prefix}*")
+    # Match both benchmark and verification apps
+    patterns = [
+        f"bench-test-{run_id}",
+        f"bench-test-api-{run_id}"
+    ]
+
+    print(f"🔍 Searching for benchmark test apps matching patterns:")
+    for pattern in patterns:
+        print(f"   - {pattern}")
     print(f"   Environment: {env}")
     print("=" * 60)
 
@@ -83,17 +82,18 @@ def main():
         print("   Check Modal CLI configuration and credentials")
         sys.exit(1)
 
-    stopped_apps = 0
     apps_to_stop = []
 
-    # Find all apps matching our pattern
+    # Find all apps matching our patterns
     for app in apps:
         app_name = app.get('Description', '')
-        if app_name.startswith(app_prefix):
-            apps_to_stop.append(app_name)
+        for pattern in patterns:
+            if app_name.startswith(pattern):
+                apps_to_stop.append(app_name)
+                break
 
     if not apps_to_stop:
-        print(f"ℹ️  No apps found matching pattern {app_prefix}*")
+        print(f"ℹ️  No apps found matching benchmark test patterns")
         print("   This might be expected if the deploy step was skipped.")
         sys.exit(0)
 
@@ -103,6 +103,7 @@ def main():
     print()
 
     # Stop each app
+    stopped_apps = 0
     for app_name in apps_to_stop:
         print(f"🗑️  Stopping app: {app_name}")
         if stop_app(app_name, env):

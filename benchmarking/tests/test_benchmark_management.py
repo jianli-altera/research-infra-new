@@ -233,8 +233,9 @@ def poll_benchmark_status(base_url, run_id, expected_total):
     print(f"{'=' * 80}")
 
     # Check runs-light endpoint with retry logic (handles race condition with DB write)
+    # Limit to 1 hour to avoid overwhelming the API with too much data
     print(f"Checking runs-light endpoint for run_id: {run_id}")
-    resp = requests.get(f"{base_url}/runs-light")
+    resp = requests.get(f"{base_url}/runs-light", params={"hours": 1})
     resp.raise_for_status()
     runs_light_data = resp.json()
     print(f"Found {len(runs_light_data)} runs in runs-light")

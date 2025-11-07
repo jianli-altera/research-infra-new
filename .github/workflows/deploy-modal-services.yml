@@ -12,6 +12,30 @@ on:
         required: false
         type: boolean
         default: false
+      # NEW: Allow caller to override app naming strategy
+      app_name_prefix:
+        description: 'Prefix for app names (e.g., "bench-test", "pr-check")'
+        required: false
+        type: string
+        default: 'pr-check'
+      benchmark_app_name:
+        description: 'Override benchmark service app name'
+        required: false
+        type: string
+      verification_app_name:
+        description: 'Override verification service app name'
+        required: false
+        type: string
+    outputs:
+      benchmark_url:
+        description: 'URL of deployed benchmark API'
+        value: ${{ jobs.deploy.outputs.benchmark_url }}
+      benchmark_app_name:
+        description: 'Name of deployed benchmark app'
+        value: ${{ jobs.deploy.outputs.benchmark_app_name }}
+      verification_app_name:
+        description: 'Name of deployed verification app'
+        value: ${{ jobs.deploy.outputs.verification_app_name }}
     secrets:
       MODAL_TOKEN_ID:
         required: true
@@ -22,6 +46,10 @@ jobs:
   deploy:
     name: Deploy Modal Services
     runs-on: ubuntu-latest
+    outputs:
+      benchmark_url: ${{ steps.set-outputs.outputs.benchmark_url }}
+      benchmark_app_name: ${{ steps.set-outputs.outputs.benchmark_app_name }}
+      verification_app_name: ${{ steps.set-outputs.outputs.verification_app_name }}
 
     steps:
       - name: Checkout code
@@ -52,13 +80,19 @@ jobs:
           ENV: ${{ inputs.environment }}
           MODAL_TOKEN_ID: ${{ secrets.MODAL_TOKEN_ID }}
           MODAL_TOKEN_SECRET: ${{ secrets.MODAL_TOKEN_SECRET }}
-          # For PR checks: Override DEPLOY_USERNAME to use unique pr-check- prefix
-          # This affects all services via get_app_name() function
-          # For prod: ENV=prod makes get_app_name() use prod- prefix, but we set explicit names too
-          DEPLOY_USERNAME: ${{ inputs.environment == 'prod' && 'prod' || format('pr-check-{0}', github.run_id) }}
-          # Explicit names for benchmark services (override get_app_name for these)
-          SHORTCUT_RUNNER_APP_NAME: ${{ inputs.environment == 'prod' && 'prod-benchmark-service' || format('pr-check-{0}-benchmark-service', github.run_id) }}
-          VERIFICATION_APP_NAME: ${{ inputs.environment == 'prod' && 'prod-verification-api' || format('pr-check-{0}-verification-api', github.run_id) }}
+          # Use custom names if provided, otherwise generate from prefix
+          DEPLOY_USERNAME: ${{ inputs.environment == 'prod' && 'prod' || format('{0}-{1}', inputs.app_name_prefix, github.run_id) }}
+          SHORTCUT_RUNNER_APP_NAME: ${{ inputs.benchmark_app_name || (inputs.environment == 'prod' && 'prod-benchmark-service' || format('{0}-{1}', inputs.app_name_prefix, github.run_id)) }}
+          VERIFICATION_APP_NAME: ${{ inputs.verification_app_name || (inputs.environment == 'prod' && 'prod-verification-api' || format('{0}-api-{1}', inputs.app_name_prefix, github.run_id)) }}
+
+      - name: Set outputs
+        id: set-outputs
+        run: |
+          BENCHMARK_NAME="${{ inputs.benchmark_app_name || format('{0}-{1}', inputs.app_name_prefix, github.run_id) }}"
+          VERIFICATION_NAME="${{ inputs.verification_app_name || format('{0}-api-{1}', inputs.app_name_prefix, github.run_id) }}"
+          echo "benchmark_url=https://shortcut-longdev--${BENCHMARK_NAME}-benchmark-api.modal.run" >> $GITHUB_OUTPUT
+          echo "benchmark_app_name=${BENCHMARK_NAME}" >> $GITHUB_OUTPUT
+          echo "verification_app_name=${VERIFICATION_NAME}" >> $GITHUB_OUTPUT
 
       - name: Deployment summary
         if: always()

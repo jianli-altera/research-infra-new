@@ -27,6 +27,9 @@ jobs:
               - 'fundamental-ocean/**'
               - 'benchmarking/**'
               - 'benchmarking_ui/**'
+              - '.github/workflows/test.yml'
+              - '.github/workflows/deploy-modal-services.yml'
+              - '.github/scripts/cleanup_benchmark_test_apps.py'
 
   deploy-dev:
     name: Deploy to Dev Environment
@@ -36,6 +39,9 @@ jobs:
     with:
       environment: dev
       run_migrations: false
+      app_name_prefix: bench-test  # Use bench-test prefix
+      benchmark_app_name: bench-test-${{ github.run_id }}
+      verification_app_name: bench-test-api-${{ github.run_id }}
     secrets:
       MODAL_TOKEN_ID: ${{ secrets.MODAL_TOKEN_ID }}
       MODAL_TOKEN_SECRET: ${{ secrets.MODAL_TOKEN_SECRET }}
@@ -110,6 +116,40 @@ jobs:
         flags: fundamental_ocean
       continue-on-error: true
 
+  test-benchmark-integration:
+    name: Benchmark Integration Tests (E2E)
+    needs: [check-fundamental-ocean-changes, deploy-dev]
+    if: |
+      always() &&
+      needs.check-fundamental-ocean-changes.outputs.fundamental_ocean_changed == 'true' &&
+      needs.deploy-dev.result == 'success'
+    runs-on: ubuntu-latest
+    env:
+      ENV: dev
+      MODAL_TOKEN_ID: ${{ secrets.MODAL_TOKEN_ID }}
+      MODAL_TOKEN_SECRET: ${{ secrets.MODAL_TOKEN_SECRET }}
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v6
+        with:
+          version: "latest"
+
+      - name: Set up Modal
+        run: |
+          pip install modal
+          modal token set --token-id ${{ secrets.MODAL_TOKEN_ID }} --token-secret ${{ secrets.MODAL_TOKEN_SECRET }}
+
+      - name: Run integration tests
+        env:
+          TEST_BASE_URL: ${{ needs.deploy-dev.outputs.benchmark_url }}
+          TEST_BENCHMARK_URL: ${{ needs.deploy-dev.outputs.benchmark_url }}
+          TEST_VERIFICATION_URL: https://shortcut-longdev--${{ needs.deploy-dev.outputs.verification_app_name }}-verification-api.modal.run
+        run: uv run --directory benchmarking pytest tests/ -v --tb=short -m "not unit and not skip_ci"
+
   # Check if sheet_env files changed
   check-sheet-env-changes:
     runs-on: ubuntu-latest
@@ -125,9 +165,9 @@ jobs:
             sheet_env:
               - 'rl_env/envs/sheet_env/**'
 
-  cleanup-pr-check-apps:
-    name: Cleanup PR Check Modal Apps
-    needs: [check-fundamental-ocean-changes, deploy-dev, test]
+  cleanup-benchmark-apps:
+    name: Cleanup Benchmark Test Apps
+    needs: [check-fundamental-ocean-changes, deploy-dev, test, test-benchmark-integration]
     # Always run cleanup if deploy-dev ran (even if tests failed)
     if: |
       always() &&
@@ -152,9 +192,9 @@ jobs:
         run: |
           modal token set --token-id "${{ secrets.MODAL_TOKEN_ID }}" --token-secret "${{ secrets.MODAL_TOKEN_SECRET }}"
 
-      - name: Cleanup PR check apps
+      - name: Cleanup benchmark test apps
         run: |
-          python3 .github/scripts/cleanup_pr_check_apps.py "$MODAL_ENV" "${{ github.run_id }}"
+          python3 .github/scripts/cleanup_benchmark_test_apps.py "$MODAL_ENV" "${{ github.run_id }}"
         env:
           MODAL_TOKEN_ID: ${{ secrets.MODAL_TOKEN_ID }}
           MODAL_TOKEN_SECRET: ${{ secrets.MODAL_TOKEN_SECRET }}

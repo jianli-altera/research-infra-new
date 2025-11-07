@@ -96,6 +96,17 @@ echo -e "${BLUE}▸ Benchmarking Services (shortcut/$MODAL_ENV)${NC}"
 deploy_service "shortcut" "$MODAL_ENV" "benchmarking/service/app.py" "Benchmark Service"
 deploy_service "shortcut" "$MODAL_ENV" "benchmarking/spreadsheet_bench_proxy.py" "External Benchmark API"
 
+# Deploy verification API separately (uses verification_app from app.py)
+echo -e "${YELLOW}Deploying Verification API...${NC}"
+if uv run modal profile activate "shortcut" && \
+   uv run modal deploy --env "$MODAL_ENV" benchmarking/service/app.py::verification_app; then
+    echo -e "${GREEN}✓ Verification API deployed${NC}"
+else
+    echo -e "${RED}✗ Failed to deploy Verification API${NC}"
+    exit 1
+fi
+echo ""
+
 # Deploy Kraken (shortcut workspace)
 echo -e "${BLUE}▸ Ocean Kraken (shortcut/$MODAL_ENV)${NC}"
 deploy_service "shortcut" "$MODAL_ENV" "fundamental-ocean/fundamental_ocean/analyze/modal_app.py" "Ocean Kraken"
