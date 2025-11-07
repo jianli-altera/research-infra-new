@@ -1,22 +1,15 @@
 """
 test benchmark management
 
-In parallel (longcut, shortcut, by task, by tag = 4 threads):
-Both benchmarks are 5 tasks.
+Tests dual-write validation between benchmark backend APIs and Ocean SDK.
 
-1. Run benchmark by list of task ids
-- start benchmark by task id list
-- check intermediate status (at least 1 run started after 2 mins)
-- check final status (at least 50% runs completed after 15 mins)
+Uses the shared `completed_type1_benchmark` fixture from conftest.py to avoid
+starting duplicate benchmarks during CI runs.
 
-2. Run benchmark by list of tags
-- start benchmark by tag list
-- check intermediate status (at least 1 run starts after 2 mins)
-- check final status (at least 50% runs completed after 15 mins)
-
-3. Dual-write validation (NEW)
-- Query both benchmark backend APIs and Ocean SDK
-- Validate consistency at start, during polling, and after completion
+This test validates:
+1. Dual-write consistency between benchmark APIs and Ocean SDK
+2. API endpoint data consistency (/runs-light, /runs/{id})
+3. Completed benchmark data integrity
 """
 
 import time
@@ -28,6 +21,7 @@ from fundamental_ocean import Ocean
 from benchmarking.deployment.modal_constants import BENCHMARK_SERVICE
 from benchmarking.deployment.modal_utils import get_modal_url
 
+# Task lists for manual testing when run as __main__
 task_list = ["say_hi", "type_1", "Underwriting_Inputs", "10k_fetch", "test_pdf_upload"]
 easy_task_list = ["type_1"]
 tag_list = ["infra_simple_batch1", "infra_simple_batch2"]
@@ -469,13 +463,121 @@ def poll_benchmark_status(base_url, run_id, expected_total):
     return run_id, total, completed, avg_scores, validation_results
 
 
-def test_small_benchmark(base_url):
-    """Test small benchmark with dual-write validation.
+def test_dual_write_validation_with_shared_fixture(base_url, completed_type1_benchmark):
+    """Test dual-write validation using shared type_1 benchmark fixture.
+
+    This test validates that benchmark data is consistent between:
+    - Benchmark backend APIs (/runs-light, /runs/{id})
+    - Ocean SDK queries
+
+    Uses the shared `completed_type1_benchmark` fixture to avoid starting
+    duplicate benchmarks during CI runs, saving ~3 minutes of execution time.
+
+    Args:
+        base_url: Base URL of the benchmark API (from conftest fixture)
+        completed_type1_benchmark: Completed type_1 benchmark run_id (from conftest fixture)
+    """
+    print(f"\n🧪 Testing dual-write validation with shared benchmark")
+    print(f"   Base URL: {base_url}")
+    print(f"   Using shared benchmark: {completed_type1_benchmark}")
+
+    run_id = completed_type1_benchmark
+    expected_total = 1  # type_1 has 1 task
+
+    # Validate dual-write consistency for the completed benchmark
+    print(f"\n{'=' * 80}")
+    print("DUAL-WRITE VALIDATION - Using shared completed benchmark")
+    print(f"{'=' * 80}")
+
+    # Check runs-light endpoint
+    print(f"\nChecking /runs-light endpoint for run_id: {run_id}")
+    resp = requests.get(f"{base_url}/runs-light", timeout=60)
+    resp.raise_for_status()
+    runs_light_data = resp.json()
+    print(f"Found {len(runs_light_data)} runs in runs-light")
+
+    run_ids = [r.get("run_id") or r.get("benchmark_id") for r in runs_light_data]
+    assert (
+        run_id in run_ids
+    ), f"Run {run_id} not found in runs-light. Found {len(runs_light_data)} runs"
+
+    # Get run details
+    print(f"\nChecking /runs/{run_id} endpoint")
+    details_resp = requests.get(f"{base_url}/runs/{run_id}", timeout=60)
+    details_resp.raise_for_status()
+    details = details_resp.json()
+
+    # Validate run details
+    assert details.get("run_id") == run_id, f"Run ID mismatch in details"
+    assert details.get("total_tasks") == expected_total, f"Total tasks mismatch"
+
+    # Validate benchmark actually completed
+    completed_tasks = details.get("completed_tasks", 0)
+    assert completed_tasks == expected_total, (
+        f"Expected {expected_total} completed tasks, but got {completed_tasks}. "
+        f"Benchmark may not have fully completed."
+    )
+
+    # Validate programmatic scores exist
+    programmatic_scores = details.get("metadata", {}).get("programmatic_scores", [])
+    assert len(programmatic_scores) >= expected_total, (
+        f"Expected at least {expected_total} programmatic score(s), "
+        f"but got {len(programmatic_scores)}. Verification may have failed."
+    )
+
+    # Query Ocean SDK
+    print(f"\nQuerying Ocean SDK for run {run_id}")
+    ocean_data = query_ocean_for_run(run_id)
+
+    # Validate dual-write consistency
+    print("\nValidating dual-write consistency...")
+    validation = validate_dual_write_consistency(
+        run_id=run_id,
+        api_runs_light_data=runs_light_data,
+        api_run_details=details,
+        ocean_data=ocean_data,
+        phase="completed",
+    )
+
+    print("\nDual-write validation results:")
+    print(f"  Passed: {validation['passed']}")
+    print(f"  Checks: {validation['checks']}")
+    if validation["errors"]:
+        print(f"  Errors: {validation['errors']}")
+    if validation["warnings"]:
+        print(f"  Warnings: {validation['warnings']}")
+
+    # Assert validation passed
+    assert validation["passed"], f"Dual-write validation failed: {validation['errors']}"
+
+    print(f"\n{'=' * 80}")
+    print("✅ TEST COMPLETED SUCCESSFULLY")
+    print(f"{'=' * 80}")
+    print(f"Run ID: {run_id}")
+    print(f"Total tasks: {details.get('total_tasks')}")
+    print(f"Completed tasks: {completed_tasks}")
+    print(f"Programmatic scores: {len(programmatic_scores)}")
+    print(f"Dual-write validation: PASSED")
+    print(f"\n📦 Using shared fixture saved ~3 minutes of execution time!")
+
+
+def run_manual_benchmark_test(base_url):
+    """Run small benchmark with dual-write validation (manual testing only).
+
+    This function is for manual testing when running the script directly.
+    It starts a new type_1 benchmark and validates it.
+
+    For CI/pytest runs, use `test_dual_write_validation_with_shared_fixture` instead,
+    which uses the shared fixture to avoid duplicate benchmark runs.
+
+    Note: Function name does not start with "test_" to prevent pytest from collecting it.
 
     Args:
         base_url: Base URL of the benchmark API
     """
-    print(f"Testing against base_url: {base_url}")
+    print(f"⚠️  MANUAL TESTING MODE - Starting new benchmark")
+    print(f"   (CI runs use shared fixture instead)")
+    print(f"   Testing against base_url: {base_url}")
 
     task_run_id = start_benchmark_with_tasks(base_url, easy_task_list, repeat_count=1)
     print(f"Started task benchmark with run_id: {task_run_id}, polling for status...")
@@ -501,4 +603,6 @@ def test_small_benchmark(base_url):
 
 
 if __name__ == "__main__":
-    test_small_benchmark(get_modal_url(BENCHMARK_SERVICE, "benchmark-api"))
+    # Manual testing mode - starts a new benchmark
+    # CI/pytest runs use test_dual_write_validation_with_shared_fixture instead
+    run_manual_benchmark_test(get_modal_url(BENCHMARK_SERVICE, "benchmark-api"))
