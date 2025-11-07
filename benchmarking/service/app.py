@@ -187,7 +187,7 @@ async def process_golden_diff_for_task(task_id: str) -> dict:
     volumes={"/data": gcp_test_bucket},
     timeout=6000,
     min_containers=1,
-    max_containers=1500,
+    max_containers=500,
     proxy=proxy,
 )
 async def run_shortcut(
