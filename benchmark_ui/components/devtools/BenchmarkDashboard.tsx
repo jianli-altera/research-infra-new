@@ -5,22 +5,22 @@
  * Handles both Shortcut and Longcut runs with unified cards
  */
 
-import { Button } from '@/components/ui/button';
-
 import { UnifiedRun } from '@/lib/types/unified-types';
-import { FolderOpen, Play, Plus } from 'lucide-react';
-import { usePathname, useRouter, useSearchParams } from 'next/navigation';
-import { memo, useEffect, useMemo, useState } from 'react';
+import { memo, useEffect, useState } from 'react';
 import { mutate } from 'swr';
-import { BatchImportDialog } from './BatchImportDialog';
 import type { BenchmarkRun, LongcutBenchmarkRunHttp, TestCase } from './benchmark-types';
 import { MODAL_API_BASE_URL } from './benchmark-types';
+import {
+  fetchProgrammaticScores,
+  loadFullDataIfNeeded as loadFullDataIfNeededUtil
+} from './benchmarkDataUtils';
+import { BenchmarkDialogs } from './BenchmarkDialogs';
+import { BenchmarkHeader } from './BenchmarkHeader';
 import { BenchmarkRunsList } from './BenchmarkRunsList';
-import { CreateTestDialog } from './CreateTestDialog';
-import { EditTestDialog } from './EditTestDialog';
-import { NewRunDialog } from './NewRunDialog';
-import { TreeViewLayout } from './TreeViewLayout';
+import { BenchmarkTreeView } from './BenchmarkTreeView';
 import { adaptRun } from './unified-adapter';
+import { useBenchmarkRouting } from './useBenchmarkRouting';
+import { useUnifiedRuns } from './useUnifiedRuns';
 
 interface BenchmarkDashboardProps {
   initialTests: TestCase[];
@@ -75,10 +75,19 @@ export const BenchmarkDashboard = memo(function BenchmarkDashboard({
   onTagsUpdate,
   apiUrl = MODAL_API_BASE_URL
 }: BenchmarkDashboardProps) {
-  const searchParams = useSearchParams();
-  const router = useRouter();
-  const pathname = usePathname();
-  const [runs, setRuns] = useState<UnifiedRun[]>([]);
+  // Use custom hooks
+  const {
+    viewMode,
+    searchFilter,
+    updateSearchFilter,
+    switchViewMode,
+    searchParams,
+    router,
+    pathname
+  } = useBenchmarkRouting();
+  const { runs, loading: runsLoadingState, setRuns } = useUnifiedRuns({ initialRuns });
+
+  // Local state
   const [loading, setLoading] = useState(false);
   const [selectedRun, setSelectedRun] = useState<string | null>(null);
   const [loadingProgrammaticScores, setLoadingProgrammaticScores] = useState<Set<string>>(
@@ -90,155 +99,20 @@ export const BenchmarkDashboard = memo(function BenchmarkDashboard({
   const [showCreateTestDialog, setShowCreateTestDialog] = useState(false);
   const [showBatchImportDialog, setShowBatchImportDialog] = useState(false);
 
-  // Get view mode from URL params (default to list view)
-  const viewMode = searchParams.get('view') || 'list';
-
-  // Get search filter from URL params
-  const searchFilter = searchParams.get('search') || '';
-
-  // Function to update search parameter
-  const updateSearchFilter = (value: string) => {
-    const params = new URLSearchParams(searchParams.toString());
-    if (value) {
-      params.set('search', value);
-    } else {
-      params.delete('search');
-    }
-    router.push(`${pathname}?${params.toString()}`);
-  };
-
   // Simplified edit state - just track which test is being edited
   const [editingTest, setEditingTest] = useState<TestCase | null>(null);
 
-  // Helper type guard to check if a run is a Shortcut run
-  const isShortcutRun = (run: BenchmarkRun | LongcutBenchmarkRunHttp): run is BenchmarkRun => {
-    return !(
-      'benchmark_id' in run ||
-      ('type' in run && (run as any).type === 'longcut') ||
-      ('run_id' in run && typeof run.run_id === 'string' && run.run_id.includes('_longcut_'))
-    );
-  };
-
-  // Create a stable reference for initialRuns that changes when content changes
-  const initialRunsKey = useMemo(() => {
-    return initialRuns
-      .map((run) => {
-        const id =
-          'run_id' in run ? run.run_id : 'benchmark_id' in run ? run.benchmark_id : 'unknown';
-        const hasTasks = 'tasks' in run && run.tasks && run.tasks.length > 0;
-        return `${id}-${hasTasks}`;
-      })
-      .join('|');
-  }, [initialRuns]);
-
-  // Helper to fetch Longcut details if needed
-  const fetchLongcutDetails = async (benchmarkId: string) => {
-    try {
-      const url = `${apiUrl}/runs/${benchmarkId}/longcut-details`;
-      const response = await fetch(url);
-
-      if (response.ok) {
-        const data = await response.json();
-        return data;
-      } else if (response.status === 404) {
-        console.warn(`Longcut benchmark ${benchmarkId} not found (404)`);
-      } else {
-        console.error(`Failed to fetch Longcut details for ${benchmarkId}: ${response.status}`);
-        const errorText = await response.text();
-        console.error(`Error response: ${errorText}`);
-      }
-    } catch (e) {
-      console.error('Failed to fetch Longcut details:', e);
-    }
-    return null;
-  };
-
-  // Helper to fetch programmatic scores for Longcut
-  const fetchProgrammaticScores = async (benchmarkId: string) => {
-    try {
-      const url = `${apiUrl}/runs/${benchmarkId}/programmatic-scores`;
-      const response = await fetch(url);
-
-      if (response.ok) {
-        const data = await response.json();
-        return data.programmatic_scores || [];
-      } else {
-        console.error(
-          `Failed to fetch programmatic scores: ${response.status} ${response.statusText}`
-        );
-        const errorText = await response.text();
-        console.error(`Error response: ${errorText}`);
-      }
-    } catch (e) {
-      console.error('Failed to fetch programmatic scores:', e);
-    }
-    return [];
-  };
-
   // Function to handle on-demand loading of additional details
   const loadFullDataIfNeeded = async (runId: string): Promise<UnifiedRun | null> => {
-    const run = initialRuns.find((r) => {
-      // Check both Shortcut (run_id) and Longcut (benchmark_id) runs
-      return (
-        ('run_id' in r && r.run_id === runId) || ('benchmark_id' in r && r.benchmark_id === runId)
-      );
-    });
-    if (run) {
-      // Check if run has full data - different for Shortcut vs Longcut runs
-      const hasFullData =
-        ('tasks' in run && run.tasks && run.tasks.length > 0) ||
-        ('task_groups' in run && run.task_groups && run.task_groups.length > 0);
-      if (!hasFullData) {
-        if ('benchmark_id' in run) {
-          // For longcut runs, use fetchLongcutDetails
-          const longcutData = await fetchLongcutDetails(run.benchmark_id);
-          if (longcutData && longcutData.task_groups && longcutData.task_groups.length > 0) {
-            // Create updated run with task groups
-            const updatedRun = {
-              ...run,
-              task_groups: longcutData.task_groups,
-              average_programmatic_score: longcutData.average_programmatic_score
-            };
-            const adaptedRun = adaptRun(updatedRun);
-            setRuns((prevRuns) => {
-              const newRuns = prevRuns.map((r) => (r.id === runId ? adaptedRun : r));
-              return newRuns;
-            });
-            return adaptedRun;
-          } else {
-            return null;
-          }
-        } else {
-          // For shortcut runs, use the original method
-          const updatedRun = await onFetchSpecificRun(runId);
-          if (updatedRun) {
-            const adaptedRun = adaptRun(updatedRun);
-            setRuns((prevRuns) => prevRuns.map((r) => (r.id === runId ? adaptedRun : r)));
-            return adaptedRun;
-          }
-          return null;
-        }
-      } else {
-        return runs.find((r) => r.id === runId) || null;
-      }
-    } else {
-      const updatedRun = await onFetchSpecificRun(runId);
-      if (updatedRun) {
-        const adaptedRun = adaptRun(updatedRun);
-        // Add the new run to the runs state
-        setRuns((prevRuns) => {
-          // Check if it already exists
-          const exists = prevRuns.some((r) => r.id === adaptedRun.id);
-          if (exists) {
-            return prevRuns.map((r) => (r.id === adaptedRun.id ? adaptedRun : r));
-          } else {
-            return [...prevRuns, adaptedRun];
-          }
-        });
-        return adaptedRun;
-      }
-      return null;
-    }
+    return loadFullDataIfNeededUtil(
+      runId,
+      initialRuns,
+      onFetchSpecificRun,
+      adaptRun,
+      apiUrl,
+      runs,
+      setRuns
+    );
   };
 
   // Function to load programmatic scores on demand when user clicks "View Details"
@@ -339,7 +213,7 @@ export const BenchmarkDashboard = memo(function BenchmarkDashboard({
         // Fetch programmatic scores using the benchmark ID (not individual run IDs)
         // The programmatic scores API returns scores organized by benchmark ID
         try {
-          const scores = await fetchProgrammaticScores(longcutRun.benchmark_id);
+          const scores = await fetchProgrammaticScores(longcutRun.benchmark_id, apiUrl);
           programmaticScores = scores;
         } catch (error) {
           console.error(`Failed to fetch scores for benchmark ${longcutRun.benchmark_id}:`, error);
@@ -347,7 +221,7 @@ export const BenchmarkDashboard = memo(function BenchmarkDashboard({
         }
       } else {
         // This is a Shortcut run - fetch normally
-        programmaticScores = await fetchProgrammaticScores(runId);
+        programmaticScores = await fetchProgrammaticScores(runId, apiUrl);
       }
 
       // Update the run with programmatic scores
@@ -413,62 +287,6 @@ export const BenchmarkDashboard = memo(function BenchmarkDashboard({
       });
     }
   };
-
-  // Convert initial runs to unified format on mount and when they change
-  useEffect(() => {
-    const convertRuns = async () => {
-      setLoading(true);
-      const unifiedRuns: UnifiedRun[] = [];
-
-      for (const run of initialRuns) {
-        if (!isShortcutRun(run)) {
-          const longcutRun = run as LongcutBenchmarkRunHttp;
-
-          // Check if this Longcut run already has full data (task_groups)
-          const hasFullData = longcutRun.task_groups && longcutRun.task_groups.length > 0;
-
-          if (hasFullData) {
-          } else {
-          }
-
-          // Only skip runs that we know have no data at all
-          if (longcutRun.total_runs === 0 && longcutRun.total_vals === 0) {
-            continue;
-          }
-
-          unifiedRuns.push(adaptRun(longcutRun));
-        } else {
-          const shortcutRun = run as BenchmarkRun;
-
-          // Check if this Shortcut run already has full data (tasks)
-          const hasFullData = shortcutRun.tasks && shortcutRun.tasks.length > 0;
-
-          if (hasFullData) {
-          } else {
-          }
-
-          unifiedRuns.push(adaptRun(shortcutRun));
-        }
-      }
-
-      // Sort by timestamp (newest first)
-      unifiedRuns.sort((a, b) => {
-        const aTime = a.timestamp ? new Date(a.timestamp).getTime() : 0;
-        const bTime = b.timestamp ? new Date(b.timestamp).getTime() : 0;
-        return bTime - aTime;
-      });
-
-      // Deduplicate runs by ID to prevent React key warnings
-      const uniqueRuns = unifiedRuns.filter(
-        (run, index, self) => index === self.findIndex((r) => r.id === run.id)
-      );
-
-      setRuns(uniqueRuns);
-      setLoading(false);
-    };
-
-    convertRuns();
-  }, [initialRunsKey]);
 
   // Update availableTests when initialTests changes
   useEffect(() => {
@@ -761,56 +579,35 @@ export const BenchmarkDashboard = memo(function BenchmarkDashboard({
   if (viewMode === 'tree') {
     return (
       <>
-        <div className="absolute inset-0 flex flex-col bg-white">
-          <div className="flex items-center justify-between border-b bg-white px-6 py-4">
-            <div className="flex items-center gap-3">
-              <h2 className="text-2xl font-bold">Benchmark Runs (Tree View)</h2>
-              <div className="flex items-center gap-2 rounded-md border border-yellow-200 bg-yellow-50 px-3 py-1.5">
-                <span className="text-2xl">🚧</span>
-                <span className="text-sm font-medium text-yellow-800">Under Construction</span>
-              </div>
-            </div>
-            <div className="flex items-center gap-2">
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => {
-                  const params = new URLSearchParams(searchParams.toString());
-                  params.delete('view');
-                  router.push(`${pathname}?${params.toString()}`);
-                }}
-              >
-                Switch to List View
-              </Button>
-              <Button
-                onClick={() => setShowNewRunDialog(true)}
-                size="sm"
-                className="flex items-center gap-2"
-              >
-                <Plus className="h-4 w-4" />
-                New Run
-              </Button>
-            </div>
-          </div>
-          <div className="flex-1 overflow-hidden">
-            <TreeViewLayout apiUrl={apiUrl} />
-          </div>
-        </div>
+        <BenchmarkTreeView
+          apiUrl={apiUrl}
+          onSwitchToListView={() => switchViewMode('list')}
+          onNewRun={() => setShowNewRunDialog(true)}
+        />
 
-        {/* New Run Dialog - shared between list and tree views */}
-        <NewRunDialog
-          open={showNewRunDialog}
-          onOpenChange={setShowNewRunDialog}
+        {/* Dialogs - shared between list and tree views */}
+        <BenchmarkDialogs
+          showBatchImportDialog={showBatchImportDialog}
+          onBatchImportOpenChange={setShowBatchImportDialog}
+          onBatchImportSave={(formData) => handleCreateTest(formData, false)}
+          onBatchImportSuccess={loadAvailableTests}
+          showCreateTestDialog={showCreateTestDialog}
+          onCreateTestOpenChange={setShowCreateTestDialog}
+          onCreateTestSave={handleCreateTest}
+          editingTest={editingTest}
+          onEditTestOpenChange={(open) => !open && setEditingTest(null)}
+          onEditTestSave={handleUpdateTest}
+          canEdit={canEdit}
+          showNewRunDialog={showNewRunDialog}
+          onNewRunOpenChange={setShowNewRunDialog}
           availableTests={availableTests}
           testsLoading={testsLoading}
           onStartRun={handleStartBenchmarkRun}
           onLongcutTest={handleLongcutTest}
-          loading={loading}
           allTags={allTags}
-          currentPage={testsPagination?.currentPage}
-          hasNext={testsPagination?.hasNext}
-          hasPrev={testsPagination?.hasPrev}
-          onPageChange={onTestsPageChange}
+          testsPagination={testsPagination}
+          onTestsPageChange={onTestsPageChange}
+          loading={loading}
         />
       </>
     );
@@ -818,108 +615,42 @@ export const BenchmarkDashboard = memo(function BenchmarkDashboard({
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between">
-        <h2 className="text-2xl font-bold">Benchmark Runs</h2>
-
-        {/* Move existing buttons to the right */}
-        {canEdit ? (
-          <div className="flex gap-2">
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => {
-                const params = new URLSearchParams(searchParams.toString());
-                params.set('view', 'tree');
-                router.push(`${pathname}?${params.toString()}`);
-              }}
-            >
-              Switch to Tree View
-              <span className="ml-2 rounded-full bg-blue-100 px-2 py-0.5 text-xs font-medium text-blue-700">
-                Preview
-              </span>
-            </Button>
-            <Button onClick={() => setShowBatchImportDialog(true)} variant="outline">
-              <FolderOpen className="mr-2 h-4 w-4" />
-              Batch Import
-            </Button>
-            <Button onClick={() => setShowCreateTestDialog(true)} variant="outline">
-              <Plus className="mr-2 h-4 w-4" />
-              Create Test
-            </Button>
-            <Button onClick={() => setShowNewRunDialog(true)} className="flex items-center gap-2">
-              <Play className="h-4 w-4" />
-              New Benchmark Run
-            </Button>
-          </div>
-        ) : (
-          <div className="flex items-center gap-2">
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => {
-                const params = new URLSearchParams(searchParams.toString());
-                params.set('view', 'tree');
-                router.push(`${pathname}?${params.toString()}`);
-              }}
-            >
-              Switch to Tree View
-              <span className="ml-2 rounded-full bg-blue-100 px-2 py-0.5 text-xs font-medium text-blue-700">
-                Preview
-              </span>
-            </Button>
-            <span className="rounded-md bg-gray-100 px-3 py-2 text-sm text-gray-500">
-              View-only access • Only @altera.al users can create tests or run benchmarks
-            </span>
-          </div>
-        )}
-      </div>
-
-      {/* Batch Import Dialog - simplified props */}
-      <BatchImportDialog
-        open={showBatchImportDialog}
-        onOpenChange={setShowBatchImportDialog}
-        onSave={(formData) => handleCreateTest(formData, false)}
-        onSuccess={loadAvailableTests} // Just pass the refresh callback
-      />
-
-      {/* Create Test Dialog */}
-      <CreateTestDialog
-        open={showCreateTestDialog}
-        onOpenChange={setShowCreateTestDialog}
-        onSave={handleCreateTest}
-        loading={loading}
-      />
-
-      {/* Edit Test Dialog */}
-      <EditTestDialog
-        test={editingTest}
-        open={!!editingTest}
-        onOpenChange={(open) => !open && setEditingTest(null)}
-        onSave={handleUpdateTest}
-        loading={loading}
+      <BenchmarkHeader
         canEdit={canEdit}
+        onSwitchToTreeView={() => switchViewMode('tree')}
+        onBatchImport={() => setShowBatchImportDialog(true)}
+        onCreateTest={() => setShowCreateTestDialog(true)}
+        onNewRun={() => setShowNewRunDialog(true)}
       />
 
-      {/* New Run Dialog */}
-      <NewRunDialog
-        open={showNewRunDialog}
-        onOpenChange={setShowNewRunDialog}
+      {/* All Dialogs */}
+      <BenchmarkDialogs
+        showBatchImportDialog={showBatchImportDialog}
+        onBatchImportOpenChange={setShowBatchImportDialog}
+        onBatchImportSave={(formData) => handleCreateTest(formData, false)}
+        onBatchImportSuccess={loadAvailableTests}
+        showCreateTestDialog={showCreateTestDialog}
+        onCreateTestOpenChange={setShowCreateTestDialog}
+        onCreateTestSave={handleCreateTest}
+        editingTest={editingTest}
+        onEditTestOpenChange={(open) => !open && setEditingTest(null)}
+        onEditTestSave={handleUpdateTest}
+        canEdit={canEdit}
+        showNewRunDialog={showNewRunDialog}
+        onNewRunOpenChange={setShowNewRunDialog}
         availableTests={availableTests}
         testsLoading={testsLoading}
         onStartRun={handleStartBenchmarkRun}
         onLongcutTest={handleLongcutTest}
-        loading={loading}
         allTags={allTags}
-        // Pagination props
-        currentPage={testsPagination?.currentPage}
-        hasNext={testsPagination?.hasNext}
-        hasPrev={testsPagination?.hasPrev}
-        onPageChange={onTestsPageChange}
+        testsPagination={testsPagination}
+        onTestsPageChange={onTestsPageChange}
+        loading={loading}
       />
 
       <BenchmarkRunsList
         runs={runs}
-        loading={loading || initialRunsLoading}
+        loading={runsLoadingState || loading || initialRunsLoading}
         onRefresh={loadBenchmarkRuns}
         searchFilter={searchFilter}
         onSearchChange={updateSearchFilter}
