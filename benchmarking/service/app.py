@@ -53,6 +53,7 @@ proxy = modal.Proxy.from_name("shortcut-benchmark", environment_name="staging")
     timeout=300,
     proxy=proxy,
 )
+@modal.concurrent(max_inputs=20, target_inputs=10)
 class DatabaseService:
     """
     Modal function wrapper for centralized database service.
@@ -110,12 +111,12 @@ def initialize_playwright_queue():
         VERIFICATION_APP_NAME=VERIFICATION_APP_NAME,
     ),
     min_containers=10,
-    max_containers=20,
+    max_containers=200,
     scaledown_window=600,
     proxy=proxy,
     timeout=1800,
 )
-@modal.concurrent(max_inputs=100, target_inputs=30)
+@modal.concurrent(max_inputs=10, target_inputs=5)
 @modal.asgi_app()
 def benchmark_api():
     """Main FastAPI app for benchmark operations. Implementation in main.py"""
