@@ -148,3 +148,23 @@ export function useBenchmarkAgentServerUrls(apiUrl: string) {
     isError: !!error
   };
 }
+
+// Hook for fetching task execution details with analysis
+export function useBenchmarkTaskDetail(
+  apiUrl: string,
+  benchmarkRunId: string | null,
+  taskId: string | null
+) {
+  const key =
+    benchmarkRunId && taskId ? `${apiUrl}/v1/benchmark-runs/${benchmarkRunId}/${taskId}` : null;
+
+  const { data, error, isLoading, mutate } = useSWR(key);
+
+  return {
+    taskDetail: data || null,
+    isLoading,
+    isError: !!error,
+    error,
+    refetch: mutate
+  };
+}

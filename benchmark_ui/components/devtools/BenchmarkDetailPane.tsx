@@ -7,11 +7,13 @@
  */
 
 import { FastTooltip } from '@/components/ui/FastTooltip';
-import { useBenchmarkRun } from '@/hooks/useBenchmarkApi';
+import { useBenchmarkRun, useBenchmarkTaskDetail } from '@/hooks/useBenchmarkApi';
 import { ChevronDown, ChevronRight, Loader2 } from 'lucide-react';
 import { useMemo, useState } from 'react';
+import { AnalysisDisplay } from './AnalysisDisplay';
 import ExecutionSummary from './ExecutionSummary';
 import { ProgrammaticScoreBadge } from './ProgrammaticScoreBadge';
+import { TaskAnalysisSection } from './TaskAnalysisSection';
 
 interface ScoreStats {
   avg: number;
@@ -44,6 +46,7 @@ interface BenchmarkRunDetail {
   avg_programmatic_score?: number | null;
   score_stats_by_type?: { [key: string]: ScoreStats } | null;
   task_score_details?: { [key: string]: TaskScoreDetail } | null;
+  analysis?: string | null;
 }
 
 interface BenchmarkDetailPaneProps {
@@ -61,12 +64,21 @@ export function BenchmarkDetailPane({
   executionId,
   isRunInLoadedList = true
 }: BenchmarkDetailPaneProps) {
-  const [isMetadataExpanded, setIsMetadataExpanded] = useState(false);
+  const [isTaskMetadataExpanded, setIsTaskMetadataExpanded] = useState(false);
+  const [isRunMetadataExpanded, setIsRunMetadataExpanded] = useState(false);
   const [taskSortBy, setTaskSortBy] = useState<'taskId' | 'score' | 'status'>('taskId');
   const [taskSortOrder, setTaskSortOrder] = useState<'asc' | 'desc'>('asc');
 
   // SWR hook - automatically cached and shared with BenchmarkTree
   const { run: runDetail, isLoading: loading } = useBenchmarkRun(apiUrl, benchmarkRunId);
+
+  // Fetch task detail with analysis when a task is selected
+  // Must be called at top level (Rules of Hooks) - will only fetch when both IDs are present
+  const { taskDetail, isLoading: taskDetailLoading } = useBenchmarkTaskDetail(
+    apiUrl,
+    benchmarkRunId,
+    taskId
+  );
 
   // Memoize sorted tasks to avoid re-sorting on every render
   // This MUST be before any conditional returns to follow Rules of Hooks
@@ -189,51 +201,89 @@ export function BenchmarkDetailPane({
 
     return (
       <div className="space-y-6 p-6">
+        {/* Header with task ID as title and score badge */}
         <div>
-          <h2 className="text-2xl font-bold text-gray-900">Task Details</h2>
+          <div className="flex items-center gap-3">
+            <h2 className="font-mono text-2xl font-bold text-gray-900">{taskId}</h2>
+            {runDetail.task_score_details?.[taskId] && (
+              <ProgrammaticScoreBadge
+                avgScore={runDetail.task_score_details[taskId].avg_programmatic_score}
+                scoreStatsByType={runDetail.task_score_details[taskId].score_stats_by_type}
+                size="lg"
+                showLabel={true}
+              />
+            )}
+          </div>
           <p className="mt-1 text-sm text-gray-500">Benchmark: {benchmarkRunId}</p>
         </div>
 
-        <div className="space-y-4 rounded-lg border bg-white p-4">
-          <div>
-            <div className="mb-2 flex items-center gap-2">
-              <h3 className="text-sm font-semibold text-gray-700">Task Info</h3>
-              {runDetail.task_score_details?.[taskId] && (
-                <ProgrammaticScoreBadge
-                  avgScore={runDetail.task_score_details[taskId].avg_programmatic_score}
-                  scoreStatsByType={runDetail.task_score_details[taskId].score_stats_by_type}
-                  size="md"
-                  showLabel={true}
-                />
-              )}
-            </div>
-            <dl className="grid grid-cols-2 gap-3 text-sm">
+        {/* Compact Overview */}
+        <div className="rounded-lg border bg-white p-4">
+          <div className="space-y-4">
+            {/* Key Stats Row */}
+            <div className="flex flex-wrap items-center gap-6">
               <div>
-                <dt className="text-gray-500">Task ID</dt>
-                <dd className="font-mono text-xs">{taskId}</dd>
-              </div>
-              <div>
-                <dt className="text-gray-500">Status</dt>
-                <dd className={getStatusColor(taskData?.status || 'unknown')}>
+                <span className="text-sm text-gray-500">Status:</span>{' '}
+                <span className={getStatusColor(taskData?.status || 'unknown')}>
                   {taskData?.status || 'unknown'}
-                </dd>
+                </span>
               </div>
               <div>
-                <dt className="text-gray-500">Executions</dt>
-                <dd>{taskData?.executions?.length || 0}</dd>
+                <span className="text-sm text-gray-500">Executions:</span>{' '}
+                <span className="text-sm">
+                  {taskDetail?.executions?.length || taskData?.total_executions || 0}
+                </span>
               </div>
-            </dl>
-          </div>
-
-          {taskData?.metadata && Object.keys(taskData.metadata).length > 0 && (
-            <div>
-              <h3 className="mb-2 text-sm font-semibold text-gray-700">Metadata</h3>
-              <pre className="overflow-x-auto rounded bg-gray-50 p-3 text-xs">
-                {JSON.stringify(taskData.metadata, null, 2)}
-              </pre>
             </div>
-          )}
 
+            {/* Execution Summary */}
+            {taskDetail?.execution_summary &&
+              Object.keys(taskDetail.execution_summary).length > 0 && (
+                <div className="border-t pt-3">
+                  <ExecutionSummary
+                    data={{
+                      total_executions:
+                        taskDetail.executions?.length || taskData?.total_executions || 0,
+                      execution_summary: taskDetail.execution_summary,
+                      status: taskData?.status || 'unknown'
+                    }}
+                    mode="detailed"
+                  />
+                </div>
+              )}
+
+            {/* Metadata - only if exists */}
+            {taskData?.metadata && Object.keys(taskData.metadata).length > 0 && (
+              <div className="border-t pt-3">
+                <button
+                  onClick={() => setIsTaskMetadataExpanded(!isTaskMetadataExpanded)}
+                  className="flex items-center gap-1 text-sm text-gray-700 hover:text-gray-900"
+                >
+                  {isTaskMetadataExpanded ? (
+                    <ChevronDown className="h-4 w-4" />
+                  ) : (
+                    <ChevronRight className="h-4 w-4" />
+                  )}
+                  <span className="font-medium">Metadata</span>
+                </button>
+                {isTaskMetadataExpanded && (
+                  <pre className="mt-2 overflow-x-auto rounded bg-gray-50 p-3 text-xs">
+                    {JSON.stringify(taskData.metadata, null, 2)}
+                  </pre>
+                )}
+              </div>
+            )}
+          </div>
+        </div>
+
+        {/* Task Analysis */}
+        <TaskAnalysisSection
+          taskDetail={taskDetail}
+          isLoading={taskDetailLoading}
+          taskId={taskId}
+        />
+
+        <div className="space-y-4 rounded-lg border bg-white p-4">
           {taskData?.executions && taskData.executions.length > 0 && (
             <div>
               <h3 className="mb-2 text-sm font-semibold text-gray-700">Executions</h3>
@@ -406,6 +456,15 @@ export function BenchmarkDetailPane({
         </div>
       </div>
 
+      {/* Summary Analysis */}
+      {runDetail.analysis && (
+        <AnalysisDisplay
+          analysis={runDetail.analysis}
+          title="Summary Analysis"
+          maxHeight="max-h-96"
+        />
+      )}
+
       {/* Tasks Table */}
       <div className="overflow-hidden rounded-lg border bg-white">
         <div className="border-b bg-gray-50 p-4">
@@ -498,19 +557,19 @@ export function BenchmarkDetailPane({
       {runDetail.metadata && Object.keys(runDetail.metadata).length > 0 && (
         <div className="rounded-lg border bg-white">
           <button
-            onClick={() => setIsMetadataExpanded(!isMetadataExpanded)}
+            onClick={() => setIsRunMetadataExpanded(!isRunMetadataExpanded)}
             className="flex w-full items-center justify-between p-4 text-left transition-colors hover:bg-gray-50"
           >
             <h3 className="text-sm font-semibold text-gray-700">
               Metadata ({Object.keys(runDetail.metadata).length})
             </h3>
-            {isMetadataExpanded ? (
+            {isRunMetadataExpanded ? (
               <ChevronDown className="h-4 w-4 text-gray-500" />
             ) : (
               <ChevronRight className="h-4 w-4 text-gray-500" />
             )}
           </button>
-          {isMetadataExpanded && (
+          {isRunMetadataExpanded && (
             <div className="px-4 pb-4">
               <pre className="max-h-96 overflow-x-auto rounded bg-gray-50 p-3 text-xs">
                 {JSON.stringify(runDetail.metadata, null, 2)}

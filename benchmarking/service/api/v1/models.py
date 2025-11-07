@@ -73,6 +73,9 @@ class BenchmarkRunDetail(BenchmarkRunBase):
         None,
         description="Per-task score breakdown with averages and stats by verification type",
     )
+    analysis: Optional[str] = Field(
+        None, description="Summary analysis for the benchmark run"
+    )
 
 
 class CreatorsListResponse(BaseModel):
@@ -129,6 +132,9 @@ class TaskExecutionDetail(BaseModel):
     )
     agent_commit_id: Optional[str] = Field(None, description="Git commit ID of the agent")
     agent_server_url: Optional[str] = Field(None, description="Agent server URL")
+    analysis: Optional[str] = Field(
+        None, description="Analysis for this task execution"
+    )
 
 
 class TaskBase(BaseModel):

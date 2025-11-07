@@ -324,6 +324,20 @@ async def get_benchmark_run(
             # Aggregate run-level execution summary from task-level summaries
             aggregated_execution_summary = aggregate_run_level_execution_summary(task_runs_with_status)
 
+            # Query summary analysis for this benchmark run
+            # Summary analysis has benchmark_run_id set, but task_id and trace_ids are None
+            summary_analysis = None
+            try:
+                analysis_result = ocean.analyses.get(
+                    benchmark_run_id=benchmark_run_id,
+                    task_id=None,
+                    trace_ids=None
+                )
+                if analysis_result:
+                    summary_analysis = analysis_result.analysis
+            except Exception as e:
+                logger.warning(f"Failed to fetch analysis for run {benchmark_run_id}: {e}")
+
             # Default JSON response
             detail = BenchmarkRunDetail(
                 benchmark_run_id=run.benchmark_run_id,
@@ -343,6 +357,7 @@ async def get_benchmark_run(
                 avg_programmatic_score=run.avg_programmatic_score,
                 score_stats_by_type=run.score_stats_by_type,
                 task_score_details=run.task_score_details,
+                analysis=summary_analysis,
             )
 
             return detail
