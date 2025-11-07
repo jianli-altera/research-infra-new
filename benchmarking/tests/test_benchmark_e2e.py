@@ -5,12 +5,14 @@ This test verifies the complete benchmark workflow:
 1. Uses shared benchmark from conftest.py (started once per session)
 2. Retrieve benchmark details from database
 3. Verify programmatic score is saved and equals 10.0
+4. Verify LangGraph traces are linked and populated
 
 Optimization: Uses session-scoped fixture from conftest.py to share
 benchmark run with test_v1_api_e2e.py, saving ~3 minutes per test run.
 """
 
 import requests
+from fundamental_ocean import Ocean
 
 
 def test_benchmark_end_to_end_with_programmatic_verification(
@@ -113,6 +115,46 @@ def test_benchmark_end_to_end_with_programmatic_verification(
         f"Expected average programmatic score of 10.0, but got {avg_score}"
     )
     print(f"   ✅ Average programmatic score verified: {avg_score}")
+
+    # Step 3: Verify LangGraph traces are linked
+    print("\n🔗 Step 3: Verifying LangGraph trace linking...")
+
+    with Ocean() as ocean:
+        # Find executions for this benchmark run
+        executions = ocean.executions.query(benchmark_run_id=benchmark_run_id)
+
+        assert len(executions) > 0, (
+            f"No executions found for benchmark run {benchmark_run_id}"
+        )
+
+        print(f"   Found {len(executions)} execution(s)")
+
+        for execution in executions:
+            # Check that agent_traces is populated
+            assert execution.agent_traces, (
+                f"Execution {execution.id} has no agent_traces. "
+                f"This indicates trace linking failed or timed out."
+            )
+            assert len(execution.agent_traces) > 0, (
+                f"Execution {execution.id} has empty agent_traces list"
+            )
+
+            print(f"   ✅ Execution {execution.task_id}: {len(execution.agent_traces)} agent trace(s) linked")
+
+            # Verify linked agent traces have non-empty message history
+            for agent_trace in execution.agent_traces:
+                trace_identifier = agent_trace.trace_id or f"{agent_trace.agent_name}/{agent_trace.model}"
+
+                assert agent_trace.message_history, (
+                    f"Agent trace ({trace_identifier}) has empty message_history. "
+                    f"This indicates the trace was not properly fetched from LangSmith."
+                )
+
+                assert len(agent_trace.message_history) > 0, (
+                    f"Agent trace ({trace_identifier}) has empty message_history list"
+                )
+
+                print(f"      ✅ Agent trace ({agent_trace.agent_name}): {len(agent_trace.message_history)} messages")
 
     print("\n🎉 All tests passed! Benchmark e2e workflow verified successfully.")
 
