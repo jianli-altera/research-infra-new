@@ -4,6 +4,7 @@ import traceback
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Dict, Union
+from urllib.parse import urlparse, parse_qs, urlencode, urlunparse
 
 import modal
 from fundamental_ocean import Ocean
@@ -134,11 +135,20 @@ def update_execution_in_ocean(
                 metadata=updated_metadata,
             )
 
+            # Extract run_id from share_link for longcut benchmarks
+            run_id = None
+            if "longcut" in benchmark_run_id and hasattr(result, "share_link") and result.share_link:
+                # Parse run_id from share_link query parameter
+                parsed_url = urlparse(result.share_link)
+                query_params = parse_qs(parsed_url.query)
+                run_id = query_params.get("run_id", [None])[0]
+
             # Construct client_id for trace linking
             client_id = construct_client_id(
                 benchmark_run_id=benchmark_run_id,
                 task_id=task_id,
                 trial_number=updated_metadata.get("trial_number", 0),
+                run_id=run_id,
             )
 
             # Link langsmith trace AFTER updating execution (non-blocking, with error handling)
@@ -168,11 +178,19 @@ async def run_benchmark_task_impl(
     request: Union[StartBenchmarkRunByTaskIdsRequest, StartBenchmarkRunByTagsRequest],
     trial_number: int,
 ):
+    # Construct URL with proper query parameter handling
     url = request.api_url.rstrip("/")
-    if request.agent_server_url:
-        url += f"/?experimentalAgent=true&apiUrl={request.agent_server_url}"
+
+    # Only add experimental agent parameters if agent_server_url differs from api_url
+    if request.agent_server_url != request.api_url:
+        parsed = urlparse(url)
+        query_params = parse_qs(parsed.query)
+        query_params['experimentalAgent'] = ['true']
+        query_params['apiUrl'] = [request.agent_server_url]
+        url = parsed._replace(query=urlencode(query_params, doseq=True)).geturl()
 
     print(f"🔵 Starting benchmark task for {task.task_id}, trial {trial_number}")
+    print(f"🔵 Test URL: {url}")
 
     # Step 1: Create execution entry in Ocean BEFORE running agent
     execution_start_time = datetime.now(timezone.utc)

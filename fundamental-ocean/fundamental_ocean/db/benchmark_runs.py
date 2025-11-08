@@ -27,12 +27,18 @@ class BenchmarkRunQueries:
         self.db = database
 
     def get_by_id(self, benchmark_run_id: str) -> Optional[BenchmarkRunResponse]:
-        """Get a benchmark run by ID with computed fields and score breakdown."""
+        """Get a benchmark run by ID with computed fields and score breakdown.
+
+        This method queries only the ocean_benchmark_runs table.
+        For backward compatibility with legacy data, use the benchmarking service's
+        LegacyBenchmarkRunQueries instead.
+        """
         # Query 1: Get benchmark run with run-level scores
         cte_sql, score_columns = build_benchmark_run_score_query(
             include_task_breakdown=False
         )
 
+        # Query ocean_benchmark_runs table only
         query = f"""
         WITH {cte_sql}
         SELECT
@@ -251,6 +257,10 @@ class BenchmarkRunQueries:
     ) -> List[BenchmarkRunResponse]:
         """List benchmark runs with optional filtering and score aggregation.
 
+        This method queries only the ocean_benchmark_runs table.
+        For backward compatibility with legacy data, use the benchmarking service's
+        LegacyBenchmarkRunQueries instead.
+
         Args:
             status: Filter by benchmark run status
             created_by: Filter by creator username (metadata->>'username')
@@ -285,6 +295,7 @@ class BenchmarkRunQueries:
             include_task_breakdown=False
         )
 
+        # Query ocean_benchmark_runs table only
         query = f"""
         WITH {cte_sql}
         SELECT
@@ -675,6 +686,10 @@ class BenchmarkRunQueries:
     def get_distinct_creators(self) -> List[str]:
         """Get list of distinct creators from benchmark runs metadata.
 
+        Queries only the ocean_benchmark_runs table.
+        For backward compatibility with legacy data, use the benchmarking service's
+        LegacyBenchmarkRunQueries instead.
+
         Note: This query performs a DISTINCT on a JSONB field extraction. An expression
         index on (metadata->>'username') has been added via Alembic migration 007 to
         optimize this query.
@@ -700,6 +715,10 @@ class BenchmarkRunQueries:
 
     def get_distinct_agent_server_urls(self) -> List[str]:
         """Get list of distinct agent server URLs from benchmark runs.
+
+        Queries only the ocean_benchmark_runs table.
+        For backward compatibility with legacy data, use the benchmarking service's
+        LegacyBenchmarkRunQueries instead.
 
         Note: This query uses the agent_server_url column which has an index added
         via Alembic migration 005 to optimize this query.

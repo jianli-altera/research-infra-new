@@ -60,10 +60,11 @@ def extract_user_from_auth_header(authorization: Optional[str]) -> Optional[str]
     if not authorization:
         return None
 
-    if not authorization.startswith("Bearer "):
+    # Case-insensitive check for "Bearer " prefix
+    if not authorization.lower().startswith("bearer "):
         return None
 
-    token = authorization[7:]  # Remove "Bearer " prefix
+    token = authorization[7:]  # Remove "Bearer " prefix (case doesn't matter for the token itself)
 
     if not token:
         return None
@@ -569,7 +570,11 @@ def construct_client_id(
 ) -> str:
     """Construct client ID based on benchmark type."""
     if "longcut" in benchmark_run_id:
-        return run_id
+        # For longcut benchmarks, use run_id if available, otherwise fall back to standard format
+        if run_id:
+            return run_id
+        # Fallback: if run_id extraction failed, use standard format
+        return f"{benchmark_run_id}:{task_id}_run_{trial_number}"
     return f"{benchmark_run_id}:{task_id}_run_{trial_number}"
 
 

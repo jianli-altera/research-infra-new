@@ -14,6 +14,7 @@ from benchmarking.service.api.v1.models import (
     BenchmarkRunListResponse,
     CreatorsListResponse,
 )
+from benchmarking.service.legacy_benchmark_queries import LegacyBenchmarkRunQueries
 from .helpers import extract_created_by, compute_missing_execution_status
 
 logger = logging.getLogger(__name__)
@@ -59,8 +60,9 @@ async def list_benchmark_runs(
                 )
 
         with Ocean() as ocean:
-            # Query benchmark runs using Ocean SDK with filtering at database level
-            runs = ocean.benchmark_runs.list(
+            # Query benchmark runs using legacy queries for backward compatibility
+            legacy_queries = LegacyBenchmarkRunQueries(ocean)
+            runs = legacy_queries.list_with_legacy(
                 status=status_enum,
                 created_by=created_by,
                 agent_server_url=agent_server_url,
@@ -144,7 +146,9 @@ async def list_creators() -> CreatorsListResponse:
     """
     try:
         with Ocean() as ocean:
-            creators = ocean.benchmark_runs.get_distinct_creators()
+            # Use legacy queries to include old benchmark_runs table data
+            legacy_queries = LegacyBenchmarkRunQueries(ocean)
+            creators = legacy_queries.get_distinct_creators_with_legacy()
             return CreatorsListResponse(creators=creators)
 
     except Exception as e:
@@ -170,7 +174,9 @@ async def list_agent_server_urls() -> AgentServerUrlsListResponse:
     """
     try:
         with Ocean() as ocean:
-            agent_server_urls = ocean.benchmark_runs.get_distinct_agent_server_urls()
+            # Use legacy queries to include old benchmark_runs table data
+            legacy_queries = LegacyBenchmarkRunQueries(ocean)
+            agent_server_urls = legacy_queries.get_distinct_agent_server_urls_with_legacy()
             return AgentServerUrlsListResponse(agent_server_urls=agent_server_urls)
 
     except Exception as e:

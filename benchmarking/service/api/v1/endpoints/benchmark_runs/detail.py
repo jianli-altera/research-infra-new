@@ -11,6 +11,7 @@ from fundamental_ocean import Ocean
 from fundamental_ocean.models import BenchmarkRunStatus, ExecutionStatus
 
 from benchmarking.service.api.v1.models import BenchmarkRunDetail
+from benchmarking.service.legacy_benchmark_queries import LegacyBenchmarkRunQueries
 from .csv_export import generate_benchmark_run_csv
 from .helpers import extract_created_by, compute_missing_execution_status
 
@@ -296,8 +297,9 @@ async def get_benchmark_run(
     """
     try:
         with Ocean() as ocean:
-            # Query benchmark run by ID using Ocean SDK
-            run = ocean.benchmark_runs.get_by_id(benchmark_run_id)
+            # Query benchmark run by ID using legacy queries for backward compatibility
+            legacy_queries = LegacyBenchmarkRunQueries(ocean)
+            run = legacy_queries.get_by_id_with_legacy(benchmark_run_id)
 
             if not run:
                 return JSONResponse(

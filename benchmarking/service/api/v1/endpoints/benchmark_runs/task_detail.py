@@ -8,6 +8,7 @@ from fastapi.responses import JSONResponse
 from fundamental_ocean import Ocean
 
 from benchmarking.service.api.v1.models import TaskExecutionDetail
+from benchmarking.service.legacy_benchmark_queries import LegacyBenchmarkRunQueries
 
 from .csv_export import generate_task_execution_csv
 from .helpers import calculate_execution_statistics
@@ -48,7 +49,8 @@ async def get_benchmark_run_task(
     try:
         with Ocean() as ocean:
             # 1. Validate benchmark run exists and get context
-            run = ocean.benchmark_runs.get_by_id(benchmark_run_id)
+            legacy_queries = LegacyBenchmarkRunQueries(ocean)
+            run = legacy_queries.get_by_id_with_legacy(benchmark_run_id)
             if not run:
                 return JSONResponse(
                     status_code=404,

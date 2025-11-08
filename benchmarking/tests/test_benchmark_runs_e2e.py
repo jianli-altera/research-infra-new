@@ -18,9 +18,6 @@ import pytest
 import requests
 from fundamental_ocean import Ocean
 
-# TODO: Re-enable in CI once /v1/benchmark-runs endpoint is stable
-pytestmark = pytest.mark.skip_ci
-
 
 def test_benchmark_runs_endpoint_e2e(base_url):
     """
@@ -58,8 +55,8 @@ def test_benchmark_runs_endpoint_e2e(base_url):
                 },  # Programmatic verification
             }
         },
-        "model": "claude-3-5-sonnet-20241022",
-        "agent_server_url": "https://longcut-xkfx.onrender.com",
+        "model": "claude-sonnet-4-5-20250929",
+        "agent_server_url": "https://staging.tryshortcut.ai",
         "api_url": "https://staging.tryshortcut.ai",
         "bypass_rate_limit": False,
     }
