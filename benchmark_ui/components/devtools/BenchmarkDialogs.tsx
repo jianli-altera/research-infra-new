@@ -37,6 +37,7 @@ interface BenchmarkDialogsProps {
     targetUrl: string,
     prLink: string,
     model: string,
+    agentMode?: string,
     triggerAnalysis?: boolean
   ) => Promise<any>;
   onLongcutTest: (

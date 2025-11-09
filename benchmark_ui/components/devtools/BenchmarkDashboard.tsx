@@ -7,6 +7,7 @@
 
 import { UnifiedRun } from '@/lib/types/unified-types';
 import { memo, useEffect, useState } from 'react';
+import { mutate } from 'swr';
 import type { BenchmarkRun, LongcutBenchmarkRunHttp, TestCase } from './benchmark-types';
 import { MODAL_API_BASE_URL } from './benchmark-types';
 import {
@@ -14,7 +15,6 @@ import {
   loadFullDataIfNeeded as loadFullDataIfNeededUtil
 } from './benchmarkDataUtils';
 import { BenchmarkDialogs } from './BenchmarkDialogs';
-import * as benchmarkHandlers from './benchmarkHandlers';
 import { BenchmarkHeader } from './BenchmarkHeader';
 import { BenchmarkRunsList } from './BenchmarkRunsList';
 import { BenchmarkTreeView } from './BenchmarkTreeView';
@@ -317,12 +317,58 @@ export const BenchmarkDashboard = memo(function BenchmarkDashboard({
     targetUrl: string,
     prLink: string,
     model: string,
+    agentMode?: string,
     triggerAnalysis?: boolean
   ) => {
-    return benchmarkHandlers.handleStartBenchmarkRun(
-      { tests, targetUrl, prLink, model, triggerAnalysis },
-      { apiUrl, userEmail, setLoading, loadBenchmarkRuns, setShowNewRunDialog }
-    );
+    try {
+      setLoading(true);
+
+      // Convert parameters to JSON
+      const requestBody = {
+        tests: tests,
+        target_url: targetUrl,
+        pr_link: prLink,
+        model: model,
+        num_verification_runs: 0, // Always 0 for programmatic only
+        programmatic_only: true, // Always true
+        agent_mode: agentMode,
+        trigger_analysis: triggerAnalysis ?? false
+      };
+
+      // Prepare headers with authorization if available
+      const headers: Record<string, string> = {
+        'Content-Type': 'application/json'
+      };
+
+      // Add authorization header if user is authenticated
+      if (userEmail) {
+        headers['Authorization'] = `Bearer ${userEmail.split('@')[0]}`;
+      }
+
+      const response = await fetch(`${apiUrl}/start-benchmark`, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify(requestBody)
+      });
+
+      if (response.ok) {
+        const result = await response.json();
+        // Refresh runs after starting
+        loadBenchmarkRuns();
+        // Also invalidate SWR cache for tree view
+        mutate((key) => typeof key === 'string' && key.includes('/v1/benchmark-runs'));
+        setShowNewRunDialog(false);
+        return result;
+      } else {
+        const error = await response.text();
+        throw new Error(error || 'Failed to start benchmark run');
+      }
+    } catch (error) {
+      console.error('Error starting benchmark run:', error);
+      throw error;
+    } finally {
+      setLoading(false);
+    }
   };
 
   const handleLongcutTest = async (
@@ -331,10 +377,61 @@ export const BenchmarkDashboard = memo(function BenchmarkDashboard({
     agentUrl: string,
     triggerAnalysis?: boolean
   ) => {
-    return benchmarkHandlers.handleLongcutTest(
-      { tasks, taskType, agentUrl, triggerAnalysis },
-      { apiUrl, userEmail, setLoading, loadBenchmarkRuns, setShowNewRunDialog }
-    );
+    try {
+      setLoading(true);
+
+      // Convert parameters to JSON - no vals needed for programmatic only
+      const vals: Record<string, number> = {};
+      Object.keys(tasks).forEach((key) => {
+        vals[key] = 0; // Always 0 for programmatic only
+      });
+
+      const requestBody = {
+        timestamp: new Date().toISOString(),
+        task_type: taskType,
+        tasks: tasks,
+        vals: vals,
+        api_url: agentUrl,
+        programmatic_only: true, // Always true
+        large: false,
+        verify_only: false,
+        trigger_analysis: triggerAnalysis ?? false
+      };
+
+      // Prepare headers with authorization if available
+      const headers: Record<string, string> = {
+        'Content-Type': 'application/json'
+      };
+
+      // Add authorization header if user is authenticated
+      if (userEmail) {
+        headers['Authorization'] = `Bearer ${userEmail.split('@')[0]}`;
+      }
+
+      const response = await fetch(`${apiUrl}/start-longcut`, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify(requestBody)
+      });
+
+      if (response.ok) {
+        const result = await response.json();
+        // Refresh runs after starting
+        loadBenchmarkRuns();
+        // Also invalidate SWR cache for tree view
+        mutate((key) => typeof key === 'string' && key.includes('/v1/benchmark-runs'));
+        setShowNewRunDialog(false);
+        return result;
+      } else {
+        const error = await response.text();
+        throw new Error(error || 'Failed to start Longcut test');
+      }
+    } catch (error) {
+      console.error('Error starting Longcut test:', error);
+      throw error;
+    } finally {
+      setLoading(false);
+    }
   };
 
   const handleCreateTest = async (formData: FormData, showSuccessDialog = true) => {

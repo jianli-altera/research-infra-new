@@ -5,6 +5,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/u
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
+import { AGENT_NAMES } from '@/lib/constants/agent-names';
 import { MODEL_NAMES } from '@/lib/constants/models';
 import { ChevronLeft, ChevronRight, Play, RefreshCw, Search, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
@@ -26,6 +27,7 @@ interface NewRunDialogProps {
     targetUrl: string,
     prLink: string,
     model: string,
+    agentMode?: string,
     triggerAnalysis?: boolean
   ) => Promise<void>;
   loading?: boolean;
@@ -43,6 +45,7 @@ interface NewRunForm {
   agentUrl: string;
   selectedTests: Set<string>;
   selectedModel: string;
+  selectedAgentMode: string;
   trialsPerTest: number;
   runMode: 'shortcut' | 'longcut'; // Which mode to use
   runsPerTask?: { [key: string]: number };
@@ -85,6 +88,7 @@ export function NewRunDialog({
     agentUrl: 'https://automation.shortcut.ai',
     selectedTests: new Set<string>(),
     selectedModel: MODEL_NAMES.SONNET45,
+    selectedAgentMode: AGENT_NAMES.MEDIUM_ACTION,
     trialsPerTest: 1,
     runMode: 'shortcut',
     runsPerTask: {},
@@ -160,7 +164,14 @@ export function NewRunDialog({
         tests[testId] = newRun.trialsPerTest;
       });
 
-      await onStartRun(tests, newRun.targetUrl, '', newRun.selectedModel, newRun.triggerAnalysis);
+      await onStartRun(
+        tests,
+        newRun.targetUrl,
+        '',
+        newRun.selectedModel,
+        newRun.selectedAgentMode,
+        newRun.triggerAnalysis
+      );
     } else {
       // Longcut mode
       const tasks = Array.from(newRun.selectedTests.values()).reduce(
@@ -183,6 +194,7 @@ export function NewRunDialog({
       agentUrl: 'https://automation.shortcut.ai',
       selectedTests: new Set<string>(),
       selectedModel: MODEL_NAMES.SONNET45,
+      selectedAgentMode: AGENT_NAMES.MEDIUM_ACTION,
       trialsPerTest: 1,
       runMode: 'shortcut',
       runsPerTask: {},
@@ -299,6 +311,29 @@ export function NewRunDialog({
               </div>
 
               {/* Agent Mode - always rendered but hidden for longcut mode */}
+              <div
+                style={{
+                  visibility: newRun.runMode === 'shortcut' ? 'visible' : 'hidden'
+                }}
+              >
+                <Label htmlFor="agentMode" className="text-xs">
+                  Agent Mode
+                </Label>
+                <select
+                  id="agentMode"
+                  value={newRun.selectedAgentMode}
+                  onChange={(e) => setNewRun({ ...newRun, selectedAgentMode: e.target.value })}
+                  className="h-8 w-full rounded-md border border-gray-300 px-2 text-xs"
+                  disabled={newRun.runMode !== 'shortcut'}
+                >
+                  {Object.entries(AGENT_NAMES).map(([key, value]) => (
+                    <option key={key} value={value}>
+                      {value}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
               {/* Trials per Test */}
               <div>
                 <Label htmlFor="trialsPerTest" className="text-xs">
