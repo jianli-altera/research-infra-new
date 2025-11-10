@@ -308,6 +308,7 @@ async def run_verification(
     summarize: bool = False,
     execution_id: Optional[str] = None,
     trigger_analysis: bool = False,
+    fetch_trace: bool = False,
 ) -> dict:
     """Run verification. Implementation in verifier.py"""
 
@@ -318,6 +319,7 @@ async def run_verification(
         summarize,
         execution_id,
         trigger_analysis,
+        fetch_trace,
     )
     return result.model_dump(mode="json")  # Serialize enums to strings
 

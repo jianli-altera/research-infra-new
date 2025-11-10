@@ -587,6 +587,7 @@ async def _save_to_ocean_and_link_trace(
     trial_number: int,
     run_id: Optional[str],
     api_url: Optional[str],
+    fetch_trace: bool = False,
 ) -> bool:
     """Save verification to Ocean and link LangSmith trace."""
     try:
@@ -596,20 +597,24 @@ async def _save_to_ocean_and_link_trace(
             ocean_execution_id=ocean_execution_id,
         )
 
-        client_id = construct_client_id(
-            benchmark_run_id=benchmark_run_id,
-            task_id=task_id,
-            trial_number=trial_number,
-            run_id=run_id,
-        )
-        logging.info(f"Linking LangSmith trace to benchmark execution for {client_id}")
+        if fetch_trace:
+            client_id = construct_client_id(
+                benchmark_run_id=benchmark_run_id,
+                task_id=task_id,
+                trial_number=trial_number,
+                run_id=run_id,
+            )
+            logging.info(f"Linking LangSmith trace to benchmark execution for {client_id}")
 
-        link_langsmith_trace_to_benchmark_execution(
-            benchmark_run_id=benchmark_run_id,
-            ocean_execution_id=ocean_execution_id,
-            client_id=client_id,
-            api_url=api_url or "",
-        )
+            link_langsmith_trace_to_benchmark_execution(
+                benchmark_run_id=benchmark_run_id,
+                ocean_execution_id=ocean_execution_id,
+                client_id=client_id,
+                api_url=api_url or "",
+            )
+        else:
+            logging.info(f"Skipping LangSmith trace linking (fetch_trace=False)")
+
         return True
 
     except Exception as e:
@@ -621,6 +626,7 @@ async def save_programmatic_verification(
     result: VerificationResponse,
     task_definition: Task,
     ocean_execution_id: Optional[str] = None,
+    fetch_trace: bool = False,
 ) -> bool:
     """
     Save programmatic verification result to database and Ocean.
@@ -692,6 +698,7 @@ async def save_programmatic_verification(
         trial_number=trial_number,
         run_id=run_id,
         api_url=api_url,
+        fetch_trace=fetch_trace,
     )
 
     return ocean_success

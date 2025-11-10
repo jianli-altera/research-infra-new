@@ -36,6 +36,7 @@ async def run_verification_impl(
     summarize: bool = False,
     execution_id: Optional[str] = None,
     trigger_analysis: bool = False,
+    fetch_trace: bool = False,
 ) -> VerificationResponse:
     print(f"Task definition: {task_definition}")
     print(f"Agent output files: {agent_output_files}")
@@ -100,7 +101,7 @@ async def run_verification_impl(
     if execution_id:
 
         print(f"🔵 Saving to database for execution ID: {execution_id}")
-        await save_programmatic_verification(result, task_definition, execution_id)
+        await save_programmatic_verification(result, task_definition, execution_id, fetch_trace)
 
         # Track benchmark completion - returns True if benchmark is newly complete
         # Use try-catch to prevent verification failure if database tracking fails
