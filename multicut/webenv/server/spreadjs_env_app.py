@@ -5,6 +5,7 @@ import logging
 import os
 import shutil
 import time
+import uuid
 from contextlib import asynccontextmanager
 from datetime import datetime
 from getpass import getuser
@@ -13,7 +14,7 @@ from typing import Dict, Optional
 from urllib.parse import urlencode
 
 from dotenv import load_dotenv
-from fastapi import FastAPI, HTTPException, Response
+from fastapi import FastAPI, File, HTTPException, Response, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from playwright.async_api import Browser, Page, async_playwright
 from pydantic import BaseModel
@@ -26,6 +27,7 @@ from multicut.webenv.constants import (
 )
 from multicut.webenv.server.models import (
     ExecuteCodeRequest,
+    FileUploadResponse,
     UserInputRequest,
     WriteMetadataRequest,
 )
@@ -835,6 +837,63 @@ async def write_metadata_endpoint(request: WriteMetadataRequest):
         }
     except Exception as e:
         logging.error(f"Failed to write metadata for {request.session_id}: {e}")
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@app.post("/sessions/{session_id}/upload_file", response_model=FileUploadResponse)
+async def upload_file_to_session(session_id: str, file: UploadFile = File(...)):
+    """
+    Upload a file to the session's volume storage.
+
+    The file is saved to the session's directory in the volume and a file:// URL
+    is returned that can be used in init_file_url or file_uploads parameters.
+
+    Args:
+        session_id: The session ID
+        file: The file to upload (multipart/form-data)
+
+    Returns:
+        FileUploadResponse with file:// URL and metadata
+
+    Raises:
+        HTTPException: 404 if session not found, 500 on upload errors
+    """
+    if session_id not in sessions:
+        raise HTTPException(status_code=404, detail="Session not found")
+
+    try:
+        # Get session's data directory
+        data_dir = f"{VOLUME_MOUNT_PATH}/{session_id}"
+        Path(data_dir).mkdir(parents=True, exist_ok=True)
+
+        # Generate unique filename to avoid collisions
+        # Keep original extension
+        file_ext = Path(file.filename).suffix if file.filename else ""
+        unique_filename = f"{uuid.uuid4()}{file_ext}"
+        file_path = os.path.join(data_dir, unique_filename)
+
+        # Save uploaded file
+        content = await file.read()
+        with open(file_path, "wb") as f:
+            f.write(content)
+
+        logging.info(
+            f"File uploaded to {file_path} ({len(content)} bytes) for session {session_id}"
+        )
+
+        # Return file:// URL that can be used in subsequent requests
+        file_url = f"file://{file_path}"
+
+        return FileUploadResponse(
+            status="success",
+            file_url=file_url,
+            file_path=file_path,
+            filename=file.filename or unique_filename,
+            size=len(content),
+        )
+
+    except Exception as e:
+        logging.error(f"Error uploading file for session {session_id}: {e}")
         raise HTTPException(status_code=500, detail=str(e))
 
 

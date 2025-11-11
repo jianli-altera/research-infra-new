@@ -29,3 +29,13 @@ class WriteMetadataRequest(BaseModel):
 
     session_id: str
     session_data: dict
+
+
+class FileUploadResponse(BaseModel):
+    """Response model for file upload operations."""
+
+    status: str
+    file_url: str
+    file_path: str
+    filename: str
+    size: int

@@ -13,14 +13,18 @@ from typing import Literal, Optional
 
 import httpx
 import modal
-from fastapi import APIRouter, FastAPI, HTTPException, Response
+from fastapi import APIRouter, FastAPI, File, HTTPException, Response, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
 from multicut.agent_proxy.agent_routes import agent_router
 from multicut.webenv.constants import VOLUME_MOUNT_PATH
-from multicut.webenv.server.models import UserInputRequest, WriteMetadataRequest
+from multicut.webenv.server.models import (
+    FileUploadResponse,
+    UserInputRequest,
+    WriteMetadataRequest,
+)
 from multicut.webenv.server.modal_utils import app as sandbox_app
 from multicut.webenv.server.modal_utils import (
     better_auth_secret,
@@ -681,6 +685,75 @@ async def user_input(session_id: str, request: UserInputRequest):
         logger.error(f"Failed to forward user input: {e}")
         raise HTTPException(
             status_code=502, detail=f"Failed to forward user input: {str(e)}"
+        )
+
+
+@session_router.post("/{session_id}/upload_file", response_model=FileUploadResponse)
+async def upload_file(session_id: str, file: UploadFile = File(...)):
+    """
+    Upload a file to the session's VM storage (proxy to sandbox).
+
+    The file is saved to the VM's volume and a file:// URL is returned
+    that can be used in init_file_url or file_uploads parameters.
+
+    This enables users with local files to upload them to the VM and then
+    use the returned file:// URL in subsequent operations.
+
+    Args:
+        session_id: The session ID
+        file: The file to upload (multipart/form-data)
+
+    Returns:
+        FileUploadResponse with file:// URL and metadata
+
+    Raises:
+        HTTPException: 404 if session not found, 503 if tunnel unavailable,
+                      504 on timeout, 502 on other HTTP errors
+    """
+    if not await sessions.contains.aio(session_id):
+        raise HTTPException(status_code=404, detail=f"Session {session_id} not found")
+
+    session_data = await sessions.get.aio(session_id)
+    tunnel_url = session_data.get("tunnel_url")
+
+    if not tunnel_url:
+        raise HTTPException(
+            status_code=503, detail="Tunnel URL not available for session"
+        )
+
+    upload_url = f"{tunnel_url}/sessions/{session_id}/upload_file"
+
+    try:
+        logger.info(f"Uploading file to sandbox: {upload_url}")
+
+        # Read file content
+        file_content = await file.read()
+
+        # Forward as multipart/form-data to sandbox
+        files = {"file": (file.filename, file_content, file.content_type)}
+
+        response = await http_client.post(
+            upload_url, files=files, timeout=120.0  # 2 minutes for large files
+        )
+        response.raise_for_status()
+
+        return response.json()
+
+    except httpx.TimeoutException as e:
+        logger.error(f"File upload timed out: {e}")
+        raise HTTPException(
+            status_code=504, detail=f"File upload timed out: {str(e)}"
+        )
+    except httpx.HTTPStatusError as e:
+        logger.error(f"HTTP error uploading file: {e}")
+        raise HTTPException(
+            status_code=e.response.status_code,
+            detail=f"Sandbox error: {e.response.text}",
+        )
+    except httpx.HTTPError as e:
+        logger.error(f"Failed to upload file: {e}")
+        raise HTTPException(
+            status_code=502, detail=f"Failed to upload file: {str(e)}"
         )
 
 
