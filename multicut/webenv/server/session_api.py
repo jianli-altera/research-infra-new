@@ -20,6 +20,7 @@ from pydantic import BaseModel
 
 from multicut.agent_proxy.agent_routes import agent_router
 from multicut.webenv.constants import VOLUME_MOUNT_PATH
+from multicut.webenv.server.models import UserInputRequest, WriteMetadataRequest
 from multicut.webenv.server.modal_utils import app as sandbox_app
 from multicut.webenv.server.modal_utils import (
     better_auth_secret,
@@ -620,6 +621,66 @@ async def download_checkpoint(session_id: str):
         logger.error(f"Failed to forward spreadjs checkpoint download: {e}")
         raise HTTPException(
             status_code=502, detail=f"Failed to download spreadjs checkpoint: {str(e)}"
+        )
+
+
+@session_router.post("/{session_id}/user_input")
+async def user_input(session_id: str, request: UserInputRequest):
+    """
+    Submit user input to SpreadJS session (proxy to sandbox).
+
+    Submits a user query to the SpreadJS environment and waits for completion.
+    This endpoint proxies the request to the sandbox's user_input endpoint.
+    """
+    if not await sessions.contains.aio(session_id):
+        raise HTTPException(status_code=404, detail=f"Session {session_id} not found")
+
+    session_data = await sessions.get.aio(session_id)
+    tunnel_url = session_data.get("tunnel_url")
+
+    if not tunnel_url:
+        raise HTTPException(
+            status_code=503, detail="Tunnel URL not available for session"
+        )
+
+    user_input_url = f"{tunnel_url}/sessions/{session_id}/user_input"
+
+    try:
+        logger.info(
+            f"Forwarding user input to sandbox: {user_input_url}"
+        )
+        # Use the timeout from the request, plus some buffer for network overhead
+        timeout = (request.timeout_ms / 1000) + 30.0
+        response = await http_client.post(
+            user_input_url,
+            json={
+                "user_query": request.user_query,
+                "file_uploads": request.file_uploads,
+                "timeout_ms": request.timeout_ms,
+            },
+            timeout=timeout,
+        )
+        response.raise_for_status()
+
+        return response.json()
+
+    except httpx.TimeoutException as e:
+        logger.error(f"User input request timed out: {e}")
+        raise HTTPException(
+            status_code=504,
+            detail=f"Request timed out while processing user input: {str(e)}",
+        )
+    except httpx.HTTPStatusError as e:
+        logger.error(f"HTTP error forwarding user input: {e}")
+        # Propagate the status code and error message from sandbox
+        raise HTTPException(
+            status_code=e.response.status_code,
+            detail=f"Sandbox error: {e.response.text}",
+        )
+    except httpx.HTTPError as e:
+        logger.error(f"Failed to forward user input: {e}")
+        raise HTTPException(
+            status_code=502, detail=f"Failed to forward user input: {str(e)}"
         )
 
 

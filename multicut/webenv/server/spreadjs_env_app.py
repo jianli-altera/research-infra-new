@@ -24,6 +24,11 @@ from multicut.webenv.constants import (
     VERCEL_BYPASS_HEADER,
     VOLUME_MOUNT_PATH,
 )
+from multicut.webenv.server.models import (
+    ExecuteCodeRequest,
+    UserInputRequest,
+    WriteMetadataRequest,
+)
 from multicut.webenv.server.browser_utils import (
     FileDownloadError,
     build_browser_context,
@@ -237,12 +242,6 @@ class StartSessionRequest(BaseModel):
 
     # Authentication parameters
     vercel_bypass_header: Optional[str] = None
-
-
-class UserInputRequest(BaseModel):
-    user_query: str
-    file_uploads: Optional[list[str]] = None
-    timeout_ms: int = 600000
 
 
 class StopSessionRequest(BaseModel):
@@ -751,10 +750,6 @@ async def user_input(session_id: str, request: UserInputRequest):
         raise HTTPException(status_code=500, detail=str(e))
 
 
-class ExecuteCodeRequest(BaseModel):
-    code: str
-
-
 @app.post("/sessions/{session_id}/execute_code")
 async def execute_code(session_id: str, request: ExecuteCodeRequest):
     """
@@ -811,11 +806,6 @@ async def execute_code(session_id: str, request: ExecuteCodeRequest):
     except Exception as e:
         logging.error(f"Error executing code for {session_id}: {e}")
         raise HTTPException(status_code=500, detail=str(e))
-
-
-class WriteMetadataRequest(BaseModel):
-    session_id: str
-    session_data: dict
 
 
 @app.post("/write_metadata")
