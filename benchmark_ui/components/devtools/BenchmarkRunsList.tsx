@@ -6,21 +6,12 @@ import type { TestCase } from '@/components/devtools/benchmark-types';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle
-} from '@/components/ui/dialog';
-import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu';
 import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
 import type { UnifiedRun, UnifiedVerification } from '@/lib/types/unified-types';
 import { computeAverageProgrammaticScore } from '@/lib/utils';
 import {
@@ -1139,10 +1130,6 @@ export const BenchmarkRunsList = memo(function BenchmarkRunsList({
   const pathname = usePathname();
 
   const [gradingData, setGradingData] = useState<Map<string, any>>(new Map());
-  const [showReverifyDialog, setShowReverifyDialog] = useState(false);
-  const [selectedRunForReverify, setSelectedRunForReverify] = useState<string | null>(null);
-  const [reverifyUrl, setReverifyUrl] = useState('https://staging.tryshortcut.ai');
-  const [reverifyingRuns, setReverifyingRuns] = useState<Set<string>>(new Set());
 
   // Get filter values from URL params
   const usernameFilter = searchParams.get('username') || '';
@@ -1189,37 +1176,6 @@ export const BenchmarkRunsList = memo(function BenchmarkRunsList({
     params.delete('search');
     params.delete('hours');
     router.push(`${pathname}?${params.toString()}`);
-  };
-
-  // Reverify handlers
-  const handleReverifyRun = (runId: string) => {
-    const run = runs.find((r) => r.id === runId);
-    const defaultUrl = run?.target_url || 'https://staging.tryshortcut.ai';
-
-    setSelectedRunForReverify(runId);
-    setReverifyUrl(defaultUrl);
-    setShowReverifyDialog(true);
-  };
-
-  const executeReverify = async () => {
-    if (!selectedRunForReverify || !onReverifyRun) return;
-
-    try {
-      setReverifyingRuns((prev) => new Set(prev).add(selectedRunForReverify));
-      await onReverifyRun(selectedRunForReverify, reverifyUrl);
-      setShowReverifyDialog(false);
-      setSelectedRunForReverify(null);
-      setReverifyUrl('https://staging.tryshortcut.ai');
-    } catch (error) {
-      console.error('Error during reverification:', error);
-      alert('Failed to start reverification. Please try again.');
-    } finally {
-      setReverifyingRuns((prev) => {
-        const next = new Set(prev);
-        next.delete(selectedRunForReverify);
-        return next;
-      });
-    }
   };
 
   // Filter runs based on search, username, and type
@@ -1441,63 +1397,12 @@ export const BenchmarkRunsList = memo(function BenchmarkRunsList({
                 onLoadProgrammaticScores={onLoadProgrammaticScores}
                 loadingProgrammaticScores={loadingProgrammaticScores}
                 userEmail={userEmail}
-                onReverifyRun={handleReverifyRun}
                 onAnalyzeBenchmark={onAnalyzeBenchmark}
               />
             ))}
           </div>
         )}
       </div>
-
-      {/* Reverify Dialog */}
-      <Dialog open={showReverifyDialog} onOpenChange={setShowReverifyDialog}>
-        <DialogContent className="sm:max-w-[425px]">
-          <DialogHeader>
-            <DialogTitle>Reverify Benchmark Run</DialogTitle>
-            <DialogDescription>
-              This will start a new benchmark run using the outputs from run "
-              {selectedRunForReverify}" and run verification against the specified URL.
-            </DialogDescription>
-          </DialogHeader>
-          <div className="grid gap-4 py-4">
-            <div className="grid grid-cols-4 items-center gap-4">
-              <Label htmlFor="reverify-url" className="text-right">
-                Target URL
-              </Label>
-              <Input
-                id="reverify-url"
-                value={reverifyUrl}
-                onChange={(e) => setReverifyUrl(e.target.value)}
-                className="col-span-3"
-                placeholder="https://staging.tryshortcut.ai"
-              />
-            </div>
-          </div>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setShowReverifyDialog(false)}>
-              Cancel
-            </Button>
-            <Button
-              onClick={executeReverify}
-              disabled={
-                !reverifyUrl.trim() ||
-                (selectedRunForReverify && reverifyingRuns.has(selectedRunForReverify))
-                  ? true
-                  : false
-              }
-            >
-              {selectedRunForReverify && reverifyingRuns.has(selectedRunForReverify) ? (
-                <>
-                  <RefreshCw className="mr-1 h-3 w-3 animate-spin" />
-                  Starting...
-                </>
-              ) : (
-                'Start Reverification'
-              )}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
     </Card>
   );
 });

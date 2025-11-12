@@ -20,7 +20,6 @@ import { computeAverageProgrammaticScore } from '@/lib/utils';
 import {
   ChevronDown,
   ChevronUp,
-  Download,
   ExternalLink,
   FileEdit,
   FileJson,
@@ -28,7 +27,6 @@ import {
   MoreHorizontal,
   RefreshCw,
   Share2,
-  Sparkles,
   Video
 } from 'lucide-react';
 import React, { memo, useState } from 'react';
@@ -271,7 +269,6 @@ const ConsistentUnifiedCard = memo(function ConsistentUnifiedCard({
   const [expandedTraceAnalysis, setExpandedTraceAnalysis] = useState<Set<string>>(new Set());
   const [expandedTaskAnalysis, setExpandedTaskAnalysis] = useState<Set<string>>(new Set());
   const [expandedVerifications, setExpandedVerifications] = useState<Set<string>>(new Set());
-  const [isAnalyzing, setIsAnalyzing] = useState(false);
   const [expandedErrors, setExpandedErrors] = useState<Set<string>>(new Set());
   const [isLoadingFullData, setIsLoadingFullData] = useState(false);
   const [agenticAnalyses, setAgenticAnalyses] = useState<AgenticAnalysis[]>([]);
@@ -835,17 +832,6 @@ const ConsistentUnifiedCard = memo(function ConsistentUnifiedCard({
                   </>
                 )}
               </button>
-              <button
-                className="flex items-center rounded border px-3 py-1 text-sm hover:bg-gray-50"
-                onClick={() => {
-                  // Download CSV for this run - just open the URL directly
-                  const csvUrl = `${MODAL_API_BASE_URL}/runs/${run.id}/task-details-csv?api_url=${encodeURIComponent(MODAL_API_BASE_URL)}`;
-                  window.open(csvUrl, '_blank');
-                }}
-              >
-                <Download className="mr-1 h-3 w-3" />
-                Download CSV
-              </button>
               {/* Cancel button - only show when there are running tasks */}
               {runningRuns > 0 && (
                 <button
@@ -863,49 +849,6 @@ const ConsistentUnifiedCard = memo(function ConsistentUnifiedCard({
                   )}
                 </button>
               )}
-              {/* Consistent reverify button - only for shortcut when no tasks are running */}
-              {run.kind === 'shortcut' && runningRuns === 0 && onReverifyRun && (
-                <button
-                  className="rounded border px-3 py-1 text-sm hover:bg-gray-50"
-                  onClick={() => onReverifyRun(run.id)}
-                >
-                  Reverify
-                </button>
-              )}
-              {/* Analyze button - show when completed, not running, and analysis was NOT initially requested */}
-              {runningRuns === 0 &&
-                completedRuns > 0 &&
-                onAnalyzeBenchmark &&
-                !analysisRequested && (
-                  <button
-                    className="flex items-center rounded border px-3 py-1 text-sm hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-50"
-                    onClick={async () => {
-                      setIsAnalyzing(true);
-                      try {
-                        await onAnalyzeBenchmark(run.id);
-                        // The analyze handler will update the run metadata
-                        // The button will automatically hide when the run is updated
-                      } catch (error) {
-                        console.error('Failed to analyze benchmark:', error);
-                      } finally {
-                        setIsAnalyzing(false);
-                      }
-                    }}
-                    disabled={isAnalyzing}
-                  >
-                    {isAnalyzing ? (
-                      <>
-                        <RefreshCw className="mr-1 h-3 w-3 animate-spin" />
-                        Analyzing...
-                      </>
-                    ) : (
-                      <>
-                        <Sparkles className="mr-1 h-3 w-3" />
-                        Analyze
-                      </>
-                    )}
-                  </button>
-                )}
             </div>
             <div className="text-xs text-gray-500">{isoToLocalTimestamp(run.timestamp)}</div>
           </div>

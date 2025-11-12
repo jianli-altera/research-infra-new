@@ -4,7 +4,6 @@ import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Switch } from '@/components/ui/switch';
 import { AGENT_NAMES } from '@/lib/constants/agent-names';
 import { MODEL_NAMES } from '@/lib/constants/models';
 import { ChevronLeft, ChevronRight, Play, RefreshCw, Search, X } from 'lucide-react';
@@ -319,19 +318,18 @@ export function NewRunDialog({
                 <Label htmlFor="agentMode" className="text-xs">
                   Agent Mode
                 </Label>
-                <select
-                  id="agentMode"
-                  value={newRun.selectedAgentMode}
-                  onChange={(e) => setNewRun({ ...newRun, selectedAgentMode: e.target.value })}
-                  className="h-8 w-full rounded-md border border-gray-300 px-2 text-xs"
-                  disabled={newRun.runMode !== 'shortcut'}
-                >
-                  {Object.entries(AGENT_NAMES).map(([key, value]) => (
-                    <option key={key} value={value}>
-                      {value}
-                    </option>
-                  ))}
-                </select>
+                <div className="space-y-1">
+                  <select
+                    id="agentMode"
+                    value={newRun.selectedAgentMode}
+                    disabled
+                    className="h-8 w-full cursor-not-allowed rounded-md border border-gray-300 bg-gray-50 px-2 text-xs"
+                  >
+                    <option value={AGENT_NAMES.MEDIUM_ACTION}>action</option>
+                    <option value={AGENT_NAMES.ASK}>ask</option>
+                  </select>
+                  <p className="text-xs text-gray-500 italic">Agent mode is locked to action</p>
+                </div>
               </div>
 
               {/* Trials per Test */}
@@ -750,18 +748,6 @@ export function NewRunDialog({
             <Button variant="outline" onClick={() => onOpenChange(false)}>
               Cancel
             </Button>
-            {/* Benchmark Analysis Toggle */}
-            <div className="flex h-9 items-center gap-2 rounded-md border bg-white px-3">
-              <Label htmlFor="triggerAnalysis" className="cursor-pointer text-sm font-medium">
-                Enable Analysis
-              </Label>
-              <Switch
-                id="triggerAnalysis"
-                checked={newRun.triggerAnalysis}
-                onCheckedChange={(checked) => setNewRun({ ...newRun, triggerAnalysis: checked })}
-                className="data-[state=checked]:bg-blue-500 [&>span]:data-[state=unchecked]:bg-blue-500"
-              />
-            </div>
             <Button
               onClick={handleStartRun}
               disabled={loading || !!urlError || newRun.selectedTests.size === 0}

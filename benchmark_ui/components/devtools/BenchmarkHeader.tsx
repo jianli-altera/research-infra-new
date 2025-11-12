@@ -4,7 +4,7 @@
  */
 
 import { Button } from '@/components/ui/button';
-import { FolderOpen, Play, Plus } from 'lucide-react';
+import { Play } from 'lucide-react';
 
 interface BenchmarkHeaderProps {
   canEdit: boolean;
@@ -32,14 +32,6 @@ export const BenchmarkHeader = ({
             <span className="ml-2 rounded-full bg-blue-100 px-2 py-0.5 text-xs font-medium text-blue-700">
               Preview
             </span>
-          </Button>
-          <Button onClick={onBatchImport} variant="outline">
-            <FolderOpen className="mr-2 h-4 w-4" />
-            Batch Import
-          </Button>
-          <Button onClick={onCreateTest} variant="outline">
-            <Plus className="mr-2 h-4 w-4" />
-            Create Test
           </Button>
           <Button onClick={onNewRun} className="flex items-center gap-2">
             <Play className="h-4 w-4" />
