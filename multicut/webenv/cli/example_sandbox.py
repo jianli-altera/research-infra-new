@@ -1,6 +1,11 @@
 """
 Debug script to test sandbox creation and start_session flow
 Similar to the /sessions endpoint but as a standalone script
+
+Supports multiple sheet environment types:
+- spreadjs: Standard SpreadJS with browser automation
+- headless-spreadjs: Headless SpreadJS Node.js server
+- excel: Excel environment (if implemented)
 """
 
 import asyncio
@@ -15,10 +20,13 @@ from multicut.webenv.constants import VOLUME_MOUNT_PATH
 from multicut.webenv.server.modal_utils import app as sandbox_app
 from multicut.webenv.server.modal_utils import (
     better_auth_secret,
+    build_headless_image,
     build_sandbox_image,
+    headless_app,
     vercel_secret,
     webenv_volume,
 )
+from multicut.webenv.server.models import SheetEnvType
 from multicut.webenv.server.session_api import wait_for_tunnel_ready
 
 logging.basicConfig(level=logging.INFO)
@@ -41,9 +49,10 @@ async def submit_user_query(client: httpx.AsyncClient, base_url: str, session_id
 
 async def create_and_start_sandbox(
     session_id: str,
+    spreadsheet_type: SheetEnvType = "spreadjs",
     init_file_url: str = "",
-    api_url: str = "https://pr-sc-2442.shortcut.ai",
-    agent_url: str = "https://longcut-xkfx.onrender.com",
+    api_url: str = "https://staging.shortcut.ai",
+    agent_url: str = "staging-agent.fundamentalresearch.ai",
     port: int = 8000,
     timeout: int = 600,
     cpu: int = 3,
@@ -55,6 +64,7 @@ async def create_and_start_sandbox(
 
     Args:
         session_id: Unique identifier for this session
+        spreadsheet_type: Type of sheet environment (spreadjs, headless-spreadjs, excel)
         init_file_url: Optional URL to initial file to load
         api_url: The spreadsheet API URL (frontend)
         agent_url: The agent server/proxy API URL
@@ -66,39 +76,60 @@ async def create_and_start_sandbox(
     """
     logger.info("=" * 80)
     logger.info(f"🚀 Starting sandbox creation for session: {session_id}")
+    logger.info(f"   Type: {spreadsheet_type}")
     logger.info("=" * 80)
 
-    # Step 1: Build sandbox image
-    logger.info("📦 Building sandbox image...")
-    sandbox_image = build_sandbox_image()
-
     # Generate sandbox name
-    sandbox_name = f"debug-sandbox-{uuid.uuid4().hex[:8]}"
+    sandbox_name = f"debug-{spreadsheet_type}-{uuid.uuid4().hex[:8]}"
 
-    # Step 2: Create Modal sandbox
+    # Step 1 & 2: Create Modal sandbox based on type
     logger.info(f"🏗️  Creating Modal sandbox: {sandbox_name}")
+    logger.info(f"   - Type: {spreadsheet_type}")
     logger.info(f"   - CPU: {cpu} cores")
     logger.info(f"   - Memory: {memory} MB")
     logger.info(f"   - Port: {port}")
     logger.info(f"   - Timeout: {timeout}s")
 
-    sandbox = modal.Sandbox.create(
-        "uvicorn",
-        "multicut.webenv.server.spreadjs_env_app:app",
-        "--host",
-        "0.0.0.0",
-        "--port",
-        str(port),
-        app=sandbox_app,
-        image=sandbox_image,
-        timeout=timeout,
-        cpu=cpu,
-        memory=memory,
-        volumes={VOLUME_MOUNT_PATH: webenv_volume},
-        encrypted_ports=[port],
-        secrets=[vercel_secret, better_auth_secret],
-        name=sandbox_name,
-    )
+    if spreadsheet_type == "headless-spreadjs":
+        # Create headless SpreadJS sandbox
+        logger.info("📦 Using pre-built headless SpreadJS Docker image...")
+
+        # Get headless image from modal_utils
+        headless_image = build_headless_image()
+
+        # TODO: read BYPASS_TOKEN from the secret instead of hardcoding
+        sandbox = modal.Sandbox.create(
+            app=headless_app,
+            image=headless_image,
+            secrets=[modal.Secret.from_dict({"BYPASS_TOKEN": "iloveshortcutai"})],
+            timeout=timeout,
+            cpu=cpu,
+            memory=memory,
+            encrypted_ports=[port],
+            name=sandbox_name,
+        )
+    else:
+        # Standard spreadjs or excel sandbox
+        logger.info("📦 Building sandbox image...")
+        sandbox_image = build_sandbox_image()
+
+        sandbox = modal.Sandbox.create(
+            "uvicorn",
+            "multicut.webenv.server.spreadjs_env_app:app",
+            "--host",
+            "0.0.0.0",
+            "--port",
+            str(port),
+            app=sandbox_app,
+            image=sandbox_image,
+            timeout=timeout,
+            cpu=cpu,
+            memory=memory,
+            volumes={VOLUME_MOUNT_PATH: webenv_volume},
+            encrypted_ports=[port],
+            secrets=[vercel_secret, better_auth_secret],
+            name=sandbox_name,
+        )
 
     # Get tunnel URL
     tunnel = sandbox.tunnels()[port]
@@ -118,9 +149,9 @@ async def create_and_start_sandbox(
         sandbox.terminate()
         return None
 
-    # Step 5: Call the sandbox's POST /sessions endpoint
+    # Step 5: Call the sandbox's POST /sessions endpoint to initialize session
     logger.info("=" * 80)
-    logger.info("🎬 Starting browser session in sandbox...")
+    logger.info("🎬 Initializing session in sandbox...")
     logger.info("=" * 80)
     logger.info(f"   - Session ID: {session_id}")
     logger.info(f"   - Init File URL: {init_file_url or '(none)'}")
@@ -143,29 +174,10 @@ async def create_and_start_sandbox(
             response.raise_for_status()
             result = response.json()
 
-        logger.info("✓ Browser session started successfully!")
+        logger.info("✓ Session initialized successfully!")
         logger.info(f"   Response: {result}")
-
-        logger.info("=" * 80)
-        logger.info("🎉 SUCCESS! Sandbox is ready to use")
-        logger.info("=" * 80)
-        logger.info(f"   Tunnel URL: {tunnel_url}")
-        logger.info(f"   Sandbox ID: {sandbox.object_id}")
-        logger.info(f"   Session ID: {session_id}")
-        logger.info("=" * 80)
-
-        return {
-            "sandbox_id": sandbox.object_id,
-            "sandbox_name": sandbox_name,
-            "tunnel_url": tunnel_url,
-            "session_id": session_id,
-            "port": port,
-            "created_at": datetime.utcnow().isoformat(),
-            "start_session_response": result,
-        }
-
     except httpx.HTTPError as e:
-        logger.error(f"✗ HTTP error starting session: {e}")
+        logger.error(f"✗ HTTP error initializing session: {e}")
         if hasattr(e, "response") and e.response is not None:
             response_text = e.response.text
             logger.error(f"   Response body: {response_text}")
@@ -177,34 +189,80 @@ async def create_and_start_sandbox(
         sandbox.terminate()
         return None
     except Exception as e:
-        logger.error(f"✗ Error starting session: {e}")
+        logger.error(f"✗ Error initializing session: {e}")
         sandbox.terminate()
         return None
 
+    logger.info("=" * 80)
+    logger.info("🎉 SUCCESS! Sandbox is ready to use")
+    logger.info("=" * 80)
+    logger.info(f"   Type: {spreadsheet_type}")
+    logger.info(f"   Tunnel URL: {tunnel_url}")
+    logger.info(f"   Sandbox ID: {sandbox.object_id}")
+    logger.info(f"   Session ID: {session_id}")
+    logger.info("=" * 80)
 
-async def terminate_sandbox(client: httpx.AsyncClient, base_url: str, session_id: str):
-    """Terminate the sandbox"""
-    async with httpx.AsyncClient(timeout=120.0) as client:
-        response = await client.delete(f"{base_url}/sessions/{session_id}")
-        response.raise_for_status()
-        return response.json()
+    return {
+        "sandbox_id": sandbox.object_id,
+        "sandbox_name": sandbox_name,
+        "tunnel_url": tunnel_url,
+        "session_id": session_id,
+        "spreadsheet_type": spreadsheet_type,
+        "port": port,
+        "created_at": datetime.utcnow().isoformat(),
+        "start_session_response": result,
+    }
 
 
-async def main():
-    """Main function to run the debug script"""
+async def terminate_sandbox(tunnel_url: str, session_id: str):
+    """
+    Terminate the sandbox session.
+    """
+    try:
+        async with httpx.AsyncClient(timeout=120.0) as client:
+            response = await client.delete(f"{tunnel_url}/sessions/{session_id}")
+            response.raise_for_status()
+            return response.json()
+    except Exception as e:
+        logger.warning(f"Failed to terminate session: {e}")
+        return None
+
+
+async def main(spreadsheet_type: SheetEnvType):
+    """
+    Main function to run the debug script.
+
+    Change spreadsheet_type to test different environments:
+    - "spreadjs": Standard browser-based SpreadJS (default)
+    - "headless-spreadjs": Headless Node.js server
+    - "excel": Excel environment (if implemented)
+    """
     # Generate a unique session ID
     session_id = f"debug-session-{uuid.uuid4().hex[:8]}"
+
+    # Adjust defaults based on type
+    if spreadsheet_type == "headless-spreadjs":
+        default_port = 3000
+        default_cpu = 2
+        default_memory = 2048
+        default_timeout = 1800  # 30 minutes
+    else:
+        default_port = 8000
+        default_cpu = 3
+        default_memory = 2048
+        default_timeout = 600  # 10 minutes
 
     # Create and start the sandbox
     result = await create_and_start_sandbox(
         session_id=session_id,
+        spreadsheet_type=spreadsheet_type,
         init_file_url="https://shortcut-longdev--prod-benchmark-service-benchmark-api.modal.run/files/task/benchmark_20251012_030817_50f17180/task_102-20_20251011_012353_run_1/outputs/output_20251012_032808.xlsx",
-        api_url="https://pr-sc-2442.shortcut.ai",
-        agent_url="https://fairies-training2--agent-proxy-agent-proxy-api.modal.run/agents",
-        port=8000,
-        timeout=600,
-        cpu=3,
-        memory=2048,
+        api_url="https://staging.shortcut.ai",
+        agent_url="staging-agent.fundamentalresearch.ai",
+        port=default_port,
+        timeout=default_timeout,
+        cpu=default_cpu,
+        memory=default_memory,
         record_video=True,  # Enable video recording to debug issues
     )
 
@@ -214,19 +272,23 @@ async def main():
 
     logger.info("\n📋 Sandbox Details:")
     logger.info("   Keep this sandbox running to test it!")
+    logger.info(f"   Type: {result['spreadsheet_type']}")
     logger.info(f"   Sandbox ID: {result['sandbox_id']}")
     logger.info(f"   Tunnel URL: {result['tunnel_url']}")
     logger.info(f"   Session ID: {result['session_id']}")
     logger.info("\n   Press Ctrl+C to terminate...")
 
     # Keep the script running so the sandbox stays alive
-    async with httpx.AsyncClient(timeout=120.0) as client:
-        await submit_user_query(client, result["tunnel_url"], result["session_id"])
+    # Only submit user query for browser-based types
+    if spreadsheet_type != "headless-spreadjs":
+        async with httpx.AsyncClient(timeout=120.0) as client:
+            await submit_user_query(client, result["tunnel_url"], result["session_id"])
 
     await asyncio.sleep(10)
 
-    await terminate_sandbox(client, result["tunnel_url"], result["session_id"])
+    await terminate_sandbox(result["tunnel_url"], result["session_id"])
 
 
 if __name__ == "__main__":
-    asyncio.run(main())
+    sheet_env_type = "spreadjs"
+    asyncio.run(main(sheet_env_type))

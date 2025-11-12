@@ -65,23 +65,36 @@ agent_router = imported from multicut.agent_proxy.agent_routes
     "status": Literal["creating", "active", "terminated"],
     "is_alive": bool,
     "created_at": str (ISO timestamp),
-    "spreadsheet_type": str,
+    "spreadsheet_type": Literal["spreadjs", "headless-spreadjs", "excel"],
     "init_file_url": Optional[str],
     "api_url": str,
     "requested_agent_url": str  # Original from request
 }
 ```
 
+**Supported Environment Types**:
+- `"spreadjs"`: Standard browser-based SpreadJS with Playwright automation (default)
+- `"headless-spreadjs"`: Headless Node.js server from ghcr.io/lyfegame/shortcut/headless-server:latest
+- `"excel"`: Excel environment (if implemented)
+
 **VM Creation Flow**:
 1. Receive `POST /sessions` request
-2. Create Modal sandbox using `sandbox_app.spawn_sandbox()`
+2. Create Modal sandbox based on `spreadsheet_type`:
+   - **spreadjs/excel**: Uses `build_sandbox_image()` with Playwright browser
+   - **headless-spreadjs**: Uses pre-built Docker image `ghcr.io/lyfegame/shortcut/headless-server:latest`
 3. Wait for tunnel URL to be ready (max 30s)
 4. Compute `agent_url`:
    - If `use_proxy=true`: `{request.agent_url}/sessions/{session_id}/agents`
    - If `use_proxy=false`: `{tunnel_url}/agents`
-5. Call sandbox's `POST /sessions` endpoint to initialize browser
+5. Call sandbox's `POST /sessions` endpoint to initialize browser (for browser-based types only)
 6. Store session data in Modal.Dict
 7. Return session info to client
+
+**Headless-SpreadJS Differences**:
+- Uses port 3000 by default (instead of 8000)
+- No browser initialization step (server starts automatically)
+- Smaller resource requirements (2 CPU, 2048 MB typical)
+- No Playwright or browser dependencies
 
 **Key Functions**:
 

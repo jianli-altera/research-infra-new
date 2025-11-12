@@ -5,9 +5,12 @@ These models are used by both session_api.py (session management API)
 and spreadjs_env_app.py (sandbox environment app).
 """
 
-from typing import Optional
+from typing import Literal, Optional
 
 from pydantic import BaseModel
+
+# Define sheet environment types
+SheetEnvType = Literal["spreadjs", "headless-spreadjs", "excel"]
 
 
 class UserInputRequest(BaseModel):

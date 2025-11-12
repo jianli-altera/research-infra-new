@@ -34,16 +34,17 @@ def create(
             "--session-id", help="Session ID (auto-generated if not provided)"
         ),
     ] = None,
-    port: Annotated[
-        int, typer.Option("--port", help="Service port for the VM")
-    ] = 8000,
+    spreadsheet_type: Annotated[
+        str,
+        typer.Option("--type", help="Spreadsheet environment type (spreadjs, headless-spreadjs, excel)")
+    ] = "spreadjs",
     timeout: Annotated[
-        int, typer.Option("--timeout", help="Timeout for the VM in seconds")
-    ] = 600,
-    cpu: Annotated[int, typer.Option("--cpu", help="CPU for the VM")] = 1,
+        int, typer.Option("--timeout", help="Timeout for the VM in seconds (defaults based on type if not specified)")
+    ] = None,
+    cpu: Annotated[int, typer.Option("--cpu", help="CPU for the VM (defaults based on type if not specified)")] = None,
     memory: Annotated[
-        int, typer.Option("--memory", help="Memory for the VM in MB")
-    ] = 1024,
+        int, typer.Option("--memory", help="Memory for the VM in MB (defaults based on type if not specified)")
+    ] = None,
 ):
     """
     Create a Modal VM (infrastructure only).
@@ -52,13 +53,33 @@ def create(
     but does NOT start a browser session inside.
 
     Use 'start' command to initialize a browser session after creation.
+
+    Supports multiple environment types:
+    - spreadjs: Standard browser-based SpreadJS (default, port 8000)
+    - headless-spreadjs: Headless Node.js server (port 3000)
+    - excel: Excel environment (if implemented)
     """
+    # Apply type-specific defaults
+    if spreadsheet_type == "headless-spreadjs":
+        port = 3000
+        timeout = timeout if timeout is not None else 1800  # 30 minutes
+        cpu = cpu if cpu is not None else 2
+        memory = memory if memory is not None else 2048
+        session_prefix = "headless-server"
+    else:
+        port = 8000
+        timeout = timeout if timeout is not None else 600  # 10 minutes
+        cpu = cpu if cpu is not None else 1
+        memory = memory if memory is not None else 1024
+        session_prefix = "session"
+
     # Generate session ID if not provided
     if not session_id:
-        session_id = f"session-{uuid.uuid4().hex[:8]}"
+        session_id = f"{session_prefix}-{uuid.uuid4().hex[:8]}"
 
     typer.echo(f"[INFO] Creating VM via API: {SESSION_API_URL}")
     typer.echo(f"[INFO] Session ID: {session_id}")
+    typer.echo(f"[INFO] Type: {spreadsheet_type}")
 
     try:
         with httpx.Client(timeout=120.0) as client:
@@ -67,6 +88,7 @@ def create(
                 f"{SESSION_API_URL}/vms",
                 json={
                     "session_id": session_id,
+                    "spreadsheet_type": spreadsheet_type,
                     "port": port,
                     "timeout": timeout,
                     "cpu": cpu,
@@ -79,6 +101,7 @@ def create(
         typer.echo("\n" + "=" * 60)
         typer.echo("✓ VM created successfully!")
         typer.echo("=" * 60)
+        typer.echo(f"Type:          {spreadsheet_type}")
         typer.echo(f"VM ID:         {result['vm_id']}")
         typer.echo(f"VM Name:       {result['vm_name']}")
         typer.echo(f"Tunnel URL:    {result['tunnel_url']}")
@@ -88,7 +111,7 @@ def create(
             typer.echo(f"Health:        {health}")
         typer.echo(f"Created At:    {result['created_at']}")
         typer.echo("=" * 60)
-        typer.echo(f"\nNext: Use 'start {session_id}' to initialize a browser session")
+        typer.echo(f"\nNext: Use 'start {session_id} {result['tunnel_url']}' to initialize a session")
 
         return result
 
@@ -183,17 +206,18 @@ def check(
         typer.echo("Session Status")
         typer.echo("=" * 60)
         typer.echo(f"Session ID:    {result['session_id']}")
+        typer.echo(f"Type:          {result.get('spreadsheet_type', 'N/A')}")
         typer.echo(f"VM ID:         {result.get('vm_id', 'N/A')}")
         typer.echo(f"Status:        {result['status']}")
         typer.echo(f"Tunnel URL:    {result.get('tunnel_url', 'N/A')}")
         typer.echo(f"Port:          {result.get('port', 'N/A')}")
 
-        if result.get("is_running") is not None:
-            running = "✓ Running" if result["is_running"] else "✗ Stopped"
-            typer.echo(f"Running:       {running}")
+        if result.get("vm_running") is not None:
+            running = "✓ Running" if result["vm_running"] else "✗ Stopped"
+            typer.echo(f"VM Running:    {running}")
 
-        if result.get("is_healthy") is not None:
-            health = "✓ Healthy" if result["is_healthy"] else "✗ Not Healthy"
+        if result.get("is_alive") is not None:
+            health = "✓ Healthy" if result["is_alive"] else "✗ Not Healthy"
             typer.echo(f"Health:        {health}")
 
         typer.echo(f"Created At:    {result.get('created_at', 'N/A')}")
@@ -214,11 +238,18 @@ def check(
 
 
 @app.command()
-def list():
+def list(
+    filter_type: Annotated[
+        str,
+        typer.Option("--type", help="Filter by spreadsheet type (spreadjs, headless-spreadjs, excel)")
+    ] = None,
+):
     """
-    List all sessions.
+    List all sessions, optionally filtered by type.
     """
-    typer.echo(f"[INFO] Listing all sessions from: {SESSION_API_URL}")
+    typer.echo(f"[INFO] Listing sessions from: {SESSION_API_URL}")
+    if filter_type:
+        typer.echo(f"[INFO] Filter: {filter_type}")
 
     try:
         with httpx.Client(timeout=30.0) as client:
@@ -226,14 +257,22 @@ def list():
             response.raise_for_status()
             result = response.json()
 
+        # Filter by type if specified
+        sessions_to_show = result["sessions"]
+        if filter_type:
+            sessions_to_show = [
+                s for s in sessions_to_show
+                if s.get("spreadsheet_type") == filter_type
+            ]
+
         typer.echo("\n" + "=" * 60)
-        typer.echo(f"Total Sessions: {result['total']}")
+        typer.echo(f"Total Sessions: {len(sessions_to_show)}" + (f" (filtered)" if filter_type else ""))
         typer.echo("=" * 60)
 
-        if result["total"] == 0:
+        if len(sessions_to_show) == 0:
             typer.echo("No sessions found.")
         else:
-            for session in result["sessions"]:
+            for session in sessions_to_show:
                 status_icon = {"active": "✓", "creating": "⏳", "stopped": "✗"}.get(
                     session["status"], "?"
                 )
@@ -243,12 +282,13 @@ def list():
                     health = " 💚" if session["is_healthy"] else " 💔"
 
                 typer.echo(f"\n{status_icon} {session['session_id']}")
+                typer.echo(f"  Type: {session.get('spreadsheet_type', 'N/A')}")
                 typer.echo(f"  Status: {session['status']}{health}")
                 typer.echo(f"  VM ID: {session.get('vm_id', 'N/A')}")
                 typer.echo(f"  Tunnel: {session.get('tunnel_url', 'N/A')}")
 
         typer.echo("=" * 60)
-        return result
+        return sessions_to_show
 
     except httpx.HTTPStatusError as e:
         typer.echo(f"[ERROR] HTTP error: {e}", err=True)

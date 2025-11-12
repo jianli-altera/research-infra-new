@@ -31,14 +31,12 @@ Tests for session_api's integration with metadata writing:
 - **Metadata writes during session deletion** (before VM termination)
 - **Error handling** (metadata failures are non-blocking)
 - **Timeout configuration** (30s for metadata writes)
+- **Headless-spreadjs support** (alternative environment type)
 
 **Key Test Classes:**
-- `TestHTTPClientLifecycle` - Shared HTTP client management
-- `TestCheckTunnelHealth` - Health check functionality
-- `TestSessionCreationMetadataWrite` - Creation flow integration
-- `TestSessionDeletionMetadataWrite` - Deletion flow integration
-- `TestMetadataContent` - Verifies correct data passed
-- `TestHTTPClientTimeout` - Timeout configuration
+- `TestSessionAPIMetadataIntegration` - Session creation/deletion with metadata
+- `TestHeadlessSpreadJSSupport` - Tests for headless-spreadjs environment type
+- `TestTunnelHealthCheck` - Health check functionality
 
 
 ## Running Tests

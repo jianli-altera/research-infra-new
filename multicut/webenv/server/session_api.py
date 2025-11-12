@@ -22,6 +22,7 @@ from multicut.agent_proxy.agent_routes import agent_router
 from multicut.webenv.constants import VOLUME_MOUNT_PATH
 from multicut.webenv.server.models import (
     FileUploadResponse,
+    SheetEnvType,
     UserInputRequest,
     WriteMetadataRequest,
 )
@@ -94,19 +95,31 @@ session_router = APIRouter(prefix="/sessions")
 vm_router = APIRouter(prefix="/vms")
 
 
-async def check_tunnel_health(tunnel_url: str, timeout: float = 5.0) -> bool:
+async def check_tunnel_health(
+    tunnel_url: str,
+    timeout: float = 5.0,
+    http_client: Optional[httpx.AsyncClient] = None
+) -> bool:
     """
     Check if the tunnel URL is healthy by calling its /health endpoint.
 
     Args:
         tunnel_url: The tunnel URL to check
         timeout: Timeout in seconds for the health check
+        http_client: Optional HTTP client to reuse. If None, creates a new one.
 
     Returns:
         True if the tunnel is healthy, False otherwise
     """
     try:
-        response = await http_client.get(f"{tunnel_url}/health", timeout=timeout)
+        if http_client is not None:
+            # Reuse existing client (efficient for session_api)
+            response = await http_client.get(f"{tunnel_url}/health", timeout=timeout)
+        else:
+            # Create new client (for standalone usage like example_sandbox.py)
+            async with httpx.AsyncClient(timeout=timeout) as client:
+                response = await client.get(f"{tunnel_url}/health")
+
         if response.status_code == 200:
             logger.info(f"Tunnel {tunnel_url} is healthy")
             return True
@@ -121,7 +134,11 @@ async def check_tunnel_health(tunnel_url: str, timeout: float = 5.0) -> bool:
 
 
 async def wait_for_tunnel_ready(
-    tunnel_url: str, session_id: str, max_attempts: int = 30, delay: float = 2.0
+    tunnel_url: str,
+    session_id: str,
+    max_attempts: int = 30,
+    delay: float = 2.0,
+    http_client: Optional[httpx.AsyncClient] = None
 ) -> bool:
     """
     Wait for the tunnel to become ready by repeatedly checking its health.
@@ -131,6 +148,7 @@ async def wait_for_tunnel_ready(
         session_id: Session ID for logging
         max_attempts: Maximum number of health check attempts
         delay: Delay in seconds between attempts
+        http_client: Optional HTTP client to reuse. If None, creates a new one for each check.
 
     Returns:
         True if tunnel became ready, False if timeout
@@ -142,7 +160,7 @@ async def wait_for_tunnel_ready(
             f"Health check attempt {attempt}/{max_attempts} for session {session_id}"
         )
 
-        if await check_tunnel_health(tunnel_url):
+        if await check_tunnel_health(tunnel_url, http_client=http_client):
             logger.info(
                 f"Tunnel is ready for session {session_id} after {attempt} attempts"
             )
@@ -159,7 +177,7 @@ async def wait_for_tunnel_ready(
 
 class SessionCreateRequest(BaseModel):
     session_id: str
-    spreadsheet_type: str = "spreadjs"  # excel, sheets, etc
+    spreadsheet_type: SheetEnvType = "spreadjs"
     # the vm id to use for the session (reuse existing VM)
     vm_id: Optional[str] = None
     init_file_url: Optional[str] = None  # Optional - initial file to load
@@ -178,6 +196,7 @@ class SessionCreateRequest(BaseModel):
 
 class VMCreateRequest(BaseModel):
     session_id: str
+    spreadsheet_type: SheetEnvType = "spreadjs"
     # Infrastructure params
     port: int = 8000
     timeout: int = 12 * 60 * 60  # 12 hours
@@ -208,9 +227,20 @@ async def _create_vm_internal(
     timeout: int = 12 * 60 * 60,  # 12 hours
     cpu: int = 1,
     memory: int = 1024,
+    spreadsheet_type: SheetEnvType = "spreadjs",
+    http_client: Optional[httpx.AsyncClient] = None,
 ) -> dict:
     """
     Internal function to create a Modal VM (sandbox)
+
+    Args:
+        session_id: Unique session identifier
+        port: Port to expose the sandbox on
+        timeout: Sandbox timeout in seconds
+        cpu: Number of CPU cores
+        memory: Memory in MB
+        spreadsheet_type: Type of sheet environment (spreadjs, headless-spreadjs, excel)
+        http_client: Optional HTTP client to reuse. If None, creates a new one.
 
     Returns dict with VM metadata:
     - vm_id
@@ -220,32 +250,49 @@ async def _create_vm_internal(
     - created_at
     - is_healthy
     """
-    logger.info(f"Creating Modal VM for session {session_id}...")
-
-    # Build VM image
-    vm_image = build_sandbox_image()
+    logger.info(f"Creating Modal VM for session {session_id} (type: {spreadsheet_type})...")
 
     # Use session_id as VM name for easier identification
     vm_name = session_id
 
-    # Create Modal sandbox (VM)
-    sandbox = modal.Sandbox.create(
-        "uvicorn",
-        "multicut.webenv.server.spreadjs_env_app:app",
-        "--host",
-        "0.0.0.0",
-        "--port",
-        str(port),
-        app=sandbox_app,
-        image=vm_image,
-        timeout=timeout,
-        cpu=cpu,
-        memory=memory,
-        volumes={VOLUME_MOUNT_PATH: webenv_volume},
-        encrypted_ports=[port],
-        secrets=[vercel_secret, better_auth_secret],
-        name=vm_name,
-    )
+    # Create Modal sandbox (VM) based on spreadsheet_type
+    if spreadsheet_type == "headless-spreadjs":
+        # Create headless SpreadJS sandbox using pre-built Docker image
+        from multicut.webenv.server.modal_utils import build_headless_image, headless_app
+
+        headless_image = build_headless_image()
+        # TODO: read BYPASS_TOKEN from the secret instead of hardcoding
+        sandbox = modal.Sandbox.create(
+            app=headless_app,
+            image=headless_image,
+            secrets=[modal.Secret.from_dict({"BYPASS_TOKEN": "iloveshortcutai"})],
+            timeout=timeout,
+            cpu=cpu,
+            memory=memory,
+            encrypted_ports=[port],
+            name=vm_name,
+        )
+    else:
+        # Standard spreadjs or excel sandbox with browser automation
+        vm_image = build_sandbox_image()
+
+        sandbox = modal.Sandbox.create(
+            "uvicorn",
+            "multicut.webenv.server.spreadjs_env_app:app",
+            "--host",
+            "0.0.0.0",
+            "--port",
+            str(port),
+            app=sandbox_app,
+            image=vm_image,
+            timeout=timeout,
+            cpu=cpu,
+            memory=memory,
+            volumes={VOLUME_MOUNT_PATH: webenv_volume},
+            encrypted_ports=[port],
+            secrets=[vercel_secret, better_auth_secret],
+            name=vm_name,
+        )
 
     # Get tunnel URL
     tunnel = sandbox.tunnels()[port]
@@ -255,7 +302,7 @@ async def _create_vm_internal(
 
     # Wait for tunnel to become ready
     logger.info("Waiting for VM tunnel to be healthy...")
-    tunnel_ready = await wait_for_tunnel_ready(tunnel_url, session_id)
+    tunnel_ready = await wait_for_tunnel_ready(tunnel_url, session_id, http_client=http_client)
 
     return {
         "vm_id": sandbox.object_id,
@@ -275,6 +322,11 @@ async def create_vm(request: VMCreateRequest):
     This creates the Modal VM and waits for it to be healthy,
     but does NOT initialize the browser session inside.
 
+    Supports multiple environment types:
+    - spreadjs: Standard browser-based SpreadJS (default)
+    - headless-spreadjs: Headless Node.js server
+    - excel: Excel environment (if implemented)
+
     To create a full session with browser initialization, use POST /sessions instead.
     """
     try:
@@ -284,6 +336,8 @@ async def create_vm(request: VMCreateRequest):
             timeout=request.timeout,
             cpu=request.cpu,
             memory=request.memory,
+            spreadsheet_type=request.spreadsheet_type,
+            http_client=http_client,
         )
         return JSONResponse(status_code=201, content=vm_data)
 
@@ -310,28 +364,37 @@ async def create_session(request: SessionCreateRequest):
             status_code=400, detail=f"Session {request.session_id} already exists"
         )
 
+    # Auto-adjust port for headless-spreadjs if not explicitly set
+    # Headless servers listen on port 3000 by default, not 8000
+    port = request.port
+    if request.spreadsheet_type == "headless-spreadjs" and request.port == 8000:
+        port = 3000
+        logger.info(f"Auto-adjusting port to 3000 for headless-spreadjs session {request.session_id}")
+
     try:
         # Step 1: Get or create the Modal VM
         if request.vm_id:
             # Use existing VM
             logger.info(f"Using existing VM: {request.vm_id}")
             sandbox = modal.Sandbox.from_id(request.vm_id)
-            tunnel = sandbox.tunnels()[request.port]
+            tunnel = sandbox.tunnels()[port]
             tunnel_url = tunnel.url
 
             vm_data = {
                 "vm_id": request.vm_id,
                 "tunnel_url": tunnel_url,
-                "port": request.port,
+                "port": port,
             }
         else:
             # Create new VM
             vm_data = await _create_vm_internal(
                 session_id=request.session_id,
-                port=request.port,
+                port=port,
                 timeout=request.timeout,
                 cpu=request.cpu,
                 memory=request.memory,
+                spreadsheet_type=request.spreadsheet_type,
+                http_client=http_client,
             )
 
             if not vm_data.get("is_healthy"):
@@ -483,7 +546,7 @@ async def get_session(session_id: str):
     # Check tunnel health (is the service responding?)
     tunnel_url = session_data.get("tunnel_url")
     if tunnel_url and session_data.get("vm_running", False):
-        is_healthy = await check_tunnel_health(tunnel_url)
+        is_healthy = await check_tunnel_health(tunnel_url, http_client=http_client)
         session_data["is_alive"] = True if is_healthy else False
     else:
         session_data["is_alive"] = False
@@ -515,7 +578,7 @@ async def list_sessions():
         # Check tunnel health (is the service responding?)
         tunnel_url = session_copy.get("tunnel_url")
         if tunnel_url and session_copy.get("is_running", False):
-            is_healthy = await check_tunnel_health(tunnel_url, timeout=3.0)
+            is_healthy = await check_tunnel_health(tunnel_url, timeout=3.0, http_client=http_client)
             session_copy["is_healthy"] = is_healthy
         else:
             session_copy["is_healthy"] = False

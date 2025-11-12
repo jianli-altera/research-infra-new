@@ -9,6 +9,9 @@ import multicut.webenv
 
 app = modal.App.lookup("spreadsheet-webenv", create_if_missing=True)
 
+# Headless SpreadJS server app and image
+headless_app = modal.App.lookup("headless-spreadjs-server", create_if_missing=True)
+
 # Volume for sharing session data and videos
 webenv_volume = modal.Volume.from_name("spreadjs_webenv_volume", create_if_missing=True)
 vercel_secret = modal.Secret.from_name("vercel-secrets", environment_name="main", required_keys=["VERCEL_BYPASS_HEADER"])
@@ -51,3 +54,18 @@ def build_sandbox_image(
     image = image.add_local_python_source(multicut.webenv.__name__, ignore=["*.md"])
 
     return image
+
+
+def build_headless_image() -> modal.Image:
+    """
+    Get the pre-built headless SpreadJS server image.
+
+    This image is built by GitHub Actions from shortcut/stash/proof-of-concept/Dockerfile
+    and published to ghcr.io/lyfegame/shortcut/headless-server:latest.
+
+    The headless server runs a Node.js server without browser automation,
+    making it lighter weight than the full browser-based sandbox.
+    """
+    return modal.Image.from_registry(
+        "ghcr.io/lyfegame/shortcut/headless-server:latest",
+    )

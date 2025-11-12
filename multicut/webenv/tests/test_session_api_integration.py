@@ -96,6 +96,21 @@ def mock_create_vm_internal(vm_id):
         yield mock
 
 
+@pytest.fixture
+def mock_create_vm_internal_headless(vm_id):
+    """Mock _create_vm_internal for headless-spreadjs type"""
+    with patch("multicut.webenv.server.session_api._create_vm_internal", new_callable=AsyncMock) as mock:
+        mock.return_value = {
+            "vm_id": vm_id,
+            "vm_name": f"headless-spreadjs-{vm_id[:8]}",
+            "tunnel_url": "https://headless-test.modal.run",
+            "port": 3000,
+            "created_at": "2025-01-01T00:00:00",
+            "is_healthy": True,
+        }
+        yield mock
+
+
 
 
 class TestSessionAPIMetadataIntegration:
@@ -320,6 +335,99 @@ class TestSessionAPIMetadataIntegration:
         mock_sessions.pop.aio.assert_called_once_with(session_id)
 
 
+class TestHeadlessSpreadJSSupport:
+    """Tests for headless-spreadjs environment type"""
+
+    @pytest.mark.asyncio
+    async def test_session_creation_with_headless_type(
+        self,
+        session_id: str,
+        mock_http_client,
+        mock_http_responses: Dict,
+        mock_sessions,
+        mock_sandbox,
+        mock_create_vm_internal_headless,
+    ) -> None:
+        """
+        Verify headless-spreadjs type can be created successfully.
+
+        This test ensures:
+        - spreadsheet_type="headless-spreadjs" is accepted
+        - Port defaults can be overridden for headless (port 3000)
+        - Session data includes spreadsheet_type field
+        """
+        # Configure mocks
+        mock_http_client.post = AsyncMock(
+            side_effect=[
+                mock_http_responses["start"],
+                mock_http_responses["metadata"],
+            ]
+        )
+        mock_http_client.get = AsyncMock(return_value=mock_http_responses["health"])
+
+        from multicut.webenv.server.session_api import (
+            SessionCreateRequest,
+            create_session,
+        )
+
+        request = SessionCreateRequest(
+            session_id=session_id,
+            spreadsheet_type="headless-spreadjs",
+            port=3000,
+            cpu=2,
+            memory=2048,
+            api_url=TEST_API_URL,
+            agent_url=TEST_AGENT_URL,
+        )
+
+        response = await create_session(request)
+
+        # Verify response is successful
+        assert response.status_code == 201
+
+        # Verify spreadsheet_type was passed to _create_vm_internal
+        mock_create_vm_internal_headless.assert_called_once()
+        call_kwargs = mock_create_vm_internal_headless.call_args[1]
+        assert call_kwargs["spreadsheet_type"] == "headless-spreadjs"
+        assert call_kwargs["port"] == 3000
+
+    @pytest.mark.asyncio
+    async def test_vm_creation_with_headless_type(
+        self,
+        session_id: str,
+        mock_http_client,
+        mock_http_responses: Dict,
+        mock_create_vm_internal_headless,
+    ) -> None:
+        """
+        Verify POST /vms endpoint supports headless-spreadjs type.
+        """
+        mock_http_client.get = AsyncMock(return_value=mock_http_responses["health"])
+
+        from multicut.webenv.server.session_api import (
+            VMCreateRequest,
+            create_vm,
+        )
+
+        request = VMCreateRequest(
+            session_id=session_id,
+            spreadsheet_type="headless-spreadjs",
+            port=3000,
+            cpu=2,
+            memory=2048,
+        )
+
+        response = await create_vm(request)
+
+        # Verify response is successful
+        assert response.status_code == 201
+
+        # Verify spreadsheet_type was passed correctly
+        mock_create_vm_internal_headless.assert_called_once()
+        call_kwargs = mock_create_vm_internal_headless.call_args[1]
+        assert call_kwargs["spreadsheet_type"] == "headless-spreadjs"
+
+
 class TestTunnelHealthCheck:
     """Tests for tunnel health checking"""
 
@@ -329,7 +437,7 @@ class TestTunnelHealthCheck:
         mock_response = Mock(status_code=200)
         mock_http_client.get = AsyncMock(return_value=mock_response)
 
-        result = await check_tunnel_health(TEST_TUNNEL_URL)
+        result = await check_tunnel_health(TEST_TUNNEL_URL, http_client=mock_http_client)
         assert result is True
         mock_http_client.get.assert_called_once_with(
             f"{TEST_TUNNEL_URL}/health", timeout=5.0
@@ -341,7 +449,7 @@ class TestTunnelHealthCheck:
         mock_response = Mock(status_code=503)
         mock_http_client.get = AsyncMock(return_value=mock_response)
 
-        result = await check_tunnel_health(TEST_TUNNEL_URL)
+        result = await check_tunnel_health(TEST_TUNNEL_URL, http_client=mock_http_client)
         assert result is False
 
     @pytest.mark.asyncio
@@ -349,5 +457,5 @@ class TestTunnelHealthCheck:
         """Verify health check returns False on network errors"""
         mock_http_client.get = AsyncMock(side_effect=httpx.ConnectError("Connection refused"))
 
-        result = await check_tunnel_health(TEST_TUNNEL_URL)
+        result = await check_tunnel_health(TEST_TUNNEL_URL, http_client=mock_http_client)
         assert result is False
