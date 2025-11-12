@@ -1,6 +1,7 @@
 """FastAPI service for SpreadJS environment sessions with unified agent proxy routes"""
 
 import asyncio
+import base64
 import logging
 import os
 import shutil
@@ -8,13 +9,12 @@ import time
 import uuid
 from contextlib import asynccontextmanager
 from datetime import datetime
-from getpass import getuser
 from pathlib import Path
 from typing import Dict, Optional
 from urllib.parse import urlencode
 
 from dotenv import load_dotenv
-from fastapi import FastAPI, File, HTTPException, Response, UploadFile
+from fastapi import FastAPI, File, HTTPException, Request, Response, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from playwright.async_api import Browser, Page, async_playwright
 from pydantic import BaseModel
@@ -24,12 +24,6 @@ from multicut.webenv.constants import (
     BETTER_AUTH_TOKEN,
     VERCEL_BYPASS_HEADER,
     VOLUME_MOUNT_PATH,
-)
-from multicut.webenv.server.models import (
-    ExecuteCodeRequest,
-    FileUploadResponse,
-    UserInputRequest,
-    WriteMetadataRequest,
 )
 from multicut.webenv.server.browser_utils import (
     FileDownloadError,
@@ -46,6 +40,18 @@ from multicut.webenv.server.error_utils import (
     capture_error_screenshot,
     handle_error_and_cleanup,
 )
+from multicut.webenv.server.models import (
+    AgentQueryConflictResponse,
+    AgentQueryRequest,
+    AgentQueryResponse,
+    AgentQueryStatusResponse,
+    ExecuteCodeRequest,
+    FileUploadBase64Request,
+    FileUploadResponse,
+    QueryDetail,
+    UserInputRequest,
+    WriteMetadataRequest,
+)
 from multicut.webenv.server.sandbox_agent_routes import agent_router
 
 load_dotenv()
@@ -58,6 +64,13 @@ playwright_instance = None
 browser: Optional[Browser] = None
 # !! NOTE: process in Modal Sandbox should default have headless mode enabled
 headless: bool = True
+
+# Agent query tracking (in-memory storage)
+# TODO: Implement cleanup to prevent memory leak (Bug #2 from PR review)
+# This dict grows unbounded and can exhaust memory over time.
+# Suggested fix: Add cleanup_old_queries() to remove queries older than 1 hour
+# and call it opportunistically in run_agent_query and get_agent_query_status.
+agent_queries: Dict[str, Dict] = {}
 
 
 def disable_headless():
@@ -225,17 +238,18 @@ app.include_router(agent_router, tags=["agents"])
 
 
 class StartSessionRequest(BaseModel):
-    session_id: str
+    # Optional session_id - if not provided, will be auto-generated (OpenAPI spec compliant)
+    session_id: Optional[str] = None
 
     # NOTE: this is URI, the (Uniform Resource Identifier)
     # it may be a file path, such as "file:///path/to/file.xlsx"
     # it may also be a URL, such as "https://example.com/file.xlsx"
     # if it is a file path, it has to be absolute path from the root of the filesystem
     # Can be empty string if no initial file is needed
-    init_file_url: str
+    init_file_url: str = ""
 
-    # Spreadsheet frontend URL (e.g., https://pr-sc-2442.shortcut.ai)
-    api_url: str
+    # Spreadsheet frontend URL (e.g., https://staging.tryshortcut.ai/)
+    api_url: str = "https://staging.tryshortcut.ai"
     # Default to localhost /agents endpoint since agent routes are in the same container
     agent_url: str = "http://localhost:8000/agents"
 
@@ -244,6 +258,13 @@ class StartSessionRequest(BaseModel):
 
     # Authentication parameters
     vercel_bypass_header: Optional[str] = None
+
+    # OpenAPI spec optional fields
+    ttlSeconds: Optional[int] = None  # Time-to-live in seconds
+
+    # Bypass token for backend protection
+    # TODO: need to standardize this.
+    bypass_token: str = "iloveshortcutai"
 
 
 class StopSessionRequest(BaseModel):
@@ -304,10 +325,20 @@ async def _setup_authentication(context, page, api_url, better_auth_token):
 
 @app.post("/sessions")
 async def start_session(request: StartSessionRequest):
-    """Start a new SpreadJS session"""
+    """
+    Start a new SpreadJS session.
+
+    OpenAPI spec compliant - auto-generates session_id if not provided.
+    Returns {success, sessionId, expiresAt} format per spec.
+    """
     global browser
     # FIXME: should come from request, here is for debugging purposes
     request.record_video = True
+
+    # Auto-generate session_id if not provided (OpenAPI spec requirement)
+    if not request.session_id:
+        request.session_id = f"sess_{uuid.uuid4().hex[:12]}"
+        logging.info(f"Auto-generated session_id: {request.session_id}")
 
     if request.session_id in sessions:
         raise HTTPException(status_code=400, detail="Session already exists")
@@ -355,15 +386,11 @@ async def start_session(request: StartSessionRequest):
         }
 
         # Build URL with query params
-        # Ensure agent_url ends with /agents for the frontend to connect properly
-        agent_api_url = request.agent_url
-        if not agent_api_url.endswith("/agents"):
-            agent_api_url = f"{agent_api_url.rstrip('/')}/agents"
-
+        # Pass agent_url directly without modification
         query_params = {
-            "apiUrl": agent_api_url,
+            "apiUrl": request.agent_url,
             "clientId": request.session_id,
-            "bypassToken": getuser(),
+            "bypassToken": request.bypass_token,
         }
 
         # Try root path first to detect if automation API is available
@@ -417,7 +444,9 @@ async def start_session(request: StartSessionRequest):
                 logging.info(
                     f"Uploading initial file via automation API for {request.session_id}"
                 )
-                result = await upload_file_with_automation_api(page, request.init_file_url)
+                result = await upload_file_with_automation_api(
+                    page, request.init_file_url
+                )
                 logging.info(
                     f"File ID: {result.get('fileId')}, Conversation ID: {result.get('conversationId')}"
                 )
@@ -431,7 +460,9 @@ async def start_session(request: StartSessionRequest):
                 # Check if it's a JSON file (snapshot)
                 if request.init_file_url.lower().endswith(".json"):
                     try:
-                        await page.wait_for_selector('text="Snapshot restored!"', timeout=10000)
+                        await page.wait_for_selector(
+                            'text="Snapshot restored!"', timeout=10000
+                        )
                         logging.info(f"Snapshot restored for {request.session_id}")
                     except Exception:
                         logging.warning(
@@ -441,7 +472,22 @@ async def start_session(request: StartSessionRequest):
             logging.info(f"No initial file specified for {request.session_id}")
 
         sessions[request.session_id]["status"] = "active"
+
+        # Calculate expiresAt if ttlSeconds provided (OpenAPI spec field)
+        expires_at = None
+        if request.ttlSeconds:
+            from datetime import datetime, timedelta
+
+            expires_at = (
+                datetime.utcnow() + timedelta(seconds=request.ttlSeconds)
+            ).isoformat() + "Z"
+
+        # Return OpenAPI spec compliant response
         return {
+            "success": True,
+            "sessionId": request.session_id,
+            "expiresAt": expires_at,
+            # Legacy fields for backward compatibility
             "status": "success",
             "session_id": request.session_id,
             "message": "Session started successfully",
@@ -466,7 +512,7 @@ async def start_session(request: StartSessionRequest):
     except Exception as e:
         # Unwrap RetryError to get the actual cause for better error messages
         actual_error = e
-        if hasattr(e, '__cause__') and e.__cause__:
+        if hasattr(e, "__cause__") and e.__cause__:
             actual_error = e.__cause__
 
         logging.error(f"Error starting session {request.session_id}: {actual_error}")
@@ -570,14 +616,8 @@ async def stop_session(session_id: str):
         raise HTTPException(status_code=500, detail=error_detail)
 
 
-@app.post("/sessions/{session_id}/download_checkpoint")
-async def download_checkpoint(session_id: str):
-    """
-    Download the current Excel file as bytes.
-
-    Automatically uses either the window.shortcutAutomation API or legacy button-click
-    method based on the session's frontend capabilities.
-    """
+async def _download_checkpoint_handler(session_id: str):
+    """Internal handler for checkpoint download logic."""
     if session_id not in sessions:
         raise HTTPException(status_code=404, detail="Session not found")
 
@@ -586,9 +626,7 @@ async def download_checkpoint(session_id: str):
     data_dir = session.get("data_dir", f"/data/{session_id}")
 
     try:
-        logging.info(
-            f"Downloading checkpoint for {session_id}..."
-        )
+        logging.info(f"Downloading checkpoint for {session_id}...")
 
         # Download and save to data_dir (raises HTTPException on error)
         # This function automatically detects and uses the appropriate method
@@ -608,9 +646,7 @@ async def download_checkpoint(session_id: str):
         return Response(
             content=file_bytes,
             media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-            headers={
-                "Content-Disposition": f"attachment; filename={file_name}"
-            },
+            headers={"Content-Disposition": f"attachment; filename={file_name}"},
         )
 
     except HTTPException:
@@ -633,9 +669,155 @@ async def download_checkpoint(session_id: str):
         raise HTTPException(status_code=500, detail=error_detail)
 
 
+@app.post("/sessions/{session_id}/download_checkpoint")
+async def download_checkpoint(session_id: str):
+    """
+    Download the current Excel file as bytes.
+
+    Automatically uses either the window.shortcutAutomation API or legacy button-click
+    method based on the session's frontend capabilities.
+
+    Note: POST is kept for backward compatibility. Use GET /sessions/{session_id}/download instead.
+    """
+    return await _download_checkpoint_handler(session_id)
+
+
+@app.get("/sessions/{session_id}/download")
+async def download_checkpoint_alias(session_id: str):
+    """
+    Download the current Excel file as bytes (RESTful GET endpoint).
+
+    This is the recommended endpoint for downloading files.
+    Automatically uses either the window.shortcutAutomation API or legacy button-click
+    method based on the session's frontend capabilities.
+    """
+    return await _download_checkpoint_handler(session_id)
+
+
+async def _execute_agent_query(
+    query_id: str, session_id: str, user_query: str, timeout_ms: int
+):
+    """
+    Background task to execute agent query using automation API.
+
+    Uses window.shortcutAutomation.runQuery() for reliable query execution.
+    """
+    global agent_queries
+
+    try:
+        # Mark as running
+        agent_queries[query_id]["status"] = "running"
+
+        # Check if session still exists before accessing (prevent KeyError if session deleted)
+        if session_id not in sessions:
+            logging.error(
+                f"Session {session_id} no longer exists (query_id: {query_id})"
+            )
+            agent_queries[query_id]["status"] = "failed"
+            agent_queries[query_id]["completed_at"] = time.time()
+            agent_queries[query_id]["error"] = (
+                "Session was terminated before query could execute"
+            )
+            return
+
+        session = sessions[session_id]
+        page: Page = session["page"]
+
+        # Check for automation API support
+        has_automation = session.get("has_automation_api", False)
+
+        if not has_automation:
+            logging.error(
+                f"Automation API not available for session {session_id} (query_id: {query_id})"
+            )
+            agent_queries[query_id]["status"] = "failed"
+            agent_queries[query_id]["completed_at"] = time.time()
+            agent_queries[query_id]["error"] = (
+                "Automation API not available. This session was created with an older frontend version "
+                "that does not support the automation API."
+            )
+            return
+
+        logging.info(
+            f"Executing agent query via automation API for {session_id} (query_id: {query_id})"
+        )
+
+        # Prepare config for automation API
+        config = {
+            "mode": agent_queries[query_id].get("agent_mode", "action"),
+            "timeoutMs": timeout_ms,
+        }
+
+        # Add supplementary file attachments if provided
+        # Note: Main workbook file should already be loaded via /upload endpoint
+        file_uploads = agent_queries[query_id].get("file_uploads")
+        if file_uploads:
+            config["attachFiles"] = file_uploads
+            logging.info(
+                f"Query includes {len(file_uploads)} supplementary file(s): {file_uploads}"
+            )
+
+        # Execute query using automation API
+        # The runQuery method returns a promise that resolves when the query completes
+        result = await page.evaluate(
+            """
+            async (args) => {
+                try {
+                    const result = await window.shortcutAutomation.runQuery(args.query, args.config);
+                    return result;
+                } catch (error) {
+                    return {
+                        success: false,
+                        error: error.message || String(error)
+                    };
+                }
+            }
+            """,
+            {"query": user_query, "config": config},
+        )
+
+        # Process result
+        if result.get("success"):
+            duration = time.time() - agent_queries[query_id]["created_at"]
+            logging.info(
+                f"✓ Query completed successfully for {session_id} (query_id: {query_id}, duration: {duration:.1f}s)"
+            )
+            agent_queries[query_id]["status"] = "completed"
+            agent_queries[query_id]["completed_at"] = time.time()
+            agent_queries[query_id]["result"] = {
+                "message": "Query completed successfully"
+            }
+
+            # TODO: Get conversation data and share link if needed
+            # conversation_data = await page.evaluate(
+            #     "async () => await window.shortcutAutomation.getConversationData()"
+            # )
+            # share_link = await page.evaluate(
+            #     "async () => await window.shortcutAutomation.generateShareLink()"
+            # )
+        else:
+            error_msg = result.get("error", "Unknown error during query execution")
+            duration = time.time() - agent_queries[query_id]["created_at"]
+            logging.error(
+                f"✗ Query failed for {session_id} (query_id: {query_id}, duration: {duration:.1f}s): {error_msg}"
+            )
+            agent_queries[query_id]["status"] = "failed"
+            agent_queries[query_id]["completed_at"] = time.time()
+            agent_queries[query_id]["error"] = error_msg
+
+    except Exception as e:
+        duration = time.time() - agent_queries[query_id]["created_at"]
+        logging.error(
+            f"✗ Error executing agent query {query_id} for {session_id} (duration: {duration:.1f}s): {e}"
+        )
+        agent_queries[query_id]["status"] = "failed"
+        agent_queries[query_id]["completed_at"] = time.time()
+        agent_queries[query_id]["error"] = str(e)
+
+
 @app.post("/sessions/{session_id}/user_input")
 async def user_input(session_id: str, request: UserInputRequest):
-    """Submit a user query and execute it"""
+    """Submit a user query and execute it (synchronous - waits for completion)"""
     if session_id not in sessions:
         raise HTTPException(status_code=404, detail="Session not found")
 
@@ -752,6 +934,90 @@ async def user_input(session_id: str, request: UserInputRequest):
         raise HTTPException(status_code=500, detail=str(e))
 
 
+@app.post("/sessions/{session_id}/run_agent_query")
+async def run_agent_query(session_id: str, request: AgentQueryRequest):
+    """
+    Submit an agent query asynchronously and return immediately with a query_id.
+
+    Use GET /sessions/{session_id}/agent_queries/{query_id} to poll for completion status.
+
+    Request body matches SDK format:
+    - query: The query text
+    - client_id: Optional client identifier (session_id from URL is primary)
+    - agent_mode: Execution mode (default: 'action')
+    - agent_url: Optional agent URL override
+
+    Returns:
+    - 200: Query started successfully (returns queryId)
+    - 404: Session not found
+    - 409: Session already has a running query
+    """
+    if session_id not in sessions:
+        raise HTTPException(status_code=404, detail="Session not found")
+
+    # Check if session already has a running query
+    running_query_id = None
+    running_query_text = None
+    for qid, qdata in agent_queries.items():
+        if qdata["session_id"] == session_id and qdata["status"] in [
+            "pending",
+            "running",
+        ]:
+            running_query_id = qid
+            running_query_text = qdata["user_query"]
+            break
+
+    if running_query_id:
+        return Response(
+            content=AgentQueryConflictResponse(
+                success=False,
+                error="Session already has a query running",
+                runningQueryId=running_query_id,
+                runningQuery=running_query_text,
+            ).model_dump_json(),
+            status_code=409,
+            media_type="application/json",
+        )
+
+    # Generate unique query ID
+    query_id = str(uuid.uuid4())
+
+    # Create query record
+    agent_queries[query_id] = {
+        "query_id": query_id,
+        "session_id": session_id,
+        "status": "pending",
+        "user_query": request.query,
+        "client_id": request.client_id,
+        "agent_mode": request.agent_mode,
+        "file_uploads": request.file_uploads,  # URLs to attach to query
+        "created_at": time.time(),
+        "completed_at": None,
+        "result": None,
+        "error": None,
+        "chunks": [],  # For SSE chunks
+    }
+
+    # Start background task to execute the query
+    asyncio.create_task(
+        _execute_agent_query(query_id, session_id, request.query, request.timeout_ms)
+    )
+
+    file_info = ""
+    if request.file_uploads:
+        file_info = f" with {len(request.file_uploads)} file(s): {request.file_uploads}"
+
+    logging.info(
+        f"Agent query {query_id} submitted for session {session_id} (mode: {request.agent_mode}){file_info}"
+    )
+
+    return AgentQueryResponse(
+        success=True,
+        queryId=query_id,
+        message=f"Query started. Use /sessions/{session_id}/agent_queries/{query_id} to check progress.",
+    )
+
+
 @app.post("/sessions/{session_id}/execute_code")
 async def execute_code(session_id: str, request: ExecuteCodeRequest):
     """
@@ -775,7 +1041,7 @@ async def execute_code(session_id: str, request: ExecuteCodeRequest):
                 "version that doesn't support window.shortcutAutomation API. "
                 "Please use the agent proxy API (/agents/{session_id}/events) instead, "
                 "or upgrade to a newer frontend version."
-            )
+            ),
         )
 
     page: Page = session["page"]
@@ -798,8 +1064,11 @@ async def execute_code(session_id: str, request: ExecuteCodeRequest):
         # The JS API may return either "result" or "content" field
         content = result.get("content") or result.get("result")
 
+        # Return both OpenAPI spec format (success, result) and legacy format (content)
         return {
-            "content": content,
+            "success": True,
+            "result": content,  # OpenAPI spec field
+            "content": content,  # Legacy field - DEPRECATED, use 'result' instead
             "artifact": result.get("artifact"),
         }
 
@@ -840,6 +1109,206 @@ async def write_metadata_endpoint(request: WriteMetadataRequest):
         raise HTTPException(status_code=500, detail=str(e))
 
 
+async def _upload_file_handler(session_id: str, file: UploadFile):
+    """Internal handler for multipart file upload logic."""
+    if session_id not in sessions:
+        raise HTTPException(status_code=404, detail="Session not found")
+
+    try:
+        logging.info(
+            f"Starting file upload (multipart) for session {session_id}: {file.filename}"
+        )
+
+        # Get session's data directory
+        data_dir = f"{VOLUME_MOUNT_PATH}/{session_id}"
+        Path(data_dir).mkdir(parents=True, exist_ok=True)
+
+        # Generate unique filename to avoid collisions
+        # Keep original extension
+        file_ext = Path(file.filename).suffix if file.filename else ""
+        unique_filename = f"{uuid.uuid4()}{file_ext}"
+        file_path = os.path.join(data_dir, unique_filename)
+
+        # Save uploaded file
+        content = await file.read()
+        with open(file_path, "wb") as f:
+            f.write(content)
+
+        logging.info(
+            f"✓ File uploaded (multipart): {file.filename} → {file_path} ({len(content)} bytes, session: {session_id})"
+        )
+
+        # Load file into workbook to initialize conversation
+        session = sessions[session_id]
+        page = session["page"]
+        has_automation = session.get("has_automation_api", False)
+
+        # Generate HTTP URL for the file (so browser can fetch it)
+        # TODO: Make this configurable via environment variable or derive from agent_url
+        # For now, hardcode to localhost:8000 since browser and API are in same container
+        http_url = (
+            f"http://localhost:8000/sessions/{session_id}/files/{unique_filename}"
+        )
+        # Also keep file:// URL for backward compatibility
+        file_url = f"file://{file_path}"
+
+        if has_automation:
+            logging.info(f"Loading uploaded file into workbook: {http_url}")
+            try:
+                load_result = await page.evaluate(
+                    """
+                    async (fileUrl) => {
+                        try {
+                            const result = await window.shortcutAutomation.loadFile(fileUrl);
+                            return result;
+                        } catch (error) {
+                            return {
+                                success: false,
+                                error: error.message || String(error)
+                            };
+                        }
+                    }
+                    """,
+                    http_url,  # Use HTTP URL instead of file:// URL
+                )
+
+                if load_result.get("success"):
+                    logging.info(
+                        f"✓ File loaded into workbook (session: {session_id}, fileId: {load_result.get('fileId')}, conversationId: {load_result.get('conversationId')})"
+                    )
+                else:
+                    error_msg = load_result.get(
+                        "error", "Failed to load file into workbook"
+                    )
+                    logging.warning(
+                        f"⚠ File uploaded but failed to load into workbook (session: {session_id}): {error_msg}"
+                    )
+            except Exception as e:
+                logging.warning(
+                    f"⚠ File uploaded but error loading into workbook (session: {session_id}): {e}"
+                )
+        else:
+            logging.info("Automation API not available, skipping loadFile() call")
+
+        return FileUploadResponse(
+            success=True,
+            status="success",
+            file_url=file_url,
+            file_path=file_path,
+            filename=file.filename or unique_filename,
+            size=len(content),
+        )
+
+    except Exception as e:
+        logging.error(f"Error uploading file for session {session_id}: {e}")
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+async def _upload_file_base64_handler(
+    session_id: str, upload_request: FileUploadBase64Request
+):
+    """Internal handler for JSON+base64 file upload logic."""
+    if session_id not in sessions:
+        raise HTTPException(status_code=404, detail="Session not found")
+
+    try:
+        logging.info(
+            f"Starting file upload (base64) for session {session_id}: {upload_request.filename}"
+        )
+
+        # Decode base64 content
+        try:
+            content = base64.b64decode(upload_request.base64)
+        except Exception as e:
+            raise HTTPException(
+                status_code=400, detail=f"Invalid base64 encoding: {str(e)}"
+            )
+
+        # Get session's data directory
+        data_dir = f"{VOLUME_MOUNT_PATH}/{session_id}"
+        Path(data_dir).mkdir(parents=True, exist_ok=True)
+
+        # Generate unique filename preserving extension
+        file_ext = Path(upload_request.filename).suffix
+        unique_filename = f"{uuid.uuid4()}{file_ext}"
+        file_path = os.path.join(data_dir, unique_filename)
+
+        # Write decoded content to disk
+        with open(file_path, "wb") as f:
+            f.write(content)
+
+        logging.info(
+            f"✓ File uploaded (base64): {upload_request.filename} → {file_path} ({len(content)} bytes, session: {session_id})"
+        )
+
+        # Load file into workbook to initialize conversation
+        session = sessions[session_id]
+        page = session["page"]
+        has_automation = session.get("has_automation_api", False)
+
+        # Generate HTTP URL for the file (so browser can fetch it)
+        # TODO: Make this configurable via environment variable or derive from agent_url
+        # For now, hardcode to localhost:8000 since browser and API are in same container
+        http_url = (
+            f"http://localhost:8000/sessions/{session_id}/files/{unique_filename}"
+        )
+        # Also keep file:// URL for backward compatibility
+        file_url = f"file://{file_path}"
+
+        if has_automation:
+            logging.info(f"Loading uploaded file into workbook: {http_url}")
+            try:
+                load_result = await page.evaluate(
+                    """
+                    async (fileUrl) => {
+                        try {
+                            const result = await window.shortcutAutomation.loadFile(fileUrl);
+                            return result;
+                        } catch (error) {
+                            return {
+                                success: false,
+                                error: error.message || String(error)
+                            };
+                        }
+                    }
+                    """,
+                    http_url,  # Use HTTP URL instead of file:// URL
+                )
+
+                if load_result.get("success"):
+                    logging.info(
+                        f"✓ File loaded into workbook (session: {session_id}, fileId: {load_result.get('fileId')}, conversationId: {load_result.get('conversationId')})"
+                    )
+                else:
+                    error_msg = load_result.get(
+                        "error", "Failed to load file into workbook"
+                    )
+                    logging.warning(
+                        f"⚠ File uploaded but failed to load into workbook (session: {session_id}): {error_msg}"
+                    )
+            except Exception as e:
+                logging.warning(
+                    f"⚠ File uploaded but error loading into workbook (session: {session_id}): {e}"
+                )
+        else:
+            logging.info("Automation API not available, skipping loadFile() call")
+
+        return FileUploadResponse(
+            success=True,
+            status="success",
+            file_url=file_url,
+            file_path=file_path,
+            filename=upload_request.filename,
+            size=len(content),
+        )
+
+    except HTTPException:
+        raise
+    except Exception as e:
+        logging.error(f"Error uploading base64 file for session {session_id}: {e}")
+        raise HTTPException(status_code=500, detail=str(e))
+
+
 @app.post("/sessions/{session_id}/upload_file", response_model=FileUploadResponse)
 async def upload_file_to_session(session_id: str, file: UploadFile = File(...)):
     """
@@ -858,43 +1327,115 @@ async def upload_file_to_session(session_id: str, file: UploadFile = File(...)):
     Raises:
         HTTPException: 404 if session not found, 500 on upload errors
     """
-    if session_id not in sessions:
-        raise HTTPException(status_code=404, detail="Session not found")
+    return await _upload_file_handler(session_id, file)
 
-    try:
-        # Get session's data directory
-        data_dir = f"{VOLUME_MOUNT_PATH}/{session_id}"
-        Path(data_dir).mkdir(parents=True, exist_ok=True)
 
-        # Generate unique filename to avoid collisions
-        # Keep original extension
-        file_ext = Path(file.filename).suffix if file.filename else ""
-        unique_filename = f"{uuid.uuid4()}{file_ext}"
-        file_path = os.path.join(data_dir, unique_filename)
+@app.post("/sessions/{session_id}/upload", response_model=FileUploadResponse)
+async def upload_file_alias(
+    session_id: str, request: Request, file: Optional[UploadFile] = File(None)
+):
+    """
+    Upload a file to the session's volume storage.
 
-        # Save uploaded file
-        content = await file.read()
-        with open(file_path, "wb") as f:
-            f.write(content)
+    Supports both formats via Content-Type detection:
+    - multipart/form-data: Traditional file upload (recommended for large files)
+    - application/json: JSON with base64-encoded content (OpenAPI spec compliant)
 
-        logging.info(
-            f"File uploaded to {file_path} ({len(content)} bytes) for session {session_id}"
+    Multipart format (recommended):
+        - 33% smaller payload size
+        - Better memory efficiency
+        - Preferred for Excel files >1MB
+
+    JSON format:
+        POST /sessions/{session_id}/upload
+        Content-Type: application/json
+        {"filename": "workbook.xlsx", "base64": "UEsDBBQABgAI..."}
+    """
+    content_type = request.headers.get("content-type", "")
+
+    if "multipart/form-data" in content_type:
+        # Multipart upload (legacy and recommended format)
+        if not file:
+            raise HTTPException(
+                status_code=400, detail="File required for multipart/form-data upload"
+            )
+        return await _upload_file_handler(session_id, file)
+
+    elif "application/json" in content_type:
+        # JSON+base64 upload (OpenAPI spec format)
+        body = await request.json()
+        upload_request = FileUploadBase64Request(**body)
+        return await _upload_file_base64_handler(session_id, upload_request)
+
+    else:
+        raise HTTPException(
+            status_code=400,
+            detail=(
+                "Unsupported content-type. Use 'multipart/form-data' (recommended) "
+                "or 'application/json' with base64-encoded content."
+            ),
         )
 
-        # Return file:// URL that can be used in subsequent requests
-        file_url = f"file://{file_path}"
 
-        return FileUploadResponse(
-            status="success",
-            file_url=file_url,
-            file_path=file_path,
-            filename=file.filename or unique_filename,
-            size=len(content),
+@app.get(
+    "/sessions/{session_id}/agent_queries/{query_id}",
+    response_model=AgentQueryStatusResponse,
+)
+async def get_agent_query_status(session_id: str, query_id: str):
+    """
+    Get the status of an agent query submitted via /run_agent_query.
+
+    Poll this endpoint to check if the query is still running or has completed.
+
+    Status values:
+    - pending: Query is queued but not yet started
+    - running: Query is currently executing
+    - completed: Query finished successfully (check result field)
+    - failed: Query failed (check error field)
+    - timeout: Query timed out
+
+    Returns SDK-compatible format matching GET /api/query/:queryId/status
+    """
+    if query_id not in agent_queries:
+        return Response(
+            content='{"success": false, "error": "Query not found"}',
+            status_code=404,
+            media_type="application/json",
         )
 
-    except Exception as e:
-        logging.error(f"Error uploading file for session {session_id}: {e}")
-        raise HTTPException(status_code=500, detail=str(e))
+    query_data = agent_queries[query_id]
+
+    # Verify the query belongs to this session (security check)
+    if query_data["session_id"] != session_id:
+        return Response(
+            content='{"success": false, "error": "Query not found"}',
+            status_code=404,
+            media_type="application/json",
+        )
+
+    started_at = query_data["created_at"]
+    completed_at = query_data.get("completed_at")
+    # TODO: Calculate and include durationMs once client is ready
+    # if completed_at:
+    #     duration_ms = (completed_at - started_at) * 1000
+    # else:
+    #     duration_ms = (time.time() - started_at) * 1000
+
+    return AgentQueryStatusResponse(
+        success=True,
+        query=QueryDetail(
+            queryId=query_data["query_id"],
+            sessionId=query_data["session_id"],
+            query=query_data["user_query"],
+            clientId=query_data.get("client_id"),
+            status=query_data["status"],
+            startedAt=started_at,
+            completedAt=completed_at,
+            # durationMs=duration_ms,  # TODO: Uncomment once field is added to model
+            chunks=query_data.get("chunks", []),
+            error=query_data.get("error"),
+        ),
+    )
 
 
 @app.get("/health")
@@ -939,3 +1480,54 @@ async def list_sessions():
             for session_id, session_data in sessions.items()
         ]
     }
+
+
+@app.get("/sessions/{session_id}/files/{filename}")
+async def serve_uploaded_file(session_id: str, filename: str):
+    """
+    Serve an uploaded file via HTTP so the frontend can fetch it.
+
+    This endpoint allows the browser to access files that were uploaded to the session's
+    storage directory. It's necessary because browsers cannot access file:// URLs for
+    security reasons.
+    """
+    if session_id not in sessions:
+        raise HTTPException(status_code=404, detail="Session not found")
+
+    session = sessions[session_id]
+    data_dir = session.get("data_dir", f"{VOLUME_MOUNT_PATH}/{session_id}")
+    file_path = Path(data_dir) / filename
+
+    # Security check: ensure the file is within the session directory
+    try:
+        file_path = file_path.resolve()
+        data_dir_resolved = Path(data_dir).resolve()
+        if not str(file_path).startswith(str(data_dir_resolved)):
+            raise HTTPException(status_code=403, detail="Access denied")
+    except Exception:
+        raise HTTPException(status_code=403, detail="Invalid file path")
+
+    if not file_path.exists():
+        raise HTTPException(status_code=404, detail="File not found")
+
+    if not file_path.is_file():
+        raise HTTPException(status_code=400, detail="Not a file")
+
+    # Determine media type based on file extension
+    media_type = "application/octet-stream"
+    if filename.endswith(".xlsx"):
+        media_type = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+    elif filename.endswith(".xls"):
+        media_type = "application/vnd.ms-excel"
+    elif filename.endswith(".csv"):
+        media_type = "text/csv"
+
+    # Read and return file
+    with open(file_path, "rb") as f:
+        content = f.read()
+
+    return Response(
+        content=content,
+        media_type=media_type,
+        headers={"Content-Disposition": f"inline; filename={filename}"},
+    )
