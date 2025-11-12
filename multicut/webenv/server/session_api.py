@@ -7,6 +7,7 @@ Creates and manages Modal sandbox sessions for SpreadJS environments
 
 import asyncio
 import logging
+import uuid
 from contextlib import asynccontextmanager
 from datetime import datetime
 from typing import Literal, Optional
@@ -180,17 +181,22 @@ async def wait_for_tunnel_ready(
 
 
 class SessionCreateRequest(BaseModel):
-    session_id: str
+    # Optional session_id - if not provided, will be auto-generated (matches spreadjs_env_app behavior)
+    session_id: Optional[str] = None
     spreadsheet_type: SheetEnvType = "spreadjs"
     # the vm id to use for the session (reuse existing VM)
     vm_id: Optional[str] = None
     init_file_url: Optional[str] = None  # Optional - initial file to load
     # the spreadsheet api url
-    api_url: str = "https://pr-sc-2442.shortcut.ai"
+    api_url: str = "https://staging.tryshortcut.ai"
     # the agent server/proxy api url (defaults to localhost /agents in unified sandbox)
     agent_url: str = "http://localhost:8000/agents"
     # Whether to use proxy URLs (True) or direct tunnel URLs (False)
     use_proxy: bool = True
+    # Session recording and authentication (passed to sandbox)
+    record_video: bool = True
+    bypass_token: str = "iloveshortcutai"
+    vercel_bypass_header: Optional[str] = None
     # Infrastructure params (optional, for advanced use)
     port: int = 8000
     timeout: int = 12 * 60 * 60  # 12 hours
@@ -363,6 +369,11 @@ async def create_session(request: SessionCreateRequest):
     For more control, use POST /vms first to create infrastructure only,
     then call the VM's /start_session endpoint directly.
     """
+    # Auto-generate session_id if not provided (matches spreadjs_env_app behavior)
+    if not request.session_id:
+        request.session_id = f"sess_{uuid.uuid4().hex[:12]}"
+        logger.info(f"Auto-generated session_id: {request.session_id}")
+
     if await sessions.contains.aio(request.session_id):
         raise HTTPException(
             status_code=400, detail=f"Session {request.session_id} already exists"
@@ -438,15 +449,24 @@ async def create_session(request: SessionCreateRequest):
         logger.info(
             f"Calling POST /sessions on VM for {request.session_id} (use_proxy={request.use_proxy})..."
         )
+
+        # Build payload matching StartSessionRequest schema in spreadjs_env_app.py
+        sandbox_payload = {
+            "session_id": request.session_id,
+            "init_file_url": request.init_file_url or "",
+            "api_url": request.api_url,
+            "agent_url": agent_url_for_clients,  # Use computed URL
+            "record_video": request.record_video,  # Use value from request
+            "bypass_token": request.bypass_token,  # Pass bypass token
+        }
+
+        # Add optional vercel_bypass_header if provided
+        if request.vercel_bypass_header:
+            sandbox_payload["vercel_bypass_header"] = request.vercel_bypass_header
+
         response = await http_client.post(
             f"{vm_data['tunnel_url']}/sessions",
-            json={
-                "session_id": request.session_id,
-                "init_file_url": request.init_file_url or "",
-                "api_url": request.api_url,
-                "agent_url": agent_url_for_clients,  # Use computed URL
-                "record_video": False,
-            },
+            json=sandbox_payload,
         )
         response.raise_for_status()
 
@@ -472,7 +492,23 @@ async def create_session(request: SessionCreateRequest):
 
         logger.info(f"Session {request.session_id} is now active!")
 
-        return JSONResponse(status_code=201, content=session_data)
+        # Return response with both camelCase (OpenAPI spec) and snake_case (legacy) fields
+        response_data = {
+            # OpenAPI spec compliant camelCase fields
+            "success": True,
+            "sessionId": request.session_id,
+            "status": session_data["status"],
+            # Legacy snake_case fields for backward compatibility
+            "session_id": request.session_id,
+            "vm_id": session_data["vm_id"],
+            "tunnel_url": session_data["tunnel_url"],
+            "agent_url": session_data["agent_url"],
+            "use_proxy": session_data["use_proxy"],
+            "created_at": session_data["created_at"],
+            "is_alive": session_data.get("is_alive", True),
+        }
+
+        return JSONResponse(status_code=201, content=response_data)
 
     except httpx.HTTPStatusError as e:
         # HTTP error from sandbox - propagate status code appropriately

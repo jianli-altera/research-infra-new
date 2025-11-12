@@ -51,7 +51,7 @@ async def create_and_start_sandbox(
     session_id: str,
     spreadsheet_type: SheetEnvType = "spreadjs",
     init_file_url: str = "",
-    api_url: str = "https://staging.shortcut.ai",
+    api_url: str = "https://staging.tryshortcut.ai",
     agent_url: str = "staging-agent.fundamentalresearch.ai",
     port: int = 8000,
     timeout: int = 600,
