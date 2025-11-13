@@ -1,0 +1,361 @@
+"""Direct HTTP client for Excel API headless server (Phase 1)."""
+
+import base64
+import time
+from pathlib import Path
+from typing import Any
+
+import requests
+
+
+class WorkbookClientError(Exception):
+    """Base exception for WorkbookClient errors."""
+
+    pass
+
+
+class QueryTimeoutError(WorkbookClientError):
+    """Raised when a query times out."""
+
+    pass
+
+
+class WorkbookClient:
+    """
+    Direct HTTP client for executing JavaScript code on the headless server.
+
+    This is Phase 1 of the SDK - a simple, direct interface that provides
+    an escape hatch for any operation by allowing raw JavaScript execution.
+
+    Example:
+        >>> # Basic usage
+        >>> client = WorkbookClient("http://localhost:3000/api")
+        >>> result = client.execute('return workbook.getActiveSheet().getName();')
+        >>> print(f"Active sheet: {result}")
+        >>> client.close()
+        >>>
+        >>> # With configuration
+        >>> client = WorkbookClient(
+        ...     "http://localhost:3000/api",
+        ...     spreadsheet_type="spreadjs",
+        ...     api_url="https://staging.tryshortcut.ai",
+        ...     agent_url="https://staging-agent.fundamentalresearch.ai"
+        ... )
+    """
+
+    def __init__(
+        self,
+        base_url: str,
+        session_id: str | None = None,
+        spreadsheet_type: str = "spreadjs",
+        api_url: str | None = None,
+        agent_url: str | None = None,
+    ) -> None:
+        """
+        Initialize the workbook client.
+
+        Args:
+            base_url: Base URL of the headless server (e.g., "http://localhost:3000/api")
+            session_id: Optional session ID to reuse an existing session
+            spreadsheet_type: Type of spreadsheet engine to use.
+                            Options: "spreadjs" (default) or "headless-spreadjs"
+            api_url: Optional API URL for the session (e.g., "https://staging.tryshortcut.ai").
+                    Required when using "spreadjs" type, not needed for "headless-spreadjs"
+            agent_url: Optional agent URL for queries (e.g., "https://staging-agent.fundamentalresearch.ai")
+        """
+        self.base_url = base_url.rstrip("/")
+        self.session_id = session_id
+        self.spreadsheet_type = spreadsheet_type
+        self.api_url = api_url
+        self.agent_url = agent_url
+        self._session = requests.Session()
+
+        # Initialize session if not provided
+        if not self.session_id:
+            self._initialize_session()
+
+    def _initialize_session(self) -> None:
+        """Create a new session on the server."""
+        url = f"{self.base_url}/sessions"
+        try:
+            # Build session creation payload
+            payload: dict[str, Any] = {
+                "spreadsheet_type": self.spreadsheet_type,
+            }
+
+            # Add optional URLs if provided
+            if self.api_url:
+                payload["api_url"] = self.api_url
+            if self.agent_url:
+                payload["agent_url"] = self.agent_url
+
+            response = self._session.post(url, json=payload, timeout=120)
+            response.raise_for_status()
+            data = response.json()
+            self.session_id = data.get("sessionId")
+            if not self.session_id:
+                raise WorkbookClientError("Server did not return a session ID")
+        except requests.RequestException as e:
+            raise WorkbookClientError(f"Failed to initialize session: {e}") from e
+
+    def upload_file(self, file_path: str) -> dict[str, Any]:
+        """
+        Upload a file to the current session.
+
+        Args:
+            file_path: Path to the file to upload
+
+        Returns:
+            Response data from the upload endpoint
+
+        Raises:
+            WorkbookClientError: If the upload fails
+        """
+        if not self.session_id:
+            raise WorkbookClientError("No active session")
+
+        path = Path(file_path)
+        if not path.exists():
+            raise WorkbookClientError(f"File not found: {file_path}")
+
+        # Read and encode file content
+        with open(path, "rb") as f:
+            file_content = f.read()
+        base64_content = base64.b64encode(file_content).decode("utf-8")
+
+        url = f"{self.base_url}/sessions/{self.session_id}/upload"
+        payload = {"filename": path.name, "base64": base64_content}
+
+        try:
+            # Explicitly set Content-Type to application/json for base64 upload
+            # TODO: Consider adding multipart/form-data support in the future (see docs/TODO_MULTIPART_UPLOAD.md)
+            response = self._session.post(
+                url, json=payload, headers={"Content-Type": "application/json"}, timeout=60
+            )
+            response.raise_for_status()
+            data = response.json()
+
+            if not data.get("success"):
+                raise WorkbookClientError(f"Upload failed: {data}")
+
+            return data
+        except requests.RequestException as e:
+            raise WorkbookClientError(f"Upload request failed: {e}") from e
+
+    def download_file(self, dest_path: str) -> str:
+        """
+        Download the current session's file.
+
+        Args:
+            dest_path: Path where the file should be saved
+
+        Returns:
+            The path to the downloaded file
+
+        Raises:
+            WorkbookClientError: If the download fails
+        """
+        if not self.session_id:
+            raise WorkbookClientError("No active session")
+
+        url = f"{self.base_url}/sessions/{self.session_id}/download"
+
+        try:
+            response = self._session.get(url, timeout=60, stream=True)
+            response.raise_for_status()
+
+            with open(dest_path, "wb") as f:
+                for chunk in response.iter_content(chunk_size=8192):
+                    f.write(chunk)
+
+            return dest_path
+        except requests.RequestException as e:
+            raise WorkbookClientError(f"Download request failed: {e}") from e
+
+    def run_query(
+        self, query: str, agent_url: str | None = None, timeout: int = 30
+    ) -> dict[str, Any]:
+        """
+        Run a query on the current session.
+
+        Args:
+            query: The query text to execute
+            agent_url: Optional custom agent URL
+            timeout: Request timeout in seconds
+
+        Returns:
+            Response data containing queryId and success status
+
+        Raises:
+            WorkbookClientError: If the query fails to start
+        """
+        if not self.session_id:
+            raise WorkbookClientError("No active session")
+
+        url = f"{self.base_url}/sessions/{self.session_id}/run_agent_query"
+        payload: dict[str, Any] = {"query": query}
+        if agent_url:
+            payload["agent_url"] = agent_url
+
+        try:
+            response = self._session.post(url, json=payload, timeout=timeout)
+            response.raise_for_status()
+            data = response.json()
+
+            if not data.get("success") or not data.get("queryId"):
+                raise WorkbookClientError(f"Failed to start query: {data}")
+
+            return data
+        except requests.RequestException as e:
+            raise WorkbookClientError(f"Query request failed: {e}") from e
+
+    def get_query_status(self, query_id: str, timeout: int = 30) -> dict[str, Any]:
+        """
+        Get the status of a running query.
+
+        Args:
+            query_id: The query ID to check
+            timeout: Request timeout in seconds
+
+        Returns:
+            Query status data
+
+        Raises:
+            WorkbookClientError: If the status check fails
+        """
+        if not self.session_id:
+            raise WorkbookClientError("No active session")
+
+        url = f"{self.base_url}/sessions/{self.session_id}/agent_queries/{query_id}"
+
+        try:
+            response = self._session.get(url, timeout=timeout)
+            response.raise_for_status()
+            data = response.json()
+
+            if not data.get("query"):
+                raise WorkbookClientError(f"Invalid query status response: {data}")
+
+            return data["query"]
+        except requests.RequestException as e:
+            raise WorkbookClientError(f"Status check failed: {e}") from e
+
+    def wait_for_query_completion(
+        self,
+        query_id: str,
+        max_wait_seconds: int = 300,
+        poll_interval: float = 5.0,
+        verbose: bool = False,
+    ) -> dict[str, Any]:
+        """
+        Wait for a query to complete by polling its status.
+
+        Args:
+            query_id: The query ID to wait for
+            max_wait_seconds: Maximum time to wait in seconds
+            poll_interval: Time between status checks in seconds
+            verbose: Whether to print status updates
+
+        Returns:
+            Final query data including duration
+
+        Raises:
+            WorkbookClientError: If the query fails
+            QueryTimeoutError: If the query times out
+        """
+        start_time = time.time()
+
+        while True:
+            query_data = self.get_query_status(query_id)
+            status = query_data.get("status")
+            elapsed = time.time() - start_time
+
+            if verbose:
+                print(f"   Status: {status} ({elapsed:.0f}s)")
+
+            if status == "completed":
+                query_data["durationMs"] = int(elapsed * 1000)
+                return query_data
+
+            if status == "error":
+                error = query_data.get("error", "Unknown error")
+                raise WorkbookClientError(f"Query failed: {error}")
+
+            if elapsed > max_wait_seconds:
+                raise QueryTimeoutError(f"Query timed out after {max_wait_seconds}s")
+
+            time.sleep(poll_interval)
+
+    def execute(self, code: str, timeout: int = 30) -> Any:
+        """
+        Execute JavaScript code on the headless server.
+
+        The code is executed in a context where 'workbook' is available,
+        which is the main GrapeCity SpreadJS Workbook object.
+
+        Args:
+            code: JavaScript code to execute. Should return a value.
+            timeout: Request timeout in seconds
+
+        Returns:
+            The result of the JavaScript execution (JSON-serializable types)
+
+        Raises:
+            WorkbookClientError: If the execution fails
+
+        Example:
+            >>> result = client.execute('return workbook.getActiveSheet().getCell("A1").value();')
+            >>> client.execute('workbook.getActiveSheet().getCell("A1").value(42);')
+        """
+        if not self.session_id:
+            raise WorkbookClientError("No active session")
+
+        url = f"{self.base_url}/sessions/{self.session_id}/execute_code"
+        payload = {"code": code}
+
+        try:
+            response = self._session.post(url, json=payload, timeout=timeout)
+            response.raise_for_status()
+            data = response.json()
+
+            if data.get("success"):
+                return data.get("result")
+            else:
+                error = data.get("error", "Unknown error")
+                raise WorkbookClientError(f"Execution failed: {error}")
+
+        except requests.RequestException as e:
+            raise WorkbookClientError(f"Request failed: {e}") from e
+
+    def close(self) -> None:
+        """
+        Close the session and clean up resources.
+
+        This terminates the session on the server and closes the HTTP session.
+        """
+        if self.session_id:
+            url = f"{self.base_url}/sessions/{self.session_id}"
+            try:
+                self._session.delete(url, timeout=10)
+            except requests.RequestException:
+                # Best effort cleanup
+                pass
+            finally:
+                self.session_id = None
+
+        self._session.close()
+
+    def __enter__(self) -> "WorkbookClient":
+        """Context manager entry."""
+        return self
+
+    def __exit__(self, exc_type: Any, exc_val: Any, exc_tb: Any) -> None:
+        """Context manager exit - ensures cleanup."""
+        self.close()
+
+    def __del__(self) -> None:
+        """Destructor - cleanup if not already done."""
+        try:
+            self.close()
+        except Exception:
+            pass
