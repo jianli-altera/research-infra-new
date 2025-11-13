@@ -14,8 +14,14 @@ headless_app = modal.App.lookup("headless-spreadjs-server", create_if_missing=Tr
 
 # Volume for sharing session data and videos
 webenv_volume = modal.Volume.from_name("spreadjs_webenv_volume", create_if_missing=True)
-vercel_secret = modal.Secret.from_name("vercel-secrets", environment_name="main", required_keys=["VERCEL_BYPASS_HEADER"])
-better_auth_secret = modal.Secret.from_name("better-auth-secrets", environment_name="main", required_keys=["BETTER_AUTH_EMAIL", "BETTER_AUTH_PASSWORD"])
+vercel_secret = modal.Secret.from_name(
+    "vercel-secrets", environment_name="main", required_keys=["VERCEL_BYPASS_HEADER"]
+)
+better_auth_secret = modal.Secret.from_name(
+    "better-auth-secrets",
+    environment_name="main",
+    required_keys=["BETTER_AUTH_EMAIL", "BETTER_AUTH_PASSWORD", "BETTER_AUTH_TOKEN"],
+)
 
 
 def build_sandbox_image(
@@ -67,5 +73,5 @@ def build_headless_image() -> modal.Image:
     making it lighter weight than the full browser-based sandbox.
     """
     return modal.Image.from_registry(
-        "ghcr.io/lyfegame/shortcut/headless-server:latest",
+        "ghcr.io/lyfegame/shortcut/headless-server:0.5.3",
     )

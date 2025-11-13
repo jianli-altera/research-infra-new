@@ -12,7 +12,7 @@ uv pip install git+https://github.com/lyfegame/research-infra.git@main#subdirect
 playwright install chromium
 
 # 3. if running locally, you need to set a mnt path so all files for each session will stored there
-export VOLUME_MOUNT_PATH=/tmp
+export VOLUME_MOUNT_PATH=/tmp/data
 # you can also do `export VOLUME_MOUNT_PATH=$(pwd)/data
 
 # 4. Run the server

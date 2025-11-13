@@ -160,7 +160,7 @@ class SpreadsheetSandbox:
 The sandbox uses the following environment variables from `constants.py`:
 - `BETTER_AUTH_TOKEN` - Session token for better-auth authentication
 - `VERCEL_BYPASS_HEADER` - Header value for bypassing Vercel protection
-- `VOLUME_MOUNT_PATH` - Volume mount path (default: `/data`)
+- `VOLUME_MOUNT_PATH` - Volume mount path (default: `/tmp/data`)
 
 **window.shortcutAutomation API**:
 
@@ -523,7 +523,7 @@ await agent_client.post_custom_event(
 **Sandbox** (loaded via `constants.py`):
 - `BETTER_AUTH_TOKEN` - Session token for better-auth authentication (required)
 - `VERCEL_BYPASS_HEADER` - Header value for bypassing Vercel protection (required)
-- `VOLUME_MOUNT_PATH` - Volume mount path (default: `/data`)
+- `VOLUME_MOUNT_PATH` - Volume mount path (default: `/tmp/data`)
 - `PLAYWRIGHT_BROWSERS_PATH=/ms-playwright` - Playwright browsers location
 - `PYTHONUNBUFFERED=1` - Python unbuffered output
 

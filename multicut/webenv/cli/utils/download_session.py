@@ -12,7 +12,7 @@ from pathlib import Path
 import modal
 
 # Volume mount path (kept independent for CLI utility)
-VOLUME_MOUNT_PATH = "/data"
+VOLUME_MOUNT_PATH = "/tmp/data"
 
 # Modal app and volume configuration
 app = modal.App("download-session")
