@@ -14,7 +14,7 @@ Best for Python applications. High-level API with automatic session management.
 pip install -e /path/to/fundamental-ocean/shortcut_sdk
 
 # Or install from GitHub
-pip install git+https://github.com/yourusername/fundamental-ocean.git#subdirectory=shortcut_sdk
+pip install git+https://github.com/lyfegame/research-infra.git#subdirectory=shortcut_sdk
 
 # Run examples
 python python/basic_usage.py
