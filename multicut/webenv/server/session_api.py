@@ -25,6 +25,7 @@ from multicut.webenv.server.models import (
     AgentQueryRequest,
     AgentQueryResponse,
     AgentQueryStatusResponse,
+    ExecuteCodeRequest,
     FileUploadBase64Request,
     FileUploadResponse,
     SheetEnvType,
@@ -1096,6 +1097,68 @@ async def get_agent_query_status(session_id: str, query_id: str):
         logger.error(f"Failed to get query status: {e}")
         raise HTTPException(
             status_code=502, detail=f"Failed to get query status: {str(e)}"
+        )
+
+
+@session_router.post("/{session_id}/execute_code")
+async def execute_code(session_id: str, request: ExecuteCodeRequest):
+    """
+    Execute code directly in the workbook context (proxy to sandbox).
+
+    This endpoint requires the session to be using a frontend version that supports
+    window.shortcutAutomation.executeCode(). For older frontend versions, use the
+    agent proxy API (/agents/{session_id}/events) instead.
+
+    Request body:
+    - code: The code to execute
+
+    Returns:
+    - 200: Code executed successfully (returns success, result, content, artifact)
+    - 400: Code execution failed or automation API not available
+    - 404: Session not found
+    - 503: Tunnel URL not available
+    """
+    if not await sessions.contains.aio(session_id):
+        raise HTTPException(status_code=404, detail=f"Session {session_id} not found")
+
+    session_data = await sessions.get.aio(session_id)
+    tunnel_url = session_data.get("tunnel_url")
+
+    if not tunnel_url:
+        raise HTTPException(
+            status_code=503, detail="Tunnel URL not available for session"
+        )
+
+    execute_code_url = f"{tunnel_url}/sessions/{session_id}/execute_code"
+
+    try:
+        logger.info(f"Forwarding execute_code request to sandbox: {execute_code_url}")
+
+        response = await http_client.post(
+            execute_code_url,
+            json=request.model_dump(),
+            timeout=900.0,  # 15 minutes
+        )
+        response.raise_for_status()
+
+        return response.json()
+
+    except httpx.TimeoutException as e:
+        logger.error(f"Execute code request timed out: {e}")
+        raise HTTPException(
+            status_code=504,
+            detail=f"Request timed out while executing code: {str(e)}",
+        )
+    except httpx.HTTPStatusError as e:
+        logger.error(f"HTTP error forwarding execute_code: {e}")
+        raise HTTPException(
+            status_code=e.response.status_code,
+            detail=f"Sandbox error: {e.response.text}",
+        )
+    except httpx.HTTPError as e:
+        logger.error(f"Failed to forward execute_code: {e}")
+        raise HTTPException(
+            status_code=502, detail=f"Failed to forward execute_code: {str(e)}"
         )
 
 
