@@ -265,7 +265,7 @@ def fetch_traces_for_benchmark(
         return [], {}, []
 
     # Stage 2: Parallel fetch all runs for each trace
-    trace_ids = list(trace_ids)[:10]
+    trace_ids = list(trace_ids)
     traces = fetch_traces_parallel(client, trace_ids, project_name, max_workers)
 
     # Flatten all runs
