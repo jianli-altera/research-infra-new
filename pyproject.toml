@@ -18,7 +18,6 @@ members = [
     "sft",
     "rl_env",
     "rl_env/envs/sheet_env",
-    "rl_data",
     "eval",
     "tools",
     "longcut_proxy",
