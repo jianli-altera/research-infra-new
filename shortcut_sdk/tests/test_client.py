@@ -1,6 +1,5 @@
 """Tests for WorkbookClient (Phase 1 Direct HTTP Client)."""
 
-import json
 from unittest.mock import Mock, patch
 
 import pytest
@@ -158,3 +157,82 @@ class TestWorkbookClient:
         client = WorkbookClient("http://localhost:3000/")
 
         assert client.base_url == "http://localhost:3000"
+
+    def test_get_query_data_success(self, mock_session):
+        """Test successful query data retrieval."""
+        mock_instance = Mock()
+        mock_session.return_value = mock_instance
+
+        # Mock session creation
+        session_response = Mock()
+        session_response.json.return_value = {"sessionId": "test-session"}
+        session_response.raise_for_status = Mock()
+        mock_instance.post.return_value = session_response
+
+        # Mock query data response
+        query_data_response = Mock()
+        query_data_response.json.return_value = {
+            "success": True,
+            "query_id": "query-123",
+            "session_id": "test-session",
+            "share_link": "https://tryshortcut.ai/share/abc123",
+            "share_id": "abc123",
+            "conversation": {
+                "id": "conv-1",
+                "name": "Test Conversation",
+                "messages": [{"role": "user", "content": "test"}],
+                "createdAt": 1234567890.0,
+                "lastUpdatedAt": 1234567890.0,
+            },
+            "console_errors": [],
+        }
+        query_data_response.raise_for_status = Mock()
+        mock_instance.get.return_value = query_data_response
+
+        client = WorkbookClient("http://localhost:3000")
+        result = client.get_query_data("query-123")
+
+        assert result["success"] is True
+        assert result["share_link"] == "https://tryshortcut.ai/share/abc123"
+        assert result["share_id"] == "abc123"
+        assert result["conversation"]["id"] == "conv-1"
+        mock_instance.get.assert_called_once_with(
+            "http://localhost:3000/sessions/test-session/agent_queries/query-123/data",
+            timeout=30,
+        )
+
+    def test_get_query_data_failure(self, mock_session):
+        """Test query data retrieval failure."""
+        mock_instance = Mock()
+        mock_session.return_value = mock_instance
+
+        # Mock session creation
+        session_response = Mock()
+        session_response.json.return_value = {"sessionId": "test-session"}
+        session_response.raise_for_status = Mock()
+        mock_instance.post.return_value = session_response
+
+        # Mock query data error
+        query_data_response = Mock()
+        query_data_response.json.return_value = {
+            "success": False,
+            "error": "Query not completed yet",
+        }
+        query_data_response.raise_for_status = Mock()
+        mock_instance.get.return_value = query_data_response
+
+        client = WorkbookClient("http://localhost:3000")
+
+        with pytest.raises(WorkbookClientError, match="Query not completed yet"):
+            client.get_query_data("query-123")
+
+    def test_get_query_data_without_session(self, mock_session):
+        """Test that get_query_data raises error when there's no session."""
+        mock_instance = Mock()
+        mock_session.return_value = mock_instance
+
+        client = WorkbookClient("http://localhost:3000", session_id="test")
+        client.session_id = None
+
+        with pytest.raises(WorkbookClientError, match="No active session"):
+            client.get_query_data("query-123")

@@ -286,6 +286,51 @@ class WorkbookClient:
 
             time.sleep(poll_interval)
 
+    def get_query_data(self, query_id: str, timeout: int = 30) -> dict[str, Any]:
+        """
+        Get share link and conversation data for a completed query.
+
+        This retrieves both the share link and full conversation history
+        for a completed query. The query must be in 'completed' status.
+
+        Args:
+            query_id: The query ID to get data for
+            timeout: Request timeout in seconds
+
+        Returns:
+            Query data containing:
+            - share_link: Public URL for sharing the workbook
+            - share_id: Unique identifier for the share link
+            - conversation: Full message history with metadata
+            - console_errors: Errors captured during query execution
+
+        Raises:
+            WorkbookClientError: If the data retrieval fails or query not completed
+
+        Example:
+            >>> query_res = client.run_query("Calculate sum")
+            >>> client.wait_for_query_completion(query_res["queryId"])
+            >>> data = client.get_query_data(query_res["queryId"])
+            >>> print(f"Share link: {data['share_link']}")
+        """
+        if not self.session_id:
+            raise WorkbookClientError("No active session")
+
+        url = f"{self.base_url}/sessions/{self.session_id}/agent_queries/{query_id}/data"
+
+        try:
+            response = self._session.get(url, timeout=timeout)
+            response.raise_for_status()
+            data = response.json()
+
+            if not data.get("success"):
+                error = data.get("error", "Unknown error")
+                raise WorkbookClientError(f"Failed to get query data: {error}")
+
+            return data
+        except requests.RequestException as e:
+            raise WorkbookClientError(f"Query data request failed: {e}") from e
+
     def execute(self, code: str, timeout: int = 30) -> Any:
         """
         Execute JavaScript code on the headless server.

@@ -45,9 +45,11 @@ from multicut.webenv.server.models import (
     AgentQueryRequest,
     AgentQueryResponse,
     AgentQueryStatusResponse,
+    ConversationDetail,
     ExecuteCodeRequest,
     FileUploadBase64Request,
     FileUploadResponse,
+    QueryDataResponse,
     QueryDetail,
     UserInputRequest,
     WriteMetadataRequest,
@@ -1436,6 +1438,181 @@ async def get_agent_query_status(session_id: str, query_id: str):
             error=query_data.get("error"),
         ),
     )
+
+
+@app.get(
+    "/sessions/{session_id}/agent_queries/{query_id}/data",
+    response_model=QueryDataResponse,
+)
+async def get_agent_query_data(session_id: str, query_id: str):
+    """
+    Get share link and conversation data for a completed query.
+
+    Calls window.shortcutAutomation.generateShareLink() and
+    window.shortcutAutomation.getConversationData() to retrieve:
+    - Public share link for the workbook state after query
+    - Full conversation/message history
+    - Any console errors captured during execution
+
+    Returns:
+    - 200: Success with share link and conversation data
+    - 404: Query not found or doesn't belong to this session
+    - 503: Automation API not available in this session
+
+    Raises:
+    - HTTPException: 404 if query not found
+                    503 if automation API unavailable, 500 on other errors
+    """
+    # Validate query exists
+    if query_id not in agent_queries:
+        return Response(
+            content=QueryDataResponse(
+                success=False,
+                query_id=query_id,
+                session_id=session_id,
+                error="Query not found",
+            ).model_dump_json(),
+            status_code=404,
+            media_type="application/json",
+        )
+
+    query_data = agent_queries[query_id]
+
+    # Verify the query belongs to this session (security check)
+    if query_data["session_id"] != session_id:
+        return Response(
+            content=QueryDataResponse(
+                success=False,
+                query_id=query_id,
+                session_id=session_id,
+                error="Query not found",
+            ).model_dump_json(),
+            status_code=404,
+            media_type="application/json",
+        )
+
+    # Check session still exists
+    if session_id not in sessions:
+        return Response(
+            content=QueryDataResponse(
+                success=False,
+                query_id=query_id,
+                session_id=session_id,
+                error="Session no longer exists",
+            ).model_dump_json(),
+            status_code=404,
+            media_type="application/json",
+        )
+
+    session = sessions[session_id]
+
+    # Check for automation API support
+    has_automation = session.get("has_automation_api", False)
+    if not has_automation:
+        return Response(
+            content=QueryDataResponse(
+                success=False,
+                query_id=query_id,
+                session_id=session_id,
+                error=(
+                    "Automation API not available. This session was created with an older frontend version "
+                    "that does not support window.shortcutAutomation API."
+                ),
+            ).model_dump_json(),
+            status_code=503,
+            media_type="application/json",
+        )
+
+    page: Page = session["page"]
+
+    try:
+        logging.info(f"Fetching query data for {session_id} (query_id: {query_id})...")
+
+        # Call both automation API methods in parallel
+        result = await page.evaluate(
+            """
+            async () => {
+                try {
+                    const [shareResult, convResult] = await Promise.all([
+                        window.shortcutAutomation.generateShareLink(),
+                        window.shortcutAutomation.getConversationData()
+                    ]);
+                    return {
+                        success: true,
+                        shareResult,
+                        convResult
+                    };
+                } catch (error) {
+                    return {
+                        success: false,
+                        error: error.message || String(error)
+                    };
+                }
+            }
+            """
+        )
+
+        if not result.get("success"):
+            error_msg = result.get("error", "Unknown error fetching query data")
+            logging.error(f"Error fetching query data for {query_id}: {error_msg}")
+            return Response(
+                content=QueryDataResponse(
+                    success=False,
+                    query_id=query_id,
+                    session_id=session_id,
+                    error=error_msg,
+                ).model_dump_json(),
+                status_code=500,
+                media_type="application/json",
+            )
+
+        # Extract share link data
+        share_result = result.get("shareResult", {})
+        share_link = share_result.get("shareLink")
+        share_id = share_result.get("shareId")
+
+        # Extract conversation data
+        conv_result = result.get("convResult", {})
+        conversation_data = conv_result.get("conversation")
+        console_errors = conv_result.get("consoleErrors", [])
+
+        # Build conversation detail if available
+        conversation = None
+        if conversation_data:
+            conversation = ConversationDetail(
+                id=conversation_data.get("id", ""),
+                name=conversation_data.get("name", ""),
+                messages=conversation_data.get("messages", []),
+                createdAt=conversation_data.get("createdAt", 0),
+                lastUpdatedAt=conversation_data.get("lastUpdatedAt", 0),
+            )
+
+        logging.info(
+            f"✓ Query data retrieved successfully for {query_id} (share_id: {share_id}, messages: {len(conversation.messages) if conversation else 0})"
+        )
+
+        return QueryDataResponse(
+            success=True,
+            query_id=query_id,
+            session_id=session_id,
+            share_link=share_link,
+            share_id=share_id,
+            conversation=conversation,
+            console_errors=console_errors,
+        )
+
+    except Exception as e:
+        logging.error(f"Error fetching query data for {query_id}: {e}")
+        return Response(
+            content=QueryDataResponse(
+                success=False,
+                query_id=query_id,
+                session_id=session_id,
+                error=str(e),
+            ).model_dump_json(),
+            status_code=500,
+            media_type="application/json",
+        )
 
 
 @app.get("/health")

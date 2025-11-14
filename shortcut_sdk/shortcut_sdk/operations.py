@@ -13,6 +13,7 @@ def run_agent_query(
     timeout: int = 300,
     verbose: bool = False,
     output_file: str | None = None,
+    include_share_data: bool = False,
 ) -> dict[str, Any]:
     """
     Run an agent query and wait for completion.
@@ -27,9 +28,14 @@ def run_agent_query(
         timeout: Maximum time to wait for completion in seconds
         verbose: Whether to print status updates
         output_file: Optional path to save result. If provided, downloads the result.
+        include_share_data: Whether to fetch share link and conversation data
 
     Returns:
-        Query result dict with queryId, status, and durationMs
+        Query result dict with queryId, status, durationMs, and optionally:
+        - share_link: Public URL for sharing (if include_share_data=True)
+        - share_id: Unique share identifier (if include_share_data=True)
+        - conversation: Full message history (if include_share_data=True)
+        - console_errors: Errors during execution (if include_share_data=True)
 
     Raises:
         WorkbookClientError: If query fails
@@ -40,8 +46,13 @@ def run_agent_query(
         ...     client.upload_file("data.xlsx")
         ...     # Without download
         ...     result = run_agent_query(client, "Calculate sum")
-        ...     # With download
-        ...     result = run_agent_query(client, "Calculate sum", output_file="result.xlsx")
+        ...     # With download and share data
+        ...     result = run_agent_query(
+        ...         client, "Calculate sum",
+        ...         output_file="result.xlsx",
+        ...         include_share_data=True
+        ...     )
+        ...     print(f"Share link: {result['share_link']}")
     """
     # Start query
     query_res = client.run_query(query, agent_url=agent_url)
@@ -55,17 +66,30 @@ def run_agent_query(
         query_id, max_wait_seconds=timeout, verbose=verbose
     )
 
+    # Build base response
+    response: dict[str, Any] = {
+        "queryId": query_id,
+        "status": result.get("status"),
+        "durationMs": result.get("durationMs"),
+    }
+
+    # Get share data if requested
+    if include_share_data:
+        if verbose:
+            print("Fetching share link and conversation data...")
+        query_data = client.get_query_data(query_id)
+        response["share_link"] = query_data.get("share_link")
+        response["share_id"] = query_data.get("share_id")
+        response["conversation"] = query_data.get("conversation")
+        response["console_errors"] = query_data.get("console_errors")
+
     # Download if output_file is provided
     if output_file:
         if verbose:
             print(f"Downloading result to: {output_file}")
         client.download_file(output_file)
 
-    return {
-        "queryId": query_id,
-        "status": result.get("status"),
-        "durationMs": result.get("durationMs"),
-    }
+    return response
 
 
 def run_agent_with_file(

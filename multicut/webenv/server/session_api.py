@@ -28,6 +28,7 @@ from multicut.webenv.server.models import (
     ExecuteCodeRequest,
     FileUploadBase64Request,
     FileUploadResponse,
+    QueryDataResponse,
     SheetEnvType,
     UserInputRequest,
     WriteMetadataRequest,
@@ -1097,6 +1098,92 @@ async def get_agent_query_status(session_id: str, query_id: str):
         logger.error(f"Failed to get query status: {e}")
         raise HTTPException(
             status_code=502, detail=f"Failed to get query status: {str(e)}"
+        )
+
+
+@session_router.get("/{session_id}/agent_queries/{query_id}/data", response_model=QueryDataResponse)
+async def get_agent_query_data(session_id: str, query_id: str):
+    """
+    Get share link and conversation data for a query (proxy to sandbox).
+
+    This endpoint retrieves both the share link and full conversation history
+    for a completed query by forwarding the request to the sandbox.
+
+    The sandbox calls:
+    - window.shortcutAutomation.generateShareLink() - to create a public share URL
+    - window.shortcutAutomation.getConversationData() - to get message history
+
+    Returns:
+    - 200: Success with share link and conversation data
+    - 400: Query not completed yet (must be in 'completed' status)
+    - 404: Session or query not found
+    - 503: Automation API not available or tunnel unavailable
+    - 502: Failed to communicate with sandbox
+
+    Response includes:
+    - share_link: Public URL for sharing the workbook
+    - share_id: Unique identifier for the share link
+    - conversation: Full message history with metadata
+    - console_errors: Errors captured during query execution
+    """
+    if not await sessions.contains.aio(session_id):
+        raise HTTPException(status_code=404, detail=f"Session {session_id} not found")
+
+    session_data = await sessions.get.aio(session_id)
+    tunnel_url = session_data.get("tunnel_url")
+
+    if not tunnel_url:
+        raise HTTPException(
+            status_code=503, detail="Tunnel URL not available for session"
+        )
+
+    # Proxy to sandbox
+    try:
+        logger.info(
+            f"Forwarding query data request to sandbox for session {session_id}, query {query_id}"
+        )
+
+        response = await http_client.get(
+            f"{tunnel_url}/sessions/{session_id}/agent_queries/{query_id}/data",
+            timeout=30.0,  # Share link generation can be slow
+        )
+
+        # Handle non-200 status codes explicitly
+        if response.status_code == 404:
+            return JSONResponse(
+                status_code=404,
+                content=response.json()
+            )
+        elif response.status_code == 400:
+            return JSONResponse(
+                status_code=400,
+                content=response.json()
+            )
+        elif response.status_code == 503:
+            return JSONResponse(
+                status_code=503,
+                content=response.json()
+            )
+
+        response.raise_for_status()
+        return response.json()
+
+    except httpx.TimeoutException as e:
+        logger.error(f"Query data request timed out: {e}")
+        raise HTTPException(
+            status_code=504,
+            detail=f"Request timed out while fetching query data: {str(e)}",
+        )
+    except httpx.HTTPStatusError as e:
+        logger.error(f"HTTP error fetching query data: {e}")
+        raise HTTPException(
+            status_code=e.response.status_code,
+            detail=f"Sandbox error: {e.response.text}",
+        )
+    except httpx.HTTPError as e:
+        logger.error(f"Failed to get query data: {e}")
+        raise HTTPException(
+            status_code=502, detail=f"Failed to get query data: {str(e)}"
         )
 
 

@@ -1,0 +1,4 @@
+# Do NOT ignore any files in /assets
+!/assets/**
+
+

@@ -5,7 +5,7 @@ These models are used by both session_api.py (session management API)
 and spreadjs_env_app.py (sandbox environment app).
 """
 
-from typing import Literal, Optional
+from typing import Any, Literal, Optional
 
 from pydantic import BaseModel
 
@@ -101,3 +101,26 @@ class AgentQueryStatusResponse(BaseModel):
 
     success: bool
     query: QueryDetail
+
+
+class ConversationDetail(BaseModel):
+    """Conversation data structure from automation API."""
+
+    id: str
+    name: str
+    messages: list[Any]  # Message objects from conversation store
+    createdAt: float
+    lastUpdatedAt: float
+
+
+class QueryDataResponse(BaseModel):
+    """Response model for query data endpoint (share link + conversation)."""
+
+    success: bool
+    query_id: str
+    session_id: str
+    share_link: Optional[str] = None
+    share_id: Optional[str] = None
+    conversation: Optional[ConversationDetail] = None
+    console_errors: Optional[list[str]] = None
+    error: Optional[str] = None
