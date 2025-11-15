@@ -173,7 +173,11 @@ class WorkbookClient:
             raise WorkbookClientError(f"Download request failed: {e}") from e
 
     def run_query(
-        self, query: str, agent_url: str | None = None, timeout: int = 30
+        self,
+        query: str,
+        agent_url: str | None = None,
+        timeout_sec: int = 600,
+        http_timeout: int = 30,
     ) -> dict[str, Any]:
         """
         Run a query on the current session.
@@ -181,7 +185,8 @@ class WorkbookClient:
         Args:
             query: The query text to execute
             agent_url: Optional custom agent URL
-            timeout: Request timeout in seconds
+            timeout_sec: Maximum time for query execution on server in seconds (default 600s = 10 minutes)
+            http_timeout: HTTP request timeout in seconds for the POST request itself (default 30s)
 
         Returns:
             Response data containing queryId and success status
@@ -193,12 +198,13 @@ class WorkbookClient:
             raise WorkbookClientError("No active session")
 
         url = f"{self.base_url}/sessions/{self.session_id}/run_agent_query"
-        payload: dict[str, Any] = {"query": query}
+        # Convert timeout_sec to milliseconds for the server API
+        payload: dict[str, Any] = {"query": query, "timeout_ms": timeout_sec * 1000}
         if agent_url:
             payload["agent_url"] = agent_url
 
         try:
-            response = self._session.post(url, json=payload, timeout=timeout)
+            response = self._session.post(url, json=payload, timeout=http_timeout)
             response.raise_for_status()
             data = response.json()
 
@@ -243,7 +249,7 @@ class WorkbookClient:
     def wait_for_query_completion(
         self,
         query_id: str,
-        max_wait_seconds: int = 300,
+        max_wait_seconds: int | None = None,
         poll_interval: float = 5.0,
         verbose: bool = False,
     ) -> dict[str, Any]:
@@ -252,7 +258,7 @@ class WorkbookClient:
 
         Args:
             query_id: The query ID to wait for
-            max_wait_seconds: Maximum time to wait in seconds
+            max_wait_seconds: Maximum time to wait in seconds (default None = wait indefinitely)
             poll_interval: Time between status checks in seconds
             verbose: Whether to print status updates
 
@@ -281,7 +287,7 @@ class WorkbookClient:
                 error = query_data.get("error", "Unknown error")
                 raise WorkbookClientError(f"Query failed: {error}")
 
-            if elapsed > max_wait_seconds:
+            if max_wait_seconds is not None and elapsed > max_wait_seconds:
                 raise QueryTimeoutError(f"Query timed out after {max_wait_seconds}s")
 
             time.sleep(poll_interval)

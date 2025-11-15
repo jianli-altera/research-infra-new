@@ -10,7 +10,7 @@ def run_agent_query(
     client: WorkbookClient,
     query: str,
     agent_url: str | None = None,
-    timeout: int = 300,
+    timeout: int = 600,
     verbose: bool = False,
     output_file: str | None = None,
     include_share_data: bool = False,
@@ -25,7 +25,7 @@ def run_agent_query(
         client: WorkbookClient with an active session
         query: Query text to execute
         agent_url: Optional custom agent URL
-        timeout: Maximum time to wait for completion in seconds
+        timeout: Maximum time to wait for completion in seconds (default 600s = 10 minutes)
         verbose: Whether to print status updates
         output_file: Optional path to save result. If provided, downloads the result.
         include_share_data: Whether to fetch share link and conversation data
@@ -54,16 +54,16 @@ def run_agent_query(
         ...     )
         ...     print(f"Share link: {result['share_link']}")
     """
-    # Start query
-    query_res = client.run_query(query, agent_url=agent_url)
+    # Start query with server-side timeout (in seconds)
+    query_res = client.run_query(query, agent_url=agent_url, timeout_sec=timeout)
     query_id = query_res["queryId"]
 
     if verbose:
         print(f"Query started: {query_id}")
 
-    # Wait for completion
+    # Wait for completion with client-side timeout (add 30s buffer for network overhead)
     result = client.wait_for_query_completion(
-        query_id, max_wait_seconds=timeout, verbose=verbose
+        query_id, max_wait_seconds=timeout + 30, verbose=verbose
     )
 
     # Build base response
@@ -97,7 +97,7 @@ def run_agent_with_file(
     input_file: str,
     query: str,
     output_file: str | None = None,
-    timeout: int = 300,
+    timeout: int = 600,
     verbose: bool = False,
 ) -> dict[str, Any]:
     """
