@@ -73,5 +73,5 @@ def build_headless_image() -> modal.Image:
     making it lighter weight than the full browser-based sandbox.
     """
     return modal.Image.from_registry(
-        "ghcr.io/lyfegame/shortcut/headless-server:0.5.3",
+        "ghcr.io/lyfegame/shortcut/headless-server:0.5.4",
     )
