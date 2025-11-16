@@ -121,14 +121,36 @@ class WorkbookClient:
         # Read and encode file content
         with open(path, "rb") as f:
             file_content = f.read()
+
+        return self.upload_file_bytes(file_content, path.name)
+
+    def upload_file_bytes(self, file_content: bytes, filename: str) -> dict[str, Any]:
+        """
+        Upload file content bytes to the current session.
+
+        Args:
+            file_content: The file content as bytes
+            filename: The filename to use for the upload
+
+        Returns:
+            Response data from the upload endpoint
+
+        Raises:
+            WorkbookClientError: If the upload fails
+        """
+        if not self.session_id:
+            raise WorkbookClientError("No active session")
+
+        # Encode file content
         base64_content = base64.b64encode(file_content).decode("utf-8")
 
         url = f"{self.base_url}/sessions/{self.session_id}/upload"
-        payload = {"filename": path.name, "base64": base64_content}
+        payload = {"filename": filename, "base64": base64_content}
 
         try:
             # Explicitly set Content-Type to application/json for base64 upload
-            # TODO: Consider adding multipart/form-data support in the future (see docs/TODO_MULTIPART_UPLOAD.md)
+            # TODO: Consider adding multipart/form-data support in the future
+            # (see docs/TODO_MULTIPART_UPLOAD.md)
             response = self._session.post(
                 url, json=payload, headers={"Content-Type": "application/json"}, timeout=60
             )
