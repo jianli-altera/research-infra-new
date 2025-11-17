@@ -1,6 +1,7 @@
 """Utilities for release verification - standalone implementations."""
 
 import asyncio
+import csv
 import io
 import json
 import re
@@ -11,7 +12,7 @@ from pathlib import Path
 
 from data.src.core.benchmark_api.client import BenchmarkAPIClient
 from data.src.core.config import BENCHMARK_API_URL
-from data.src.core.download import download_batch_outputs
+from data.src.core.download import download_batch_outputs, download_run_details
 from data.src.core.utils.logger import setup_logger
 from data.src.core.verification.verifier_accuracy import verify_accuracy
 from data.src.core.verification.verifier_hardcodes import verify as verify_hardcodes
@@ -312,3 +313,130 @@ def verify_outputs(output_dir: Path, tasks_dir: Path, color_output: bool) -> Non
         for name, stats in summary["verifiers"].items():
             print(f"  {name}: avg={stats['avg']:.3f} (n={stats['count']})")
     print(f"\nSummary: {output_file}")
+
+
+# ============================================================================
+# Duration Extraction Functions
+# ============================================================================
+
+
+async def download_and_extract_durations(run_id: str, output_dir: Path) -> None:
+    """Download run details and extract task durations to CSV.
+
+    Args:
+        run_id: Benchmark run ID
+        output_dir: Directory containing benchmark outputs (will save metadata and CSV here)
+    """
+    logger.info("Downloading run details metadata...")
+
+    async with BenchmarkAPIClient(base_url=BENCHMARK_API_URL, auth_token="peter") as client:
+        await download_run_details(
+            run_id=run_id,
+            output_path=str(output_dir),
+            api_client=client,
+            include_trace=False,  # Don't need trace data for duration extraction
+        )
+
+    logger.info("Extracting task durations from metadata...")
+    extract_durations_from_metadata(output_dir)
+
+
+def extract_durations_from_metadata(output_dir: Path) -> None:
+    """Extract duration data from metadata JSON files and save to CSV.
+
+    Args:
+        output_dir: Directory containing _run_metadata_*.json files
+    """
+    # Find all metadata files
+    metadata_files = sorted(output_dir.glob("_run_metadata_*.json"))
+
+    if not metadata_files:
+        logger.warning(f"No metadata files found in {output_dir}")
+        return
+
+    logger.info(f"Found {len(metadata_files)} metadata files")
+
+    # Extract duration data
+    rows = []
+    for filepath in metadata_files:
+        try:
+            with open(filepath) as f:
+                data = json.load(f)
+
+            benchmark_run_id = data.get("benchmark_run_id", "unknown")
+            task_id = data.get("task_id", "unknown")
+            executions = data.get("executions", [])
+
+            # Process each execution (run/trial)
+            for idx, execution in enumerate(executions, start=1):
+                trial_number = execution.get("metadata", {}).get("trial_number", idx)
+                duration_ms = execution.get("duration_ms")
+                status = execution.get("status")
+                started_at = execution.get("started_at")
+                ended_at = execution.get("ended_at")
+
+                # Get verification score if available
+                avg_score = execution.get("avg_verification_score")
+
+                # Convert duration to seconds and minutes for readability
+                duration_sec = duration_ms / 1000 if duration_ms else None
+                duration_min = duration_sec / 60 if duration_sec else None
+
+                rows.append(
+                    {
+                        "benchmark_run_id": benchmark_run_id,
+                        "task_id": task_id,
+                        "trial_number": trial_number,
+                        "duration_ms": duration_ms,
+                        "duration_sec": f"{duration_sec:.2f}" if duration_sec else None,
+                        "duration_min": f"{duration_min:.2f}" if duration_min else None,
+                        "status": status,
+                        "avg_verification_score": avg_score,
+                        "started_at": started_at,
+                        "ended_at": ended_at,
+                    }
+                )
+
+        except Exception as e:
+            logger.warning(f"Error processing {filepath.name}: {e}")
+            continue
+
+    if not rows:
+        logger.warning("No duration data extracted")
+        return
+
+    # Write to CSV
+    output_csv = output_dir / "_task_durations.csv"
+
+    fieldnames = [
+        "benchmark_run_id",
+        "task_id",
+        "trial_number",
+        "duration_ms",
+        "duration_sec",
+        "duration_min",
+        "status",
+        "avg_verification_score",
+        "started_at",
+        "ended_at",
+    ]
+
+    with open(output_csv, "w", newline="") as f:
+        writer = csv.DictWriter(f, fieldnames=fieldnames)
+        writer.writeheader()
+        writer.writerows(rows)
+
+    logger.info(f"Extracted {len(rows)} task runs")
+    logger.info(f"Saved durations to: {output_csv}")
+
+    # Print summary statistics
+    durations = [
+        float(row["duration_min"]) for row in rows if row["duration_min"] is not None
+    ]
+    if durations:
+        logger.info("")
+        logger.info("=== Duration Summary ===")
+        logger.info(f"Total runs: {len(durations)}")
+        logger.info(f"Average duration: {sum(durations) / len(durations):.2f} minutes")
+        logger.info(f"Min duration: {min(durations):.2f} minutes")
+        logger.info(f"Max duration: {max(durations):.2f} minutes")

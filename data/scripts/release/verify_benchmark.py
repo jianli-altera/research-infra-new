@@ -16,6 +16,7 @@ import sys
 from pathlib import Path
 
 from data.scripts.release.utils import (
+    download_and_extract_durations,
     download_run_outputs,
     download_tasks_by_tags,
     verify_outputs,
@@ -72,17 +73,26 @@ async def main(benchmark_id: str):
     verify_outputs(output_dir, tasks_dir, color_output=False)
     logger.info("")
 
+    # Step 4: Download run details and extract durations
+    logger.info("=" * 60)
+    logger.info("Step 4: Downloading run details and extracting durations...")
+    logger.info("=" * 60)
+    await download_and_extract_durations(benchmark_id, output_dir)
+    logger.info("")
+
     # Done
     logger.info("=" * 60)
     logger.info("Verification complete!")
-    logger.info(f"Results saved to: {output_dir / '_verification.json'}")
+    logger.info("Results saved to:")
+    logger.info(f"  - {output_dir / '_verification.json'}")
+    logger.info(f"  - {output_dir / '_task_durations.csv'}")
     logger.info("=" * 60)
 
 
 if __name__ == "__main__":
     """
     Example usage:
-        uv run -m data.scripts.release.verify_benchmark benchmark_20251116_053255_4cb2fc4b
+        uv run -m data.scripts.release.verify_benchmark benchmark_20251117_054235_dc41f539
     """
     parser = argparse.ArgumentParser(
         description="Download and verify a benchmark run against pv_release_v21 tasks"

@@ -22,7 +22,7 @@ async def main(tags: list[str]):
 if __name__ == "__main__":
     """
     Usage:
-    uv run -m scripts.api.tasks_delete
+    uv run -m data.scripts.api.tasks_delete
     """
-    tags = ["ssb_verified"]
+    tags = ["pv_release_v21"]
     asyncio.run(main(tags))

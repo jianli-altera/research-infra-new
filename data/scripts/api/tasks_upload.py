@@ -199,7 +199,7 @@ async def main():
     Main entry point.
 
     Example:
-    uv run -m scripts.api.tasks_upload --dir data/sources/ssb_verified --tag ssb_verified --execute
+    uv run -m data.scripts.api.tasks_upload --dir local_data/pv_v2_1 --tag pv_release_v21 --execute
     """
     parser = argparse.ArgumentParser(
         description="Upload tasks to benchmark API",
