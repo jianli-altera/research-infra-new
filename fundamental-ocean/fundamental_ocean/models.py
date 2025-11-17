@@ -167,6 +167,23 @@ class BaseExecution(OceanModel):
         None  # shortcut deployment url, environment, version, etc
     )
 
+    @field_validator('status', mode='before')
+    @classmethod
+    def deserialize_status(cls, value: Any) -> ExecutionStatus | None:
+        """Deserialize status string from database to ExecutionStatus enum."""
+        if value is None:
+            return None
+        if isinstance(value, ExecutionStatus):
+            return value
+        if isinstance(value, str):
+            # Convert string to ExecutionStatus enum
+            try:
+                return ExecutionStatus(value)
+            except ValueError:
+                # If invalid status value, return None rather than raising
+                return None
+        return None
+
     @field_serializer('status')
     def serialize_status(self, status: ExecutionStatus | None, _info) -> str | None:
         """Serialize ExecutionStatus enum to string value for database."""

@@ -305,7 +305,7 @@ class WorkbookClient:
                 query_data["durationMs"] = int(elapsed * 1000)
                 return query_data
 
-            if status == "error":
+            if status == "error" or status == "failed":
                 error = query_data.get("error", "Unknown error")
                 raise WorkbookClientError(f"Query failed: {error}")
 

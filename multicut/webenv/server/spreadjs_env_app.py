@@ -393,6 +393,7 @@ async def start_session(request: StartSessionRequest):
             "apiUrl": request.agent_url,
             "clientId": request.session_id,
             "bypassToken": request.bypass_token,
+            "skipOnboarding": "true",
         }
 
         # Try root path first to detect if automation API is available

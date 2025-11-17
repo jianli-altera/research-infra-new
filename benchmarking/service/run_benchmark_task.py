@@ -4,7 +4,7 @@ import traceback
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Dict, Union
-from urllib.parse import urlparse, parse_qs, urlencode, urlunparse
+from urllib.parse import parse_qs, urlparse
 
 import modal
 from fundamental_ocean import Ocean
@@ -15,9 +15,9 @@ from fundamental_ocean.models import (
     VerificationType,
 )
 
-from benchmarking.runners.playwright_runner import ShortcutRunner
+from benchmarking.runners.sdk_runner import SdkRunner
 from benchmarking.service.constants import get_shortcut_runner_app_name
-from benchmarking.service.main import get_cookie, get_modal_url, renew_cookie_impl
+from benchmarking.service.main import get_modal_url
 from benchmarking.service.request_models import (
     StartBenchmarkRunByTagsRequest,
     StartBenchmarkRunByTaskIdsRequest,
@@ -28,8 +28,6 @@ from benchmarking.service.utils import (
     resolve_path,
     update_benchmark_status,
 )
-
-COOKIE_FILE = "/data/metadata/cookie/cookie.json"
 
 
 def create_execution_in_ocean(
@@ -137,7 +135,11 @@ def update_execution_in_ocean(
 
             # Extract run_id from share_link for longcut benchmarks
             run_id = None
-            if "longcut" in benchmark_run_id and hasattr(result, "share_link") and result.share_link:
+            if (
+                "longcut" in benchmark_run_id
+                and hasattr(result, "share_link")
+                and result.share_link
+            ):
                 # Parse run_id from share_link query parameter
                 parsed_url = urlparse(result.share_link)
                 query_params = parse_qs(parsed_url.query)
@@ -154,6 +156,7 @@ def update_execution_in_ocean(
             # Link langsmith trace AFTER updating execution (non-blocking, with error handling)
             # This operation can be slow and shouldn't block the execution update
             try:
+                raise Exception("Langsmith trace linking is disabled")
                 link_langsmith_trace_to_benchmark_execution(
                     benchmark_run_id=benchmark_run_id,
                     ocean_execution_id=ocean_execution_id,
@@ -162,7 +165,9 @@ def update_execution_in_ocean(
                 )
             except Exception as trace_error:
                 # Log the error but don't fail the execution update
-                print(f"⚠️ Failed to link langsmith trace for {ocean_execution_id}: {trace_error}")
+                print(
+                    f"⚠️ Failed to link langsmith trace for {ocean_execution_id}: {trace_error}"
+                )
                 logging.warning(f"Langsmith trace linking failed: {trace_error}")
             print(f"🔵 Successfully updated execution {ocean_execution_id} in Ocean")
 
@@ -178,19 +183,10 @@ async def run_benchmark_task_impl(
     request: Union[StartBenchmarkRunByTaskIdsRequest, StartBenchmarkRunByTagsRequest],
     trial_number: int,
 ):
-    # Construct URL with proper query parameter handling
-    url = request.api_url.rstrip("/")
-
-    # Only add experimental agent parameters if agent_server_url differs from api_url
-    if request.agent_server_url != request.api_url:
-        parsed = urlparse(url)
-        query_params = parse_qs(parsed.query)
-        query_params['experimentalAgent'] = ['true']
-        query_params['apiUrl'] = [request.agent_server_url]
-        url = parsed._replace(query=urlencode(query_params, doseq=True)).geturl()
+    environment_url = request.api_url.rstrip("/")
 
     print(f"🔵 Starting benchmark task for {task.task_id}, trial {trial_number}")
-    print(f"🔵 Test URL: {url}")
+    print(f"🔵 Environment URL: {environment_url}")
 
     # Step 1: Create execution entry in Ocean BEFORE running agent
     execution_start_time = datetime.now(timezone.utc)
@@ -200,7 +196,7 @@ async def run_benchmark_task_impl(
         execution_start_time=execution_start_time,
         request=request,
         trial_number=trial_number,
-        url=url,
+        url=environment_url,
     )
 
     if not ocean_execution_id:
@@ -221,39 +217,35 @@ async def run_benchmark_task_impl(
     )
 
     # Step 3: Run the agent
-    cookie = get_cookie(COOKIE_FILE, url)
-    if not cookie:
-        cookie = await renew_cookie_impl(url)
-
     DEFAULT_INPUT_FILE = Path(__file__).parent / "empty_file.xlsx"
-    supplementary_file_paths = task.reference_data_files or []
+    supplementary_file_paths = task.supplementary_files or []
     input_file = task.initial_files or DEFAULT_INPUT_FILE
 
     print(f"🔵 SUPPLEMENTARY FILES..., {supplementary_file_paths}")
     print(f"🔵 RUNNING SHORTCUT..., {task}")
 
-    # Initialize runner with existing session
-    runner = ShortcutRunner(
-        test_url=url,
-        session_cookie=cookie,
-        vercel_bypass_header=os.getenv("VERCEL_BYPASS_HEADER"),
-        video_dir=f"/data/task/{benchmark_run_id}/video",
-        record_video=True,
-        capture_network=True,
-        downloads_path="downloads",
-        query_params={
-            "model": request.model,
-        },
+    # Get executor URL from Modal secret
+    executor_url = os.getenv("SPREADJS_EXECUTOR_ENDPOINT")
+    if not executor_url:
+        raise ValueError("SPREADJS_EXECUTOR_ENDPOINT environment variable is required")
+
+    # Initialize SDK runner
+    runner = SdkRunner(
+        executor_url=executor_url,
+        environment_url=environment_url,
+        agent_url=request.agent_server_url,
+        timeout_seconds=2700,  # 45 minutes
     )
 
     # Run the query and track execution timing
     result = await runner.run(
         user_query=task.description,
         input_file=resolve_path(input_file),
-        supplementary_file_paths=resolve_path(supplementary_file_paths),
+        supplementary_file_paths=[resolve_path(p) for p in supplementary_file_paths]
+        if supplementary_file_paths
+        else [],
         output_dir=f"/data/task/{benchmark_run_id}/outputs",
         task_name="simple_run",
-        timeout_ms=2700000,  # 45 minutes
     )
     execution_end_time = datetime.now(timezone.utc)
 

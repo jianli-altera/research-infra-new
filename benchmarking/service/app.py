@@ -8,6 +8,7 @@ from benchmarking.deployment.image import image, image_with_playwright
 from benchmarking.deployment.secret import (
     anthropic_secret,
     better_auth_secret,
+    executor_secret,
     gcs_secret,
     langsmith_secret,
     shortcut_secret,
@@ -214,6 +215,7 @@ async def run_shortcut(
         better_auth_secret,
         shortcut_secret,
         gcs_secret,
+        executor_secret,  # Required for SDK runner
         SHORTCUT_RUNNER_APP_NAME=SHORTCUT_RUNNER_APP_NAME,
         VERIFICATION_APP_NAME=VERIFICATION_APP_NAME,
     ),
@@ -292,6 +294,7 @@ async def renew_cookie(url: str, record_video: bool = False):
         shortcut_secret,
         gcs_secret,
         langsmith_secret,
+        executor_secret,
         SHORTCUT_RUNNER_APP_NAME=SHORTCUT_RUNNER_APP_NAME,
         VERIFICATION_APP_NAME=VERIFICATION_APP_NAME,
     ),

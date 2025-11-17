@@ -23,6 +23,7 @@ members = [
     "longcut_proxy",
     "multicut",
     "benchmarking",
+    "shortcut_sdk",
 ]
 
 [tool.uv.sources]
@@ -38,6 +39,7 @@ training-infra-tools = { workspace = true }
 longcut-proxy = { workspace = true }
 multicut = { workspace = true }
 Benchmarking = { workspace = true }
+shortcut-sdk = { workspace = true }
 
 # Note: verl is installed from Modal Docker image, not from PyPI
 # The verlai/verl:base-verl0.5-cu126-cudnn9.8-torch2.7.1-fa2.7.4 image

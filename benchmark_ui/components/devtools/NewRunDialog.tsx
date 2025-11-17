@@ -27,7 +27,8 @@ interface NewRunDialogProps {
     prLink: string,
     model: string,
     agentMode?: string,
-    triggerAnalysis?: boolean
+    triggerAnalysis?: boolean,
+    runMode?: 'shortcut' | 'v1-sdk'
   ) => Promise<void>;
   loading?: boolean;
   // Pagination props
@@ -46,7 +47,7 @@ interface NewRunForm {
   selectedModel: string;
   selectedAgentMode: string;
   trialsPerTest: number;
-  runMode: 'shortcut' | 'longcut'; // Which mode to use
+  runMode: 'shortcut' | 'longcut' | 'v1-sdk'; // Which mode to use
   runsPerTask?: { [key: string]: number };
   triggerAnalysis: boolean;
 }
@@ -152,7 +153,7 @@ export function NewRunDialog({
       return;
     }
 
-    if (newRun.runMode === 'shortcut') {
+    if (newRun.runMode === 'shortcut' || newRun.runMode === 'v1-sdk') {
       if (!isValidUrl(newRun.targetUrl)) {
         alert('Please enter a valid URL starting with http:// or https://');
         return;
@@ -169,7 +170,8 @@ export function NewRunDialog({
         '',
         newRun.selectedModel,
         newRun.selectedAgentMode,
-        newRun.triggerAnalysis
+        newRun.triggerAnalysis,
+        newRun.runMode === 'v1-sdk' ? 'v1-sdk' : 'shortcut'
       );
     } else {
       // Longcut mode
@@ -219,7 +221,7 @@ export function NewRunDialog({
             <div className="mb-2 flex items-center justify-between">
               <h3 className="text-sm font-semibold">Run Configuration</h3>
               {/* Mode Selection */}
-              <div className="flex gap-2">
+              <div className="flex items-center gap-2">
                 <button
                   onClick={() => setNewRun({ ...newRun, runMode: 'shortcut' })}
                   className={`rounded px-3 py-1 text-xs ${
@@ -228,7 +230,18 @@ export function NewRunDialog({
                       : 'border bg-white hover:bg-gray-50'
                   }`}
                 >
-                  Shortcut
+                  Shortcut (Playwright)
+                </button>
+                <button
+                  onClick={() => setNewRun({ ...newRun, runMode: 'v1-sdk' })}
+                  className={`flex items-center gap-1 rounded px-3 py-1 text-xs ${
+                    newRun.runMode === 'v1-sdk'
+                      ? 'bg-yellow-500 text-white'
+                      : 'border bg-white hover:bg-gray-50'
+                  }`}
+                >
+                  V1 SDK
+                  <span className="rounded bg-white/20 px-1 text-xs">EXP</span>
                 </button>
                 <button
                   onClick={() => setNewRun({ ...newRun, runMode: 'longcut' })}
@@ -244,10 +257,10 @@ export function NewRunDialog({
             </div>
 
             <div className="grid grid-cols-4 gap-2">
-              {/* Environment URL - always rendered but hidden for longcut mode */}
+              {/* Environment URL - visible for shortcut and v1-sdk */}
               <div
                 style={{
-                  visibility: newRun.runMode === 'shortcut' ? 'visible' : 'hidden'
+                  visibility: newRun.runMode !== 'longcut' ? 'visible' : 'hidden'
                 }}
               >
                 <Label htmlFor="targetUrl" className="text-xs">
@@ -267,20 +280,20 @@ export function NewRunDialog({
                   }}
                   placeholder="https://staging.tryshortcut.ai"
                   className={`h-8 text-xs ${urlError ? 'border-red-500' : ''}`}
-                  disabled={newRun.runMode !== 'shortcut'}
+                  disabled={newRun.runMode === 'longcut'}
                 />
                 {urlError && <p className="mt-0.5 text-xs text-red-500">{urlError}</p>}
               </div>
 
-              {/* AI Model (shortcut) / Agent URL (longcut) - same position, different controls */}
+              {/* AI Model (shortcut/v1-sdk) / Agent URL (longcut) - same position, different controls */}
               <div>
                 <Label
-                  htmlFor={newRun.runMode === 'shortcut' ? 'model' : 'agentUrl'}
+                  htmlFor={newRun.runMode === 'longcut' ? 'agentUrl' : 'model'}
                   className="text-xs"
                 >
-                  {newRun.runMode === 'shortcut' ? 'AI Model' : 'Agent URL'}
+                  {newRun.runMode === 'longcut' ? 'Agent URL' : 'AI Model'}
                 </Label>
-                {newRun.runMode === 'shortcut' ? (
+                {newRun.runMode !== 'longcut' ? (
                   <div className="space-y-1">
                     <select
                       id="model"
@@ -309,7 +322,7 @@ export function NewRunDialog({
                 )}
               </div>
 
-              {/* Agent Mode - always rendered but hidden for longcut mode */}
+              {/* Agent Mode - only visible for shortcut (not v1-sdk or longcut) */}
               <div
                 style={{
                   visibility: newRun.runMode === 'shortcut' ? 'visible' : 'hidden'

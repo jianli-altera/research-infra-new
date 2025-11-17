@@ -318,22 +318,11 @@ export const BenchmarkDashboard = memo(function BenchmarkDashboard({
     prLink: string,
     model: string,
     agentMode?: string,
-    triggerAnalysis?: boolean
+    triggerAnalysis?: boolean,
+    runMode?: 'shortcut' | 'v1-sdk'
   ) => {
     try {
       setLoading(true);
-
-      // Convert parameters to JSON
-      const requestBody = {
-        tests: tests,
-        target_url: targetUrl,
-        pr_link: prLink,
-        model: model,
-        num_verification_runs: 0, // Always 0 for programmatic only
-        programmatic_only: true, // Always true
-        agent_mode: agentMode,
-        trigger_analysis: triggerAnalysis ?? false
-      };
 
       // Prepare headers with authorization if available
       const headers: Record<string, string> = {
@@ -345,11 +334,66 @@ export const BenchmarkDashboard = memo(function BenchmarkDashboard({
         headers['Authorization'] = `Bearer ${userEmail.split('@')[0]}`;
       }
 
-      const response = await fetch(`${apiUrl}/start-benchmark`, {
-        method: 'POST',
-        headers,
-        body: JSON.stringify(requestBody)
-      });
+      let response;
+
+      if (runMode === 'v1-sdk') {
+        // Use new /v1/benchmark-runs route with SDK runner
+        // Convert tests to task_runs format for v1 API
+        const taskRuns: Record<string, any> = {};
+        Object.entries(tests).forEach(([taskId, repeatCount]) => {
+          taskRuns[taskId] = {
+            task_id: taskId,
+            task_repeat_count: repeatCount,
+            verifier_repeat_counts_per_task_repeat: {} // Empty dict for programmatic-only runs
+          };
+        });
+
+        // Derive agent server URL from target URL
+        // e.g., https://staging.tryshortcut.ai -> https://staging-agent.fundamentalresearch.ai
+        let agentServerUrl = targetUrl;
+        if (targetUrl.includes('staging.tryshortcut.ai')) {
+          agentServerUrl = 'https://staging-agent.fundamentalresearch.ai';
+        } else if (targetUrl.includes('tryshortcut.ai')) {
+          agentServerUrl = 'https://agent.fundamentalresearch.ai';
+        } else if (targetUrl.includes('localhost')) {
+          agentServerUrl = 'http://localhost:3001'; // Local agent server
+        }
+
+        const requestBody = {
+          task_runs: taskRuns,
+          agent_server_url: agentServerUrl, // Agent backend API URL
+          api_url: targetUrl, // Browser/frontend URL
+          model: model,
+          bypass_rate_limit: false,
+          description: prLink || undefined,
+          agent_commit_id: '',
+          trigger_analysis: triggerAnalysis ?? false
+        };
+
+        response = await fetch(`${apiUrl}/v1/benchmark-runs`, {
+          method: 'POST',
+          headers,
+          body: JSON.stringify(requestBody)
+        });
+      } else {
+        // Use legacy /start-benchmark route with Playwright
+        const requestBody = {
+          tests: tests,
+          target_url: targetUrl,
+          pr_link: prLink,
+          model: model,
+          num_verification_runs: 0, // Always 0 for programmatic only
+          programmatic_only: true, // Always true
+          agent_mode: agentMode,
+          trigger_analysis: triggerAnalysis ?? false
+        };
+
+        response = await fetch(`${apiUrl}/start-benchmark`, {
+          method: 'POST',
+          headers,
+          body: JSON.stringify(requestBody)
+        });
+      }
 
       if (response.ok) {
         const result = await response.json();

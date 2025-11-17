@@ -32,6 +32,8 @@ def build_full_executions_query(
             t.started_at,
             t.ended_at,
             t.duration_ms,
+            t.status,
+            t.status_reason,
             t.source,
             t.verification_ids,
             -- Array of agent trace objects (aggregated from all linked agent traces)
@@ -69,7 +71,7 @@ def build_full_executions_query(
     query += """
         GROUP BY t.id, t.trace_type, t.task_id, t.benchmark_run_id, t.agent_trace_ids,
                  t.code_execution_environment, t.output_files, t.metadata, t.execution_context,
-                 t.started_at, t.ended_at, t.duration_ms, t.source, t.verification_ids
+                 t.started_at, t.ended_at, t.duration_ms, t.status, t.status_reason, t.source, t.verification_ids
         """
     if having_clauses:
         query += " HAVING " + " AND ".join(having_clauses)

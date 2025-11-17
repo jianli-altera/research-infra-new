@@ -26,15 +26,18 @@ def build_base_image(
         .workdir(workdir)
         .pip_install_from_pyproject("benchmarking/pyproject.toml")
         .pip_install_from_pyproject("fundamental-ocean/pyproject.toml")
+        .pip_install_from_pyproject("shortcut_sdk/pyproject.toml")
     )
     if install_playwright:
         base_image = base_image.run_commands(
             "playwright install",
             "playwright install-deps",
         )
-    base_image = base_image.add_local_python_source(
-        "fundamental_ocean"
-    ).add_local_python_source("benchmarking")
+    base_image = (
+        base_image.add_local_python_source("fundamental_ocean")
+        .add_local_python_source("benchmarking")
+        .add_local_python_source("shortcut_sdk")
+    )
     return base_image
 
 

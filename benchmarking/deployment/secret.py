@@ -14,6 +14,7 @@ gcs_secret = modal.Secret.from_name("googlecloud-secret", required_keys=["GOOGLE
 sendgrid_secret = modal.Secret.from_name("sendgrid-secret", required_keys=["SENDGRID_API_KEY", "HOST_DOMAIN"])
 polar_secret = modal.Secret.from_name("polar-secrets", required_keys=["POLAR_ACCESS_TOKEN", "POLAR_ENVIRONMENT", "POLAR_PREMIUM_PRODUCT_ID", "POLAR_MAX_PRODUCT_ID", "POLAR_METER_ID"])
 langsmith_secret = modal.Secret.from_name("langsmith-secret", required_keys=["LANGCHAIN_API_KEY", "LANGSMITH_API_KEY"])
+executor_secret = modal.Secret.from_name("executor-secret", required_keys=["SPREADJS_EXECUTOR_ENDPOINT"])
 
 # TODO: add the following when we use gmail service
 # gmail_secret = modal.Secret.from_name(

@@ -55,6 +55,7 @@ dev-dependencies = [
  "ruff>=0.1.0",
  "modal>=1.1.4",
  "fundamental-ocean",
+ "shortcut-sdk",
 ]
 [build-system]
 requires = ["hatchling"]
