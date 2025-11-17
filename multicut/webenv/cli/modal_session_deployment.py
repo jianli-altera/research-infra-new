@@ -11,7 +11,9 @@ modal deploy multicut/webenv/cli/modal_session_deployment.py
 ```
 """
 
+import getpass
 import logging
+import os
 from pathlib import Path
 
 import modal
@@ -22,8 +24,30 @@ from multicut.webenv.server.modal_utils import better_auth_secret, vercel_secret
 
 logging.basicConfig(level=logging.INFO)
 
-# Create Modal app
-app = modal.App("spreadsheet-session-api")
+
+def get_app_name(base_name: str) -> str:
+    """
+    Get the appropriate Modal app name with optional username prefix.
+
+    Returns app name prefixed with username in dev mode (default) or "prod-" in production.
+    """
+    env = os.getenv("ENV", "dev").lower()
+    is_prod = env in ("prod", "production")
+
+    if is_prod:
+        return f"prod-{base_name}"
+
+    # Dev mode: add username prefix
+    username = os.getenv("DEPLOY_USERNAME")
+    if not username:
+        username = getpass.getuser().lower().replace(" ", "-").replace("_", "-")
+
+    return f"{username}-{base_name}"
+
+
+# Create Modal app with username prefix in dev mode
+SESSION_API_APP_NAME = get_app_name("spreadsheet-session-api")
+app = modal.App(SESSION_API_APP_NAME)
 
 # Build image with dependencies
 session_api_image = (

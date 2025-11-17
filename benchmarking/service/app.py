@@ -32,6 +32,7 @@ from benchmarking.service.request_models import (
 from benchmarking.service.run_benchmark_task import (
     run_benchmark_task_impl,
 )
+from benchmarking.service.utils import get_session_api_url
 from benchmarking.service.verifier import run_verification_impl
 
 app = modal.App(name=SHORTCUT_RUNNER_APP_NAME)
@@ -215,9 +216,10 @@ async def run_shortcut(
         better_auth_secret,
         shortcut_secret,
         gcs_secret,
-        executor_secret,  # Required for SDK runner
+        executor_secret,
         SHORTCUT_RUNNER_APP_NAME=SHORTCUT_RUNNER_APP_NAME,
         VERIFICATION_APP_NAME=VERIFICATION_APP_NAME,
+        SESSION_API_URL=get_session_api_url(),  # Computed at deployment time
     ),
     volumes={"/data": gcp_test_bucket},
     timeout=6000,

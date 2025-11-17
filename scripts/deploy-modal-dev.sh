@@ -115,6 +115,16 @@ deploy_service "shortcut" "$MODAL_ENV" "fundamental-ocean/fundamental_ocean/anal
 echo -e "${BLUE}▸ Cron Jobs (shortcut/$MODAL_ENV)${NC}"
 deploy_service "shortcut" "$MODAL_ENV" "fundamental-ocean/fundamental_ocean/migration/modal_cron_jobs/modal_app.py" "Ocean Migration Crons" "true"
 
+# Deploy session API (fairies workspace, dev environment)
+# Skip in CI since it requires fairies workspace credentials
+if [ -z "$CI" ]; then
+    echo -e "${BLUE}▸ Session API (fairies/dev)${NC}"
+    deploy_service "fairies" "dev" "multicut/webenv/cli/modal_session_deployment.py" "Session API"
+else
+    echo -e "${YELLOW}▸ Skipping Session API deployment in CI (requires fairies workspace credentials)${NC}"
+    echo ""
+fi
+
 echo ""
 echo -e "${GREEN}═══════════════════════════════════════════${NC}"
 echo -e "${GREEN}  ✓ All services deployed successfully${NC}"
@@ -131,3 +141,7 @@ BENCHMARK_APP=$(uv run python scripts/print_app_names.py benchmark-service)
 KRAKEN_APP=$(uv run python scripts/print_app_names.py ocean-kraken)
 echo "  modal profile activate shortcut && modal app logs $BENCHMARK_APP --env $MODAL_ENV"
 echo "  modal profile activate shortcut && modal app logs $KRAKEN_APP --env $MODAL_ENV"
+if [ -z "$CI" ]; then
+    SESSION_APP=$(uv run python scripts/print_app_names.py spreadsheet-session-api)
+    echo "  modal profile activate fairies && modal app logs $SESSION_APP --env dev"
+fi

@@ -15,11 +15,6 @@ import httpx
 import modal
 from fundamental_ocean import Ocean
 from fundamental_ocean.analyze.kraken_client import KrakenAgentClient
-from benchmarking.deployment.modal_utils import get_modal_url
-from benchmarking.deployment.modal_constants import BENCHMARK_SERVICE
-from fundamental_ocean.migration.utils import (
-    find_agent_trace_by_client_id,
-)
 from fundamental_ocean.migration.langsmith_export.langsmith_utils.core import (
     fetch_traces_from_langsmith,
 )
@@ -30,6 +25,7 @@ from fundamental_ocean.migration.migration_interface import (
 from fundamental_ocean.migration.utils import (
     find_agent_trace_by_client_id,
 )
+from fundamental_ocean.modal_utils.app_names import get_app_name
 from fundamental_ocean.models import (
     BenchmarkRunStatus,
     ExecutionStatus,
@@ -37,13 +33,40 @@ from fundamental_ocean.models import (
     VerificationResult,
 )
 
-from benchmarking.service.verification_models import VerificationResponse
+from benchmarking.deployment.modal_constants import BENCHMARK_SERVICE
+from benchmarking.deployment.modal_utils import get_modal_url
 from benchmarking.service.request_models import StartBenchmarkRequest
+from benchmarking.service.verification_models import VerificationResponse
 from benchmarking.type.event import ScoreDataPoint, ShortcutRunnerResult
 
 from .database import BenchmarkDatabase
 
 db = BenchmarkDatabase()
+
+
+def get_session_api_url() -> str | None:
+    """
+    Get the deployed session API URL based on the current environment.
+
+    This is computed at deployment time and passed as an environment variable
+    to Modal functions.
+
+    Returns:
+        The full URL to the session API endpoint, or None if running in CI
+        (where session API is not deployed and executor-secret should be used)
+    """
+    # In CI, session API is not deployed, so return None to trigger fallback
+    # to SPREADJS_EXECUTOR_ENDPOINT from executor-secret
+    if os.getenv("CI"):
+        return None
+
+    # Compute the session API URL based on deployment environment
+    # Format: https://{workspace}-{env}--{app-name}-{function-name}.modal.run
+    session_app_name = get_app_name("spreadsheet-session-api")
+    workspace = "fairies"  # hardcoded to current workspace & env
+    modal_env = "dev"  # can make dynamic if we move benchmarking from shortcut workspace to fairies workspace
+
+    return f"https://{workspace}-{modal_env}--{session_app_name}-session-api.modal.run"
 
 
 def extract_user_from_auth_header(authorization: Optional[str]) -> Optional[str]:
@@ -62,7 +85,9 @@ def extract_user_from_auth_header(authorization: Optional[str]) -> Optional[str]
     if not authorization.lower().startswith("bearer "):
         return None
 
-    token = authorization[7:]  # Remove "Bearer " prefix (case doesn't matter for the token itself)
+    token = authorization[
+        7:
+    ]  # Remove "Bearer " prefix (case doesn't matter for the token itself)
 
     if not token:
         return None
@@ -602,7 +627,9 @@ async def _save_to_ocean_and_link_trace(
                 trial_number=trial_number,
                 run_id=run_id,
             )
-            logging.info(f"Linking LangSmith trace to benchmark execution for {client_id}")
+            logging.info(
+                f"Linking LangSmith trace to benchmark execution for {client_id}"
+            )
 
             link_langsmith_trace_to_benchmark_execution(
                 benchmark_run_id=benchmark_run_id,
@@ -611,7 +638,7 @@ async def _save_to_ocean_and_link_trace(
                 api_url=api_url or "",
             )
         else:
-            logging.info(f"Skipping LangSmith trace linking (fetch_trace=False)")
+            logging.info("Skipping LangSmith trace linking (fetch_trace=False)")
 
         return True
 
@@ -714,12 +741,16 @@ def link_langsmith_trace_to_benchmark_execution(
     This function attempts to fetch and link traces from Langsmith, but will timeout
     after 30 seconds to avoid blocking execution updates.
     """
-    print(f"🔵 Starting trace linking for execution {ocean_execution_id}, client_id: {client_id}")
+    print(
+        f"🔵 Starting trace linking for execution {ocean_execution_id}, client_id: {client_id}"
+    )
 
     # Infer project with error handling
     try:
         project = (
-            infer_project_from_api_url(api_url).value if api_url else STAGING_PROJECT.value
+            infer_project_from_api_url(api_url).value
+            if api_url
+            else STAGING_PROJECT.value
         )
         print(f"🔵 Using Langsmith project: {project}")
     except Exception as e:
@@ -1089,4 +1120,6 @@ async def trigger_kraken_analysis_via_endpoint(benchmark_run_id: str) -> None:
     except httpx.HTTPError as e:
         logging.error(f"HTTP error triggering analysis for {benchmark_run_id}: {e}")
     except Exception as e:
-        logging.error(f"Unexpected error triggering analysis for {benchmark_run_id}: {e}")
+        logging.error(
+            f"Unexpected error triggering analysis for {benchmark_run_id}: {e}"
+        )

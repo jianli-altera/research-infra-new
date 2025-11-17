@@ -224,10 +224,22 @@ async def run_benchmark_task_impl(
     print(f"🔵 SUPPLEMENTARY FILES..., {supplementary_file_paths}")
     print(f"🔵 RUNNING SHORTCUT..., {task}")
 
-    # Get executor URL from Modal secret
-    executor_url = os.getenv("SPREADJS_EXECUTOR_ENDPOINT")
-    if not executor_url:
-        raise ValueError("SPREADJS_EXECUTOR_ENDPOINT environment variable is required")
+    # Get executor URL - check multiple sources in priority order:
+    # 1. SESSION_API_URL (computed at deployment time, default)
+    # 2. SPREADJS_EXECUTOR_ENDPOINT (from executor-secret, for overrides like ngrok)
+    executor_url = os.getenv("SESSION_API_URL")
+
+    if executor_url:
+        print(f"🔵 Using computed session API URL: {executor_url}")
+    else:
+        # Fallback to secret if SESSION_API_URL not set
+        executor_url = os.getenv("SPREADJS_EXECUTOR_ENDPOINT")
+        if not executor_url:
+            raise ValueError(
+                "No executor URL configured. Either SESSION_API_URL must be set at deployment time "
+                "or SPREADJS_EXECUTOR_ENDPOINT must be set in executor-secret."
+            )
+        print(f"🔵 Using executor URL from secret: {executor_url}")
 
     # Initialize SDK runner
     runner = SdkRunner(
