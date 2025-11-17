@@ -32,10 +32,10 @@ async def download_run_outputs(run_id: str, output_dir: str) -> None:
 if __name__ == "__main__":
     """
     Example usage:
-        uv run -m scripts.api.runs_download_outputs
+        uv run -m data.scripts.api.runs_download_outputs
     """
     # Configuration
-    RUN_ID = "benchmark_20251116_195941_9385e1d7"
-    OUTPUT_DIR = "data/generated/ssb_verified_1116/step1_screening"
+    RUN_ID = "benchmark_20251116_053255_4cb2fc4b"
+    OUTPUT_DIR = "local_data/ssb_verified_1116"
 
     asyncio.run(download_run_outputs(RUN_ID, OUTPUT_DIR))

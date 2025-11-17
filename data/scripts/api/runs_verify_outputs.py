@@ -29,6 +29,11 @@ VERIFIERS = {
 }
 
 
+def normalize_name(name: str) -> str:
+    """Normalize task name by removing spaces and special chars for comparison."""
+    return name.replace(" ", "").replace("_", "").lower()
+
+
 def find_file(path: Path, pattern: str) -> Path | None:
     """Find first non-ooxml file matching pattern."""
     for f in path.glob(pattern):
@@ -40,18 +45,21 @@ def find_file(path: Path, pattern: str) -> Path | None:
 def verify_task(task_id: str, output_dir: Path, tasks_dir: Path, color_output: bool) -> dict:
     """Verify a single task."""
     base_task_id = re.sub(r"_run_\d+$", "", task_id)
+    normalized_base = normalize_name(base_task_id)
 
     # Find files
     agent_output = find_file(output_dir / task_id, "*.xlsx")
     if not agent_output:
         return {"task_id": task_id, "status": "failed", "error": "No agent output", "scores": {}}
 
-    # Find matching task directory (check if base_task_id is substring of any folder name)
+    # Find matching task directory by normalizing both names for comparison
     task_dir = None
     for d in tasks_dir.iterdir():
-        if d.is_dir() and (base_task_id in d.name or d.name in base_task_id):
-            task_dir = d
-            break
+        if d.is_dir():
+            normalized_dir = normalize_name(d.name)
+            if normalized_base in normalized_dir or normalized_dir in normalized_base:
+                task_dir = d
+                break
 
     if not task_dir:
         return {"task_id": task_id, "status": "failed", "error": "Task dir not found", "scores": {}}
@@ -167,12 +175,12 @@ def main(output_dir: Path, tasks_dir: Path, color_output: bool):
 if __name__ == "__main__":
     """
     Example usage:
-        uv run -m scripts.api.runs_verify_outputs
+        uv run -m data.scripts.api.runs_verify_outputs
     """
 
     # Configuration
-    output_dir = Path("data/generated/staging")
-    tasks_dir = Path("data/sources/pv_v1")
+    output_dir = Path("local_data/ssb_verified_1116")
+    tasks_dir = Path("local_data/pv_release_v21")
     color_output = False
 
     main(output_dir, tasks_dir, color_output)

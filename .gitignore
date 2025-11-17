@@ -197,3 +197,6 @@ downloaded_data/
 .vercel
 .env*.local
 benchmark_traces/
+
+# Local data
+local_data/

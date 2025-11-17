@@ -19,7 +19,7 @@ from data.src.core.utils.logger import setup_logger
 
 logger = setup_logger(__name__)
 
-DEFAULT_OUTPUT_BASE = Path("data/sources")
+DEFAULT_OUTPUT_BASE = Path("local_data")
 
 
 async def fetch_tasks_by_tags(
@@ -107,7 +107,7 @@ async def main(
     Args:
         tags: List of tags to filter by
         require_all_tags: If True, require ALL tags. If False, require ANY tag.
-        output_dir: Optional output directory (defaults to data/sources/{tags})
+        output_dir: Optional output directory (defaults to local_data/{tags})
     """
     if not tags:
         logger.error("At least one tag is required")
@@ -160,6 +160,10 @@ async def main(
 
 
 if __name__ == "__main__":
+    """
+    Example usage:
+        uv run -m data.scripts.api.tasks_download_by_tags pv_release_v21
+    """
     parser = argparse.ArgumentParser(description="Download tasks from benchmark API by tags")
     parser.add_argument(
         "tags",
@@ -174,7 +178,7 @@ if __name__ == "__main__":
     parser.add_argument(
         "--output-dir",
         type=Path,
-        help="Output directory (default: data/sources/{tags})",
+        help="Output directory (default: local_data/{tags})",
     )
 
     args = parser.parse_args()
