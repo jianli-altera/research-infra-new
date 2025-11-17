@@ -37,9 +37,7 @@ from fundamental_ocean.models import (
     VerificationResult,
 )
 
-from benchmarking.programmatic_verification.verification_core import (
-    VerificationResponse,
-)
+from benchmarking.service.verification_models import VerificationResponse
 from benchmarking.service.request_models import StartBenchmarkRequest
 from benchmarking.type.event import ScoreDataPoint, ShortcutRunnerResult
 

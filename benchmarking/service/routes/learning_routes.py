@@ -11,9 +11,7 @@ from fastapi.responses import JSONResponse
 from fundamental_ocean import Ocean
 from pydantic import BaseModel
 
-from benchmarking.programmatic_verification.verification_core import (
-    VerificationResponse,
-)
+from benchmarking.service.verification_models import VerificationResponse
 from benchmarking.service.database import BenchmarkDatabase
 from benchmarking.service.utils import resolve_path
 from benchmarking.service.verifier import run_verification_impl

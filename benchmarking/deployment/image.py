@@ -37,6 +37,7 @@ def build_base_image(
         base_image.add_local_python_source("fundamental_ocean")
         .add_local_python_source("benchmarking")
         .add_local_python_source("shortcut_sdk")
+        .add_local_python_source("data")
     )
     return base_image
 

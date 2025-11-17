@@ -1,33 +1,26 @@
 #!/usr/bin/env python3
 """
-Core verification logic - pure functions with no side effects.
-This module handles scoring only, no database or Ocean writes.
+Verification models and utilities for the benchmarking service.
 """
 
 from __future__ import annotations
 
 import logging
-from typing import Optional
+from typing import Callable, Optional
 
 from fundamental_ocean.models import VerificationType
 from pydantic import BaseModel
 
+# Import verifiers from data directory
+from data.src.core.verification.verifier_accuracy import verify_accuracy
+from data.src.core.verification.verifier_hardcodes import verify as verify_hardcodes
+from data.src.core.verification.verifier_overwriting import verify as verify_overwriting
+from data.src.core.verification.verifier_placement import verify as verify_placement
+from data.src.spreadsheetbench.verifier_spreadsheetbench import verify_binary as verify_spreadsheetbench
+
 from benchmarking.type.event import TaskDefinition
 
 logger = logging.getLogger(__name__)
-
-
-class ProgrammaticVerificationInput(BaseModel):
-    """Input data for programmatic verification"""
-
-    task_definition: TaskDefinition
-    agent_output_path: str
-    input_file_path: str
-    golden_file_path: str
-    work_dir: str
-    generate_colored_output: bool = True
-    task_metadata: Optional[dict] = None
-    verification_type_override: Optional[str] = None  # Explicit verifier choice
 
 
 class VerificationResponse(BaseModel):
@@ -43,35 +36,6 @@ class VerificationResponse(BaseModel):
     details_share_link: Optional[str] = None
     success: bool = True
     error: Optional[str] = None
-
-
-def normalize_verification_type(verification_type: str) -> str:
-    """
-    Normalize verification type string to ensure consistent format.
-
-    Args:
-        verification_type: User-provided verification type (may be short form)
-
-    Returns:
-        Normalized verification type string
-    """
-    # Map short forms to full verification type names
-    type_map = {
-        "spreadsheet_benchmark": "spreadsheet_benchmark_verification",
-        "spreadsheetbench": "spreadsheet_benchmark_verification",
-        "accuracy": "accuracy_verification",
-        "root_cause": "root_cause_verification",
-        "placement": "placement_verification",
-        "overwriting": "overwriting_verification",
-        "hardcodes": "hardcodes_verification",
-    }
-
-    # If already in full form, return as-is
-    if verification_type.endswith("_verification"):
-        return verification_type
-
-    # Otherwise, look up the short form
-    return type_map.get(verification_type.lower(), verification_type)
 
 
 def determine_verification_type(tags: list[str]) -> VerificationType:
@@ -133,3 +97,15 @@ async def add_ai_summary_to_result(
         result.details = f"Summary generation failed: {str(e)}"
 
     return result
+
+
+# Verifier registry mapping verification types to verifier functions
+# Uses accuracy as fallback for ROOT_CAUSE until it's migrated to data directory
+VERIFICATION_TYPE_TO_VERIFIER: dict[VerificationType, Callable] = {
+    VerificationType.SPREADSHEET_BENCHMARK: verify_spreadsheetbench,
+    VerificationType.ROOT_CAUSE: verify_accuracy,  # Fallback to accuracy
+    VerificationType.PLACEMENT: verify_placement,
+    VerificationType.OVERWRITING: verify_overwriting,
+    VerificationType.HARDCODING: verify_hardcodes,
+    VerificationType.ACCURACY: verify_accuracy,
+}
