@@ -1,0 +1,38 @@
+{
+  "ACRE": {
+    "DCF_CRESCENT": 1.0,
+    "DCF_FOLES": 1.0,
+    "DEBT_FOLES": 1.0,
+    "DIRECT_CAP_FOLES": 1.0,
+    "INCOME_STATEMENT_HOTEL": 1.0,
+    "PARTITION": 1.0,
+    "UNCLEANED": 1.0,
+    "VALUATION_1ST_TURN": 1.0,
+    "VALUATION_2ND_TURN": 1.0,
+    "VALUATION_THIRD_TURN": 1.0
+  },
+  "big_models": 20.0,
+  "tts_drills": {
+    "capital_markets_drill_1": 0.1,
+    "dcf_valuation_drill_1": 2.0,
+    "financial_math_drill_1": 1.0,
+    "financial_statement_analysis_drill_1": 3.0,
+    "lbo_analysis_fundamentals_drill_1": 2.0,
+    "ma_analysis_fundamentals_drill_1": 2.0,
+    "ma_modeling_drill_1": 2.0,
+    "trading_comparables_drill_1": 3.0,
+    "transaction_comparables_drill_1": 1.0,
+    "valuation_fundamentals_drill_1": 1.0
+  },
+  "tts_tasks": {
+    "dcf_valuation_task_1": 1.0,
+    "financial_modeling_cash_sweep_task_1": 1.0,
+    "financial_modeling_fundamentals_task_1": 1.0,
+    "lbo_analysis_fundamentals_task_1": 1.0,
+    "lbo_modeling_task_1": 1.0,
+    "ma_accounting_task_1": 1.0,
+    "ma_analysis_fundamentals_task_1": 1.0,
+    "ma_modeling_task_1": 1.0
+  },
+  "wsp_accounting": 10.0
+}

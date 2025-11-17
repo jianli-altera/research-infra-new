@@ -1,0 +1,116 @@
+task,selected,difficulty,base_score,adjusted_score,v2_variance,status_category,has_pdf,smb_relevance
+privateco_turn5_creation,True,easy,0.943661971830986,1.1436619718309862,0.012197540898372295,Done with notes,False,medium
+ipo_valuation_comps_only,True,easy,0.9226190476190476,1.1226190476190476,0.13402774106187737,Done,False,medium
+extracting_historicals_pdf_deere,True,easy,0.919085312225154,1.119085312225154,0.0076167581687285515,Done with notes,True,medium
+cashflow_breakeven_projections,True,easy,1.0,1.1,0.0,Other,False,high
+cre_analysis_mf,True,easy,1.0,1.1,0.0,Other,False,medium
+cre_credit_line,True,easy,1.0,1.1,0.0,Other,True,medium
+cre_debt_financing,True,easy,1.0,1.1,0.0,Other,False,medium
+extracting_historicals_overwrite_is_pdf_deere,True,easy,1.0,1.1,0.0,Other,True,medium
+ipo_valuation_full_fo_model_task13,True,easy,1.0,1.1,0.0,Other,False,medium
+is_only_30_min_3_statements_model,True,easy,1.0,1.1,0.0,Other,False,high
+knowbe4_precedent_transactions_valuation,True,easy,1.0,1.1,0.0,Other,True,medium
+privateco_turn9_creation,True,easy,1.0,1.1,0.0,Other,False,medium
+pivot_table_simulations,True,easy,0.9809775762156716,1.0809775762156717,,Done with notes,False,medium
+googlemeta_combination_turn10_creation,True,easy,0.7222222222222222,0.9222222222222222,0.048112522432468836,Done with notes,False,medium
+cre_analysis_cashflows,True,easy,0.5807029326169689,0.7807029326169689,0.03861700781270326,Done with notes,False,high
+valuation_dental_test_2,True,hard,0.1975308641975308,0.29753086419753083,0.021383343303319518,Other,False,medium
+privateco_turn2_creation,True,hard,0.1871455576559546,0.2871455576559546,0.23442740299471254,Done with notes,False,medium
+roblox_quarterly_kpis,True,hard,0.0774410774410774,0.2774410774410774,0.013751230879907182,Done with notes,False,medium
+revenues_cohort_analysis,True,hard,0.070892978868439,0.270892978868439,0.06340567664203672,Done with notes,False,high
+debt_equity_model_task3,True,hard,0.0637037037037037,0.2637037037037037,0.0552137634180273,Done with notes,True,medium
+googlemeta_combination_turn2_creation,True,hard,0.250801282051282,0.250801282051282,0.21471854821942515,Other,False,medium
+privateco_turn7_creation,True,hard,0.0401844532279314,0.24018445322793142,0.001141008437133625,Done with notes,False,medium
+bonds_callsputs_simple,True,hard,0.0164102564102564,0.2164102564102564,0.006405126152203477,Done with notes,False,high
+googlemeta_combination_turn9_creation,True,hard,0.2121212121212121,0.2121212121212121,0.1734434911667174,Other,False,medium
+ipo_valuation_full_task2,True,hard,0.0,0.2,0.0,Done with notes,False,medium
+cre_waterfall_2,True,hard,0.0,0.1,0.0,Other,False,medium
+us_government_pdf,True,hard,0.0,0.1,0.0,Other,True,medium
+debt_equity_model_full_task5,True,medium,0.4993638676844784,0.6993638676844783,0.0669391368851445,Done with notes,True,medium
+ipo_valuation_full_alt_model_task6,True,medium,0.6962524654832348,0.6962524654832348,0.3077681593655152,Other,False,medium
+payout_structure_math,True,medium,0.5870020964360587,0.6870020964360587,0.020938138737356577,Other,False,medium
+googlemeta_combination_turn1_creation,True,medium,0.5844444444444444,0.6844444444444444,0.19690193084469834,Done with notes,False,medium
+working_capital_sn,True,medium,0.6817653890824622,0.6817653890824622,0.2805112491194117,Other,False,medium
+revenue_projections,True,medium,0.5796030711284949,0.6796030711284948,0.006876108524586873,Other,False,high
+12_month_projection_only_advanced_financial_model_10_year,True,medium,0.4674199623352166,0.6674199623352166,0.07463616837908134,Done with notes,False,high
+debt_equity_model_task1,True,medium,0.5654885654885655,0.6654885654885655,0.07105200619806683,Other,True,medium
+lbo_model_60min_is_revenue_cf_only,True,medium,0.4645909645909645,0.6645909645909645,0.06450250260177137,Done with notes,True,high
+extracting_historicals_overwrite_all_pdf_deere,True,medium,0.6614501825769431,0.6614501825769431,0.301715324929325,Other,True,medium
+privateco_turn6_creation,True,medium,0.4549878345498783,0.6549878345498783,0.022199863249263593,Done with notes,False,medium
+ipo_valuation_full_fo_model_task12,True,medium,0.6274509803921569,0.6274509803921569,0.2065814461343674,Other,False,medium
+agios_fy22_fy29_cash_burn,True,medium,0.6010752688172043,0.6010752688172043,0.23564584207212902,Other,False,medium
+privateco_turn1_creation,True,medium,0.4937413073713491,0.5937413073713491,0.16909198332180736,Done with notes,False,medium
+target_corporation_annual_report,True,medium,0.5704607046070461,0.5704607046070461,0.45347224468093994,Other,True,medium
+privateco_turn8_creation,True,medium,0.46996996996997,0.56996996996997,0.24857900404294148,Done with notes,False,medium
+dcf_analysis_full_company,True,medium,0.5663956639566395,0.5663956639566395,0.3825748242570161,Other,False,medium
+simple_monthly_cohort_analysis,True,medium,0.5465377855887522,0.5465377855887522,0.2116206920969244,Other,False,high
+uber_valuation_model,True,medium,0.5332440874609549,0.5332440874609549,0.20897831465550046,Other,False,medium
+funding_income_projections,True,medium,0.5254650808173223,0.5254650808173223,0.21298880513228063,Other,False,high
+debt_equity_model_task4,True,medium,0.3096846846846847,0.5096846846846846,0.0118644749469062,Done with notes,True,medium
+ipo_valuation_full_task5,True,medium,0.3026315789473684,0.5026315789473684,0.03481251725084987,Done with notes,False,medium
+debt_equity_model_task2,True,medium,0.393939393939394,0.493939393939394,0.16589684471200605,Done with notes,True,medium
+googlemeta_combination_turn7_creation,True,medium,0.2711864406779661,0.4711864406779661,0.09550362431851395,Done with notes,False,medium
+bs_only_60min_3_statements_model,True,medium,0.4690721649484536,0.4690721649484536,0.18749003587085789,Other,False,high
+bond_refi,True,medium,0.4586666666666666,0.4586666666666666,0.20866560170122272,Other,False,medium
+googlemeta_combination_turn4_creation,True,medium,0.3495145631067961,0.44951456310679605,6.798699777552591e-17,Other,False,medium
+googlemeta_combination_turn8_creation,True,medium,0.2297297297297297,0.42972972972972967,0.2645509723034039,Done,True,medium
+tesla_ev_bridge,True,medium,0.4259259259259259,0.4259259259259259,0.13127265628479468,Other,True,medium
+privateco_turn10_creation,True,medium,0.3999999999999999,0.3999999999999999,0.264575131106459,Other,False,medium
+liability_calculations,True,medium,0.1940928270042194,0.39409282700421944,0.17554973892586256,Done,False,medium
+init_fiona_foliage_1,True,medium,0.2777777777777777,0.37777777777777766,0.09622504486493764,Other,False,medium
+pinterest_pdf_historicals,True,medium,0.1731391585760517,0.37313915857605173,0.06407440088421784,Done with notes,True,medium
+cre_waterfall,True,medium,0.3572996706915477,0.3572996706915477,0.3899176701357774,Other,False,medium
+valuation_dental_test_1,True,medium,0.1400966183574879,0.34009661835748795,0.05857176643952728,Done with notes,False,medium
+wacc_full_company,True,medium,0.3395061728395062,0.3395061728395062,0.15749815829843306,Other,False,medium
+ipo_valuation_full_alt_model_task7,True,medium,0.3286052009456264,0.3286052009456264,0.1146511172858831,Other,False,medium
+templating_easy_peter,True,medium,0.2130559540889526,0.3130559540889526,0.1660793245155433,Done with notes,False,medium
+real_estate_investment_different_analysis,True,medium,0.3041720802656272,0.3041720802656272,0.12211645783059677,Other,False,medium
+ipo_valuation_full_fo_comps_task14,True,medium,0.2033195020746888,0.30331950207468883,3.3993498887762956e-17,Other,False,medium
+shareholders_equity_box,False,easy,1.0,1.1,0.0,Other,False,medium
+sources_and_uses_mixedusephase_analysis,False,easy,1.0,1.1,0.0,Other,False,medium
+uber_lyft_market_share,False,easy,1.0,1.1,0.0,Other,False,medium
+cre_operating_statement_analysis,False,easy,0.999074074074074,1.099074074074074,0.001603750747748955,Other,False,medium
+googlemeta_combination_turn6_creation,False,easy,0.9894736842105264,1.0894736842105264,0.007813763041664243,Other,True,medium
+target_walmart_inventory,False,easy,0.9736842105263158,1.0736842105263158,0.01302293840277348,Other,True,medium
+ipo_valuation_full_alt_model_task9,False,easy,0.9624413145539904,1.0624413145539904,0.03328039173417328,Other,False,medium
+single_simple_task,False,easy,0.9621212121212124,1.0621212121212125,0.013121597027036873,Other,True,high
+vmware_dcf,False,easy,0.958592132505176,1.0585921325051761,0.06127804797908381,Other,False,medium
+bs_only_30min_3_statements_model,False,easy,0.9526515151515152,1.0526515151515152,0.08200998141898096,Other,False,high
+tesla_financial_and_operational,False,easy,0.9285714285714284,1.0285714285714285,0.02973808570665912,Other,True,medium
+valuation_dental2,False,easy,0.923076923076923,1.023076923076923,0.0754316964438847,Other,False,medium
+privateco_turn3_creation,False,easy,0.921875,1.021875,0.0,Other,False,medium
+depreciation_amort_box,False,easy,0.911904761904762,1.011904761904762,0.0827873269081605,Other,False,medium
+lonepeak_easy,False,easy,0.900952380952381,1.000952380952381,0.08577775427960155,Other,False,medium
+privateco_turn4_creation,False,easy,0.890547263681592,0.990547263681592,0.05650655070448027,Other,False,medium
+agios_trading_analysis,False,easy,0.9333333333333332,0.9333333333333332,0.11547005383792514,Other,False,medium
+lonepeak_medium2,False,easy,0.9234567901234568,0.9234567901234568,0.12135047324633792,Other,False,medium
+uber_segment_financials_edgar,False,easy,0.817989417989418,0.917989417989418,0.07079673516900631,Other,False,medium
+customer_cohort_analysis,False,easy,0.9124031007751938,0.9124031007751938,0.12388072290555015,Other,False,high
+ipo_valuation_full_alt_model_task8,False,easy,0.89272030651341,0.89272030651341,0.18581387973918992,Other,False,medium
+is_only_60_min_3_statements,False,easy,0.8905109489051095,0.8905109489051095,0.18964059936885522,Other,False,high
+ipo_valuation_full_task4,False,easy,0.8787878787878789,0.8787878787878789,0.10497277621629557,Other,False,medium
+cfs_only_60_min_3_statements_model,False,easy,0.8723051409618573,0.8723051409618573,0.22117398371940888,Other,False,high
+dimora_lake,False,easy,0.7708333333333334,0.8708333333333333,0.018042195912175808,Other,False,medium
+cohort_analysis_detailed,False,easy,0.8439393939393939,0.8439393939393939,0.13254761606085558,Other,False,high
+googlemeta_combination_turn3_creation,False,easy,0.7408963585434174,0.8408963585434174,0.008746495796076219,Other,True,medium
+intel_amd_10k,False,easy,0.8377403846153846,0.8377403846153846,0.11728453822565321,Other,True,medium
+simple_accdil_classroom,False,easy,0.8376068376068376,0.8376068376068376,0.14121975762272054,Other,False,high
+excel_championships_pl_bs,False,easy,0.8257042253521126,0.8257042253521126,0.1788597227897364,Other,True,medium
+atcf_sale_ratio1_real_estate_investment_analysis,False,easy,0.8229665071770335,0.8229665071770335,0.13279128312323366,Other,False,medium
+operating_forecast_real_estate_investment_analysis,False,easy,0.7222222222222223,0.8222222222222223,0.0463531080873748,Other,False,high
+ipo_valuation_full_fo_model_fo_comps_task10,False,easy,0.7197346600331676,0.8197346600331675,0.04983409353670554,Other,False,medium
+cfs_only_30_min_3_statements_model,False,easy,0.8178861788617886,0.8178861788617886,0.15771519548594656,Other,False,high
+mortgage_btcf_real_estate_investment_analysis,False,easy,0.8135245901639344,0.8135245901639344,0.22506493732812366,Other,False,medium
+ipo_valuation_full_fo_model_task11,False,easy,0.6794871794871794,0.7794871794871794,0.014803853056144262,Other,False,medium
+nikorisimple,False,easy,0.7777777777777777,0.7777777777777777,0.3708184655770767,Other,False,high
+cuz_nav,False,easy,0.7738095238095237,0.7738095238095237,0.1832714799802459,Other,False,medium
+ipo_valuation_full_task1,False,easy,0.6666666666666666,0.7666666666666666,0.08247860988423228,Other,False,medium
+ipo_valuation_full,False,easy,0.7635933806146572,0.7635933806146572,0.10740252190638812,Other,False,medium
+waterfall_mixeduse_investment_analysis,False,easy,0.6563529207834979,0.7563529207834979,0.008212195239989372,Other,False,medium
+warby_parker_edgar,False,easy,0.7425925925925926,0.7425925925925926,0.3503231899954094,Other,False,medium
+user_cohort_analysis,False,easy,0.7288557213930348,0.7288557213930348,0.17884516883600687,Other,False,high
+googlemeta_combination_turn5_creation,False,easy,0.7275132275132274,0.7275132275132274,0.38427234994867926,Other,False,medium
+key_financials,False,easy,0.6260162601626016,0.7260162601626016,0.07499091094374118,Other,False,medium
+prop_equip_projections,False,easy,0.7254305977710233,0.7254305977710233,0.47556815486440296,Other,False,high
+ebitda_forecasting_subscription_company,False,easy,0.719560878243513,0.719560878243513,0.20792940750989572,Other,True,high
+ipo_valuation_full_task3,False,easy,0.7182539682539683,0.7182539682539683,0.1906001580717909,Other,False,medium

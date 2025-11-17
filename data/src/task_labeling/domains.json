@@ -1,0 +1,91 @@
+{
+    "three_statement_models": [
+      "data_extraction_and_preparation",
+      "driver_setup_and_forecasting",
+      "income_statement_build_forecasting",
+      "balance_sheet_build_forecasting",
+      "cash_flow_statement_build_forecasting",
+      "reconciliation_and_validation",
+      "sensitivity_and_scenario_analysis"
+    ],
+    "cohort_analysis": [
+      "data_extraction_and_preparation",
+      "cohort_definition_and_tagging",
+      "cohort_metric_computation",
+      "data_aggregation_and_transformation",
+      "visualization_and_reporting"
+    ],
+    "ar_ap_aging": [
+      "data_extraction_and_preparation",
+      "data_cleaning_and_normalization",
+      "ap_ar_aging_bucket_calculation",
+      "reconciliation_and_validation",
+      "exception_identification",
+      "variance_and_trend_analysis",
+      "visualization_and_reporting"
+    ],
+    "bank_reconciliation": [
+      "data_extraction_and_preparation",
+      "data_cleaning_and_normalization",
+      "reconciliation_and_validation",
+      "exception_identification",
+      "reconciliation_and_validation"
+    ],
+    "dcf_model": [
+      "data_extraction_and_preparation",
+      "data_cleaning_and_normalization",
+      "revenue_build_forecasting",
+      "income_statement_build_forecasting",
+      "balance_sheet_build_forecasting",
+      "cash_flow_statement_build_forecasting",
+      "discounting_and_valuation",
+      "equity_bridge_and_per_share_output",
+      "sensitivity_and_scenario_analysis"
+    ],
+    "lbo_model": [
+      "transaction_setup_and_assumptions",
+      "sources_and_uses_of_funds",
+      "revenue_build_forecasting",
+      "income_statement_build_forecasting",
+      "balance_sheet_build_forecasting",
+      "cash_flow_statement_build_forecasting",
+      "debt_and_interest_schedule",
+      "cash_flow_sweep_and_debt_paydown",
+      "exit_and_return_analysis",
+      "sensitivity_and_scenario_analysis"
+    ],
+    "acquisition_pro_forma_real_estate": [
+      "transaction_setup_and_assumptions",
+      "sources_and_uses_of_funds",
+      "driver_setup_and_forecasting",
+      "debt_service_and_return_modeling",
+      "discounting_and_valuation",
+      "visualization_and_reporting"
+    ],
+    "customer_vendor_analysis": [
+      "data_extraction_and_preparation",
+      "data_cleaning_and_normalization",
+      "data_aggregation_and_transformation",
+      "cohort_metric_computation",
+      "variance_and_trend_analysis",
+      "visualization_and_reporting"
+    ],
+    "data_dump_to_insight_dashboard": [
+      "data_extraction_and_preparation",
+      "data_cleaning_and_normalization",
+      "data_aggregation_and_transformation",
+      "visualization_and_reporting"
+    ],
+    "tools": [
+      "pdf_extraction",
+      "excel_extraction",
+      "web_extraction",
+      "pivot_table",
+      "conditional_formatting",
+      "plots_charts_graphs",
+      "filtering_and_sorting",
+      "data_validation",
+      "macros"
+    ]
+  }
+  
