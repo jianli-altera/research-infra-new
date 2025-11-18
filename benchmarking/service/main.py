@@ -536,6 +536,8 @@ async def run_shortcut_impl(
     }
     if hasattr(result, "share_link") and result.share_link:
         execution_metadata["share_link"] = result.share_link
+    if hasattr(result, "modal_volume_url") and result.modal_volume_url:
+        execution_metadata["modal_volume_url"] = result.modal_volume_url
 
     # Build execution context (should always be defined, not conditional)
     execution_context = {

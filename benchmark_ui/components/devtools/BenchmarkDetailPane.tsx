@@ -6,11 +6,18 @@
  * Uses v1 API endpoints exclusively
  */
 
+import { Button } from '@/components/ui/button';
 import { FastTooltip } from '@/components/ui/FastTooltip';
-import { useBenchmarkRun, useBenchmarkTaskDetail } from '@/hooks/useBenchmarkApi';
-import { ChevronDown, ChevronRight, Loader2 } from 'lucide-react';
+import {
+  useBenchmarkRun,
+  useBenchmarkTaskDetail,
+  useBenchmarkTaskInfo
+} from '@/hooks/useBenchmarkApi';
+import { ChevronDown, ChevronRight, FileSpreadsheet, Folder, Link, Loader2 } from 'lucide-react';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { useMemo, useState } from 'react';
 import { AnalysisDisplay } from './AnalysisDisplay';
+import { MODAL_API_BASE_URL } from './benchmark-types';
 import ExecutionSummary from './ExecutionSummary';
 import { ProgrammaticScoreBadge } from './ProgrammaticScoreBadge';
 import { TaskAnalysisSection } from './TaskAnalysisSection';
@@ -69,6 +76,9 @@ export function BenchmarkDetailPane({
   const [taskSortBy, setTaskSortBy] = useState<'taskId' | 'score' | 'status'>('taskId');
   const [taskSortOrder, setTaskSortOrder] = useState<'asc' | 'desc'>('asc');
 
+  const router = useRouter();
+  const searchParams = useSearchParams();
+
   // SWR hook - automatically cached and shared with BenchmarkTree
   const { run: runDetail, isLoading: loading } = useBenchmarkRun(apiUrl, benchmarkRunId);
 
@@ -79,6 +89,9 @@ export function BenchmarkDetailPane({
     benchmarkRunId,
     taskId
   );
+
+  // Fetch task info from /v1/tasks/{task_id} when a task is selected
+  const { taskInfo, isLoading: taskInfoLoading } = useBenchmarkTaskInfo(apiUrl, taskId);
 
   // Memoize sorted tasks to avoid re-sorting on every render
   // This MUST be before any conditional returns to follow Rules of Hooks
@@ -145,18 +158,99 @@ export function BenchmarkDetailPane({
   // If execution is selected, show execution details
   if (executionId && taskId) {
     const taskData = runDetail.task_runs[taskId];
-    const execution = taskData?.executions?.find(
+    // Use taskDetail.executions which has the full execution data including metadata
+    const execution = taskDetail?.executions?.find(
       (e: any) => e.execution_id === executionId || e.id === executionId
     );
     const executionStatus = runDetail.status_by_execution_id?.[executionId];
+    const modalVolumeUrl = execution?.metadata?.modal_volume_url;
+    const modalUrl = execution?.metadata?.modal_url;
+    const outputFiles = execution?.output_files;
+    const shareUrl = `${typeof window !== 'undefined' ? window.location.origin + window.location.pathname : ''}?benchmark_run_id=${benchmarkRunId}&task_id=${taskId}&execution_id=${executionId}`;
+
+    // Helper to get file URL from path
+    const getFileUrl = (path: string) => {
+      const withoutLeadingSlash = path.replace(/^\//, '');
+      return `${MODAL_API_BASE_URL}/files/${withoutLeadingSlash.startsWith('benchmarks/') ? withoutLeadingSlash : `benchmarks/${withoutLeadingSlash}`}`;
+    };
 
     return (
       <div className="space-y-6 p-6">
         <div>
-          <h2 className="text-2xl font-bold text-gray-900">Execution Details</h2>
-          <p className="mt-1 text-sm text-gray-500">
-            Benchmark: {benchmarkRunId} • Task: {taskId}
-          </p>
+          <div className="flex items-center justify-between">
+            <div>
+              <h2 className="text-2xl font-bold text-gray-900">Execution Details</h2>
+              <p className="mt-1 text-sm text-gray-500">
+                Benchmark: {benchmarkRunId} • Task: {taskId}
+              </p>
+            </div>
+            <div className="flex gap-2">
+              {/* Share Link - only show if modal_url exists in metadata */}
+              {modalUrl && (
+                <Button variant="outline" size="sm" asChild title="View on Modal">
+                  <a href={modalUrl} target="_blank" rel="noopener noreferrer">
+                    <Link className="mr-1.5 h-3.5 w-3.5" />
+                    Modal
+                  </a>
+                </Button>
+              )}
+
+              {/* Modal Volume URL */}
+              {modalVolumeUrl && (
+                <Button variant="outline" size="sm" asChild title="View Modal volume">
+                  <a href={modalVolumeUrl} target="_blank" rel="noopener noreferrer">
+                    <Folder className="mr-1.5 h-3.5 w-3.5" />
+                    Volume
+                  </a>
+                </Button>
+              )}
+
+              {/* Output File - only show if output_files exists */}
+              {outputFiles && outputFiles.length > 0 && (
+                <Button variant="outline" size="sm" asChild title="View output file">
+                  <a
+                    href={`${MODAL_API_BASE_URL}/files${outputFiles[0]}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    <FileSpreadsheet className="mr-1.5 h-3.5 w-3.5" />
+                    Output
+                  </a>
+                </Button>
+              )}
+
+              {/* Init File (from task) */}
+              {taskInfo?.initial_files && taskInfo.initial_files.length > 0 && (
+                <Button variant="outline" size="sm" asChild title="View init file">
+                  <a
+                    href={getFileUrl(taskInfo.initial_files[0])}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    <FileSpreadsheet className="mr-1.5 h-3.5 w-3.5" />
+                    Initial
+                  </a>
+                </Button>
+              )}
+
+              {/* Golden File (from task) */}
+              {(taskInfo?.golden_files?.length > 0 ||
+                taskInfo?.reference_data_files?.length > 0) && (
+                <Button variant="outline" size="sm" asChild title="View golden file">
+                  <a
+                    href={getFileUrl(
+                      taskInfo.golden_files?.[0] || taskInfo.reference_data_files?.[0]
+                    )}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    <FileSpreadsheet className="mr-1.5 h-3.5 w-3.5" />
+                    Golden
+                  </a>
+                </Button>
+              )}
+            </div>
+          </div>
         </div>
 
         <div className="space-y-4 rounded-lg border bg-white p-4">
@@ -169,14 +263,18 @@ export function BenchmarkDetailPane({
               </div>
               <div>
                 <dt className="text-gray-500">Status</dt>
-                <dd className={getStatusColor(executionStatus || execution?.status || 'unknown')}>
-                  {executionStatus || execution?.status || 'unknown'}
+                <dd
+                  className={getStatusColor(
+                    executionStatus || execution?.metadata?.status || 'unknown'
+                  )}
+                >
+                  {executionStatus || execution?.metadata?.status || 'unknown'}
                 </dd>
               </div>
-              {execution?.trial_number !== undefined && (
+              {execution?.metadata?.trial_number !== undefined && (
                 <div>
                   <dt className="text-gray-500">Trial Number</dt>
-                  <dd>{execution.trial_number}</dd>
+                  <dd>{execution.metadata.trial_number}</dd>
                 </div>
               )}
             </dl>
@@ -216,6 +314,89 @@ export function BenchmarkDetailPane({
           </div>
           <p className="mt-1 text-sm text-gray-500">Benchmark: {benchmarkRunId}</p>
         </div>
+
+        {/* Task Info from /v1/tasks/{task_id} */}
+        {taskInfoLoading ? (
+          <div className="rounded-lg border bg-white p-4">
+            <div className="flex items-center justify-center">
+              <Loader2 className="h-4 w-4 animate-spin text-gray-400" />
+              <span className="ml-2 text-sm text-gray-500">Loading task info...</span>
+            </div>
+          </div>
+        ) : taskInfo ? (
+          <div className="rounded-lg border bg-white p-4">
+            <div className="mb-3 flex items-center justify-between">
+              <h3 className="text-sm font-semibold text-gray-700">Task Info</h3>
+              <div className="flex gap-2">
+                {taskInfo.initial_files && taskInfo.initial_files.length > 0 && (
+                  <Button variant="outline" size="sm" asChild>
+                    <a
+                      href={`${MODAL_API_BASE_URL}/files/${(() => {
+                        const path = taskInfo.initial_files[0];
+                        const withoutLeadingSlash = path.replace(/^\//, '');
+                        return withoutLeadingSlash.startsWith('benchmarks/')
+                          ? withoutLeadingSlash
+                          : `benchmarks/${withoutLeadingSlash}`;
+                      })()}`}
+                      target="_blank"
+                      download
+                    >
+                      <FileSpreadsheet className="mr-1.5 h-3.5 w-3.5" />
+                      Initial
+                    </a>
+                  </Button>
+                )}
+                {(taskInfo.golden_files && taskInfo.golden_files.length > 0) ||
+                (taskInfo.reference_data_files && taskInfo.reference_data_files.length > 0) ? (
+                  <Button variant="outline" size="sm" asChild>
+                    <a
+                      href={`${MODAL_API_BASE_URL}/files/${(() => {
+                        const path =
+                          taskInfo.golden_files?.[0] || taskInfo.reference_data_files?.[0];
+                        const withoutLeadingSlash = path.replace(/^\//, '');
+                        return withoutLeadingSlash.startsWith('benchmarks/')
+                          ? withoutLeadingSlash
+                          : `benchmarks/${withoutLeadingSlash}`;
+                      })()}`}
+                      target="_blank"
+                      download
+                    >
+                      <FileSpreadsheet className="mr-1.5 h-3.5 w-3.5" />
+                      Golden
+                    </a>
+                  </Button>
+                ) : null}
+              </div>
+            </div>
+            <div className="space-y-2 text-sm">
+              {taskInfo.description && <div className="text-gray-900">{taskInfo.description}</div>}
+              <div className="flex flex-wrap gap-3 text-xs text-gray-600">
+                {taskInfo.tags && taskInfo.tags.length > 0 && (
+                  <div className="flex items-center gap-1">
+                    <span className="font-medium">Tags:</span>
+                    <div className="flex flex-wrap gap-1">
+                      {taskInfo.tags.map((tag: string) => (
+                        <span key={tag} className="rounded bg-gray-100 px-1.5 py-0.5 text-gray-700">
+                          {tag}
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+                )}
+                {taskInfo.source && (
+                  <div>
+                    <span className="font-medium">Source:</span> {taskInfo.source}
+                  </div>
+                )}
+                {taskInfo.split && (
+                  <div>
+                    <span className="font-medium">Split:</span> {taskInfo.split}
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
+        ) : null}
 
         {/* Compact Overview */}
         <div className="rounded-lg border bg-white p-4">
@@ -284,25 +465,67 @@ export function BenchmarkDetailPane({
         />
 
         <div className="space-y-4 rounded-lg border bg-white p-4">
-          {taskData?.executions && taskData.executions.length > 0 && (
+          {taskDetail?.executions && taskDetail.executions.length > 0 && (
             <div>
               <h3 className="mb-2 text-sm font-semibold text-gray-700">Executions</h3>
               <div className="space-y-2">
-                {taskData.executions.map((execution: any) => {
+                {taskDetail.executions.map((execution: any) => {
                   const execId = execution.execution_id || execution.id;
+                  const status =
+                    runDetail.status_by_execution_id?.[execId] || execution.status || 'unknown';
+                  const score = execution.avg_verification_score;
+                  const hasModalVolume = execution.metadata?.modal_volume_url;
+                  const trialNumber = execution.metadata?.trial_number;
+
                   return (
-                    <div key={execId} className="rounded bg-gray-50 p-3 text-sm">
-                      <div className="font-mono text-xs text-gray-600">{execId}</div>
-                      <div
-                        className={getStatusColor(
-                          runDetail.status_by_execution_id?.[execId] ||
-                            execution.status ||
-                            'unknown'
-                        )}
-                      >
-                        {runDetail.status_by_execution_id?.[execId] ||
-                          execution.status ||
-                          'unknown'}
+                    <div
+                      key={execId}
+                      className="cursor-pointer rounded border border-gray-200 bg-white p-3 text-sm transition-colors hover:border-blue-300 hover:bg-blue-50"
+                      onClick={() => {
+                        // Navigate using Next.js router
+                        const params = new URLSearchParams(searchParams.toString());
+                        params.set('execution_id', execId);
+                        router.push(`?${params.toString()}`, { scroll: false });
+                      }}
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0 flex-1">
+                          <div className="mb-1 flex items-center gap-2">
+                            {trialNumber !== undefined && trialNumber !== null && (
+                              <span className="text-xs font-medium text-gray-700">
+                                Trial {trialNumber}
+                              </span>
+                            )}
+                            <span className={getStatusColor(status)}>{status}</span>
+                          </div>
+                          <div className="truncate font-mono text-xs text-gray-500">{execId}</div>
+                        </div>
+                        <div className="flex flex-shrink-0 items-center gap-2">
+                          {score !== undefined && score !== null && (
+                            <div className="rounded bg-green-100 px-2 py-1">
+                              <span className="text-xs font-semibold text-green-800">
+                                {typeof score === 'number' ? score.toFixed(1) : score}
+                              </span>
+                            </div>
+                          )}
+                          {hasModalVolume && (
+                            <div className="text-blue-600" title="Has session files">
+                              <svg
+                                className="h-4 w-4"
+                                fill="none"
+                                stroke="currentColor"
+                                viewBox="0 0 24 24"
+                              >
+                                <path
+                                  strokeLinecap="round"
+                                  strokeLinejoin="round"
+                                  strokeWidth={2}
+                                  d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"
+                                />
+                              </svg>
+                            </div>
+                          )}
+                        </div>
                       </div>
                     </div>
                   );
@@ -514,7 +737,17 @@ export function BenchmarkDetailPane({
             </thead>
             <tbody className="divide-y">
               {sortedTasks.map(([taskId, taskData]: [string, any]) => (
-                <tr key={taskId} className="hover:bg-gray-50">
+                <tr
+                  key={taskId}
+                  className="cursor-pointer transition-colors hover:bg-blue-50"
+                  onClick={() => {
+                    // Navigate to task detail view
+                    const params = new URLSearchParams(searchParams.toString());
+                    params.set('task_id', taskId);
+                    params.delete('execution_id'); // Clear execution_id when selecting a task
+                    router.push(`?${params.toString()}`, { scroll: false });
+                  }}
+                >
                   <td className="p-3">
                     <div className="max-w-md truncate font-mono text-xs text-gray-600">
                       {taskId}

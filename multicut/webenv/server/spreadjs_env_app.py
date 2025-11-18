@@ -385,7 +385,31 @@ async def start_session(request: StartSessionRequest):
             "record_video": request.record_video,
             "status": "starting",
             "data_dir": data_dir,
+            "has_automation_api": False,  # Will be set after detection
         }
+
+        # Initialize a list to store console messages
+        console_messages_list = []
+
+        # Set up Playwright console message capture
+        def handle_console_msg(msg):
+            try:
+                # Format: "TIMESTAMP - message"
+                timestamp = time.time()
+                console_entry = f"{timestamp} - {msg.text}"
+                console_messages_list.append(console_entry)
+                logging.debug(
+                    f"[{request.session_id}] Console [{msg.type}]: {msg.text}"
+                )
+            except Exception as e:
+                logging.warning(
+                    f"Error capturing console message for {request.session_id}: {e}"
+                )
+
+        page.on("console", handle_console_msg)
+
+        # Store reference to console messages in session
+        sessions[request.session_id]["console_messages"] = console_messages_list
 
         # Build URL with query params
         # Pass agent_url directly without modification
@@ -745,6 +769,9 @@ async def _execute_agent_query(
             f"Executing agent query via automation API for {session_id} (query_id: {query_id})"
         )
 
+        # Track console messages from the start of this query
+        query_start_idx = len(session.get("console_messages", []))
+
         # Prepare config for automation API
         config = {
             "mode": agent_queries[query_id].get("agent_mode", "action"),
@@ -778,6 +805,16 @@ async def _execute_agent_query(
             """,
             {"query": user_query, "config": config},
         )
+
+        # Capture console messages that occurred during this query
+        query_console_messages = session.get("console_messages", [])[query_start_idx:]
+        agent_queries[query_id]["console_messages"] = query_console_messages
+
+        # Log console message count
+        if query_console_messages:
+            logging.info(
+                f"Captured {len(query_console_messages)} console messages for query {query_id}"
+            )
 
         # Process result
         if result.get("success"):
@@ -1588,8 +1625,30 @@ async def get_agent_query_data(session_id: str, query_id: str):
                 lastUpdatedAt=conversation_data.get("lastUpdatedAt", 0),
             )
 
+        # Get console messages captured by Playwright for this query
+        console_messages = query_data.get("console_messages", [])
+
+        # Save console messages to file in session volume
+        console_messages_file = None
+        if console_messages:
+            data_dir = session.get("data_dir", f"{VOLUME_MOUNT_PATH}/{session_id}")
+            console_log_path = f"{data_dir}/console_messages_{query_id}.txt"
+            try:
+                with open(console_log_path, "w") as f:
+                    f.write("\n".join(console_messages))
+                console_messages_file = console_log_path
+                logging.info(
+                    f"Saved {len(console_messages)} console messages to {console_log_path}"
+                )
+            except Exception as e:
+                logging.error(f"Failed to save console messages to file: {e}")
+
+        # Store console messages file path in query data for later retrieval
+        if console_messages_file:
+            query_data["console_messages_file"] = console_messages_file
+
         logging.info(
-            f"✓ Query data retrieved successfully for {query_id} (share_id: {share_id}, messages: {len(conversation.messages) if conversation else 0})"
+            f"✓ Query data retrieved successfully for {query_id} (share_id: {share_id}, messages: {len(conversation.messages) if conversation else 0}, console_messages: {len(console_messages)})"
         )
 
         return QueryDataResponse(

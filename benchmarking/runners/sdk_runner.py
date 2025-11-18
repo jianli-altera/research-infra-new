@@ -42,6 +42,7 @@ class SdkRunner:
         self.message_history: List[Dict] = []
         self.share_link: str = ""
         self.console_errors: List[str] = []
+        self.modal_volume_url: Optional[str] = None
 
     async def run(
         self,
@@ -89,6 +90,7 @@ class SdkRunner:
         # Reset tracking for this run
         self.message_history = []
         self.share_link = ""
+        self.modal_volume_url = ""
         self.console_errors = []
 
         start_time = time.time()
@@ -105,6 +107,14 @@ class SdkRunner:
                 agent_url=self.agent_url,
             ) as client:
                 logging.info(f"[SDK Runner] Created session: {client.session_id}")
+
+                # Generate Modal volume URL using environment variables
+                # TODO: get modal workspace, environment, and volume name from session api
+                modal_workspace = "fairies"
+                modal_environment = "dev"
+                modal_volume_name = "spreadjs_webenv_volume"
+                self.modal_volume_url = f"https://modal.com/storage/{modal_workspace}/{modal_environment}/{modal_volume_name}/{client.session_id}"
+                logging.info(f"[SDK Runner] Modal volume URL: {self.modal_volume_url}")
 
                 # Upload main input file
                 logging.info(f"[SDK Runner] Uploading input file: {input_file}")
@@ -157,9 +167,12 @@ class SdkRunner:
                 logging.info(f"[SDK Runner] Downloading result to: {output_path}")
                 client.download_file(output_path)
 
+                result["output_file"] = output_path
+                result["total_time_ms"] = total_time_ms
+
                 # Get query data (share link, message history, console errors)
                 logging.info("[SDK Runner] Fetching query data")
-                query_data = client.get_query_data(query_id)
+                query_data = client.get_query_data(query_id, 60)
 
                 # Extract observability data
                 # Note: get_query_data returns the full API response with success/data structure
@@ -176,20 +189,20 @@ class SdkRunner:
                 else:
                     self.message_history = []
 
+                # Get console_errors for backward compatibility
                 self.console_errors = query_data.get("console_errors", [])
 
                 logging.info(f"[SDK Runner] Share link: {self.share_link}")
                 logging.info(
                     f"[SDK Runner] Captured {len(self.message_history)} conversation messages"
                 )
-                logging.info(
-                    f"[SDK Runner] Captured {len(self.console_errors)} console errors"
-                )
+                if self.console_errors:
+                    logging.info(
+                        f"[SDK Runner] Console errors: {len(self.console_errors)}"
+                    )
 
                 # Update result
                 result["success"] = True
-                result["output_file"] = output_path
-                result["total_time_ms"] = total_time_ms
 
         except QueryTimeoutError as e:
             error_msg = f"Query timed out after {self.timeout_seconds}s: {str(e)}"
@@ -215,6 +228,13 @@ class SdkRunner:
         # Add observability data to result
         result["conversation_parts"] = self.message_history
         result["share_link"] = self.share_link
+
+        # Add Modal volume URL if available
+        if self.modal_volume_url:
+            result["modal_volume_url"] = self.modal_volume_url
+            logging.info(
+                f"[SDK Runner] Added Modal volume URL to result: {self.modal_volume_url}"
+            )
 
         # Add console errors if any were captured
         if self.console_errors:

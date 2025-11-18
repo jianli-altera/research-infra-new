@@ -168,3 +168,18 @@ export function useBenchmarkTaskDetail(
     refetch: mutate
   };
 }
+
+// Hook for fetching task info from /v1/tasks/{task_id}
+export function useBenchmarkTaskInfo(apiUrl: string, taskId: string | null) {
+  const key = taskId ? `${apiUrl}/v1/tasks/${taskId}` : null;
+
+  const { data, error, isLoading, mutate } = useSWR(key);
+
+  return {
+    taskInfo: data || null,
+    isLoading,
+    isError: !!error,
+    error,
+    refetch: mutate
+  };
+}

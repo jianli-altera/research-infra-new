@@ -319,7 +319,8 @@ export const BenchmarkDashboard = memo(function BenchmarkDashboard({
     model: string,
     agentMode?: string,
     triggerAnalysis?: boolean,
-    runMode?: 'shortcut' | 'v1-sdk'
+    runMode?: 'shortcut' | 'v1-sdk',
+    customAgentUrl?: string
   ) => {
     try {
       setLoading(true);
@@ -344,20 +345,14 @@ export const BenchmarkDashboard = memo(function BenchmarkDashboard({
           taskRuns[taskId] = {
             task_id: taskId,
             task_repeat_count: repeatCount,
-            verifier_repeat_counts_per_task_repeat: {} // Empty dict for programmatic-only runs
+            verifier_repeat_counts_per_task_repeat: {
+              accuracy_verification: 1 // Run 1 accuracy verification per task
+            }
           };
         });
 
-        // Derive agent server URL from target URL
-        // e.g., https://staging.tryshortcut.ai -> https://staging-agent.fundamentalresearch.ai
-        let agentServerUrl = targetUrl;
-        if (targetUrl.includes('staging.tryshortcut.ai')) {
-          agentServerUrl = 'https://staging-agent.fundamentalresearch.ai';
-        } else if (targetUrl.includes('tryshortcut.ai')) {
-          agentServerUrl = 'https://agent.fundamentalresearch.ai';
-        } else if (targetUrl.includes('localhost')) {
-          agentServerUrl = 'http://localhost:3001'; // Local agent server
-        }
+        // Agent server URL must be explicitly provided (defaults to staging-agent)
+        const agentServerUrl = customAgentUrl || 'https://staging-agent.fundamentalresearch.ai';
 
         const requestBody = {
           task_runs: taskRuns,

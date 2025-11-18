@@ -6,7 +6,7 @@
  */
 
 import { Button } from '@/components/ui/button';
-import { useBenchmarkRun, useBenchmarkRuns } from '@/hooks/useBenchmarkApi';
+import { useBenchmarkRun, useBenchmarkRuns, useBenchmarkTaskDetail } from '@/hooks/useBenchmarkApi';
 import { sortTasksByStatusThenAlphabetically } from '@/lib/taskSorting';
 import { ChevronDown, ChevronRight, Loader2 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -108,6 +108,34 @@ export function BenchmarkTree({
       onRunsLoaded(runs.map((run) => run.benchmark_run_id));
     }
   }, [runs, onRunsLoaded]);
+
+  // Auto-expand runs and tasks based on selected items (for URL restoration and navigation)
+  useEffect(() => {
+    // If a task or execution is selected, ensure the run is expanded
+    if (selectedBenchmarkRunId && (selectedTaskId || selectedExecutionId)) {
+      setExpandedRuns((prev) => {
+        if (!prev.has(selectedBenchmarkRunId)) {
+          const next = new Set(prev);
+          next.add(selectedBenchmarkRunId);
+          return next;
+        }
+        return prev;
+      });
+    }
+
+    // If an execution is selected, ensure the task is expanded
+    if (selectedBenchmarkRunId && selectedTaskId && selectedExecutionId) {
+      const taskKey = `${selectedBenchmarkRunId}-${selectedTaskId}`;
+      setExpandedTasks((prev) => {
+        if (!prev.has(taskKey)) {
+          const next = new Set(prev);
+          next.add(taskKey);
+          return next;
+        }
+        return prev;
+      });
+    }
+  }, [selectedBenchmarkRunId, selectedTaskId, selectedExecutionId]);
 
   // Load more runs when scrolling
   const loadMoreRuns = () => {
@@ -375,108 +403,182 @@ function BenchmarkRunItem({
           {sortedTasks.map(([taskId, taskData]: [string, any]) => {
             const taskKey = `${run.benchmark_run_id}-${taskId}`;
             const isTaskExpanded = expandedTasks.has(taskKey);
-            const isTaskSelected =
-              selectedBenchmarkRunId === run.benchmark_run_id &&
-              selectedTaskId === taskId &&
-              !selectedExecutionId;
-
-            // Get executions for this task
-            const executions = taskData.executions || [];
 
             return (
-              <div key={taskKey} className="space-y-1">
-                {/* Task */}
-                <div
-                  className={`flex cursor-pointer items-center gap-1 rounded px-2 py-1 hover:bg-gray-100 ${
-                    isTaskSelected ? 'border border-blue-200 bg-blue-50' : ''
-                  }`}
-                >
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    className="h-4 w-4 p-0"
-                    onClick={() => onToggleTask(taskKey)}
-                  >
-                    {isTaskExpanded ? (
-                      <ChevronDown className="h-3 w-3" />
-                    ) : (
-                      <ChevronRight className="h-3 w-3" />
-                    )}
-                  </Button>
-                  <div
-                    className="flex flex-1 items-start justify-between gap-2 overflow-hidden"
-                    onClick={() => onSelectTask(run.benchmark_run_id, taskId)}
-                  >
-                    <div className="min-w-0 flex-1 text-xs">
-                      <div className="truncate font-medium">{taskId}</div>
-                      {taskData.total_executions > 0 && (
-                        <div className="text-gray-600">
-                          <ExecutionSummary
-                            data={{
-                              total_executions: taskData.total_executions || 0,
-                              execution_summary: taskData.execution_summary || {},
-                              status: taskData.status
-                            }}
-                            mode="compact"
-                          />
-                        </div>
-                      )}
-                    </div>
-                    {details.task_score_details?.[taskId] && (
-                      <div className="flex-shrink-0">
-                        <ProgrammaticScoreBadge
-                          avgScore={details.task_score_details[taskId].avg_programmatic_score}
-                          scoreStatsByType={details.task_score_details[taskId].score_stats_by_type}
-                          size="sm"
-                        />
-                      </div>
-                    )}
+              <TaskItem
+                key={taskKey}
+                run={run}
+                taskId={taskId}
+                taskData={taskData}
+                taskKey={taskKey}
+                isTaskExpanded={isTaskExpanded}
+                selectedBenchmarkRunId={selectedBenchmarkRunId}
+                selectedTaskId={selectedTaskId}
+                selectedExecutionId={selectedExecutionId}
+                apiUrl={apiUrl}
+                details={details}
+                onToggleTask={onToggleTask}
+                onSelectTask={onSelectTask}
+                onSelectExecution={onSelectExecution}
+              />
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}
+
+// Separate component for task items to enable conditional data fetching
+function TaskItem({
+  run,
+  taskId,
+  taskData,
+  taskKey,
+  isTaskExpanded,
+  selectedBenchmarkRunId,
+  selectedTaskId,
+  selectedExecutionId,
+  apiUrl,
+  details,
+  onToggleTask,
+  onSelectTask,
+  onSelectExecution
+}: {
+  run: BenchmarkRun;
+  taskId: string;
+  taskData: any;
+  taskKey: string;
+  isTaskExpanded: boolean;
+  selectedBenchmarkRunId: string | null;
+  selectedTaskId: string | null;
+  selectedExecutionId: string | null;
+  apiUrl: string;
+  details: any;
+  onToggleTask: (taskKey: string) => void;
+  onSelectTask: (runId: string, taskId: string) => void;
+  onSelectExecution: (runId: string, taskId: string, executionId: string) => void;
+}) {
+  // Fetch task details (with executions) when task is expanded
+  const { taskDetail } = useBenchmarkTaskDetail(
+    apiUrl,
+    isTaskExpanded ? run.benchmark_run_id : null,
+    isTaskExpanded ? taskId : null
+  );
+
+  const isTaskSelected =
+    selectedBenchmarkRunId === run.benchmark_run_id &&
+    selectedTaskId === taskId &&
+    !selectedExecutionId;
+
+  // Get executions from task detail (when expanded) or empty array
+  const executions = taskDetail?.executions || [];
+
+  const getStatusColor = (status: string) => {
+    switch (status?.toLowerCase()) {
+      case 'completed':
+      case 'success':
+        return 'text-green-600';
+      case 'running':
+      case 'in_progress':
+        return 'text-blue-600';
+      case 'failed':
+      case 'error':
+      case 'analysis_failed':
+        return 'text-red-600';
+      default:
+        return 'text-gray-600';
+    }
+  };
+
+  return (
+    <div key={taskKey} className="space-y-1">
+      {/* Task */}
+      <div
+        className={`flex cursor-pointer items-center gap-1 rounded px-2 py-1 hover:bg-gray-100 ${
+          isTaskSelected ? 'border border-blue-200 bg-blue-50' : ''
+        }`}
+      >
+        <Button
+          variant="ghost"
+          size="sm"
+          className="h-4 w-4 p-0"
+          onClick={(e) => {
+            e.stopPropagation();
+            onToggleTask(taskKey);
+          }}
+        >
+          {isTaskExpanded ? (
+            <ChevronDown className="h-3 w-3" />
+          ) : (
+            <ChevronRight className="h-3 w-3" />
+          )}
+        </Button>
+        <div
+          className="flex flex-1 items-start justify-between gap-2 overflow-hidden"
+          onClick={() => {
+            onSelectTask(run.benchmark_run_id, taskId);
+            // Auto-expand task to show executions when clicked
+            if (!isTaskExpanded) {
+              onToggleTask(taskKey);
+            }
+          }}
+        >
+          <div className="min-w-0 flex-1 text-xs">
+            <div className="truncate font-medium">{taskId}</div>
+            {taskData.total_executions > 0 && (
+              <div className="text-gray-600">
+                <ExecutionSummary
+                  data={{
+                    total_executions: taskData.total_executions || 0,
+                    execution_summary: taskData.execution_summary || {},
+                    status: taskData.status
+                  }}
+                  mode="compact"
+                />
+              </div>
+            )}
+          </div>
+          {details.task_score_details?.[taskId] && (
+            <div className="flex-shrink-0">
+              <ProgrammaticScoreBadge
+                avgScore={details.task_score_details[taskId].avg_programmatic_score}
+                scoreStatsByType={details.task_score_details[taskId].score_stats_by_type}
+                size="sm"
+              />
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* Executions (when task is expanded) */}
+      {isTaskExpanded && executions.length > 0 && (
+        <div className="ml-4 space-y-0.5">
+          {executions.map((execution: any) => {
+            const executionId = execution.execution_id || execution.id;
+            const isExecutionSelected =
+              selectedBenchmarkRunId === run.benchmark_run_id &&
+              selectedTaskId === taskId &&
+              selectedExecutionId === executionId;
+
+            return (
+              <div
+                key={executionId}
+                className={`flex cursor-pointer items-center gap-2 rounded px-2 py-1 hover:bg-gray-100 ${
+                  isExecutionSelected ? 'border border-blue-200 bg-blue-50' : ''
+                }`}
+                onClick={() => onSelectExecution(run.benchmark_run_id, taskId, executionId)}
+              >
+                <div className="flex-1 text-xs">
+                  <div className="truncate">
+                    {execution.metadata?.trial_number !== undefined
+                      ? `Trial ${execution.metadata.trial_number}`
+                      : executionId}
+                  </div>
+                  <div className={`text-xs ${getStatusColor(execution.status || 'unknown')}`}>
+                    {execution.status || 'unknown'}
                   </div>
                 </div>
-
-                {/* Executions (when task is expanded) */}
-                {isTaskExpanded && executions.length > 0 && (
-                  <div className="ml-4 space-y-0.5">
-                    {executions.map((execution: any) => {
-                      const executionId = execution.execution_id || execution.id;
-                      const isExecutionSelected =
-                        selectedBenchmarkRunId === run.benchmark_run_id &&
-                        selectedTaskId === taskId &&
-                        selectedExecutionId === executionId;
-
-                      return (
-                        <div
-                          key={executionId}
-                          className={`flex cursor-pointer items-center gap-2 rounded px-2 py-1 hover:bg-gray-100 ${
-                            isExecutionSelected ? 'border border-blue-200 bg-blue-50' : ''
-                          }`}
-                          onClick={() =>
-                            onSelectExecution(run.benchmark_run_id, taskId, executionId)
-                          }
-                        >
-                          <div className="flex-1 text-xs">
-                            <div className="truncate">
-                              {execution.trial_number !== undefined
-                                ? `Trial ${execution.trial_number}`
-                                : executionId}
-                            </div>
-                            <div
-                              className={`text-xs ${getStatusColor(
-                                details.status_by_execution_id?.[executionId] ||
-                                  execution.status ||
-                                  'unknown'
-                              )}`}
-                            >
-                              {details.status_by_execution_id?.[executionId] ||
-                                execution.status ||
-                                'unknown'}
-                            </div>
-                          </div>
-                        </div>
-                      );
-                    })}
-                  </div>
-                )}
               </div>
             );
           })}

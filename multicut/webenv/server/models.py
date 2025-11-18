@@ -122,5 +122,5 @@ class QueryDataResponse(BaseModel):
     share_link: Optional[str] = None
     share_id: Optional[str] = None
     conversation: Optional[ConversationDetail] = None
-    console_errors: Optional[list[str]] = None
+    console_errors: Optional[list[str]] = None  # Kept for backward compatibility
     error: Optional[str] = None

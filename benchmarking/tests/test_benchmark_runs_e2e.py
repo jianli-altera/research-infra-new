@@ -150,8 +150,10 @@ def test_benchmark_runs_endpoint_e2e(base_url):
                     for execution in executions:
                         if execution.verifications and len(execution.verifications) > 0:
                             has_verification = True
+                            # Use id attribute instead of execution_id
+                            exec_id = execution.get("id") if isinstance(execution, dict) else (getattr(execution, "execution_id", None) or execution.id)
                             print(
-                                f"   ✅ Found {len(execution.verifications)} verification(s) on execution {execution.execution_id}"
+                                f"   ✅ Found {len(execution.verifications)} verification(s) on execution {exec_id}"
                             )
                             break
 

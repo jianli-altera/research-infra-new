@@ -41,6 +41,8 @@ export function TreeViewLayout({ apiUrl }: TreeViewLayoutProps) {
     setSelectedCreator(searchParams.get('created_by') || '');
     setSelectedAgentServerUrl(searchParams.get('agent_server_url') || '');
     setSelectedBenchmarkRunId(searchParams.get('benchmark_run_id'));
+    setSelectedTaskId(searchParams.get('task_id'));
+    setSelectedExecutionId(searchParams.get('execution_id'));
   }, [searchParams]);
 
   // SWR hooks for filter options
@@ -51,14 +53,32 @@ export function TreeViewLayout({ apiUrl }: TreeViewLayoutProps) {
   const isRunInLoadedList =
     !selectedBenchmarkRunId || loadedRunIds.includes(selectedBenchmarkRunId);
 
-  // Helper to update URL with benchmark run ID
-  const updateUrlWithRunId = (runId: string | null) => {
+  // Helper to update URL with benchmark run ID, task ID, and execution ID
+  const updateUrlWithSelection = (
+    runId: string | null,
+    taskId: string | null = null,
+    executionId: string | null = null
+  ) => {
     const params = new URLSearchParams(searchParams.toString());
+
     if (runId) {
       params.set('benchmark_run_id', runId);
     } else {
       params.delete('benchmark_run_id');
     }
+
+    if (taskId) {
+      params.set('task_id', taskId);
+    } else {
+      params.delete('task_id');
+    }
+
+    if (executionId) {
+      params.set('execution_id', executionId);
+    } else {
+      params.delete('execution_id');
+    }
+
     router.push(`?${params.toString()}`, { scroll: false });
   };
 
@@ -245,19 +265,19 @@ export function TreeViewLayout({ apiUrl }: TreeViewLayoutProps) {
                   setSelectedBenchmarkRunId(runId);
                   setSelectedTaskId(null);
                   setSelectedExecutionId(null);
-                  updateUrlWithRunId(runId);
+                  updateUrlWithSelection(runId, null, null);
                 }}
                 onSelectTask={(runId, taskId) => {
                   setSelectedBenchmarkRunId(runId);
                   setSelectedTaskId(taskId);
                   setSelectedExecutionId(null);
-                  updateUrlWithRunId(runId);
+                  updateUrlWithSelection(runId, taskId, null);
                 }}
                 onSelectExecution={(runId, taskId, executionId) => {
                   setSelectedBenchmarkRunId(runId);
                   setSelectedTaskId(taskId);
                   setSelectedExecutionId(executionId);
-                  updateUrlWithRunId(runId);
+                  updateUrlWithSelection(runId, taskId, executionId);
                 }}
               />
             </div>

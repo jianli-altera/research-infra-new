@@ -149,6 +149,7 @@ class ShortcutRunnerResult(BaseModel):
     conversation_parts: List[Dict[str, Any]]  # Changed from str to List[Dict]
     share_link: str
     video_file: Optional[str] = None  # Only present if video recording is enabled
+    modal_volume_url: Optional[str] = None  # URL to Modal volume for this session
 
     # Observability
     network_trace: Optional[List[dict]] = None  # Network request/response trace

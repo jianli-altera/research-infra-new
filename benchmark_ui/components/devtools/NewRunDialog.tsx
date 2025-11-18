@@ -28,7 +28,8 @@ interface NewRunDialogProps {
     model: string,
     agentMode?: string,
     triggerAnalysis?: boolean,
-    runMode?: 'shortcut' | 'v1-sdk'
+    runMode?: 'shortcut' | 'v1-sdk',
+    customAgentUrl?: string
   ) => Promise<void>;
   loading?: boolean;
   // Pagination props
@@ -43,6 +44,7 @@ interface NewRunDialogProps {
 interface NewRunForm {
   targetUrl: string;
   agentUrl: string;
+  customAgentUrl: string; // Custom agent URL for v1-sdk mode
   selectedTests: Set<string>;
   selectedModel: string;
   selectedAgentMode: string;
@@ -86,6 +88,7 @@ export function NewRunDialog({
   const [newRun, setNewRun] = useState<NewRunForm>({
     targetUrl: 'https://staging.tryshortcut.ai/?useInterrupt=false',
     agentUrl: 'https://automation.shortcut.ai',
+    customAgentUrl: '', // Empty means use default derived from targetUrl
     selectedTests: new Set<string>(),
     selectedModel: MODEL_NAMES.SONNET45,
     selectedAgentMode: AGENT_NAMES.MEDIUM_ACTION,
@@ -171,7 +174,8 @@ export function NewRunDialog({
         newRun.selectedModel,
         newRun.selectedAgentMode,
         newRun.triggerAnalysis,
-        newRun.runMode === 'v1-sdk' ? 'v1-sdk' : 'shortcut'
+        newRun.runMode === 'v1-sdk' ? 'v1-sdk' : 'shortcut',
+        newRun.customAgentUrl || undefined
       );
     } else {
       // Longcut mode
@@ -193,6 +197,7 @@ export function NewRunDialog({
     setNewRun({
       targetUrl: 'https://staging.tryshortcut.ai/?useInterrupt=false',
       agentUrl: 'https://automation.shortcut.ai',
+      customAgentUrl: '',
       selectedTests: new Set<string>(),
       selectedModel: MODEL_NAMES.SONNET45,
       selectedAgentMode: AGENT_NAMES.MEDIUM_ACTION,
@@ -284,6 +289,25 @@ export function NewRunDialog({
                 />
                 {urlError && <p className="mt-0.5 text-xs text-red-500">{urlError}</p>}
               </div>
+
+              {/* Custom Agent URL - visible only for v1-sdk mode */}
+              {newRun.runMode === 'v1-sdk' && (
+                <div>
+                  <Label htmlFor="customAgentUrl" className="text-xs">
+                    Agent URL (optional)
+                  </Label>
+                  <Input
+                    id="customAgentUrl"
+                    value={newRun.customAgentUrl}
+                    onChange={(e) => setNewRun({ ...newRun, customAgentUrl: e.target.value })}
+                    placeholder="Default: staging-agent.fundamentalresearch.ai"
+                    className="h-8 text-xs"
+                  />
+                  <p className="mt-0.5 text-xs text-gray-500">
+                    Leave empty to use default based on environment
+                  </p>
+                </div>
+              )}
 
               {/* AI Model (shortcut/v1-sdk) / Agent URL (longcut) - same position, different controls */}
               <div>

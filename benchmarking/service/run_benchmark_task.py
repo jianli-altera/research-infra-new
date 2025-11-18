@@ -122,6 +122,10 @@ def update_execution_in_ocean(
             updated_metadata = existing_execution.metadata or {}
             if hasattr(result, "share_link") and result.share_link:
                 updated_metadata["share_link"] = result.share_link
+            if hasattr(result, "modal_volume_url") and result.modal_volume_url:
+                updated_metadata["modal_volume_url"] = result.modal_volume_url
+            if hasattr(result, "conversation_parts") and result.conversation_parts:
+                updated_metadata["conversation_parts"] = result.conversation_parts
 
             # Update execution with results using proper API FIRST
             # This ensures the execution is updated even if trace linking fails or hangs
@@ -284,7 +288,10 @@ async def run_benchmark_task_impl(
     )
 
     # Step 5: Check if we need to run validation
-    if not task.golden_files:
+    if not task.golden_files and not task.reference_data_files:
+        print(
+            "🔵 No golden files or reference data files found, skipping verification and marking as COMPLETED"
+        )
         # No verification needed, mark as COMPLETED
         update_benchmark_status(
             benchmark_run_id=benchmark_run_id,
@@ -315,7 +322,7 @@ async def run_benchmark_task_impl(
             handle = modal.Function.from_name(
                 get_shortcut_runner_app_name(), "run_verification"
             ).spawn(
-                task=task,
+                task_definition=task,
                 verification_type=verifier_type,
                 agent_output_files=[result.output_file],
                 execution_id=ocean_execution_id,
