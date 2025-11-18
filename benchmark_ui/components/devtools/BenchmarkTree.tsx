@@ -561,6 +561,8 @@ function TaskItem({
               selectedTaskId === taskId &&
               selectedExecutionId === executionId;
 
+            const score = execution.avg_verification_score;
+
             return (
               <div
                 key={executionId}
@@ -579,6 +581,13 @@ function TaskItem({
                     {execution.status || 'unknown'}
                   </div>
                 </div>
+                {score !== undefined && score !== null && (
+                  <div className="flex-shrink-0 rounded bg-green-100 px-1.5 py-0.5">
+                    <span className="text-xs font-semibold text-green-800">
+                      {typeof score === 'number' ? score.toFixed(1) : score}
+                    </span>
+                  </div>
+                )}
               </div>
             );
           })}
