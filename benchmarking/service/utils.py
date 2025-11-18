@@ -590,15 +590,27 @@ def construct_client_id(
     task_id: str,
     trial_number: int,
     run_id: Optional[str],
+    session_id: Optional[str] = None,
 ) -> str:
-    """Construct client ID based on benchmark type."""
+    """
+    Construct client ID based on benchmark type.
+
+    Format: benchmark_run_id:task_id:session_id (if provided)
+    or benchmark_run_id:task_id_run_trial_number (legacy format without session_id)
+    """
     if "longcut" in benchmark_run_id:
         # For longcut benchmarks, use run_id if available, otherwise fall back to standard format
         if run_id:
             return run_id
         # Fallback: if run_id extraction failed, use standard format
-        return f"{benchmark_run_id}:{task_id}_run_{trial_number}"
-    return f"{benchmark_run_id}:{task_id}_run_{trial_number}"
+        base_id = f"{benchmark_run_id}:{task_id}_run_{trial_number}"
+    else:
+        base_id = f"{benchmark_run_id}:{task_id}_run_{trial_number}"
+
+    # Append session_id if provided
+    if session_id:
+        return f"{base_id}:{session_id}"
+    return base_id
 
 
 async def _save_to_ocean_and_link_trace(

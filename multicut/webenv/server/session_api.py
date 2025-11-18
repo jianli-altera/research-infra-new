@@ -199,6 +199,8 @@ class SessionCreateRequest(BaseModel):
     record_video: bool = True
     bypass_token: str = "iloveshortcutai"
     vercel_bypass_header: Optional[str] = None
+    # Optional client_id to pass to the browser (for tracking/analytics)
+    client_id: Optional[str] = None
     # Infrastructure params (optional, for advanced use)
     port: int = 8000
     timeout: int = 12 * 60 * 60  # 12 hours
@@ -465,6 +467,10 @@ async def create_session(request: SessionCreateRequest):
         # Add optional vercel_bypass_header if provided
         if request.vercel_bypass_header:
             sandbox_payload["vercel_bypass_header"] = request.vercel_bypass_header
+
+        # Add optional client_id if provided (for tracking/analytics in browser)
+        if request.client_id:
+            sandbox_payload["client_id"] = request.client_id
 
         response = await http_client.post(
             f"{vm_data['tunnel_url']}/sessions",

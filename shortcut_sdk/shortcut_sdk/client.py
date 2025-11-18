@@ -50,24 +50,29 @@ class WorkbookClient:
         spreadsheet_type: str = "spreadjs",
         api_url: str | None = None,
         agent_url: str | None = None,
+        client_id: str | None = None,
     ) -> None:
         """
         Initialize the workbook client.
 
         Args:
             base_url: Base URL of the headless server (e.g., "http://localhost:3000/api")
-            session_id: Optional session ID to reuse an existing session
+            session_id: Optional session ID to reuse an existing session. If not provided,
+                       a new session will be created and session_id will be auto-generated.
             spreadsheet_type: Type of spreadsheet engine to use.
                             Options: "spreadjs" (default) or "headless-spreadjs"
             api_url: Optional API URL for the session (e.g., "https://staging.tryshortcut.ai").
                     Required when using "spreadjs" type, not needed for "headless-spreadjs"
             agent_url: Optional agent URL for queries (e.g., "https://staging-agent.fundamentalresearch.ai")
+            client_id: Optional client ID for tracking (e.g., "benchmark_run_id:task_id")
+                      Will be combined with auto-generated session_id to form full client_id in browser
         """
         self.base_url = base_url.rstrip("/")
         self.session_id = session_id
         self.spreadsheet_type = spreadsheet_type
         self.api_url = api_url
         self.agent_url = agent_url
+        self.client_id = client_id
         self._session = requests.Session()
 
         # Initialize session if not provided
@@ -88,6 +93,9 @@ class WorkbookClient:
                 payload["api_url"] = self.api_url
             if self.agent_url:
                 payload["agent_url"] = self.agent_url
+            # Add optional client_id if provided (for tracking/analytics)
+            if self.client_id:
+                payload["client_id"] = self.client_id
 
             response = self._session.post(url, json=payload, timeout=120)
             response.raise_for_status()

@@ -261,6 +261,9 @@ class StartSessionRequest(BaseModel):
     # Authentication parameters
     vercel_bypass_header: Optional[str] = None
 
+    # Optional client_id to pass to the browser (for tracking/analytics)
+    client_id: Optional[str] = None
+
     # OpenAPI spec optional fields
     ttlSeconds: Optional[int] = None  # Time-to-live in seconds
 
@@ -413,9 +416,18 @@ async def start_session(request: StartSessionRequest):
 
         # Build URL with query params
         # Pass agent_url directly without modification
+        # Use provided client_id if available, otherwise fall back to session_id
+        # When client_id is provided, append session_id to get full format: benchmark_run_id:task_id:session_id
+        if request.client_id:
+            # Append session_id to client_id for full tracking identifier
+            full_client_id = f"{request.client_id}:{request.session_id}"
+        else:
+            # Fallback to session_id only (legacy behavior)
+            full_client_id = request.session_id
+
         query_params = {
             "apiUrl": request.agent_url,
-            "clientId": request.session_id,
+            "clientId": full_client_id,
             "bypassToken": request.bypass_token,
             "skipOnboarding": "true",
         }

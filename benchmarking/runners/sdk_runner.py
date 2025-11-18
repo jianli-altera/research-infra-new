@@ -52,6 +52,7 @@ class SdkRunner:
         supplementary_file_urls: Optional[List[str]] = None,
         output_dir: str = "benchmark_outputs",
         task_name: str = "benchmark",
+        client_id: Optional[str] = None,
     ) -> ShortcutRunnerResult:
         """Run the benchmark using the SDK.
 
@@ -104,12 +105,13 @@ class SdkRunner:
         Path(output_dir).mkdir(parents=True, exist_ok=True)
 
         try:
-            # Create SDK client
+            # Create SDK client with optional client_id for tracking
             with WorkbookClient(
                 base_url=self.executor_url,
                 spreadsheet_type="spreadjs",
                 api_url=self.environment_url,
                 agent_url=self.agent_url,
+                client_id=client_id,
             ) as client:
                 logging.info(f"[SDK Runner] Created session: {client.session_id}")
 

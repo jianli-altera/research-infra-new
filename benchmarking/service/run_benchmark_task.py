@@ -269,6 +269,11 @@ async def run_benchmark_task_impl(
         timeout_seconds=2700,  # 45 minutes
     )
 
+    # Construct client_id for this run (format: benchmark_run_id:task_id:session_id)
+    # The session_id will be appended by the SDK when the session is created
+    # For now, we construct the base client_id without session_id
+    base_client_id = f"{benchmark_run_id}:{task.task_id}_run_{trial_number}"
+
     # Run the query and track execution timing
     result = await runner.run(
         user_query=task.description,
@@ -276,6 +281,7 @@ async def run_benchmark_task_impl(
         supplementary_file_urls=supplementary_file_urls,
         output_dir=f"/data/task/{benchmark_run_id}/outputs",
         task_name="simple_run",
+        client_id=base_client_id,
     )
     execution_end_time = datetime.now(timezone.utc)
 
