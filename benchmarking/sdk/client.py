@@ -1,5 +1,6 @@
 """Minimal SDK client for v1 benchmark API."""
 
+import asyncio
 import logging
 import time
 from typing import Any
@@ -20,8 +21,8 @@ class BenchmarkClient:
     ):
         self.base_url = base_url.rstrip("/")
         self.environment_url = environment_url.rstrip("/")
-        headers = {"Authorization": f"Bearer {username}"}
-        self._client = httpx.Client(headers=headers, timeout=300.0)
+        self._headers = {"Authorization": f"Bearer {username}"}
+        self._client = httpx.Client(headers=self._headers, timeout=300.0)
 
     def __enter__(self):
         return self
@@ -33,7 +34,7 @@ class BenchmarkClient:
         self,
         agent_server_url: str,
         tags: list[str] | None = None,
-        task_ids: dict[str, int] | None = None,
+        task_ids: list[str] | None = None,
         task_repeat_count: int = 1,
         verifiers: list[str] = ["accuracy_verification"],
     ) -> dict[str, Any]:
@@ -52,10 +53,10 @@ class BenchmarkClient:
         elif task_ids:
             # Build TaskRun objects for each task_id
             task_runs = {}
-            for task_id, repeat_count in task_ids.items():
+            for task_id in task_ids:
                 task_runs[task_id] = {
                     "task_id": task_id,
-                    "task_repeat_count": repeat_count,
+                    "task_repeat_count": task_repeat_count,
                     "verifier_repeat_counts_per_task_repeat": verifier_repeat_counts,
                 }
 
@@ -102,6 +103,86 @@ class BenchmarkClient:
         resp = self._client.get(f"{self.base_url}/files/{path}")
         resp.raise_for_status()
         return resp.content
+
+    async def get_task_detail_async(
+        self,
+        client: httpx.AsyncClient,
+        benchmark_run_id: str,
+        task_id: str,
+        include_trace: bool = False,
+        include_verifications: bool = True,
+    ) -> dict[str, Any]:
+        """Get detailed execution for a specific task (async)."""
+        params = {
+            "include_trace": include_trace,
+            "include_verifications": include_verifications,
+        }
+        resp = await client.get(
+            f"{self.base_url}/v1/benchmark-runs/{benchmark_run_id}/{task_id}",
+            params=params,
+        )
+        resp.raise_for_status()
+        return resp.json()
+
+    async def get_all_task_details(
+        self,
+        benchmark_run_id: str,
+        task_ids: list[str],
+        include_trace: bool = False,
+        include_verifications: bool = True,
+        max_concurrent: int = 10,
+    ) -> dict[str, dict[str, Any]]:
+        """
+        Get detailed execution for multiple tasks in parallel.
+
+        Args:
+            benchmark_run_id: The benchmark run ID
+            task_ids: List of task IDs to fetch
+            include_trace: Include agent traces in response
+            include_verifications: Include verification results
+            max_concurrent: Maximum number of concurrent requests
+
+        Returns:
+            Dictionary mapping task_id to task details (successful fetches only)
+        """
+        async with httpx.AsyncClient(headers=self._headers, timeout=300.0) as client:
+            semaphore = asyncio.Semaphore(max_concurrent)
+
+            async def fetch_with_semaphore(
+                task_id: str,
+            ) -> tuple[str, dict[str, Any] | Exception]:
+                async with semaphore:
+                    try:
+                        logger.info(f"Fetching details for task {task_id}")
+                        detail = await self.get_task_detail_async(
+                            client,
+                            benchmark_run_id,
+                            task_id,
+                            include_trace=include_trace,
+                            include_verifications=include_verifications,
+                        )
+                        return task_id, detail
+                    except Exception as e:
+                        logger.error(f"Failed to fetch details for task {task_id}: {e}")
+                        return task_id, e
+
+            # Fetch all tasks in parallel with return_exceptions=True
+            results = await asyncio.gather(
+                *[fetch_with_semaphore(task_id) for task_id in task_ids],
+                return_exceptions=True,
+            )
+
+            # Filter out exceptions and return only successful fetches
+            successful_results = {}
+            for result in results:
+                if isinstance(result, Exception):
+                    logger.error(f"Task fetch failed with exception: {result}")
+                    continue
+                task_id, detail = result
+                if not isinstance(detail, Exception):
+                    successful_results[task_id] = detail
+
+            return successful_results
 
     def wait_for_completion(
         self,
