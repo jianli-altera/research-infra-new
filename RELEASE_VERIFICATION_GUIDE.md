@@ -58,16 +58,16 @@ uv run -m data.scripts.release.verify_benchmark benchmark_20251117_215310_9d1c06
 
 ## What the Script Does
 
-The script performs 4 steps automatically:
+The script performs 4 steps automatically for any benchmark run:
 
-1. **Downloads benchmark outputs** - Fetches all task outputs from the benchmark run
-2. **Downloads pv_release_v21 tasks** - Gets reference tasks (cached locally after first run)
-3. **Runs all verifiers** - Evaluates outputs using 4 metrics:
-   - **Accuracy** - Correctness of the output values
+1. **Downloads benchmark outputs** - Fetches all task outputs from the specified benchmark run
+2. **Downloads reference tasks** - Gets the corresponding task definitions (e.g., pv_release_v21 tasks) for verification. These are cached locally after the first run
+3. **Runs all verifiers** - Evaluates outputs against the golden reference files using 4 metrics:
+   - **Accuracy** - Correctness of the output values compared to golden data
    - **Hardcodes** - Detects hardcoded values instead of formulas
-   - **Overwriting** - Checks if agent overwrote existing data
-   - **Placement** - Verifies data is in correct cells
-4. **Extracts durations** - Analyzes task execution timing
+   - **Overwriting** - Checks if agent overwrote existing data inappropriately
+   - **Placement** - Verifies data is placed in correct cells
+4. **Extracts durations** - Analyzes task execution timing and performance
 
 ## Output Files
 
@@ -196,9 +196,10 @@ uv sync --refresh
 
 ### Cache Issues
 
-To re-download tasks:
+To re-download reference tasks (clears the cached task definitions):
 ```bash
-rm -rf local_data/pv_release_v21
+rm -rf local_data/<task_tag>
+# Example: rm -rf local_data/pv_release_v21
 ```
 
 ## Script Location
