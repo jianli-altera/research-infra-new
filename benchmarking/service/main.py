@@ -193,6 +193,9 @@ def create_fastapi_app(title: str, routers: list):
     return web_app
 
 
+API_TITLE = "Benchmark API"
+
+
 def create_benchmark_api():
     """
     Main FastAPI app for benchmark operations (excluding learning/verification endpoints).
@@ -206,7 +209,7 @@ def create_benchmark_api():
     from benchmarking.service.routes.visualization_routes import visualization_router
 
     return create_fastapi_app(
-        title="Benchmark API",
+        title=API_TITLE,
         routers=[
             benchmark_router,  # Legacy route
             helper_router,
@@ -216,6 +219,11 @@ def create_benchmark_api():
             v1_router,  # New v1 REST API (includes all /v1/* endpoints)
         ],
     )
+
+
+def get_api_url():
+    environment = os.getenv("MODAL_ENVIRONMENT", "longdev")
+    return f"https://shortcut-{environment}--{get_shortcut_runner_app_name()}-{API_TITLE.lower().replace(' ', '-')}.modal.run"
 
 
 def create_verification_api():

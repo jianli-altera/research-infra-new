@@ -49,6 +49,7 @@ class SdkRunner:
         user_query: str,
         input_file: str,
         supplementary_file_paths: Optional[List[str]] = None,
+        supplementary_file_urls: Optional[List[str]] = None,
         output_dir: str = "benchmark_outputs",
         task_name: str = "benchmark",
     ) -> ShortcutRunnerResult:
@@ -57,7 +58,8 @@ class SdkRunner:
         Args:
             user_query: The query to run
             input_file: Path to the input Excel file
-            supplementary_file_paths: List of paths to supplementary files
+            supplementary_file_paths: List of paths to supplementary files (deprecated, for backward compatibility)
+            supplementary_file_urls: List of HTTP URLs to supplementary files accessible by the browser
             output_dir: Directory to save output files
             task_name: Name of the task for logging purposes
 
@@ -72,10 +74,13 @@ class SdkRunner:
         """
         if supplementary_file_paths is None:
             supplementary_file_paths = []
+        if supplementary_file_urls is None:
+            supplementary_file_urls = []
 
         logging.info(f"[SDK Runner] Starting benchmark task: {task_name}")
         logging.info(f"[SDK Runner] Input file: {input_file}")
-        logging.info(f"[SDK Runner] Supplementary files: {supplementary_file_paths}")
+        logging.info(f"[SDK Runner] Supplementary files (paths): {supplementary_file_paths}")
+        logging.info(f"[SDK Runner] Supplementary files (URLs): {supplementary_file_urls}")
         logging.info(f"[SDK Runner] Query: {user_query}")
         logging.info(f"[SDK Runner] Executor URL: {self.executor_url}")
         logging.info(f"[SDK Runner] Agent URL: {self.agent_url}")
@@ -120,22 +125,28 @@ class SdkRunner:
                 logging.info(f"[SDK Runner] Uploading input file: {input_file}")
                 client.upload_file(input_file)
 
-                # Upload supplementary files if provided
+                # Upload supplementary files if provided via paths (deprecated path, for backward compatibility)
+                # Modern callers should use supplementary_file_urls instead
                 if supplementary_file_paths:
                     logging.info(
-                        f"[SDK Runner] Uploading {len(supplementary_file_paths)} supplementary files"
+                        f"[SDK Runner] Uploading {len(supplementary_file_paths)} supplementary files from paths"
                     )
                     for supp_file in supplementary_file_paths:
                         logging.info(f"[SDK Runner] Uploading: {supp_file}")
                         client.upload_file(supp_file)
 
-                # Run the query
+                # Run the query with supplementary file URLs if provided
                 logging.info("[SDK Runner] Starting query execution")
                 query_res = client.run_query(
                     query=user_query,
                     agent_url=self.agent_url,
+                    file_uploads=supplementary_file_urls if supplementary_file_urls else None,
                     timeout_sec=self.timeout_seconds,
                 )
+                if supplementary_file_urls:
+                    logging.info(
+                        f"[SDK Runner] Query started with {len(supplementary_file_urls)} supplementary file URLs"
+                    )
                 query_id = query_res["queryId"]
                 logging.info(f"[SDK Runner] Query started with ID: {query_id}")
 

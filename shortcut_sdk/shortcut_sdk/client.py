@@ -198,6 +198,7 @@ class WorkbookClient:
         self,
         query: str,
         agent_url: str | None = None,
+        file_uploads: list[str] | None = None,
         timeout_sec: int = 600,
         http_timeout: int = 30,
     ) -> dict[str, Any]:
@@ -207,6 +208,9 @@ class WorkbookClient:
         Args:
             query: The query text to execute
             agent_url: Optional custom agent URL
+            file_uploads: Optional list of file URLs to attach as supplementary files.
+                         These URLs should be accessible by the browser (HTTP/HTTPS URLs).
+                         Files will be attached to the AI agent for context.
             timeout_sec: Maximum time for query execution on server in seconds (default 600s = 10 minutes)
             http_timeout: HTTP request timeout in seconds for the POST request itself (default 30s)
 
@@ -224,6 +228,8 @@ class WorkbookClient:
         payload: dict[str, Any] = {"query": query, "timeout_ms": timeout_sec * 1000}
         if agent_url:
             payload["agent_url"] = agent_url
+        if file_uploads:
+            payload["file_uploads"] = file_uploads
 
         try:
             response = self._session.post(url, json=payload, timeout=http_timeout)

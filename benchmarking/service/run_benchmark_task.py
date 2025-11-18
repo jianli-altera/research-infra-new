@@ -17,7 +17,7 @@ from fundamental_ocean.models import (
 
 from benchmarking.runners.sdk_runner import SdkRunner
 from benchmarking.service.constants import get_shortcut_runner_app_name
-from benchmarking.service.main import get_modal_url
+from benchmarking.service.main import get_api_url, get_modal_url
 from benchmarking.service.request_models import (
     StartBenchmarkRunByTagsRequest,
     StartBenchmarkRunByTaskIdsRequest,
@@ -228,6 +228,22 @@ async def run_benchmark_task_impl(
     print(f"🔵 SUPPLEMENTARY FILES..., {supplementary_file_paths}")
     print(f"🔵 RUNNING SHORTCUT..., {task}")
 
+    supplementary_file_urls = []
+    if supplementary_file_paths:
+        modal_url = get_api_url()
+        for file_path in supplementary_file_paths:
+            str_path = str(file_path)
+            if not str_path.startswith("/benchmarks"):
+                if not str_path.startswith("/"):
+                    str_path = "/" + str_path
+                str_path = "/benchmarks" + str_path
+            str_path = str_path.replace("//", "/")
+            file_url = f"{modal_url}/files{str_path}"
+            supplementary_file_urls.append(file_url)
+            print(f"🔵 Supplementary file URL: {file_url}")
+
+    print(f"🔵 SUPPLEMENTARY FILE URLS: {supplementary_file_urls}")
+
     # Get executor URL - check multiple sources in priority order:
     # 1. SESSION_API_URL (computed at deployment time, default)
     # 2. SPREADJS_EXECUTOR_ENDPOINT (from executor-secret, for overrides like ngrok)
@@ -257,9 +273,7 @@ async def run_benchmark_task_impl(
     result = await runner.run(
         user_query=task.description,
         input_file=resolve_path(input_file),
-        supplementary_file_paths=[resolve_path(p) for p in supplementary_file_paths]
-        if supplementary_file_paths
-        else [],
+        supplementary_file_urls=supplementary_file_urls,
         output_dir=f"/data/task/{benchmark_run_id}/outputs",
         task_name="simple_run",
     )
