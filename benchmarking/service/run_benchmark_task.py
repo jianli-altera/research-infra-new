@@ -220,7 +220,7 @@ async def run_benchmark_task_impl(
 
     try:
         async with semaphore:
-            print(f"🔵 Acquired execution slot, starting agent...")
+            print("🔵 Acquired execution slot, starting agent...")
 
             # Step 3: Update status to AGENT_RUNNING
             update_benchmark_status(
@@ -240,7 +240,9 @@ async def run_benchmark_task_impl(
                 environment_url=environment_url,
             )
     except TimeoutError:
-        error_msg = f"Timeout waiting for concurrency slot in benchmark run {benchmark_run_id}"
+        error_msg = (
+            f"Timeout waiting for concurrency slot in benchmark run {benchmark_run_id}"
+        )
         print(f"✗ {error_msg}")
         update_benchmark_status(
             benchmark_run_id=benchmark_run_id,
@@ -349,7 +351,9 @@ async def _run_agent_and_verify(
     )
 
     # Step 5: Check if we need to run validation
-    if not task.golden_files and not task.reference_data_files:
+    if (
+        not task.golden_files and not task.reference_data_files
+    ) or not verifier_frequencies:
         print(
             "🔵 No golden files or reference data files found, skipping verification and marking as COMPLETED"
         )
