@@ -29,7 +29,8 @@ interface NewRunDialogProps {
     agentMode?: string,
     triggerAnalysis?: boolean,
     runMode?: 'shortcut' | 'v1-sdk',
-    customAgentUrl?: string
+    customAgentUrl?: string,
+    maxConcurrentSessions?: number
   ) => Promise<void>;
   loading?: boolean;
   // Pagination props
@@ -52,6 +53,7 @@ interface NewRunForm {
   runMode: 'shortcut' | 'longcut' | 'v1-sdk'; // Which mode to use
   runsPerTask?: { [key: string]: number };
   triggerAnalysis: boolean;
+  maxConcurrentSessions?: number; // Max concurrent sessions for v1-sdk mode
 }
 
 // Helper function to validate URL
@@ -95,7 +97,8 @@ export function NewRunDialog({
     trialsPerTest: 1,
     runMode: 'shortcut',
     runsPerTask: {},
-    triggerAnalysis: false
+    triggerAnalysis: false,
+    maxConcurrentSessions: undefined
   });
 
   const [urlError, setUrlError] = useState('');
@@ -175,7 +178,8 @@ export function NewRunDialog({
         newRun.selectedAgentMode,
         newRun.triggerAnalysis,
         newRun.runMode === 'v1-sdk' ? 'v1-sdk' : 'shortcut',
-        newRun.customAgentUrl || undefined
+        newRun.customAgentUrl || undefined,
+        newRun.maxConcurrentSessions
       );
     } else {
       // Longcut mode
@@ -204,7 +208,8 @@ export function NewRunDialog({
       trialsPerTest: 1,
       runMode: 'shortcut',
       runsPerTask: {},
-      triggerAnalysis: false
+      triggerAnalysis: false,
+      maxConcurrentSessions: undefined
     });
     setSelectedTagFilters(new Set());
     setTagSearchText('');
@@ -388,6 +393,30 @@ export function NewRunDialog({
                   className="h-8 text-xs"
                 />
               </div>
+
+              {/* Max Concurrent Sessions - visible only for v1-sdk mode, next to Trials per Test */}
+              {newRun.runMode === 'v1-sdk' && (
+                <div>
+                  <Label htmlFor="maxConcurrentSessions" className="text-xs">
+                    Max Concurrent Sessions (optional)
+                  </Label>
+                  <Input
+                    id="maxConcurrentSessions"
+                    type="number"
+                    min="1"
+                    placeholder="Use internal batching (~300)"
+                    value={newRun.maxConcurrentSessions ?? ''}
+                    onChange={(e) => {
+                      const value = e.target.value ? parseInt(e.target.value) : undefined;
+                      setNewRun({ ...newRun, maxConcurrentSessions: value });
+                    }}
+                    className="h-8 text-xs"
+                  />
+                  <p className="mt-0.5 text-xs text-gray-500">
+                    Limit parallel task execution (e.g., 10)
+                  </p>
+                </div>
+              )}
             </div>
           </div>
 

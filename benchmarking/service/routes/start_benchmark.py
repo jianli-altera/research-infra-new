@@ -149,6 +149,9 @@ async def execute_benchmark_run(
     # Add trigger_analysis flag to metadata so UI can show analysis dropdowns
     if request.trigger_analysis:
         run_metadata["trigger_analysis"] = True
+    # Add max_concurrent_sessions to metadata for task execution
+    if request.max_concurrent_sessions is not None:
+        run_metadata["max_concurrent_sessions"] = request.max_concurrent_sessions
 
     try:
         with Ocean() as ocean:

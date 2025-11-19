@@ -38,7 +38,10 @@ interface BenchmarkDialogsProps {
     prLink: string,
     model: string,
     agentMode?: string,
-    triggerAnalysis?: boolean
+    triggerAnalysis?: boolean,
+    runMode?: 'shortcut' | 'v1-sdk',
+    customAgentUrl?: string,
+    maxConcurrentSessions?: number
   ) => Promise<any>;
   onLongcutTest: (
     tasks: Record<string, number>,

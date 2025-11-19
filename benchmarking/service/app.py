@@ -224,7 +224,7 @@ async def run_shortcut(
     volumes={"/data": gcp_test_bucket},
     timeout=6000,
     min_containers=1,
-    max_containers=1500,
+    max_containers=500,
     proxy=proxy,
 )
 async def run_benchmark_task(

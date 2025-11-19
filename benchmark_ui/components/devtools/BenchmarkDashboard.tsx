@@ -320,7 +320,8 @@ export const BenchmarkDashboard = memo(function BenchmarkDashboard({
     agentMode?: string,
     triggerAnalysis?: boolean,
     runMode?: 'shortcut' | 'v1-sdk',
-    customAgentUrl?: string
+    customAgentUrl?: string,
+    maxConcurrentSessions?: number
   ) => {
     try {
       setLoading(true);
@@ -362,7 +363,8 @@ export const BenchmarkDashboard = memo(function BenchmarkDashboard({
           bypass_rate_limit: false,
           description: prLink || undefined,
           agent_commit_id: '',
-          trigger_analysis: triggerAnalysis ?? false
+          trigger_analysis: triggerAnalysis ?? false,
+          max_concurrent_sessions: maxConcurrentSessions ?? undefined
         };
 
         response = await fetch(`${apiUrl}/v1/benchmark-runs`, {

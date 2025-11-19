@@ -16,6 +16,7 @@ from fundamental_ocean.models import (
 )
 
 from benchmarking.runners.sdk_runner import SdkRunner
+from benchmarking.service.concurrency_control import BenchmarkRunSemaphore
 from benchmarking.service.constants import get_shortcut_runner_app_name
 from benchmarking.service.main import get_api_url, get_modal_url
 from benchmarking.service.request_models import (
@@ -213,14 +214,54 @@ async def run_benchmark_task_impl(
         )
         raise ValueError(error_msg)
 
-    # Step 2: Update status to AGENT_RUNNING
-    update_benchmark_status(
-        benchmark_run_id=benchmark_run_id,
-        execution_id=ocean_execution_id,
-        status=ExecutionStatus.AGENT_RUNNING,
-    )
+    # Step 2: Acquire concurrency control semaphore
+    print(f"🔵 Checking concurrency control for benchmark run {benchmark_run_id}")
+    semaphore = BenchmarkRunSemaphore.from_benchmark_run_id(benchmark_run_id)
 
-    # Step 3: Run the agent
+    try:
+        async with semaphore:
+            print(f"🔵 Acquired execution slot, starting agent...")
+
+            # Step 3: Update status to AGENT_RUNNING
+            update_benchmark_status(
+                benchmark_run_id=benchmark_run_id,
+                execution_id=ocean_execution_id,
+                status=ExecutionStatus.AGENT_RUNNING,
+            )
+
+            # Step 4: Run the agent
+            await _run_agent_and_verify(
+                benchmark_run_id=benchmark_run_id,
+                task=task,
+                verifier_frequencies=verifier_frequencies,
+                request=request,
+                trial_number=trial_number,
+                ocean_execution_id=ocean_execution_id,
+                environment_url=environment_url,
+            )
+    except TimeoutError:
+        error_msg = f"Timeout waiting for concurrency slot in benchmark run {benchmark_run_id}"
+        print(f"✗ {error_msg}")
+        update_benchmark_status(
+            benchmark_run_id=benchmark_run_id,
+            execution_id=ocean_execution_id,
+            status=ExecutionStatus.AGENT_FAILED,
+            error_message=error_msg,
+        )
+        raise
+
+
+async def _run_agent_and_verify(
+    benchmark_run_id: str,
+    task: Task,
+    verifier_frequencies: Dict[VerificationType, int],
+    request: Union[StartBenchmarkRunByTaskIdsRequest, StartBenchmarkRunByTagsRequest],
+    trial_number: int,
+    ocean_execution_id: str,
+    environment_url: str,
+):
+    """Execute the agent and verification process."""
+    # Step 1: Run the agent
     DEFAULT_INPUT_FILE = Path(__file__).parent / "empty_file.xlsx"
     supplementary_file_paths = task.supplementary_files or []
     input_file = task.initial_files or DEFAULT_INPUT_FILE
