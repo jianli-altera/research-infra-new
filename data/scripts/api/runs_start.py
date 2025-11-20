@@ -27,7 +27,12 @@ from data.src.core.utils.logger import setup_logger
 logger = setup_logger("start_run")
 
 
-async def main(target_url: str, repeat_count: int, tags: list[str]):
+async def main(
+    target_url: str,
+    repeat_count: int,
+    tags: list[str],
+    max_concurrent_sessions: int | None = None,
+):
     # ========== CONFIGURATION ==========
     AUTH = os.getenv("BENCHMARK_AUTH_USER", "peter")
     # ===================================
@@ -38,6 +43,7 @@ async def main(target_url: str, repeat_count: int, tags: list[str]):
     logger.info(f"Tags: {', '.join(tags)}")
     logger.info(f"Target URL: {target_url}")
     logger.info(f"Repeat count: {repeat_count}")
+    logger.info(f"Max concurrent sessions: {max_concurrent_sessions or 'unlimited'}")
     logger.info(f"Auth user: {AUTH}")
     logger.info("=" * 80)
 
@@ -50,6 +56,7 @@ async def main(target_url: str, repeat_count: int, tags: list[str]):
             agent_mode=SIMPLE_ACTION_AGENT_MODE,
             target_url=target_url,
             repeat_count=repeat_count,
+            max_concurrent_sessions=max_concurrent_sessions,
         )
 
         logger.info("=" * 80)
@@ -70,5 +77,13 @@ if __name__ == "__main__":
     TARGET_URL = "https://dev.tryshortcut.ai/?apiUrl=https://712.preview.fundamentalresearch.ai&useInterrupt=false"
     REPEAT_COUNT = 4
     TAGS = ["ssb_verified"]
+    MAX_CONCURRENT_SESSIONS = None  # Set to integer to limit concurrency (e.g., 5), or None for unlimited
 
-    asyncio.run(main(target_url=TARGET_URL, repeat_count=REPEAT_COUNT, tags=TAGS))
+    asyncio.run(
+        main(
+            target_url=TARGET_URL,
+            repeat_count=REPEAT_COUNT,
+            tags=TAGS,
+            max_concurrent_sessions=MAX_CONCURRENT_SESSIONS,
+        )
+    )

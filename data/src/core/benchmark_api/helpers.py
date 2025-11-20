@@ -39,6 +39,7 @@ async def start_benchmark_run(
     large: bool = True,
     target_url: str = TARGET_URL,
     repeat_count: int = 1,
+    max_concurrent_sessions: int | None = None,
 ) -> str:
     """Start a benchmark run and return the run_id.
 
@@ -50,6 +51,8 @@ async def start_benchmark_run(
         programmatic_only: Whether to run only programmatic verification
         large: Use large-scale configuration
         target_url: Target URL for benchmark execution
+        repeat_count: Number of runs per task
+        max_concurrent_sessions: Maximum number of concurrent sessions (None = unlimited)
 
     Returns:
         str: run_id for the started benchmark
@@ -63,5 +66,6 @@ async def start_benchmark_run(
         large=large,
         target_url=target_url,
         repeat_count=repeat_count,
+        max_concurrent_sessions=max_concurrent_sessions,
     )
     return result["run_id"]

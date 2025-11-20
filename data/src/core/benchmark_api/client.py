@@ -152,6 +152,7 @@ class BenchmarkAPIClient:
         agent_commit_id: str = "",
         large: bool = False,
         num_verification_runs: int = 1,
+        max_concurrent_sessions: int | None = None,
     ) -> dict:
         """
         POST /start-benchmark
@@ -169,6 +170,7 @@ class BenchmarkAPIClient:
             agent_commit_id: Agent version identifier
             large: Use large-scale configuration
             num_verification_runs: Number of verification repetitions
+            max_concurrent_sessions: Maximum number of concurrent sessions (None = unlimited)
 
         Returns:
             API response dict with run_id
@@ -199,6 +201,9 @@ class BenchmarkAPIClient:
 
         if agent_mode:
             json_data["agent_mode"] = agent_mode
+
+        if max_concurrent_sessions is not None:
+            json_data["max_concurrent_sessions"] = max_concurrent_sessions
 
         response = await self._request(
             method="POST",
