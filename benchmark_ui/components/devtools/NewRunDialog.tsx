@@ -394,29 +394,27 @@ export function NewRunDialog({
                 />
               </div>
 
-              {/* Max Concurrent Sessions - visible only for v1-sdk mode, next to Trials per Test */}
-              {newRun.runMode === 'v1-sdk' && (
-                <div>
-                  <Label htmlFor="maxConcurrentSessions" className="text-xs">
-                    Max Concurrent Sessions (optional)
-                  </Label>
-                  <Input
-                    id="maxConcurrentSessions"
-                    type="number"
-                    min="1"
-                    placeholder="Use internal batching (~300)"
-                    value={newRun.maxConcurrentSessions ?? ''}
-                    onChange={(e) => {
-                      const value = e.target.value ? parseInt(e.target.value) : undefined;
-                      setNewRun({ ...newRun, maxConcurrentSessions: value });
-                    }}
-                    className="h-8 text-xs"
-                  />
-                  <p className="mt-0.5 text-xs text-gray-500">
-                    Limit parallel task execution (e.g., 10)
-                  </p>
-                </div>
-              )}
+              {/* Max Concurrent Sessions - visible for both shortcut and v1-sdk mode, next to Trials per Test */}
+              <div>
+                <Label htmlFor="maxConcurrentSessions" className="text-xs">
+                  Max Concurrent Sessions (optional)
+                </Label>
+                <Input
+                  id="maxConcurrentSessions"
+                  type="number"
+                  min="1"
+                  placeholder="Use internal batching (~300)"
+                  value={newRun.maxConcurrentSessions ?? ''}
+                  onChange={(e) => {
+                    const value = e.target.value ? parseInt(e.target.value) : undefined;
+                    setNewRun({ ...newRun, maxConcurrentSessions: value });
+                  }}
+                  className="h-8 text-xs"
+                />
+                <p className="mt-0.5 text-xs text-gray-500">
+                  Limit parallel task execution (e.g., 10)
+                </p>
+              </div>
             </div>
           </div>
 

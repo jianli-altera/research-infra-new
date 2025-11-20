@@ -199,12 +199,91 @@ async def run_shortcut(
     cookie_file: str | None = None,
     report_task_function: str | None = "report_task",
     existing_run_id: str | None = None,
+    benchmark_run_id: str | None = None,
 ):
     """Run shortcut benchmark task. Implementation in main.py"""
 
     return await run_shortcut_impl(
-        task_definition, url, cookie_file, report_task_function, existing_run_id
+        task_definition, url, cookie_file, report_task_function, existing_run_id, benchmark_run_id
     )
+
+
+@app.function(
+    image=image_with_playwright,
+    secrets=create_env_secret(
+        anthropic_secret,
+        vercel_secret,
+        better_auth_secret,
+        shortcut_secret,
+        gcs_secret,
+        executor_secret,
+        SHORTCUT_RUNNER_APP_NAME=SHORTCUT_RUNNER_APP_NAME,
+        VERIFICATION_APP_NAME=VERIFICATION_APP_NAME,
+        SESSION_API_URL=get_session_api_url(),
+    ),
+    volumes={"/data": gcp_test_bucket},
+    timeout=36000,  # 10 hours for processing multiple tasks
+    min_containers=1,
+    max_containers=500,
+    proxy=proxy,
+)
+async def run_shortcut_batch(
+    task_definitions: list,
+    url: str | None = None,
+    cookie_file: str | None = None,
+    report_task_function: str | None = "report_task",
+    existing_run_id: str | None = None,
+    benchmark_run_id: str | None = None,
+):
+    """
+    Run multiple shortcut benchmark tasks sequentially in a single container.
+
+    This function processes a batch of tasks one by one, avoiding the need for
+    semaphore-based concurrency control and preventing idle containers.
+
+    Args:
+        task_definitions: List of TaskDefinition objects to process sequentially
+        url: Target URL for the shortcut runner
+        cookie_file: Path to cookie file
+        report_task_function: Function name for reporting results
+        existing_run_id: ID of existing run for reverification
+        benchmark_run_id: ID of benchmark run for tracking
+
+    Returns:
+        Dict with results for all processed tasks
+    """
+    from benchmarking.service.main import run_shortcut_impl
+
+    results = []
+    print(f"🔵 Batch worker starting: processing {len(task_definitions)} tasks sequentially")
+
+    for i, task_def in enumerate(task_definitions):
+        print(f"🔵 Batch worker: processing task {i+1}/{len(task_definitions)} - {task_def.task_id}")
+        try:
+            result = await run_shortcut_impl(
+                task_def, url, cookie_file, report_task_function, existing_run_id, benchmark_run_id
+            )
+            results.append({
+                "task_id": task_def.task_id,
+                "status": "success",
+                "result": result
+            })
+            print(f"✅ Batch worker: completed task {i+1}/{len(task_definitions)} - {task_def.task_id}")
+        except Exception as e:
+            print(f"❌ Batch worker: failed task {i+1}/{len(task_definitions)} - {task_def.task_id}: {e}")
+            results.append({
+                "task_id": task_def.task_id,
+                "status": "failed",
+                "error": str(e)
+            })
+
+    print(f"🔵 Batch worker completed: {len(results)} tasks processed")
+    return {
+        "total_tasks": len(task_definitions),
+        "completed": sum(1 for r in results if r["status"] == "success"),
+        "failed": sum(1 for r in results if r["status"] == "failed"),
+        "results": results
+    }
 
 
 # Run Benchmark Task

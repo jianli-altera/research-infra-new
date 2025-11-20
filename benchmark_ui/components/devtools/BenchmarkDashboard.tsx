@@ -382,7 +382,8 @@ export const BenchmarkDashboard = memo(function BenchmarkDashboard({
           num_verification_runs: 0, // Always 0 for programmatic only
           programmatic_only: true, // Always true
           agent_mode: agentMode,
-          trigger_analysis: triggerAnalysis ?? false
+          trigger_analysis: triggerAnalysis ?? false,
+          max_concurrent_sessions: maxConcurrentSessions ?? undefined
         };
 
         response = await fetch(`${apiUrl}/start-benchmark`, {

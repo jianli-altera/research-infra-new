@@ -1649,62 +1649,139 @@ async def start_benchmark(
 
             tasks_to_spawn.append((unique_task_id, task_def))
 
-    # Spawn tasks in batches to avoid overwhelming the Modal API
-    # and to reduce total spawn time by parallelizing the calls
-    BATCH_SIZE = 50  # Spawn 50 tasks concurrently at a time
+    # Check if we should use batch workers (when max_concurrent_sessions is set)
+    use_batch_workers = request.max_concurrent_sessions is not None
 
-    # Helper function to spawn a single task (defined at function scope to avoid closure issues)
-    async def spawn_single_task(task_id, task_def, runner_func, target_url, existing_run_id):
-        """Spawn a single task and return result"""
-        try:
-            # Run the synchronous spawn call in a thread pool
-            function_call = await asyncio.to_thread(
-                runner_func.spawn,
-                task_def,
-                url=target_url,
-                report_task_function=None,
-                existing_run_id=existing_run_id,
-            )
-            return {
-                "success": True,
-                "task_id": task_id,
-                "function_id": function_call.object_id
-            }
-        except Exception as e:
-            return {
-                "success": False,
-                "task_id": task_id,
-                "error": str(e)
-            }
+    if use_batch_workers:
+        # Use batch worker approach: spawn N workers with M/N tasks each
+        max_workers = request.max_concurrent_sessions
+        total_tasks = len(tasks_to_spawn)
 
-    # Process batches
-    for i in range(0, len(tasks_to_spawn), BATCH_SIZE):
-        batch = tasks_to_spawn[i:i + BATCH_SIZE]
+        # Calculate tasks per worker
+        tasks_per_worker = (total_tasks + max_workers - 1) // max_workers  # Ceiling division
 
-        # Spawn all tasks in this batch concurrently
-        batch_results = await asyncio.gather(*[
-            spawn_single_task(
-                task_id,
-                task_def,
-                runner,
-                request.target_url,
-                request.existing_run_id
-            )
-            for task_id, task_def in batch
+        print(f"🔵 Using batch workers: {max_workers} workers, ~{tasks_per_worker} tasks per worker")
+
+        # Get the batch worker function
+        batch_runner = modal.Function.from_name(get_shortcut_runner_app_name(), "run_shortcut_batch")
+
+        # Partition tasks into batches for each worker
+        worker_batches = []
+        for worker_idx in range(max_workers):
+            start_idx = worker_idx * tasks_per_worker
+            end_idx = min(start_idx + tasks_per_worker, total_tasks)
+            if start_idx < total_tasks:
+                batch_tasks = [task_def for _, task_def in tasks_to_spawn[start_idx:end_idx]]
+                worker_batches.append((worker_idx, batch_tasks))
+
+        # Spawn batch workers
+        async def spawn_batch_worker(worker_idx, batch_tasks):
+            """Spawn a single batch worker"""
+            try:
+                function_call = await asyncio.to_thread(
+                    batch_runner.spawn,
+                    batch_tasks,
+                    url=request.target_url,
+                    report_task_function=None,
+                    existing_run_id=request.existing_run_id,
+                    benchmark_run_id=request_id,
+                )
+                return {
+                    "success": True,
+                    "worker_idx": worker_idx,
+                    "num_tasks": len(batch_tasks),
+                    "function_id": function_call.object_id,
+                    "task_ids": [t.task_id for t in batch_tasks]
+                }
+            except Exception as e:
+                return {
+                    "success": False,
+                    "worker_idx": worker_idx,
+                    "error": str(e),
+                    "task_ids": [t.task_id for t in batch_tasks]
+                }
+
+        # Spawn all workers in parallel
+        worker_results = await asyncio.gather(*[
+            spawn_batch_worker(worker_idx, batch_tasks)
+            for worker_idx, batch_tasks in worker_batches
         ])
 
-        for result in batch_results:
+        # Process results
+        for result in worker_results:
             if result["success"]:
-                spawned.append(result["task_id"])
+                spawned.extend(result["task_ids"])
                 spawned_functions.append({
-                    "task_id": result["task_id"],
-                    "function_id": result["function_id"]
+                    "worker_idx": result["worker_idx"],
+                    "function_id": result["function_id"],
+                    "task_ids": result["task_ids"]
                 })
             else:
-                failed.append({
-                    "test_id": result["task_id"],
-                    "error": result["error"]
-                })
+                for task_id in result["task_ids"]:
+                    failed.append({
+                        "test_id": task_id,
+                        "error": result["error"]
+                    })
+    else:
+        # Original approach: spawn each task individually
+        # Spawn tasks in batches to avoid overwhelming the Modal API
+        # and to reduce total spawn time by parallelizing the calls
+        BATCH_SIZE = 50  # Spawn 50 tasks concurrently at a time
+
+        # Helper function to spawn a single task (defined at function scope to avoid closure issues)
+        async def spawn_single_task(task_id, task_def, runner_func, target_url, existing_run_id, benchmark_run_id):
+            """Spawn a single task and return result"""
+            try:
+                # Run the synchronous spawn call in a thread pool
+                function_call = await asyncio.to_thread(
+                    runner_func.spawn,
+                    task_def,
+                    url=target_url,
+                    report_task_function=None,
+                    existing_run_id=existing_run_id,
+                    benchmark_run_id=benchmark_run_id,
+                )
+                return {
+                    "success": True,
+                    "task_id": task_id,
+                    "function_id": function_call.object_id
+                }
+            except Exception as e:
+                return {
+                    "success": False,
+                    "task_id": task_id,
+                    "error": str(e)
+                }
+
+        # Process batches
+        for i in range(0, len(tasks_to_spawn), BATCH_SIZE):
+            batch = tasks_to_spawn[i:i + BATCH_SIZE]
+
+            # Spawn all tasks in this batch concurrently
+            batch_results = await asyncio.gather(*[
+                spawn_single_task(
+                    task_id,
+                    task_def,
+                    runner,
+                    request.target_url,
+                    request.existing_run_id,
+                    request_id
+                )
+                for task_id, task_def in batch
+            ])
+
+            for result in batch_results:
+                if result["success"]:
+                    spawned.append(result["task_id"])
+                    spawned_functions.append({
+                        "task_id": result["task_id"],
+                        "function_id": result["function_id"]
+                    })
+                else:
+                    failed.append({
+                        "test_id": result["task_id"],
+                        "error": result["error"]
+                    })
 
     # Create benchmark run tracking record in database
     total_tasks = len(spawned)
@@ -1733,6 +1810,9 @@ async def start_benchmark(
     # Add trigger_analysis flag to metadata so UI can show analysis dropdowns
     if request.trigger_analysis:
         run_metadata["trigger_analysis"] = True
+    # Add max_concurrent_sessions to metadata for task execution
+    if request.max_concurrent_sessions is not None:
+        run_metadata["max_concurrent_sessions"] = request.max_concurrent_sessions
 
     await db.create_benchmark_run(
         run_id=request_id,

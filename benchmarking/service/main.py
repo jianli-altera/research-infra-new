@@ -309,6 +309,7 @@ async def run_shortcut_impl(
     cookie_file: str | None = None,
     report_task_function: str | None = "report_task",
     existing_run_id: str | None = None,
+    benchmark_run_id: str | None = None,
 ):
     # Set defaults
     if cookie_file is None:
@@ -468,6 +469,9 @@ async def run_shortcut_impl(
 
     else:
         # Normal execution path
+        # Concurrency control is now handled at the spawning level via batch workers
+        # when max_concurrent_sessions is set, so we just run the task directly
+
         # Initialize runner with existing session
         runner = ShortcutRunner(
             test_url=url,
