@@ -37,8 +37,18 @@ class BenchmarkClient:
         task_ids: list[str] | None = None,
         task_repeat_count: int = 1,
         verifiers: list[str] = ["accuracy_verification"],
+        max_concurrent_sessions: int | None = None,
     ) -> dict[str, Any]:
-        """Start a benchmark run."""
+        """Start a benchmark run.
+
+        Args:
+            agent_server_url: URL of the agent server to benchmark
+            tags: List of tags to filter tasks (mutually exclusive with task_ids)
+            task_ids: List of specific task IDs to run (mutually exclusive with tags)
+            task_repeat_count: Number of times to repeat each task
+            verifiers: List of verifier types to run
+            max_concurrent_sessions: Maximum number of concurrent sessions (0 = unlimited)
+        """
         # Build verifier_repeat_counts_per_task_repeat dict
         verifier_repeat_counts = {verifier: 1 for verifier in verifiers}
 
@@ -67,6 +77,10 @@ class BenchmarkClient:
             }
         else:
             raise ValueError("Either tags or task_ids required")
+
+        # Add max_concurrent_sessions if specified
+        if max_concurrent_sessions is not None:
+            data["max_concurrent_sessions"] = max_concurrent_sessions
 
         resp = self._client.post(f"{self.base_url}/v1/benchmark-runs/", json=data)
         resp.raise_for_status()
