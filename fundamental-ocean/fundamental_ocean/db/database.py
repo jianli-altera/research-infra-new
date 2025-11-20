@@ -1,11 +1,15 @@
 """Low-level database access interface (Layer 1)."""
 
+import logging
+import time
 import traceback
 from contextlib import contextmanager
 from typing import Any, Dict, List, Optional, Tuple
 
 import psycopg2
 import psycopg2.extras
+
+logger = logging.getLogger(__name__)
 
 
 class Database:
@@ -14,34 +18,120 @@ class Database:
     This is Layer 1 of the Ocean SDK - provides direct SQL access.
     """
 
-    def __init__(self, connection_string: str, search_path: str = None):
+    def __init__(
+        self,
+        connection_string: str,
+        search_path: str = None,
+        max_retries: int = 3,
+        retry_delay: float = 1.0,
+        connect_timeout: int = 10,
+    ):
         """Initialize database connection.
 
         Args:
             connection_string: PostgreSQL connection string
             search_path: Optional PostgreSQL search_path to set for this connection
+            max_retries: Maximum number of connection retry attempts (default: 3)
+            retry_delay: Initial delay between retries in seconds (default: 1.0)
+            connect_timeout: Connection timeout in seconds (default: 10)
         """
         self.connection_string = connection_string
         self.search_path = search_path
         self.conn: Optional[psycopg2.extensions.connection] = None
+        self.max_retries = max_retries
+        self.retry_delay = retry_delay
+        self.connect_timeout = connect_timeout
 
     def connect(self):
-        """Connect to the database."""
+        """Connect to the database with retry logic and exponential backoff."""
         if self.conn is not None:
             return  # Already connected
 
-        try:
-            self.conn = psycopg2.connect(self.connection_string)
+        last_exception = None
+        delay = self.retry_delay
+        actual_attempts = 0
 
-            # Set search_path BEFORE enabling autocommit to ensure it persists
-            if self.search_path:
-                with self.conn.cursor() as cursor:
-                    cursor.execute(f"SET search_path TO {self.search_path}")
-                self.conn.commit()
+        for attempt in range(self.max_retries):
+            actual_attempts = attempt + 1
+            temp_conn = None
+            try:
+                # Add connect_timeout to connection string if not already present
+                conn_params = self.connection_string
+                # Parse connection string to check for existing connect_timeout parameter
+                # Support both DSN format (postgres://...) and keyword format
+                if "connect_timeout=" not in conn_params and "connect-timeout=" not in conn_params:
+                    separator = "&" if "?" in conn_params else "?"
+                    conn_params = f"{conn_params}{separator}connect_timeout={self.connect_timeout}"
 
-            self.conn.autocommit = True
-        except Exception as e:
-            raise ConnectionError(f"Failed to connect to database: {e}")
+                logger.debug(
+                    f"Attempting database connection (attempt {attempt + 1}/{self.max_retries})"
+                )
+                temp_conn = psycopg2.connect(conn_params)
+
+                # Set search_path BEFORE enabling autocommit to ensure it persists
+                if self.search_path:
+                    with temp_conn.cursor() as cursor:
+                        cursor.execute(f"SET search_path TO {self.search_path}")
+                    temp_conn.commit()
+
+                temp_conn.autocommit = True
+
+                # Only assign to self.conn after successful setup
+                self.conn = temp_conn
+                logger.info("Database connection established successfully")
+                return  # Success!
+
+            except psycopg2.OperationalError as e:
+                # Close temp connection if it was created but setup failed
+                if temp_conn is not None:
+                    try:
+                        temp_conn.close()
+                    except Exception:
+                        pass  # Ignore errors during cleanup
+
+                last_exception = e
+                error_msg = str(e).lower()
+
+                # Check if it's a transient network error
+                is_transient = any(
+                    keyword in error_msg
+                    for keyword in [
+                        "network is unreachable",
+                        "connection refused",
+                        "timeout",
+                        "could not connect",
+                        "connection timed out",
+                    ]
+                )
+
+                if is_transient and attempt < self.max_retries - 1:
+                    logger.warning(
+                        f"Transient connection error (attempt {attempt + 1}/{self.max_retries}): {e}. "
+                        f"Retrying in {delay:.1f}s..."
+                    )
+                    time.sleep(delay)
+                    # Exponential backoff
+                    delay = min(delay * 2, 30)  # Cap at 30 seconds
+                else:
+                    # Non-transient error or final attempt
+                    break
+
+            except Exception as e:
+                # Close temp connection if it was created but setup failed
+                if temp_conn is not None:
+                    try:
+                        temp_conn.close()
+                    except Exception:
+                        pass  # Ignore errors during cleanup
+
+                # Non-recoverable error
+                last_exception = e
+                break
+
+        # All retries exhausted or non-recoverable error
+        raise ConnectionError(
+            f"Failed to connect to database after {actual_attempts} attempt(s): {last_exception}"
+        )
 
     def disconnect(self):
         """Disconnect from the database."""
