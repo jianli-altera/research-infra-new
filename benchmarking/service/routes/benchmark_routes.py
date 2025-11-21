@@ -831,8 +831,11 @@ async def get_benchmark_run(
         run_dir = f"/data/task/{run_id}"
 
         if not os.path.exists(run_dir):
-            # Run exists in database but not in filesystem - likely a cancelled run
-            # Return database data similar to how we handle shortcut runs in the list endpoint
+            # Run exists in database but not in filesystem
+            # This can happen for:
+            # 1. Cancelled runs
+            # 2. Batch worker runs (max_concurrent_sessions) where individual task dirs exist but not parent run dir
+
             metadata = status.get("metadata", {})
             cancelled_function_ids = metadata.get("cancelled_function_ids", [])
             cancelled_count = len(cancelled_function_ids)
@@ -859,6 +862,39 @@ async def get_benchmark_run(
             # Compute average programmatic score from metadata
             metadata = status.get("metadata", {})
             average_programmatic_score = compute_average_programmatic_score(metadata)
+
+            # Try to load task data from database (for batch worker runs)
+            tasks = []
+            try:
+                programmatic_scores = await db.get_programmatic_scores(run_id=run_id)
+
+                # Group scores by task_id to create task entries
+                tasks_map = {}
+                for score in programmatic_scores:
+                    task_id = score.get("task_id") or score.get("original_task_id")
+                    if task_id and task_id not in tasks_map:
+                        tasks_map[task_id] = {
+                            "task_id": task_id,
+                            "status": "completed",
+                            "success": score["score"] >= 5.0,
+                            "output_file": None,
+                            "total_time_ms": score.get("execution_time_ms", 0),
+                            "error": None,
+                            "video_file": None,
+                            "share_link": score.get("metadata", {}).get("details_share_link", ""),
+                            "modal_url": None,
+                            "result_json_path": None,
+                            "console_errors": [],
+                            "num_verification_runs": 0,
+                            "verification_results": [],
+                            "programmatic_score": score["score"],
+                        }
+
+                tasks = list(tasks_map.values())
+                logging.info(f"Loaded {len(tasks)} tasks from database for run {run_id}")
+            except Exception as e:
+                logging.warning(f"Could not load tasks from database for run {run_id}: {e}")
+                tasks = []
 
             if benchmark_type == "longcut":
                 # Return LongcutBenchmarkRunHttp format for longcut runs
@@ -888,6 +924,7 @@ async def get_benchmark_run(
                 }
             else:
                 # Return BenchmarkRun format for shortcut runs
+                is_cancelled = cancelled_count > 0
                 run_info = {
                     "run_id": run_id,
                     "type": benchmark_type,
@@ -904,9 +941,9 @@ async def get_benchmark_run(
                     "running_tasks": running_tasks,
                     "cancelled_tasks": cancelled_count,
                     "verifying_tasks": 0,
-                    "tasks": [],  # No task details available for cancelled runs
+                    "tasks": tasks,  # Include task data loaded from database
                     "metadata": metadata,
-                    "cancelled": True,  # Flag to indicate this is a cancelled run
+                    "cancelled": is_cancelled,
                     "average_programmatic_score": average_programmatic_score,
                 }
 
@@ -1026,7 +1063,16 @@ async def get_benchmark_run(
     spawned_functions = db_metadata.get("spawned_functions", [])
 
     # Create mapping from task_id to function_id for cancelled status
-    task_to_function_id = {f["task_id"]: f["function_id"] for f in spawned_functions}
+    # Handle both batch worker format (task_ids array) and individual task format (task_id)
+    task_to_function_id = {}
+    for f in spawned_functions:
+        if "task_ids" in f:
+            # Batch worker format: one function handles multiple tasks
+            for task_id in f["task_ids"]:
+                task_to_function_id[task_id] = f["function_id"]
+        elif "task_id" in f:
+            # Individual task format: one function per task
+            task_to_function_id[f["task_id"]] = f["function_id"]
 
     # Update task status to "cancelled" if function was cancelled
     # Only update if task is not already in a final state (completed, error)
