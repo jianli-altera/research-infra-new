@@ -16,12 +16,10 @@ This verifier compares cells that differ between the golden and input workbooks,
 using vectorized numeric comparison with tolerance. Returns accuracy score (0.0-1.0).
 """
 
-import logging
 import os
 
 import numpy as np
 import pandas as pd
-
 from data.src.core.utils.logger import setup_logger
 
 from .verifier_utils.dataframe_utils import (
@@ -58,6 +56,7 @@ def verify_sheet(
     input_df: pd.DataFrame | None,
     golden_df: pd.DataFrame,
     agent_df: pd.DataFrame = None,
+    verbose: bool = False,
 ) -> tuple[np.ndarray, np.ndarray]:
     """
     Verify a single sheet by comparing differences between input/golden with agent output.
@@ -67,6 +66,7 @@ def verify_sheet(
         input_df: Input DataFrame (None if sheet is missing)
         golden_df: Golden/expected DataFrame
         agent_df: Agent's output DataFrame (None if sheet is missing)
+        verbose: If True, log every cell that differs between agent and golden
 
     Returns:
         Tuple of (diff_mask, mistakes_mask) where:
@@ -97,6 +97,29 @@ def verify_sheet(
     # 2. Still differ between golden and agent (golden_agent_diff_mask)
     mistakes_mask = np.logical_and(diff_mask, golden_agent_diff_mask)
 
+    # Verbose logging: print every cell that differs between agent and golden
+    if verbose and mistakes_mask.any():
+        logger.info(f"\n=== Differences in sheet '{sheet_name}' ===")
+        rows, cols = np.where(mistakes_mask)
+        for row, col in zip(rows, cols):
+            # Convert to Excel-style coordinate (A1, B2, etc.)
+            col_letter = chr(65 + col) if col < 26 else chr(65 + col // 26 - 1) + chr(65 + col % 26)
+            coordinate = f"{col_letter}{row + 1}"
+
+            agent_value = agent_df.iloc[row, col]
+            golden_value = golden_df.iloc[row, col]
+
+            # Format values for readability
+            def format_value(val):
+                if isinstance(val, (float, np.floating)):
+                    return f"{float(val):.3f}"
+                return str(val)
+
+            agent_str = format_value(agent_value)
+            golden_str = format_value(golden_value)
+
+            logger.info(f"  {coordinate}: agent={agent_str} | golden={golden_str}")
+
     return diff_mask, mistakes_mask
 
 
@@ -106,6 +129,7 @@ def verify_accuracy(
     agent_path: str,
     task_metadata: dict | None = None,
     color_output: bool = False,
+    verbose: bool = False,
 ) -> float | None:
     """
     Fast vectorized verifier that compares cells using pandas with calamine.
@@ -123,6 +147,7 @@ def verify_accuracy(
         task_metadata: Optional task metadata (unused by this verifier, for signature compatibility)
         color_output: If True, save a colored version as 'output_colored.xlsx' in same directory
                      Green borders = diff cells, Yellow highlight = mistake cells
+        verbose: If True, log every cell that differs between agent and golden
 
     Returns:
         Score as a float between 0.0 and 1.0, or None if task cannot be verified
@@ -148,7 +173,7 @@ def verify_accuracy(
         input_df, golden_df, agent_df = align_multiple_dataframes(input_df, golden_df, agent_df)
 
         # Verify the sheet - now only returns masks
-        diff_mask, mistakes_mask = verify_sheet(sheet_name, input_df, golden_df, agent_df)
+        diff_mask, mistakes_mask = verify_sheet(sheet_name, input_df, golden_df, agent_df, verbose)
 
         # Calculate metrics from masks
         diff_cells = int(diff_mask.sum())
@@ -189,22 +214,27 @@ def verify_accuracy(
 if __name__ == "__main__":
     """
     Example usage:
-        uv run -m src.core.verification.verifier_accuracy
+        uv run -m data.src.core.verification.verifier_accuracy
     """
-    logging.basicConfig(
-        level=logging.INFO,
-        format="%(asctime)s - %(name)s - %(levelname)s - %(message)s",
-    )
+    from pathlib import Path
 
-    output = "/Users/pwang/Desktop/WORK/shortcut-data/data/sources/programmatically_verifiable_tasks/Pivot_Table_Simulations/Pivot Table Simulations/golden_golden_Pivot Table Simulation1.xlsx"
-    golden = "/Users/pwang/Desktop/WORK/shortcut-data/data/sources/programmatically_verifiable_tasks/Pivot_Table_Simulations/Pivot Table Simulations/golden_golden_Pivot Table Simulation1.xlsx"
-    init = "/Users/pwang/Desktop/WORK/shortcut-data/data/sources/programmatically_verifiable_tasks/Pivot_Table_Simulations/Pivot Table Simulations/Init_Pivot Table Simulation1.xlsx"
+    # Logging already configured by setup_logger() at module level
+
+    output_folder = Path("/Users/pwang/Downloads/2025-11-21")
+    output = output_folder / "jeremy_web_plan.xlsx"
+
+    task_folder = Path(
+        "/Users/pwang/Desktop/WORK/shortcut-data/data/sources/release/pv_v2_1/v21_googlemeta_combination_turn3_correction"
+    )
+    golden = task_folder / "golden_googlemeta_combination_turn3_correction.xlsx"
+    init = task_folder / "init_googlemeta_combination_turn3_correction.xlsx"
 
     score = verify_accuracy(
         input_path=init,
         golden_path=golden,
         agent_path=output,
-        color_output=True,
+        color_output=False,
+        verbose=True,  # Enable detailed cell-by-cell logging
     )
 
     logger.info(f"Score: {score}")
