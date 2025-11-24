@@ -36,7 +36,7 @@ APPS = [
     (EXTERNAL_BENCHMARK_API, None),
     ("ocean-kraken", None),
     ("fundamental-ocean-cron", None),
-    ("spreadsheet-session-api", None),
+    ("spreadsheet-session", None),
 ]
 
 

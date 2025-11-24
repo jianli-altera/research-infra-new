@@ -41,6 +41,10 @@ on:
         required: true
       MODAL_TOKEN_SECRET:
         required: true
+      MODAL_TOKEN_ID_FAIRIES:
+        required: false
+      MODAL_TOKEN_SECRET_FAIRIES:
+        required: false
 
 jobs:
   deploy:
@@ -80,6 +84,8 @@ jobs:
           ENV: ${{ inputs.environment }}
           MODAL_TOKEN_ID: ${{ secrets.MODAL_TOKEN_ID }}
           MODAL_TOKEN_SECRET: ${{ secrets.MODAL_TOKEN_SECRET }}
+          MODAL_TOKEN_ID_FAIRIES: ${{ secrets.MODAL_TOKEN_ID_FAIRIES }}
+          MODAL_TOKEN_SECRET_FAIRIES: ${{ secrets.MODAL_TOKEN_SECRET_FAIRIES }}
           # Use custom names if provided, otherwise generate from prefix
           DEPLOY_USERNAME: ${{ inputs.environment == 'prod' && 'prod' || format('{0}-{1}', inputs.app_name_prefix, github.run_id) }}
           SHORTCUT_RUNNER_APP_NAME: ${{ inputs.benchmark_app_name || (inputs.environment == 'prod' && 'prod-benchmark-service' || format('{0}-{1}', inputs.app_name_prefix, github.run_id)) }}

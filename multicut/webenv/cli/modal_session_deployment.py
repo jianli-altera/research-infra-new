@@ -46,7 +46,7 @@ def get_app_name(base_name: str) -> str:
 
 
 # Create Modal app with username prefix in dev mode
-SESSION_API_APP_NAME = get_app_name("spreadsheet-session-api")
+SESSION_API_APP_NAME = get_app_name("spreadsheet-session")
 app = modal.App(SESSION_API_APP_NAME)
 
 # Build image with dependencies
@@ -95,7 +95,7 @@ session_api_image = (
     # and the API will construct the full proxy path: {agent_url}/sessions/{session_id}/agents
 )
 @modal.asgi_app()
-def session_api():
+def api():
     """
     FastAPI app for managing spreadsheet sessions via Modal sandboxes.
 

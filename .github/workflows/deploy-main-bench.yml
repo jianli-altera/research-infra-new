@@ -1,4 +1,4 @@
-name: Deploy Benchmark Backend to Production
+name: Deploy Benchmark and Session API to Production
 
 on:
   push:
@@ -6,6 +6,8 @@ on:
       - main
     paths:
       - "benchmarking/**"
+      - "multicut/webenv/**"
+      - "multicut/agent_proxy/**"
 
 jobs:
   deploy:
@@ -17,4 +19,6 @@ jobs:
     secrets:
       MODAL_TOKEN_ID: ${{ secrets.MODAL_TOKEN_ID }}
       MODAL_TOKEN_SECRET: ${{ secrets.MODAL_TOKEN_SECRET }}
+      MODAL_TOKEN_ID_FAIRIES: ${{ secrets.MODAL_TOKEN_ID_FAIRIES }}
+      MODAL_TOKEN_SECRET_FAIRIES: ${{ secrets.MODAL_TOKEN_SECRET_FAIRIES }}
 

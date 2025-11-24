@@ -26,6 +26,9 @@ echo ""
 # Set default MODAL_ENV if not set
 export MODAL_ENV=${MODAL_ENV:-longdev}
 
+# Export ENV so Python processes can see it
+export ENV=${ENV:-dev}
+
 # Export DEPLOY_USERNAME if set (for CI to override username prefix for all services)
 if [ -n "$DEPLOY_USERNAME" ]; then
     export DEPLOY_USERNAME
@@ -60,6 +63,22 @@ if [ "$ENV" = "prod" ] || [ "$ENV" = "production" ]; then
 fi
 
 echo ""
+
+# Configure Modal profiles for CI
+if [ -n "$CI" ]; then
+    echo -e "${BLUE}Configuring Modal profiles for CI...${NC}"
+
+    # Configure shortcut workspace profile
+    echo "Setting up shortcut workspace profile..."
+    uv run modal token set --token-id "$MODAL_TOKEN_ID" --token-secret "$MODAL_TOKEN_SECRET" --profile shortcut
+
+    # Configure fairies workspace profile
+    echo "Setting up fairies workspace profile..."
+    uv run modal token set --token-id "$MODAL_TOKEN_ID_FAIRIES" --token-secret "$MODAL_TOKEN_SECRET_FAIRIES" --profile fairies
+
+    echo -e "${GREEN}✓ Modal profiles configured${NC}"
+    echo ""
+fi
 
 # Function to deploy with error handling
 deploy_service() {
@@ -115,14 +134,28 @@ deploy_service "shortcut" "$MODAL_ENV" "fundamental-ocean/fundamental_ocean/anal
 echo -e "${BLUE}▸ Cron Jobs (shortcut/$MODAL_ENV)${NC}"
 deploy_service "shortcut" "$MODAL_ENV" "fundamental-ocean/fundamental_ocean/migration/modal_cron_jobs/modal_app.py" "Ocean Migration Crons" "true"
 
-# Deploy session API (fairies workspace, dev environment)
-# Skip in CI since it requires fairies workspace credentials
-if [ -z "$CI" ]; then
-    echo -e "${BLUE}▸ Session API (fairies/dev)${NC}"
-    deploy_service "fairies" "dev" "multicut/webenv/cli/modal_session_deployment.py" "Session API"
-else
-    echo -e "${YELLOW}▸ Skipping Session API deployment in CI (requires fairies workspace credentials)${NC}"
-    echo ""
+# Deploy session API (fairies workspace)
+# always deploy session api to dev
+SESSION_API_ENV="dev"
+
+echo -e "${BLUE}▸ Session API (fairies/$SESSION_API_ENV)${NC}"
+
+# In CI, temporarily unset shortcut credentials so Python SDK uses fairies profile
+if [ -n "$CI" ]; then
+    # Save shortcut credentials
+    SHORTCUT_TOKEN_ID="$MODAL_TOKEN_ID"
+    SHORTCUT_TOKEN_SECRET="$MODAL_TOKEN_SECRET"
+
+    # Unset them so Python SDK uses the profile instead of env vars
+    unset MODAL_TOKEN_ID MODAL_TOKEN_SECRET
+fi
+
+deploy_service "fairies" "$SESSION_API_ENV" "multicut/webenv/cli/modal_session_deployment.py" "Session API"
+
+# In CI, restore shortcut credentials for potential future use
+if [ -n "$CI" ]; then
+    export MODAL_TOKEN_ID="$SHORTCUT_TOKEN_ID"
+    export MODAL_TOKEN_SECRET="$SHORTCUT_TOKEN_SECRET"
 fi
 
 echo ""
@@ -139,9 +172,7 @@ echo ""
 echo "View logs:"
 BENCHMARK_APP=$(uv run python scripts/print_app_names.py benchmark-service)
 KRAKEN_APP=$(uv run python scripts/print_app_names.py ocean-kraken)
+SESSION_APP=$(uv run python scripts/print_app_names.py spreadsheet-session)
 echo "  modal profile activate shortcut && modal app logs $BENCHMARK_APP --env $MODAL_ENV"
 echo "  modal profile activate shortcut && modal app logs $KRAKEN_APP --env $MODAL_ENV"
-if [ -z "$CI" ]; then
-    SESSION_APP=$(uv run python scripts/print_app_names.py spreadsheet-session-api)
-    echo "  modal profile activate fairies && modal app logs $SESSION_APP --env dev"
-fi
+echo "  modal profile activate fairies && modal app logs $SESSION_APP --env $SESSION_API_ENV"

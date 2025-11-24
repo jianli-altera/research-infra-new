@@ -25,3 +25,5 @@ jobs:
     secrets:
       MODAL_TOKEN_ID: ${{ secrets.MODAL_TOKEN_ID }}
       MODAL_TOKEN_SECRET: ${{ secrets.MODAL_TOKEN_SECRET }}
+      MODAL_TOKEN_ID_FAIRIES: ${{ secrets.MODAL_TOKEN_ID_FAIRIES }}
+      MODAL_TOKEN_SECRET_FAIRIES: ${{ secrets.MODAL_TOKEN_SECRET_FAIRIES }}

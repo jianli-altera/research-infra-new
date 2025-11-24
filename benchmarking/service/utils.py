@@ -52,21 +52,15 @@ def get_session_api_url() -> str | None:
     to Modal functions.
 
     Returns:
-        The full URL to the session API endpoint, or None if running in CI
-        (where session API is not deployed and executor-secret should be used)
+        The full URL to the session API endpoint
     """
-    # In CI, session API is not deployed, so return None to trigger fallback
-    # to SPREADJS_EXECUTOR_ENDPOINT from executor-secret
-    if os.getenv("CI"):
-        return None
-
     # Compute the session API URL based on deployment environment
     # Format: https://{workspace}-{env}--{app-name}-{function-name}.modal.run
-    session_app_name = get_app_name("spreadsheet-session-api")
+    session_app_name = get_app_name("spreadsheet-session")
     workspace = "fairies"  # hardcoded to current workspace & env
-    modal_env = "dev"  # can make dynamic if we move benchmarking from shortcut workspace to fairies workspace
+    modal_env = "dev"  # Session API always deploys to dev environment
 
-    return f"https://{workspace}-{modal_env}--{session_app_name}-session-api.modal.run"
+    return f"https://{workspace}-{modal_env}--{session_app_name}-api.modal.run"
 
 
 def extract_user_from_auth_header(authorization: Optional[str]) -> Optional[str]:

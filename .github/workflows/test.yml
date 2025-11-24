@@ -45,6 +45,8 @@ jobs:
     secrets:
       MODAL_TOKEN_ID: ${{ secrets.MODAL_TOKEN_ID }}
       MODAL_TOKEN_SECRET: ${{ secrets.MODAL_TOKEN_SECRET }}
+      MODAL_TOKEN_ID_FAIRIES: ${{ secrets.MODAL_TOKEN_ID_FAIRIES }}
+      MODAL_TOKEN_SECRET_FAIRIES: ${{ secrets.MODAL_TOKEN_SECRET_FAIRIES }}
 
   test:
     needs: [check-fundamental-ocean-changes, deploy-dev]
@@ -192,16 +194,17 @@ jobs:
       - name: Install Modal CLI
         run: pip install modal
 
-      - name: Configure Modal token
+      - name: Configure Modal profiles
         run: |
-          modal token set --token-id "${{ secrets.MODAL_TOKEN_ID }}" --token-secret "${{ secrets.MODAL_TOKEN_SECRET }}"
+          # Configure shortcut workspace profile
+          modal token set --token-id "${{ secrets.MODAL_TOKEN_ID }}" --token-secret "${{ secrets.MODAL_TOKEN_SECRET }}" --profile shortcut
+
+          # Configure fairies workspace profile
+          modal token set --token-id "${{ secrets.MODAL_TOKEN_ID_FAIRIES }}" --token-secret "${{ secrets.MODAL_TOKEN_SECRET_FAIRIES }}" --profile fairies
 
       - name: Cleanup benchmark test apps
         run: |
           python3 .github/scripts/cleanup_benchmark_test_apps.py "$MODAL_ENV" "${{ github.run_id }}"
-        env:
-          MODAL_TOKEN_ID: ${{ secrets.MODAL_TOKEN_ID }}
-          MODAL_TOKEN_SECRET: ${{ secrets.MODAL_TOKEN_SECRET }}
 
   test-sheet-env:
     needs: check-sheet-env-changes

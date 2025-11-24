@@ -25,6 +25,14 @@ jobs:
       - name: Install Modal CLI
         run: pip install modal
 
+      - name: Configure Modal profiles
+        run: |
+          # Configure shortcut workspace profile
+          modal token set --token-id "${{ secrets.MODAL_TOKEN_ID }}" --token-secret "${{ secrets.MODAL_TOKEN_SECRET }}" --profile shortcut
+
+          # Configure fairies workspace profile
+          modal token set --token-id "${{ secrets.MODAL_TOKEN_ID_FAIRIES }}" --token-secret "${{ secrets.MODAL_TOKEN_SECRET_FAIRIES }}" --profile fairies
+
       - name: Cleanup stale benchmark apps
         run: |
           # Get cutoff timestamp (24 hours ago)
@@ -32,6 +40,3 @@ jobs:
 
           # Run cleanup script
           python3 .github/scripts/cleanup_stale_benchmarks.py "$MODAL_ENV" "$cutoff_time"
-        env:
-          MODAL_TOKEN_ID: ${{ secrets.MODAL_TOKEN_ID }}
-          MODAL_TOKEN_SECRET: ${{ secrets.MODAL_TOKEN_SECRET }}
