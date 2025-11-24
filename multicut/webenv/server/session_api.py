@@ -711,7 +711,7 @@ async def _download_checkpoint_internal(session_id: str):
         logger.info(
             f"Forwarding spreadjs checkpoint download to sandbox: {spreadjs_checkpoint_url}"
         )
-        response = await http_client.get(spreadjs_checkpoint_url, timeout=60.0)
+        response = await http_client.get(spreadjs_checkpoint_url, timeout=120.0)
         response.raise_for_status()
 
         return Response(

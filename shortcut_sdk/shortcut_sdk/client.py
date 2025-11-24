@@ -191,7 +191,7 @@ class WorkbookClient:
         url = f"{self.base_url}/sessions/{self.session_id}/download"
 
         try:
-            response = self._session.get(url, timeout=60, stream=True)
+            response = self._session.get(url, timeout=120, stream=True)
             response.raise_for_status()
 
             with open(dest_path, "wb") as f:
@@ -308,7 +308,16 @@ class WorkbookClient:
         start_time = time.time()
 
         while True:
-            query_data = self.get_query_status(query_id)
+            try:
+                query_data = self.get_query_status(query_id)
+            except WorkbookClientError as e:
+                # Retry once if the status check fails
+                if verbose:
+                    print(f"Status check failed: {e}")
+                    print("Retrying ... (attempt 2/2)")
+                # If retry fails, let it throw (same behavior as original code)
+                query_data = self.get_query_status(query_id)
+
             status = query_data.get("status")
             elapsed = time.time() - start_time
 
