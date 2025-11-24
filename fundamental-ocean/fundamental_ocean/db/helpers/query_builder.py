@@ -160,6 +160,10 @@ def build_select_query(
             select_parts.append("t.metadata")
         elif field == "execution_context":
             select_parts.append("t.execution_context")
+        elif field == "status":
+            select_parts.append("t.status")
+        elif field == "status_reason":
+            select_parts.append("t.status_reason")
         elif field == "agent_traces":
             select_parts.append("""COALESCE(
                 (
@@ -219,6 +223,8 @@ def build_select_query(
             "t.started_at",
             "t.ended_at",
             "t.duration_ms",
+            "t.status",
+            "t.status_reason",
             "t.source",
             "t.verification_ids",
             "t.output_files",

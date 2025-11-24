@@ -472,7 +472,7 @@ export function BenchmarkDetailPane({
                 {taskDetail.executions.map((execution: any) => {
                   const execId = execution.execution_id || execution.id;
                   const status =
-                    runDetail.status_by_execution_id?.[execId] || execution.status || 'unknown';
+                    execution.status || runDetail.status_by_execution_id?.[execId] || 'unknown';
                   const score = execution.avg_verification_score;
                   const hasModalVolume = execution.metadata?.modal_volume_url;
                   const trialNumber = execution.metadata?.trial_number;
