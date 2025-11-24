@@ -1,3 +1,4 @@
+import { authenticatedFetch } from '@/lib/api-client';
 import { AgenticAnalysis, MODAL_API_BASE_URL } from './benchmark-types';
 
 /**
@@ -7,7 +8,9 @@ import { AgenticAnalysis, MODAL_API_BASE_URL } from './benchmark-types';
  */
 export const fetchAgenticAnalyses = async (runId: string): Promise<AgenticAnalysis[]> => {
   try {
-    const response = await fetch(`${MODAL_API_BASE_URL}/runs/${runId}/agentic-analyses`);
+    const response = await authenticatedFetch(
+      `${MODAL_API_BASE_URL}/runs/${runId}/agentic-analyses`
+    );
     if (response.ok) {
       const data = await response.json();
       if (data.agentic_analyses && data.agentic_analyses.length > 0) {

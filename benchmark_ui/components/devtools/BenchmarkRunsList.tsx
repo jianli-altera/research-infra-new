@@ -12,6 +12,7 @@ import {
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu';
 import { Input } from '@/components/ui/input';
+import { authenticatedFetch } from '@/lib/api-client';
 import type { UnifiedRun, UnifiedVerification } from '@/lib/types/unified-types';
 import { computeAverageProgrammaticScore } from '@/lib/utils';
 import {
@@ -327,7 +328,7 @@ function OldUnifiedCard({
                     const csvUrl = `${MODAL_API_BASE_URL}/runs/${run.id}/task-details-csv?api_url=${encodeURIComponent(MODAL_API_BASE_URL)}`;
 
                     // Test if the endpoint is accessible first
-                    const response = await fetch(csvUrl, { method: 'HEAD' });
+                    const response = await authenticatedFetch(csvUrl, { method: 'HEAD' });
                     if (response.ok) {
                       window.open(csvUrl, '_blank');
                     } else {

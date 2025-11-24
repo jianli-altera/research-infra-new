@@ -1,10 +1,12 @@
 import mimetypes
 import os
 from pathlib import Path
+from typing import Optional
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Header
 from fastapi.responses import FileResponse, JSONResponse
 
+from benchmarking.service.auth import require_auth, AuthenticationError
 from benchmarking.service.database import BenchmarkDatabase
 
 helper_router = APIRouter()
@@ -27,8 +29,14 @@ async def health():
 
 
 @helper_router.get("/files/{file_path:path}")
-async def serve_file(file_path: str):
+async def serve_file(file_path: str, authorization: Optional[str] = Header(None)):
     """Serve files from the GCP bucket through Modal"""
+
+    # Require authentication
+    try:
+        require_auth(authorization)
+    except AuthenticationError as e:
+        return JSONResponse(status_code=401, content={"error": str(e)})
 
     # Validate file extension
     allowed_extensions = {".webm", ".json", ".xlsx", ".pdf"}

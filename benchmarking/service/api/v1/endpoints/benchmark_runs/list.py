@@ -3,7 +3,7 @@
 import logging
 from typing import Optional
 
-from fastapi import APIRouter, Query
+from fastapi import APIRouter, Header, Query
 from fastapi.responses import JSONResponse
 from fundamental_ocean import Ocean
 from fundamental_ocean.models import BenchmarkRunStatus
@@ -14,6 +14,7 @@ from benchmarking.service.api.v1.models import (
     BenchmarkRunListResponse,
     CreatorsListResponse,
 )
+from benchmarking.service.auth import require_auth, AuthenticationError
 from benchmarking.service.legacy_benchmark_queries import LegacyBenchmarkRunQueries
 from .helpers import extract_created_by, compute_missing_execution_status
 
@@ -29,6 +30,7 @@ async def list_benchmark_runs(
     status: Optional[str] = Query(None, description="Filter by status"),
     created_by: Optional[str] = Query(None, description="Filter by creator username"),
     agent_server_url: Optional[str] = Query(None, description="Filter by agent server URL"),
+    authorization: Optional[str] = Header(None),
 ):
     """
     List all benchmark runs with pagination.
@@ -43,6 +45,12 @@ async def list_benchmark_runs(
     - Query parameters for filtering and pagination
     - Returns appropriate HTTP status codes (200 for success)
     """
+    # Require authentication
+    try:
+        require_auth(authorization)
+    except AuthenticationError as e:
+        return JSONResponse(status_code=401, content={"error": str(e)})
+
     try:
         # Calculate offset from page number
         offset = (page - 1) * page_size
@@ -132,7 +140,9 @@ async def list_benchmark_runs(
 
 
 @router.get("/creators", response_model=CreatorsListResponse)
-async def list_creators() -> CreatorsListResponse:
+async def list_creators(
+    authorization: Optional[str] = Header(None),
+) -> CreatorsListResponse:
     """
     Get list of distinct creators who have created benchmark runs.
 
@@ -144,6 +154,12 @@ async def list_creators() -> CreatorsListResponse:
     - Collection endpoint for aggregated data
     - Returns 200 with list of creators
     """
+    # Require authentication
+    try:
+        require_auth(authorization)
+    except AuthenticationError as e:
+        return JSONResponse(status_code=401, content={"error": str(e)})
+
     try:
         with Ocean() as ocean:
             # Use legacy queries to include old benchmark_runs table data
@@ -160,7 +176,9 @@ async def list_creators() -> CreatorsListResponse:
 
 
 @router.get("/agent-server-urls", response_model=AgentServerUrlsListResponse)
-async def list_agent_server_urls() -> AgentServerUrlsListResponse:
+async def list_agent_server_urls(
+    authorization: Optional[str] = Header(None),
+) -> AgentServerUrlsListResponse:
     """
     Get list of distinct agent server URLs from benchmark runs.
 
@@ -172,6 +190,12 @@ async def list_agent_server_urls() -> AgentServerUrlsListResponse:
     - Collection endpoint for aggregated data
     - Returns 200 with list of agent server URLs
     """
+    # Require authentication
+    try:
+        require_auth(authorization)
+    except AuthenticationError as e:
+        return JSONResponse(status_code=401, content={"error": str(e)})
+
     try:
         with Ocean() as ocean:
             # Use legacy queries to include old benchmark_runs table data

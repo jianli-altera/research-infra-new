@@ -62,7 +62,8 @@ def test_benchmark_runs_endpoint_e2e(base_url):
         "bypass_rate_limit": False,
     }
 
-    headers = {"Authorization": "Bearer test-benchmark-runs-e2e"}
+    from conftest import get_auth_headers
+    headers = get_auth_headers()
 
     response = requests.post(
         f"{base_url}/v1/benchmark-runs",

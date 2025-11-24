@@ -5,6 +5,7 @@
  * Handles both Shortcut and Longcut runs with unified cards
  */
 
+import { authenticatedFetch } from '@/lib/api-client';
 import { UnifiedRun } from '@/lib/types/unified-types';
 import { memo, useEffect, useState } from 'react';
 import { mutate } from 'swr';
@@ -34,6 +35,7 @@ interface BenchmarkDashboardProps {
   hoursToFetch?: number;
   onHoursChange?: (hours: number) => void;
   userEmail: string;
+  authToken?: string | null;
   showLongcutRuns: boolean;
   onShowLongcutRunsChange: (value: boolean) => void;
   useLegacyLoading: boolean;
@@ -65,6 +67,7 @@ export const BenchmarkDashboard = memo(function BenchmarkDashboard({
   hoursToFetch,
   onHoursChange,
   userEmail,
+  authToken,
   showLongcutRuns,
   onShowLongcutRunsChange,
   useLegacyLoading,
@@ -332,8 +335,8 @@ export const BenchmarkDashboard = memo(function BenchmarkDashboard({
       };
 
       // Add authorization header if user is authenticated
-      if (userEmail) {
-        headers['Authorization'] = `Bearer ${userEmail.split('@')[0]}`;
+      if (authToken) {
+        headers['Authorization'] = `Bearer ${authToken}`;
       }
 
       let response;
@@ -367,7 +370,7 @@ export const BenchmarkDashboard = memo(function BenchmarkDashboard({
           max_concurrent_sessions: maxConcurrentSessions ?? undefined
         };
 
-        response = await fetch(`${apiUrl}/v1/benchmark-runs`, {
+        response = await authenticatedFetch(`${apiUrl}/v1/benchmark-runs`, {
           method: 'POST',
           headers,
           body: JSON.stringify(requestBody)
@@ -386,7 +389,7 @@ export const BenchmarkDashboard = memo(function BenchmarkDashboard({
           max_concurrent_sessions: maxConcurrentSessions ?? undefined
         };
 
-        response = await fetch(`${apiUrl}/start-benchmark`, {
+        response = await authenticatedFetch(`${apiUrl}/start-benchmark`, {
           method: 'POST',
           headers,
           body: JSON.stringify(requestBody)
@@ -446,11 +449,11 @@ export const BenchmarkDashboard = memo(function BenchmarkDashboard({
       };
 
       // Add authorization header if user is authenticated
-      if (userEmail) {
-        headers['Authorization'] = `Bearer ${userEmail.split('@')[0]}`;
+      if (authToken) {
+        headers['Authorization'] = `Bearer ${authToken}`;
       }
 
-      const response = await fetch(`${apiUrl}/start-longcut`, {
+      const response = await authenticatedFetch(`${apiUrl}/start-longcut`, {
         method: 'POST',
         headers,
         body: JSON.stringify(requestBody)
@@ -480,7 +483,7 @@ export const BenchmarkDashboard = memo(function BenchmarkDashboard({
     setLoading(true);
 
     try {
-      const response = await fetch(`${apiUrl}/create-test`, {
+      const response = await authenticatedFetch(`${apiUrl}/create-test`, {
         method: 'POST',
         body: formData
       });
@@ -514,7 +517,7 @@ export const BenchmarkDashboard = memo(function BenchmarkDashboard({
     }
 
     try {
-      const response = await fetch(`${apiUrl}/delete-test/${taskId}`, {
+      const response = await authenticatedFetch(`${apiUrl}/delete-test/${taskId}`, {
         method: 'DELETE'
       });
 
@@ -534,7 +537,7 @@ export const BenchmarkDashboard = memo(function BenchmarkDashboard({
     setLoading(true);
 
     try {
-      const response = await fetch(`${apiUrl}/update-test/${taskId}`, {
+      const response = await authenticatedFetch(`${apiUrl}/update-test/${taskId}`, {
         method: 'PUT',
         body: formData
       });
@@ -566,7 +569,7 @@ export const BenchmarkDashboard = memo(function BenchmarkDashboard({
     setLoading(true);
 
     try {
-      const response = await fetch(`${apiUrl}/start-benchmark`, {
+      const response = await authenticatedFetch(`${apiUrl}/start-benchmark`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -597,7 +600,7 @@ export const BenchmarkDashboard = memo(function BenchmarkDashboard({
 
   const handleAnalyzeBenchmark = async (runId: string) => {
     try {
-      const response = await fetch(`${apiUrl}/analyze_benchmark/${runId}`, {
+      const response = await authenticatedFetch(`${apiUrl}/analyze_benchmark/${runId}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' }
       });

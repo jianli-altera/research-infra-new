@@ -4,13 +4,14 @@ import logging
 from typing import Optional, Dict, List
 from collections import Counter, defaultdict
 
-from fastapi import APIRouter, Query
+from fastapi import APIRouter, Header, Query
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, ValidationError
 from fundamental_ocean import Ocean
 from fundamental_ocean.models import BenchmarkRunStatus, ExecutionStatus
 
 from benchmarking.service.api.v1.models import BenchmarkRunDetail
+from benchmarking.service.auth import require_auth, AuthenticationError
 from benchmarking.service.legacy_benchmark_queries import LegacyBenchmarkRunQueries
 from .csv_export import generate_benchmark_run_csv
 from .helpers import extract_created_by, compute_missing_execution_status
@@ -276,6 +277,7 @@ def aggregate_run_level_execution_summary(
 async def get_benchmark_run(
     benchmark_run_id: str,
     format: Optional[str] = Query(None, description="Response format: json or csv"),
+    authorization: Optional[str] = Header(None),
 ):
     """
     Get details of a specific benchmark run.
@@ -295,6 +297,12 @@ async def get_benchmark_run(
       - json (default): Returns structured JSON response
       - csv: Downloads data as CSV file
     """
+    # Require authentication
+    try:
+        require_auth(authorization)
+    except AuthenticationError as e:
+        return JSONResponse(status_code=401, content={"error": str(e)})
+
     try:
         with Ocean() as ocean:
             # Query benchmark run by ID using legacy queries for backward compatibility

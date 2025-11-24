@@ -15,6 +15,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu';
+import { authenticatedFetch } from '@/lib/api-client';
 import type { UnifiedItem, UnifiedRun } from '@/lib/types/unified-types';
 import { computeAverageProgrammaticScore } from '@/lib/utils';
 import {
@@ -411,7 +412,9 @@ const ConsistentUnifiedCard = memo(function ConsistentUnifiedCard({
   // Add grading-related functions
   const fetchBenchmarkGradings = async (benchmarkId: string) => {
     try {
-      const response = await fetch(`${MODAL_API_BASE_URL}/grading?benchmark_id=${benchmarkId}`);
+      const response = await authenticatedFetch(
+        `${MODAL_API_BASE_URL}/grading?benchmark_id=${benchmarkId}`
+      );
       if (response.ok) {
         const data = await response.json();
         setGradingCounts(data.gradings || {});
@@ -430,7 +433,7 @@ const ConsistentUnifiedCard = memo(function ConsistentUnifiedCard({
       }
 
       // Use /tests/{task_id} endpoint (see test_handler_routes.py line 590)
-      const response = await fetch(`${MODAL_API_BASE_URL}/tests/${taskId}`);
+      const response = await authenticatedFetch(`${MODAL_API_BASE_URL}/tests/${taskId}`);
       if (response.ok) {
         const testCase = await response.json();
         setFetchedTestCases((prev) => new Map(prev).set(taskId, testCase));
@@ -458,7 +461,7 @@ const ConsistentUnifiedCard = memo(function ConsistentUnifiedCard({
         tester_name: userEmail || ''
       });
 
-      const response = await fetch(`${MODAL_API_BASE_URL}/grading?${params}`);
+      const response = await authenticatedFetch(`${MODAL_API_BASE_URL}/grading?${params}`);
       const data = await response.json();
 
       if (data.exists && data.grading) {
@@ -540,9 +543,8 @@ const ConsistentUnifiedCard = memo(function ConsistentUnifiedCard({
         format_comments: formData.format_comments || ''
       };
 
-      const response = await fetch(`${MODAL_API_BASE_URL}/grading`, {
+      const response = await authenticatedFetch(`${MODAL_API_BASE_URL}/grading`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(gradingData)
       });
 
@@ -592,12 +594,12 @@ const ConsistentUnifiedCard = memo(function ConsistentUnifiedCard({
 
     setIsCancelling(true);
     try {
-      const response = await fetch(`${MODAL_API_BASE_URL}/cancel_benchmark/${run.id}`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json'
+      const response = await authenticatedFetch(
+        `${MODAL_API_BASE_URL}/cancel_benchmark/${run.id}`,
+        {
+          method: 'POST'
         }
-      });
+      );
 
       if (response.ok) {
         const result = await response.json();

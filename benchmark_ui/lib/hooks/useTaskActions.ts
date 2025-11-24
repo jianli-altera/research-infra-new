@@ -5,6 +5,7 @@
 
 import type { TestCase } from '@/components/devtools/benchmark-types';
 import { MODAL_API_BASE_URL } from '@/components/devtools/benchmark-types';
+import { authenticatedFetch } from '@/lib/api-client';
 import * as api from '@/lib/api/tasksApi';
 import { useState } from 'react';
 import { useTaskManagement } from './useTaskManagement';
@@ -130,14 +131,9 @@ export function useTaskActions({
     setIsCreatingTask(true);
     setOperationCompleted(false);
     try {
-      const headers: HeadersInit = {};
-      if (authToken) {
-        headers['Authorization'] = `Bearer ${authToken}`;
-      }
-
-      const response = await fetch(`${MODAL_API_BASE_URL}/create-test`, {
+      // Use authenticatedFetch which handles JWT token from localStorage automatically
+      const response = await authenticatedFetch(`${MODAL_API_BASE_URL}/create-test`, {
         method: 'POST',
-        headers,
         body: formData
       });
 

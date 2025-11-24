@@ -7,6 +7,7 @@ from fundamental_ocean.models import Task, VerificationType
 from benchmarking.deployment.image import image, image_with_playwright
 from benchmarking.deployment.secret import (
     anthropic_secret,
+    benchmark_auth_secret,
     better_auth_secret,
     executor_secret,
     gcs_secret,
@@ -109,6 +110,7 @@ def initialize_playwright_queue():
         gcs_secret,
         anthropic_secret,  # Required for Kraken analysis combining step
         langsmith_secret,  # Required for Kraken analysis tracing
+        benchmark_auth_secret,  # Required for JWT and API key authentication
         SHORTCUT_RUNNER_APP_NAME=SHORTCUT_RUNNER_APP_NAME,
         VERIFICATION_APP_NAME=VERIFICATION_APP_NAME,
     ),
@@ -133,6 +135,7 @@ def benchmark_api():
     volumes={"/data": gcp_test_bucket},
     secrets=create_env_secret(
         gcs_secret,
+        benchmark_auth_secret,  # Required for JWT and API key authentication
         SHORTCUT_RUNNER_APP_NAME=SHORTCUT_RUNNER_APP_NAME,
         VERIFICATION_APP_NAME=VERIFICATION_APP_NAME,
     ),

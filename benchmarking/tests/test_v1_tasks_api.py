@@ -15,7 +15,7 @@ from fundamental_ocean import Ocean
 class TestV1TasksAPI:
     """Comprehensive tests for v1 tasks endpoints."""
 
-    def test_tasks_list_with_pagination_and_filters(self, base_url):
+    def test_tasks_list_with_pagination_and_filters(self, base_url, auth_headers):
         """
         Test listing tasks with pagination and tag filtering (superset test).
 
@@ -30,6 +30,7 @@ class TestV1TasksAPI:
         response = requests.get(
             f"{base_url}/v1/tasks",
             params={"page": 1, "page_size": 10},
+            headers=auth_headers,
             timeout=90,
         )
 
@@ -63,6 +64,7 @@ class TestV1TasksAPI:
             response = requests.get(
                 f"{base_url}/v1/tasks",
                 params={"tags": [test_tag], "page": 1, "page_size": 20},
+                headers=auth_headers,
                 timeout=90,
             )
 
@@ -80,6 +82,7 @@ class TestV1TasksAPI:
             response = requests.get(
                 f"{base_url}/v1/tasks",
                 params={"tags": test_tags_multi, "tag_operator": "OR", "page": 1, "page_size": 20},
+                headers=auth_headers,
                 timeout=90,
             )
 
@@ -97,6 +100,7 @@ class TestV1TasksAPI:
             response = requests.get(
                 f"{base_url}/v1/tasks",
                 params={"tags": test_tags_multi, "tag_operator": "AND", "page": 1, "page_size": 20},
+                headers=auth_headers,
                 timeout=90,
             )
 
@@ -114,13 +118,14 @@ class TestV1TasksAPI:
         response = requests.get(
             f"{base_url}/v1/tasks",
             params={"tags": ["test"], "tag_operator": "INVALID"},
+            headers=auth_headers,
             timeout=90,
         )
 
         assert response.status_code == 400
         print("   ✅ Invalid operator rejected (400)")
 
-    def test_tasks_get_by_id_with_ocean_consistency(self, base_url):
+    def test_tasks_get_by_id_with_ocean_consistency(self, base_url, auth_headers):
         """
         Test getting task by ID and verify Ocean consistency (superset test).
 
@@ -136,6 +141,7 @@ class TestV1TasksAPI:
         list_response = requests.get(
             f"{base_url}/v1/tasks",
             params={"page": 1, "page_size": 1},
+            headers=auth_headers,
             timeout=90,
         )
 
@@ -151,7 +157,9 @@ class TestV1TasksAPI:
         # 1. Get task by ID
         response = requests.get(
             f"{base_url}/v1/tasks/{test_task_id}",
-            timeout=90,
+            headers=auth_headers,
+
+        timeout=90,
         )
 
         assert response.status_code == 200
@@ -181,13 +189,15 @@ class TestV1TasksAPI:
         # 3. Test 404 for non-existent task
         response = requests.get(
             f"{base_url}/v1/tasks/nonexistent_task_999",
-            timeout=90,
+            headers=auth_headers,
+
+        timeout=90,
         )
 
         assert response.status_code == 404
         print("   ✅ Returns 404 for non-existent task")
 
-    def test_tasks_tags_endpoint(self, base_url):
+    def test_tasks_tags_endpoint(self, base_url, auth_headers):
         """
         Test GET /v1/tasks/tags endpoint (superset test).
 
@@ -201,7 +211,9 @@ class TestV1TasksAPI:
         # 1. Get all tags
         response = requests.get(
             f"{base_url}/v1/tasks/tags",
-            timeout=90,
+            headers=auth_headers,
+
+        timeout=90,
         )
 
         assert response.status_code == 200
@@ -226,6 +238,7 @@ class TestV1TasksAPI:
             response = requests.get(
                 f"{base_url}/v1/tasks",
                 params={"tags": [test_tag], "page": 1, "page_size": 10},
+                headers=auth_headers,
                 timeout=90,
             )
 
@@ -238,7 +251,7 @@ class TestV1TasksAPI:
 
             print(f"   ✅ Tag '{test_tag}' can be used for filtering ({len(filtered_tasks)} tasks)")
 
-    def test_pagination_edge_cases(self, base_url):
+    def test_pagination_edge_cases(self, base_url, auth_headers):
         """
         Test pagination edge cases.
 
@@ -253,6 +266,7 @@ class TestV1TasksAPI:
         response = requests.get(
             f"{base_url}/v1/tasks",
             params={"page": 0, "page_size": 10},
+            headers=auth_headers,
             timeout=90,
         )
 
@@ -263,6 +277,7 @@ class TestV1TasksAPI:
         response = requests.get(
             f"{base_url}/v1/tasks",
             params={"page": 1, "page_size": 101},
+            headers=auth_headers,
             timeout=90,
         )
 
@@ -273,6 +288,7 @@ class TestV1TasksAPI:
         response = requests.get(
             f"{base_url}/v1/tasks",
             params={"page": 1, "page_size": 5},
+            headers=auth_headers,
             timeout=90,
         )
 
@@ -284,6 +300,7 @@ class TestV1TasksAPI:
             response2 = requests.get(
                 f"{base_url}/v1/tasks",
                 params={"page": 2, "page_size": 5},
+                headers=auth_headers,
                 timeout=90,
             )
 

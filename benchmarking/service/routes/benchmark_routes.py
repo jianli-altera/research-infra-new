@@ -22,6 +22,7 @@ from benchmarking.service.request_models import (
     StartBenchmarkRequest,
     StartLongcutBenchmarkRequest,
 )
+from benchmarking.service.auth import require_auth, AuthenticationError
 from benchmarking.service.utils import (
     compute_average_programmatic_score,
     extract_user_from_auth_header,
@@ -37,6 +38,8 @@ from benchmarking.type.event import (
 )
 
 # Create router instance
+# Note: We don't use dependencies=[Depends(require_auth_dependency)] here because
+# we need custom error handling. Instead, each endpoint calls require_auth() directly.
 benchmark_router = APIRouter()
 db = BenchmarkDatabase()  # Add database instance
 
@@ -155,7 +158,7 @@ async def fetch_test_data_by_id(task_ids: str | list[str]) -> dict | dict[str, d
 
 
 @benchmark_router.get("/runs-light")
-async def list_benchmark_runs_light(hours: int = 48):
+async def list_benchmark_runs_light(hours: int = 48, authorization: Optional[str] = Header(None)):
     """
     Lightweight benchmark runs listing using only database queries.
 
@@ -168,6 +171,12 @@ async def list_benchmark_runs_light(hours: int = 48):
     Returns:
         List of benchmark runs compatible with BenchmarkRun and LongcutBenchmarkRunHttp types
     """
+    # Require authentication
+    try:
+        require_auth(authorization)
+    except AuthenticationError as e:
+        return JSONResponse(status_code=401, content={"error": str(e)})
+
     try:
         logging.info(
             f"Listing benchmark runs (lightweight) from the last {hours} hours"
@@ -320,7 +329,7 @@ async def list_benchmark_runs_light(hours: int = 48):
 
 
 @benchmark_router.get("/runs/{run_id}/status")
-async def get_benchmark_status(run_id: str):
+async def get_benchmark_status(run_id: str, authorization: Optional[str] = Header(None)):
     """
     Get completion status for a benchmark run.
 
@@ -329,6 +338,12 @@ async def get_benchmark_status(run_id: str):
     - Expected vs completed verifications/programmatic runs
     - Overall completion status
     """
+    # Require authentication
+    try:
+        require_auth(authorization)
+    except AuthenticationError as e:
+        return JSONResponse(status_code=401, content={"error": str(e)})
+
     try:
         status = await db.get_benchmark_run_status(run_id)
         if not status:
@@ -346,8 +361,14 @@ async def get_benchmark_status(run_id: str):
 
 
 @benchmark_router.get("/runs/{run_id}/programmatic-scores")
-async def get_programmatic_scores(run_id: str):
+async def get_programmatic_scores(run_id: str, authorization: Optional[str] = Header(None)):
     """Get programmatic verification scores for a specific benchmark run"""
+    # Require authentication
+    try:
+        require_auth(authorization)
+    except AuthenticationError as e:
+        return JSONResponse(status_code=401, content={"error": str(e)})
+
     try:
         # Get programmatic scores from database
         scores = await db.get_programmatic_scores(run_id=run_id)
@@ -369,8 +390,14 @@ async def get_programmatic_scores(run_id: str):
 
 
 @benchmark_router.get("/runs/{run_id}/agentic-analyses")
-async def get_agentic_analyses(run_id: str):
+async def get_agentic_analyses(run_id: str, authorization: Optional[str] = Header(None)):
     """Get agentic analyses for a specific benchmark run"""
+    # Require authentication
+    try:
+        require_auth(authorization)
+    except AuthenticationError as e:
+        return JSONResponse(status_code=401, content={"error": str(e)})
+
     try:
         # Get agentic analyses using Ocean SDK
         analyses_data = []
@@ -397,12 +424,18 @@ async def get_agentic_analyses(run_id: str):
 
 
 @benchmark_router.get("/runs/{benchmark_id}/longcut-details")
-async def get_longcut_benchmark_details(benchmark_id: str):
+async def get_longcut_benchmark_details(benchmark_id: str, authorization: Optional[str] = Header(None)):
     """Get detailed task_groups data for a specific longcut benchmark run
 
     Args:
         benchmark_id: The longcut benchmark ID
     """
+    # Require authentication
+    try:
+        require_auth(authorization)
+    except AuthenticationError as e:
+        return JSONResponse(status_code=401, content={"error": str(e)})
+
     # Check cache first
     cache_key = f"longcut_details:{benchmark_id}"
     cached_details = runs_cache.get(cache_key)
@@ -747,7 +780,7 @@ async def get_longcut_benchmark_details(benchmark_id: str):
 
 @benchmark_router.get("/runs/{run_id}")
 async def get_benchmark_run(
-    run_id: str, include_metadata: bool = False, bypass_cache: bool = False
+    run_id: str, include_metadata: bool = False, bypass_cache: bool = False, authorization: Optional[str] = Header(None)
 ):
     """Get status and results for a specific benchmark run
 
@@ -755,6 +788,11 @@ async def get_benchmark_run(
         run_id: The benchmark run ID
         include_metadata: If True, include full conversation history (skips cache, can be large!)
     """
+    # Require authentication
+    try:
+        require_auth(authorization)
+    except AuthenticationError as e:
+        return JSONResponse(status_code=401, content={"error": str(e)})
 
     # Check if this is an external benchmark first
     status = await db.get_benchmark_run_status(run_id)
@@ -1171,6 +1209,12 @@ async def start_longcut(
     request: StartLongcutBenchmarkRequest, authorization: Optional[str] = Header(None)
 ):
     """Start a longcut benchmark"""
+    # Require authentication
+    try:
+        require_auth(authorization)
+    except AuthenticationError as e:
+        return JSONResponse(status_code=401, content={"error": str(e)})
+
     import traceback
 
     try:
@@ -1508,6 +1552,11 @@ async def start_benchmark(
     request: StartBenchmarkRequest, authorization: Optional[str] = Header(None)
 ):
     """Start a benchmark run with selected test IDs, by tags, or reverify existing run"""
+    # Require authentication
+    try:
+        require_auth(authorization)
+    except AuthenticationError as e:
+        return JSONResponse(status_code=401, content={"error": str(e)})
 
     # Generate unique request ID with UTC time
     utc_now = datetime.now(timezone.utc)
@@ -1911,7 +1960,7 @@ async def start_benchmark(
 
 
 @benchmark_router.post("/cancel_benchmark/{run_id}")
-async def cancel_benchmark(run_id: str):
+async def cancel_benchmark(run_id: str, authorization: Optional[str] = Header(None)):
     """
     Cancel a running benchmark by cancelling all spawned Modal functions.
 
@@ -1926,6 +1975,11 @@ async def cancel_benchmark(run_id: str):
         "message": "Cancelled 5 functions"
     }
     """
+    # Require authentication
+    try:
+        require_auth(authorization)
+    except AuthenticationError as e:
+        return JSONResponse(status_code=401, content={"error": str(e)})
 
     # Get benchmark run status to retrieve spawned function IDs
     status = await db.get_benchmark_run_status(run_id)
@@ -2025,7 +2079,7 @@ async def cancel_benchmark(run_id: str):
 
 
 @benchmark_router.post("/analyze_benchmark/{run_id}")
-async def analyze_benchmark(run_id: str):
+async def analyze_benchmark(run_id: str, authorization: Optional[str] = Header(None)):
     """
     Trigger Kraken analysis for a completed benchmark run.
 
@@ -2042,6 +2096,12 @@ async def analyze_benchmark(run_id: str):
             "message": "Analysis started for benchmark run"
         }
     """
+    # Require authentication
+    try:
+        require_auth(authorization)
+    except AuthenticationError as e:
+        return JSONResponse(status_code=401, content={"error": str(e)})
+
     try:
         # Update file-based metadata to mark that analysis has been triggered
         # Try both shortcut and longcut paths

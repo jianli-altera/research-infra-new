@@ -3,11 +3,12 @@
 import logging
 from typing import Optional
 
-from fastapi import APIRouter, Query
+from fastapi import APIRouter, Header, Query
 from fastapi.responses import JSONResponse
 from fundamental_ocean import Ocean
 
 from benchmarking.service.api.v1.models import TaskExecutionDetail
+from benchmarking.service.auth import require_auth, AuthenticationError
 from benchmarking.service.legacy_benchmark_queries import LegacyBenchmarkRunQueries
 
 from .csv_export import generate_task_execution_csv
@@ -27,6 +28,7 @@ async def get_benchmark_run_task(
         True, description="Include verification details"
     ),
     include_trace: bool = Query(False, description="Include agent trace (large)"),
+    authorization: Optional[str] = Header(None),
 ):
     """
     Get detailed execution information for a specific task in a benchmark run.
@@ -46,6 +48,12 @@ async def get_benchmark_run_task(
     - include_verifications: Include full verification details (default: true)
     - include_trace: Include agent trace with message history (default: false, can be large)
     """
+    # Require authentication
+    try:
+        require_auth(authorization)
+    except AuthenticationError as e:
+        return JSONResponse(status_code=401, content={"error": str(e)})
+
     try:
         with Ocean() as ocean:
             # 1. Validate benchmark run exists and get context

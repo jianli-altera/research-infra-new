@@ -14,7 +14,7 @@ Design principles:
 import logging
 from typing import List, Optional
 
-from fastapi import APIRouter, Query
+from fastapi import APIRouter, Header, Query
 from fastapi.responses import JSONResponse
 from fundamental_ocean import Ocean
 
@@ -23,6 +23,7 @@ from benchmarking.service.api.v1.models import (
     TaskListItem,
     TaskListResponse,
 )
+from benchmarking.service.auth import require_auth, AuthenticationError
 
 logger = logging.getLogger(__name__)
 
@@ -37,7 +38,9 @@ router = APIRouter()
 
 
 @router.get("/tags", response_model=List[str])
-async def list_tags():
+async def list_tags(
+    authorization: Optional[str] = Header(None),
+):
     """
     Get list of all unique tags from tasks.
 
@@ -53,6 +56,12 @@ async def list_tags():
     Uses PostgreSQL's jsonb_array_elements_text to extract individual tags
     from the JSONB tags array field, then performs DISTINCT to get unique values.
     """
+    # Require authentication
+    try:
+        require_auth(authorization)
+    except AuthenticationError as e:
+        return JSONResponse(status_code=401, content={"error": str(e)})
+
     try:
         with Ocean() as ocean:
             # Query to extract and deduplicate all tags from tasks
@@ -82,6 +91,7 @@ async def list_tasks(
     page_size: int = Query(20, ge=1, le=100, description="Items per page"),
     tags: Optional[List[str]] = Query(None, description="Filter by tags (comma-separated)"),
     tag_operator: str = Query("AND", description="Tag filter operator: 'AND' or 'OR' (default: AND)"),
+    authorization: Optional[str] = Header(None),
 ):
     """
     List all benchmark tasks with pagination.
@@ -110,6 +120,12 @@ async def list_tasks(
     **Design Note:** Default is AND because OR logic can be achieved by making multiple API calls
     and merging results on the client side, while AND logic cannot be replicated client-side.
     """
+    # Require authentication
+    try:
+        require_auth(authorization)
+    except AuthenticationError as e:
+        return JSONResponse(status_code=401, content={"error": str(e)})
+
     try:
         # Validate tag_operator
         tag_operator_upper = tag_operator.upper()
@@ -180,7 +196,10 @@ async def list_tasks(
 
 
 @router.get("/{task_id}", response_model=TaskDetail)
-async def get_task(task_id: str):
+async def get_task(
+    task_id: str,
+    authorization: Optional[str] = Header(None),
+):
     """
     Get details of a specific task.
 
@@ -196,6 +215,12 @@ async def get_task(task_id: str):
     **Path Parameters:**
     - task_id: The unique task identifier (e.g., "Task_35")
     """
+    # Require authentication
+    try:
+        require_auth(authorization)
+    except AuthenticationError as e:
+        return JSONResponse(status_code=401, content={"error": str(e)})
+
     try:
         with Ocean() as ocean:
             # Query task by ID using Ocean SDK

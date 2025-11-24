@@ -16,7 +16,7 @@ import requests
 from fundamental_ocean import Ocean
 
 
-def test_v1_benchmark_runs_list_endpoint(base_url, completed_type1_benchmark):
+def test_v1_benchmark_runs_list_endpoint(base_url, completed_type1_benchmark, auth_headers):
     """
     Test GET /v1/benchmark-runs endpoint returns paginated list of runs.
 
@@ -32,6 +32,7 @@ def test_v1_benchmark_runs_list_endpoint(base_url, completed_type1_benchmark):
     response = requests.get(
         f"{base_url}/v1/benchmark-runs",
         params={"page": 1, "page_size": 20},
+        headers=auth_headers,
         timeout=90,
     )
 
@@ -70,7 +71,7 @@ def test_v1_benchmark_runs_list_endpoint(base_url, completed_type1_benchmark):
     print("   ✅ List endpoint structure verified")
 
 
-def test_v1_api_consistency_with_legacy_and_ocean(base_url, completed_type1_benchmark):
+def test_v1_api_consistency_with_legacy_and_ocean(base_url, completed_type1_benchmark, auth_headers):
     """
     Test that v1 API returns consistent data with legacy API and Ocean SDK.
 
@@ -91,6 +92,7 @@ def test_v1_api_consistency_with_legacy_and_ocean(base_url, completed_type1_benc
 
     legacy_response = requests.get(
         f"{base_url}/runs/{benchmark_run_id}",
+        headers=auth_headers,
         timeout=90,
     )
 
@@ -106,6 +108,7 @@ def test_v1_api_consistency_with_legacy_and_ocean(base_url, completed_type1_benc
 
     v1_response = requests.get(
         f"{base_url}/v1/benchmark-runs/{benchmark_run_id}",
+        headers=auth_headers,
         timeout=90,
     )
 
@@ -223,7 +226,7 @@ def test_v1_api_consistency_with_legacy_and_ocean(base_url, completed_type1_benc
     print("   ✅ Score fields are consistent")
 
 
-def test_v1_csv_export(base_url, completed_type1_benchmark):
+def test_v1_csv_export(base_url, completed_type1_benchmark, auth_headers):
     """
     Test CSV export functionality of v1 API.
 
@@ -241,6 +244,7 @@ def test_v1_csv_export(base_url, completed_type1_benchmark):
     csv_response = requests.get(
         f"{base_url}/v1/benchmark-runs/{run_id}",
         params={"format": "csv"},
+        headers=auth_headers,
         timeout=90,
     )
 
@@ -286,7 +290,7 @@ def test_v1_csv_export(base_url, completed_type1_benchmark):
     print("   ✅ CSV export verified")
 
 
-def test_v1_pagination(base_url, completed_type1_benchmark):
+def test_v1_pagination(base_url, completed_type1_benchmark, auth_headers):
     """
     Test pagination functionality of v1 list endpoint.
 
@@ -301,6 +305,7 @@ def test_v1_pagination(base_url, completed_type1_benchmark):
     response1 = requests.get(
         f"{base_url}/v1/benchmark-runs",
         params={"page": 1, "page_size": 5},
+        headers=auth_headers,
         timeout=90,
     )
 
@@ -319,6 +324,7 @@ def test_v1_pagination(base_url, completed_type1_benchmark):
         response2 = requests.get(
             f"{base_url}/v1/benchmark-runs",
             params={"page": 2, "page_size": 5},
+            headers=auth_headers,
             timeout=90,
         )
 
@@ -345,7 +351,7 @@ def test_v1_pagination(base_url, completed_type1_benchmark):
     print("   ✅ Pagination verified")
 
 
-def test_v1_created_by_filtering(base_url, completed_type1_benchmark):
+def test_v1_created_by_filtering(base_url, completed_type1_benchmark, auth_headers):
     """
     Test filtering by creator (created_by parameter).
 
@@ -359,6 +365,7 @@ def test_v1_created_by_filtering(base_url, completed_type1_benchmark):
     # Get creator of our completed run
     response = requests.get(
         f"{base_url}/v1/benchmark-runs/{completed_type1_benchmark}",
+        headers=auth_headers,
         timeout=90,
     )
 
@@ -371,6 +378,7 @@ def test_v1_created_by_filtering(base_url, completed_type1_benchmark):
         response_filtered = requests.get(
             f"{base_url}/v1/benchmark-runs",
             params={"page": 1, "page_size": 100, "created_by": our_creator},
+            headers=auth_headers,
             timeout=90,
         )
 
@@ -398,7 +406,7 @@ def test_v1_created_by_filtering(base_url, completed_type1_benchmark):
         print("   ⚠️  Run has no creator metadata, skipping filter test")
 
 
-def test_v1_agent_server_url_filtering(base_url, completed_type1_benchmark):
+def test_v1_agent_server_url_filtering(base_url, completed_type1_benchmark, auth_headers):
     """
     Test filtering by agent server URL.
 
@@ -412,6 +420,7 @@ def test_v1_agent_server_url_filtering(base_url, completed_type1_benchmark):
     # Get agent server URL of our completed run
     response = requests.get(
         f"{base_url}/v1/benchmark-runs/{completed_type1_benchmark}",
+        headers=auth_headers,
         timeout=90,
     )
 
@@ -424,6 +433,7 @@ def test_v1_agent_server_url_filtering(base_url, completed_type1_benchmark):
         response_filtered = requests.get(
             f"{base_url}/v1/benchmark-runs",
             params={"page": 1, "page_size": 100, "agent_server_url": our_url},
+            headers=auth_headers,
             timeout=90,
         )
 
@@ -444,7 +454,7 @@ def test_v1_agent_server_url_filtering(base_url, completed_type1_benchmark):
         print("   ⚠️  Run has no agent_server_url, skipping filter test")
 
 
-def test_v1_list_includes_score_fields(base_url, completed_type1_benchmark):
+def test_v1_list_includes_score_fields(base_url, completed_type1_benchmark, auth_headers):
     """
     Test that list endpoint includes new score fields.
 
@@ -458,6 +468,7 @@ def test_v1_list_includes_score_fields(base_url, completed_type1_benchmark):
     response = requests.get(
         f"{base_url}/v1/benchmark-runs",
         params={"page": 1, "page_size": 20},
+        headers=auth_headers,
         timeout=30,
     )
 
@@ -507,7 +518,7 @@ def test_v1_list_includes_score_fields(base_url, completed_type1_benchmark):
     print("   ✅ List API score fields verified")
 
 
-def test_v1_detail_includes_score_fields(base_url, completed_type1_benchmark):
+def test_v1_detail_includes_score_fields(base_url, completed_type1_benchmark, auth_headers):
     """
     Test that detail endpoint includes new score fields including per-task breakdown.
 
@@ -520,6 +531,7 @@ def test_v1_detail_includes_score_fields(base_url, completed_type1_benchmark):
 
     response = requests.get(
         f"{base_url}/v1/benchmark-runs/{completed_type1_benchmark}",
+        headers=auth_headers,
         timeout=30,
     )
 
@@ -585,7 +597,7 @@ def test_v1_detail_includes_score_fields(base_url, completed_type1_benchmark):
     print("   ✅ Detail API score fields verified")
 
 
-def test_v1_404_handling(base_url):
+def test_v1_404_handling(base_url, auth_headers):
     """
     Test that v1 API returns 404 for non-existent runs.
 
@@ -597,6 +609,7 @@ def test_v1_404_handling(base_url):
 
     response = requests.get(
         f"{base_url}/v1/benchmark-runs/{fake_run_id}",
+        headers=auth_headers,
         timeout=90,
     )
 

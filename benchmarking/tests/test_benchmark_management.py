@@ -183,7 +183,8 @@ def start_benchmark_with_tasks(base_url, task_list, repeat_count=1):
         "num_verification_runs": 0,
         "programmatic_only": True,
     }
-    headers = {"Authorization": "Bearer automated_test"}
+    from conftest import get_auth_headers
+    headers = get_auth_headers()
     # Increased timeout from 120s to 300s to account for batch spawning and DB operations
     resp = requests.post(
         f"{base_url}/start-benchmark", json=payload, headers=headers, timeout=300
@@ -203,7 +204,8 @@ def start_benchmark_with_tags(base_url, tag_list, repeat_count=1):
         "programmatic_only": True,
         "target_url": "https://staging.tryshortcut.ai",
     }
-    headers = {"Authorization": "Bearer automated_test"}
+    from conftest import get_auth_headers
+    headers = get_auth_headers()
     # Increased timeout from 120s to 300s to account for batch spawning and DB operations
     resp = requests.post(
         f"{base_url}/start-benchmark", json=payload, headers=headers, timeout=300
@@ -235,7 +237,7 @@ def poll_benchmark_status(base_url, run_id, expected_total):
     # Check runs-light endpoint with retry logic (handles race condition with DB write)
     # Limit to 1 hour to avoid overwhelming the API with too much data
     print(f"Checking runs-light endpoint for run_id: {run_id}")
-    resp = requests.get(f"{base_url}/runs-light", params={"hours": 1})
+    resp = requests.get(f"{base_url}/runs-light", params={"hours": 1}, headers=auth_headers)
     resp.raise_for_status()
     runs_light_data = resp.json()
     print(f"Found {len(runs_light_data)} runs in runs-light")
@@ -247,7 +249,7 @@ def poll_benchmark_status(base_url, run_id, expected_total):
     ), f"Run {run_id} not found in runs-light. Found {len(runs_light_data)} runs with IDs: {run_ids}"
 
     # Get run details
-    details_resp = requests.get(f"{base_url}/runs/{run_id}")
+    details_resp = requests.get(f"{base_url}/runs/{run_id}", headers=auth_headers)
     details_resp.raise_for_status()
     run_details = details_resp.json()
 
@@ -285,7 +287,7 @@ def poll_benchmark_status(base_url, run_id, expected_total):
     poll_count = 0
 
     while time.time() - start_time < timeout:
-        resp = requests.get(f"{base_url}/runs/{run_id}/status")
+        resp = requests.get(f"{base_url}/runs/{run_id}/status", headers=auth_headers)
         resp.raise_for_status()
         status = resp.json()
         total = status.get("total_tasks", 0)
@@ -302,11 +304,11 @@ def poll_benchmark_status(base_url, run_id, expected_total):
             print(f"\nValidating dual write during polling (poll #{poll_count})...")
 
             # Re-fetch current data
-            runs_light_resp = requests.get(f"{base_url}/runs-light")
+            runs_light_resp = requests.get(f"{base_url}/runs-light", headers=auth_headers)
             runs_light_resp.raise_for_status()
             runs_light_data = runs_light_resp.json()
 
-            details_resp = requests.get(f"{base_url}/runs/{run_id}")
+            details_resp = requests.get(f"{base_url}/runs/{run_id}", headers=auth_headers)
             details_resp.raise_for_status()
             run_details = details_resp.json()
 
@@ -348,7 +350,7 @@ def poll_benchmark_status(base_url, run_id, expected_total):
 
     print(f"Checking details endpoint for run_id: {run_id}")
     # Check details endpoint after completion with meaningful assertions
-    details_resp = requests.get(f"{base_url}/runs/{run_id}")
+    details_resp = requests.get(f"{base_url}/runs/{run_id}", headers=auth_headers)
     details_resp.raise_for_status()
     details = details_resp.json()
     assert (
@@ -378,7 +380,7 @@ def poll_benchmark_status(base_url, run_id, expected_total):
     print("\nPerforming final dual-write validation...")
 
     # Re-fetch final data
-    runs_light_resp = requests.get(f"{base_url}/runs-light")
+    runs_light_resp = requests.get(f"{base_url}/runs-light", headers=auth_headers)
     runs_light_resp.raise_for_status()
     runs_light_data = runs_light_resp.json()
 
@@ -429,7 +431,7 @@ def poll_benchmark_status(base_url, run_id, expected_total):
     # start_time = time.time()
     # timeout = 15 * 60  # 15 minutes
     # while time.time() - start_time < timeout:
-    #     resp = requests.get(f"{base_url}/runs/{run_id}/status")
+    #     resp = requests.get(f"{base_url}/runs/{run_id}/status", headers=auth_headers)
     #     resp.raise_for_status()
     #     status = resp.json()
     #     total = status.get("total_tasks", 0)
@@ -445,7 +447,7 @@ def poll_benchmark_status(base_url, run_id, expected_total):
 
     # # Get programmatic scores
     # print(f"Checking programmatic scores endpoint for run_id: {run_id}")
-    # resp = requests.get(f"{base_url}/runs/{run_id}/programmatic-scores")
+    # resp = requests.get(f"{base_url}/runs/{run_id}/programmatic-scores", headers=auth_headers)
     # resp.raise_for_status()
     # scores_data = resp.json()
     # assert "programmatic_scores" in scores_data, "No programmatic_scores in response"
@@ -466,7 +468,7 @@ def poll_benchmark_status(base_url, run_id, expected_total):
     return run_id, total, completed, avg_scores, validation_results
 
 
-def test_dual_write_validation_with_shared_fixture(base_url, completed_type1_benchmark):
+def test_dual_write_validation_with_shared_fixture(base_url, completed_type1_benchmark, auth_headers):
     """Test dual-write validation using shared type_1 benchmark fixture.
 
     This test validates that benchmark data is consistent between:
@@ -494,7 +496,7 @@ def test_dual_write_validation_with_shared_fixture(base_url, completed_type1_ben
 
     # Check runs-light endpoint
     print(f"\nChecking /runs-light endpoint for run_id: {run_id}")
-    resp = requests.get(f"{base_url}/runs-light", timeout=60)
+    resp = requests.get(f"{base_url}/runs-light", headers=auth_headers, timeout=60)
     resp.raise_for_status()
     runs_light_data = resp.json()
     print(f"Found {len(runs_light_data)} runs in runs-light")
@@ -506,7 +508,7 @@ def test_dual_write_validation_with_shared_fixture(base_url, completed_type1_ben
 
     # Get run details
     print(f"\nChecking /runs/{run_id} endpoint")
-    details_resp = requests.get(f"{base_url}/runs/{run_id}", timeout=60)
+    details_resp = requests.get(f"{base_url}/runs/{run_id}", headers=auth_headers, timeout=60)
     details_resp.raise_for_status()
     details = details_resp.json()
 

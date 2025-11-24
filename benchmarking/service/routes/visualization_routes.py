@@ -1,10 +1,12 @@
 import csv
 import io
+from typing import Optional
 from urllib.parse import quote
 
-from fastapi import APIRouter, Query
+from fastapi import APIRouter, Header, Query
 from fastapi.responses import JSONResponse, StreamingResponse
 
+from benchmarking.service.auth import AuthenticationError, require_auth
 from benchmarking.service.database import BenchmarkDatabase
 
 # Create router instance
@@ -18,6 +20,7 @@ async def get_task_details_csv(
         ...,
         description="Base API URL for file links (must match MODAL_API_BASE_URL from frontend)",
     ),
+    authorization: Optional[str] = Header(None),
 ):
     """
     Generate CSV report with detailed task information for a benchmark run.
@@ -38,6 +41,12 @@ async def get_task_details_csv(
     - programmatic_details_file: Path to annotated/colored output file
     - programmatic_details_share_link: Public shareable link to annotated file
     """
+    # Require authentication
+    try:
+        require_auth(authorization)
+    except AuthenticationError as e:
+        return JSONResponse(status_code=401, content={"error": str(e)})
+
     db = BenchmarkDatabase()
 
     try:
@@ -209,7 +218,7 @@ def _get_modal_function_stats():
 
 
 @visualization_router.get("/modal-function-details")
-async def get_modal_function_details():
+async def get_modal_function_details(authorization: Optional[str] = Header(None)):
     """
     Return details of key modal functions in the app.
 
@@ -219,6 +228,12 @@ async def get_modal_function_details():
     Returns:
         JSON dict mapping function names to their current statistics
     """
+    # Require authentication
+    try:
+        require_auth(authorization)
+    except AuthenticationError as e:
+        return JSONResponse(status_code=401, content={"error": str(e)})
+
     results, errors = _get_modal_function_stats()
 
     # Return results even if some functions failed
@@ -230,7 +245,7 @@ async def get_modal_function_details():
 
 
 @visualization_router.get("/modal-function-details/stream")
-async def stream_modal_function_details():
+async def stream_modal_function_details(authorization: Optional[str] = Header(None)):
     """
     Stream modal function statistics via Server-Sent Events (SSE).
 
@@ -240,6 +255,12 @@ async def stream_modal_function_details():
     Returns:
         SSE stream with JSON data events containing function statistics
     """
+    # Require authentication
+    try:
+        require_auth(authorization)
+    except AuthenticationError as e:
+        return JSONResponse(status_code=401, content={"error": str(e)})
+
     import asyncio
     import json
 
@@ -278,13 +299,19 @@ async def stream_modal_function_details():
 
 
 @visualization_router.get("/modal-url")
-async def get_modal_url_endpoint():
+async def get_modal_url_endpoint(authorization: Optional[str] = Header(None)):
     """
     Return the URL of the Modal app.
 
     Returns:
         JSON dict with the Modal app URL
     """
+    # Require authentication
+    try:
+        require_auth(authorization)
+    except AuthenticationError as e:
+        return JSONResponse(status_code=401, content={"error": str(e)})
+
     from benchmarking.service.main import get_modal_url
 
     url = get_modal_url()

@@ -15,6 +15,7 @@ from benchmarking.service.request_models import (
     StartBenchmarkRunByTaskIdsRequest,
 )
 from benchmarking.service.routes.start_benchmark import execute_benchmark_run
+from benchmarking.service.auth import require_auth, AuthenticationError
 
 logger = logging.getLogger(__name__)
 
@@ -40,6 +41,12 @@ async def create_benchmark_run(
     - Returns 404 if tasks not found (for tag-based discovery)
     - Returns 500 on server errors
     """
+    # Require authentication first before any operations
+    try:
+        require_auth(authorization)
+    except AuthenticationError as e:
+        return JSONResponse(status_code=401, content={"error": str(e)})
+
     try:
         utc_now = datetime.now(timezone.utc)
         benchmark_run_id = f"benchmark_{utc_now.strftime('%Y%m%d')}_{uuid.uuid4().hex[:8]}"

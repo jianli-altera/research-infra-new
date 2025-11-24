@@ -16,7 +16,7 @@ from fundamental_ocean import Ocean
 
 
 def test_benchmark_end_to_end_with_programmatic_verification(
-    base_url, completed_type1_benchmark
+    base_url, completed_type1_benchmark, auth_headers
 ):
     """
     End-to-end test: Use shared type_1 benchmark, verify score in database.
@@ -41,6 +41,7 @@ def test_benchmark_end_to_end_with_programmatic_verification(
 
     details_response = requests.get(
         f"{base_url}/runs/{benchmark_run_id}",
+        headers=auth_headers,
         timeout=180,
     )
 

@@ -1,5 +1,6 @@
 'use client';
 
+import { authenticatedFetch } from '@/lib/api-client';
 import { useCallback, useEffect, useState } from 'react';
 
 export type TagOperation = 'add' | 'replace' | 'remove';
@@ -76,7 +77,7 @@ export function useBatchTagEdit({ open, selectedTaskIds, apiUrl }: UseBatchTagEd
     try {
       const fetchPromises = selectedTaskIds.map(async (taskId) => {
         try {
-          const response = await fetch(`${apiUrl}/tests/${taskId}`);
+          const response = await authenticatedFetch(`${apiUrl}/tests/${taskId}`);
           if (response.ok) {
             const task = await response.json();
             return { taskId, task };
@@ -409,7 +410,7 @@ export function useBatchTagEdit({ open, selectedTaskIds, apiUrl }: UseBatchTagEd
           const newTags = applyTagOperations(currentTags, operations);
 
           // Update tags
-          const response = await fetch(`${apiUrl}/set-test-tags/${taskId}`, {
+          const response = await authenticatedFetch(`${apiUrl}/set-test-tags/${taskId}`, {
             method: 'PUT',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ tags: newTags })
@@ -421,7 +422,7 @@ export function useBatchTagEdit({ open, selectedTaskIds, apiUrl }: UseBatchTagEd
           }
 
           // Fetch updated task
-          const updatedTaskResponse = await fetch(`${apiUrl}/tests/${taskId}`);
+          const updatedTaskResponse = await authenticatedFetch(`${apiUrl}/tests/${taskId}`);
           if (!updatedTaskResponse.ok) {
             throw new Error(`Failed to fetch updated task ${taskId}`);
           }

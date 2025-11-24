@@ -5,6 +5,7 @@
 
 import type { TestCase } from '@/components/devtools/benchmark-types';
 import { MODAL_API_BASE_URL } from '@/components/devtools/benchmark-types';
+import { authenticatedFetch } from '@/lib/api-client';
 
 export interface FetchTasksParams {
   page?: number;
@@ -45,7 +46,7 @@ export async function fetchTasks(params: FetchTasksParams): Promise<PaginatedTas
     url.searchParams.set('require_all', requireAll.toString());
   }
 
-  const response = await fetch(url.toString(), { cache: 'no-store' });
+  const response = await authenticatedFetch(url.toString(), { cache: 'no-store' });
   if (!response.ok) {
     throw new Error('Failed to fetch tasks');
   }
@@ -57,7 +58,7 @@ export async function fetchTasks(params: FetchTasksParams): Promise<PaginatedTas
  * Fetch all available tags
  */
 export async function fetchAllTags(): Promise<string[]> {
-  const response = await fetch(`${MODAL_API_BASE_URL}/tags`, { cache: 'no-store' });
+  const response = await authenticatedFetch(`${MODAL_API_BASE_URL}/tags`, { cache: 'no-store' });
   if (!response.ok) {
     throw new Error('Failed to fetch tags');
   }
@@ -69,7 +70,7 @@ export async function fetchAllTags(): Promise<string[]> {
  * Fetch tasks by specific tags
  */
 export async function fetchTasksByTags(tags: string[]): Promise<TestCase[]> {
-  const response = await fetch(`${MODAL_API_BASE_URL}/tests-by-tags`, {
+  const response = await authenticatedFetch(`${MODAL_API_BASE_URL}/tests-by-tags`, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json'
@@ -97,7 +98,7 @@ export async function exportTasksByTags(
   tags.forEach((tag) => formData.append('tags', tag));
   formData.append('require_all', requireAll.toString());
 
-  const response = await fetch(`${MODAL_API_BASE_URL}/export-tests-by-tags`, {
+  const response = await authenticatedFetch(`${MODAL_API_BASE_URL}/export-tests-by-tags`, {
     method: 'POST',
     body: formData
   });
@@ -116,7 +117,7 @@ export async function exportTasksByTags(
  * Delete a single task by ID
  */
 export async function deleteTask(taskId: string): Promise<void> {
-  const response = await fetch(`${MODAL_API_BASE_URL}/delete-test/${taskId}`, {
+  const response = await authenticatedFetch(`${MODAL_API_BASE_URL}/delete-test/${taskId}`, {
     method: 'DELETE'
   });
 
@@ -129,7 +130,7 @@ export async function deleteTask(taskId: string): Promise<void> {
  * Delete multiple tasks in a batch
  */
 export async function deleteTasks(taskIds: string[]): Promise<{ deleted_count: number }> {
-  const response = await fetch(`${MODAL_API_BASE_URL}/delete-tests-batch`, {
+  const response = await authenticatedFetch(`${MODAL_API_BASE_URL}/delete-tests-batch`, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json'
@@ -152,7 +153,7 @@ export async function regenerateGoldenDiffs(taskIds: string[]): Promise<{ messag
   const formData = new FormData();
   taskIds.forEach((id) => formData.append('test_ids', id));
 
-  const response = await fetch(`${MODAL_API_BASE_URL}/regenerate-golden-diffs`, {
+  const response = await authenticatedFetch(`${MODAL_API_BASE_URL}/regenerate-golden-diffs`, {
     method: 'POST',
     body: formData
   });
@@ -171,15 +172,9 @@ export async function createTask(
   formData: FormData,
   authToken?: string
 ): Promise<{ message: string }> {
-  const headers: HeadersInit = {};
-
-  if (authToken) {
-    headers['Authorization'] = `Bearer ${authToken}`;
-  }
-
-  const response = await fetch(`${MODAL_API_BASE_URL}/create-test`, {
+  // Note: authenticatedFetch handles authorization automatically
+  const response = await authenticatedFetch(`${MODAL_API_BASE_URL}/create-test`, {
     method: 'POST',
-    headers,
     body: formData
   });
 
@@ -195,7 +190,7 @@ export async function createTask(
  * Update an existing task
  */
 export async function updateTask(taskId: string, formData: FormData): Promise<{ message: string }> {
-  const response = await fetch(`${MODAL_API_BASE_URL}/update-test/${taskId}`, {
+  const response = await authenticatedFetch(`${MODAL_API_BASE_URL}/update-test/${taskId}`, {
     method: 'PUT',
     body: formData
   });
@@ -212,7 +207,7 @@ export async function updateTask(taskId: string, formData: FormData): Promise<{ 
  * Fetch a single task by ID
  */
 export async function fetchTaskById(taskId: string): Promise<TestCase> {
-  const response = await fetch(`${MODAL_API_BASE_URL}/tests/${taskId}`);
+  const response = await authenticatedFetch(`${MODAL_API_BASE_URL}/tests/${taskId}`);
 
   if (!response.ok) {
     throw new Error('Failed to fetch task');
@@ -225,7 +220,7 @@ export async function fetchTaskById(taskId: string): Promise<TestCase> {
  * Update tags for a specific task
  */
 export async function setTaskTags(taskId: string, tags: string[]): Promise<void> {
-  const response = await fetch(`${MODAL_API_BASE_URL}/set-test-tags/${taskId}`, {
+  const response = await authenticatedFetch(`${MODAL_API_BASE_URL}/set-test-tags/${taskId}`, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json'

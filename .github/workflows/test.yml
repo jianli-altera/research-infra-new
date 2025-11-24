@@ -150,6 +150,8 @@ jobs:
           TEST_VERIFICATION_URL: https://shortcut-longdev--${{ needs.deploy-dev.outputs.verification_app_name }}-verification-api.modal.run
           # Ocean database configuration - points to production Postgres with dev schema
           DATABASE_URL: ${{ secrets.POSTGRES_URL }}
+          # API authentication for E2E tests
+          BENCHMARK_API_KEY: ${{ secrets.BENCHMARK_API_KEY }}
         run: uv run --directory benchmarking pytest tests/ -v --tb=short -m "not unit and not skip_ci"
 
   # Check if sheet_env files changed

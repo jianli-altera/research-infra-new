@@ -11,6 +11,7 @@ import { SelectedTasksSidebar } from '@/components/tasks/SelectedTasksSidebar';
 import { TaskFilterBar } from '@/components/tasks/TaskFilterBar';
 import { TaskPageHeader } from '@/components/tasks/TaskPageHeader';
 import { Button } from '@/components/ui/button';
+import { authenticatedFetch } from '@/lib/api-client';
 import { useAuth } from '@/lib/auth/AuthProvider';
 import { usePersistedFilters, usePersistedSelections } from '@/lib/hooks/usePersistedState';
 import { useTaskActions } from '@/lib/hooks/useTaskActions';
@@ -104,7 +105,7 @@ export default function TasksPage() {
 
       const fetchPromises = missingTaskIds.map(async (taskId) => {
         try {
-          const response = await fetch(`${MODAL_API_BASE_URL}/tests/${taskId}`);
+          const response = await authenticatedFetch(`${MODAL_API_BASE_URL}/tests/${taskId}`);
           if (response.ok) {
             const task = await response.json();
             return { taskId, task };

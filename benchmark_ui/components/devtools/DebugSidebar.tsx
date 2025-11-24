@@ -3,6 +3,7 @@
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
+import { authenticatedFetch } from '@/lib/api-client';
 import { Save } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import {
@@ -61,7 +62,7 @@ export function DebugSidebar({
   // Fetch function details once (for initial load or when not streaming)
   const fetchFunctionDetails = async (addToHistory: boolean = false) => {
     try {
-      const response = await fetch(`${apiUrl}/modal-function-details`);
+      const response = await authenticatedFetch(`${apiUrl}/modal-function-details`);
       if (response.ok) {
         const data: ModalFunctionDetailsResponse = await response.json();
         processFunctionDetails(data, addToHistory);

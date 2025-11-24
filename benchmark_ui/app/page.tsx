@@ -14,6 +14,7 @@ import { MODAL_API_BASE_URL } from '@/components/devtools/benchmark-types';
 import { BenchmarkDashboard } from '@/components/devtools/BenchmarkDashboard';
 import { DebugSidebar } from '@/components/devtools/DebugSidebar';
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from '@/components/ui/resizable';
+import { authenticatedFetch } from '@/lib/api-client';
 import { useAuth } from '@/lib/auth/AuthProvider';
 import { ChevronRight } from 'lucide-react';
 import { useRouter, useSearchParams } from 'next/navigation';
@@ -21,7 +22,7 @@ import { Suspense, useEffect, useRef, useState } from 'react';
 import type { ImperativePanelHandle } from 'react-resizable-panels';
 
 function DevToolsPageContent() {
-  const { user, isAuthenticated, isLoading, login, logout } = useAuth();
+  const { user, isAuthenticated, isLoading, login, logout, authToken } = useAuth();
   const searchParams = useSearchParams();
   const router = useRouter();
   const [sharedTests, setSharedTests] = useState<TestCase[]>([]);
@@ -91,7 +92,7 @@ function DevToolsPageContent() {
 
   const fetchAllTags = async () => {
     try {
-      const response = await fetch(`${apiUrl}/tags`, {
+      const response = await authenticatedFetch(`${apiUrl}/tags`, {
         cache: 'no-store'
       });
       const tags = await response.json();
@@ -116,7 +117,7 @@ function DevToolsPageContent() {
         url += `&search=${encodeURIComponent(search.trim())}`;
       }
 
-      const response = await fetch(url, { cache: 'no-store' });
+      const response = await authenticatedFetch(url, { cache: 'no-store' });
       const data = await response.json();
 
       // Handle new paginated response format
@@ -151,7 +152,7 @@ function DevToolsPageContent() {
       // Choose endpoint based on useLegacyLoading
       const url = `${apiUrl}/runs-light?hours=${hoursParam}`;
 
-      const response = await fetch(url);
+      const response = await authenticatedFetch(url);
 
       // Check if response is ok before trying to parse JSON
       if (!response.ok) {
@@ -183,7 +184,7 @@ function DevToolsPageContent() {
   // Add new function to fetch a specific run by ID
   const fetchSpecificRun = async (runId: string): Promise<BenchmarkRun | null> => {
     try {
-      const response = await fetch(`${apiUrl}/runs/${runId}`);
+      const response = await authenticatedFetch(`${apiUrl}/runs/${runId}`);
       if (response.ok) {
         const runData: BenchmarkRun = await response.json();
 
@@ -328,6 +329,7 @@ function DevToolsPageContent() {
                     useLegacyLoading={useLegacyLoading}
                     onUseLegacyLoadingChange={setUseLegacyLoading}
                     userEmail={user?.email || ''}
+                    authToken={authToken}
                     // Pagination props
                     testsPagination={testsPagination}
                     onTestsPageChange={fetchSharedTests}

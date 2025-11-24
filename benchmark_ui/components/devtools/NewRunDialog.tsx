@@ -110,10 +110,11 @@ export function NewRunDialog({
   // Store full test details for selected tests (persists across pages)
   const [selectedTestDetails, setSelectedTestDetails] = useState<Map<string, TestCase>>(new Map());
 
-  // Filter tags based on search text
+  // Filter tags based on search text - ensure allTags is always an array
+  const safeAllTags = Array.isArray(allTags) ? allTags : [];
   const filteredTags = tagSearchText
-    ? allTags.filter((tag) => tag.toLowerCase().includes(tagSearchText.toLowerCase()))
-    : allTags;
+    ? safeAllTags.filter((tag) => tag.toLowerCase().includes(tagSearchText.toLowerCase()))
+    : safeAllTags;
 
   // Apply tag filters by refetching from server
   const applyTagFilters = (tagsToUse?: Set<string>) => {

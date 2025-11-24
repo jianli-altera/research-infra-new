@@ -10,7 +10,7 @@ from benchmarking.runners.sdk_runner import SdkRunner
 
 
 @pytest.mark.asyncio
-async def test_sdk_runner_type_1():
+async def test_sdk_runner_type_1(auth_headers):
     """
     Integration test for SdkRunner with type_1 task.
 
@@ -89,6 +89,7 @@ async def test_sdk_runner_type_1():
                 f"{verification_api_url}/learning/verify-with-file",
                 files=files,
                 data=data,
+                headers=auth_headers,
                 timeout=60,
             )
 

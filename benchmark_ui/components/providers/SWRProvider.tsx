@@ -1,13 +1,15 @@
 'use client';
 
+import { authenticatedFetch } from '@/lib/api-client';
 import { ReactNode } from 'react';
 import { SWRConfig } from 'swr';
 
-const fetcher = (url: string) =>
-  fetch(url).then((res) => {
+const fetcher = (url: string) => {
+  return authenticatedFetch(url).then((res) => {
     if (!res.ok) throw new Error('API Error');
     return res.json();
   });
+};
 
 export function SWRProvider({ children }: { children: ReactNode }) {
   return (

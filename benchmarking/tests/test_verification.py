@@ -24,7 +24,7 @@ def verification_base_url():
     return os.environ.get("TEST_VERIFICATION_URL", default_url)
 
 
-def test_verify_accuracy(verification_base_url):
+def test_verify_accuracy(verification_base_url, auth_headers):
     """Test the /learning/verify endpoint with type_1."""
 
     endpoint = f"{verification_base_url}/learning/verify"
@@ -41,11 +41,14 @@ def test_verify_accuracy(verification_base_url):
     print(f"   Task: {payload['task_id']}")
     print(f"   Verification type: {payload['verification_type']}")
 
+    # Merge auth headers with Content-Type
+    headers = {**auth_headers, "Content-Type": "application/json"}
+
     # Make POST request
     response = requests.post(
         endpoint,
         json=payload,
-        headers={"Content-Type": "application/json"},
+        headers=headers,
         timeout=900,  # 5 minute timeout for verification
     )
 

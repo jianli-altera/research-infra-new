@@ -174,6 +174,86 @@ FastAPI server at `benchmark_api()` provides:
 - `GET /scores/{request_id}` - Fetch verification scores
 - `POST /visualize` - Generate diff visualizations
 
+## Authentication
+
+The Benchmark API supports two authentication methods for secure access to benchmark data and operations.
+
+### Authentication Methods
+
+**1. JWT Token** - For web UI and authenticated users
+```
+Authorization: Bearer <jwt-token>
+```
+
+**2. API Key** - For scripts and programmatic access
+```
+Authorization: ApiKey <api-key>
+```
+
+### Setup Guide
+
+#### Backend Configuration (Modal Secret)
+
+Create a Modal secret named `benchmark-api-key` with two keys:
+
+| Key | Value | How to Generate |
+|-----|-------|-----------------|
+| `BENCHMARK_API_KEY` | Any secure string | `openssl rand -hex 32` |
+| `JWT_SECRET_BACKEND_AUTH` | Copy from your auth service | Must match your JWT signing secret |
+
+**Setup via Modal Dashboard:**
+```
+https://modal.com/secrets/shortcut/longdev/benchmark-api-key
+```
+
+**Important Rules:**
+1. **One secret with two keys** - Don't create separate secrets
+2. **JWT secret must match** - Same value in Modal, frontend, and auth service
+3. **Never commit secrets** - `.env.local` is in `.gitignore`
+
+#### Frontend Configuration
+
+Add to `benchmark_ui/.env.local`:
+```bash
+JWT_SECRET_BACKEND_AUTH=<same-value-as-modal-secret>
+```
+
+The JWT secret must be identical in both Modal and frontend for token validation to work.
+
+### Verification
+
+```bash
+# Check Modal secret has both keys
+# Go to https://modal.com/secrets/shortcut/longdev/benchmark-api-key
+
+# Check frontend has JWT secret
+cat benchmark_ui/.env.local | grep JWT_SECRET_BACKEND_AUTH
+
+# Test with API key
+curl -X GET "https://shortcut-longdev--prod-benchmark-service-benchmark-api.modal.run/v1/benchmark-runs?limit=1" \
+  -H "Authorization: ApiKey YOUR_API_KEY"
+
+# Test without auth (should return 401)
+curl -X GET "https://shortcut-longdev--prod-benchmark-service-benchmark-api.modal.run/v1/benchmark-runs?limit=1"
+```
+
+### Troubleshooting
+
+**401 "Authentication required"**
+- Missing Authorization header
+- Check header format: `Bearer <token>` or `ApiKey <key>`
+
+**401 "Invalid token"**
+- JWT_SECRET_BACKEND_AUTH mismatch between frontend and backend
+- Token expired
+
+**401 "Invalid API key"**
+- API key doesn't match Modal secret value
+
+**"JWT_SECRET_BACKEND_AUTH not configured"**
+- Add the key to Modal secret `benchmark-api-key`
+- Redeploy: `modal deploy service/main.py`
+
 ## Querying Benchmark Results
 
 Use the Benchmarking REST API for programmatic access:
@@ -183,13 +263,17 @@ Use the Benchmarking REST API for programmatic access:
 - `GET /v1/benchmark-runs/{benchmark_run_id}` - Get detailed run information
 - Supports filtering, pagination, and CSV export
 
-Example:
+**Authentication Required**: All API endpoints require authentication via API key or JWT token (see Authentication section above).
+
+Example with API key:
 ```bash
 # List benchmark runs
-curl http://localhost:8000/v1/benchmark-runs?page=1&page_size=20
+curl -X GET "https://shortcut-longdev--prod-benchmark-service-benchmark-api.modal.run/v1/benchmark-runs?limit=10" \
+  -H "Authorization: ApiKey YOUR_API_KEY"
 
 # Get specific run details
-curl http://localhost:8000/v1/benchmark-runs/benchmark_20250122
+curl -X GET "https://shortcut-longdev--prod-benchmark-service-benchmark-api.modal.run/v1/benchmark-runs/benchmark_20250122" \
+  -H "Authorization: ApiKey YOUR_API_KEY"
 ```
 
 **API Documentation**: See [benchmark_runs.py](service/api/v1/endpoints/benchmark_runs.py) for full endpoint details

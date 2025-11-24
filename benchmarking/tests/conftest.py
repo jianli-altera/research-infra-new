@@ -58,6 +58,29 @@ def empty_file_path():
     return Path(__file__).parent / "data" / "empty_file.xlsx"
 
 
+def get_auth_headers():
+    """
+    Get authentication headers for API requests.
+
+    Uses BENCHMARK_API_KEY environment variable if available.
+    Returns empty dict if no API key is configured.
+    """
+    api_key = os.environ.get("BENCHMARK_API_KEY")
+    if api_key:
+        return {"Authorization": f"ApiKey {api_key}"}
+    return {}
+
+
+@pytest.fixture(scope="session")
+def auth_headers():
+    """
+    Pytest fixture for authentication headers.
+
+    Returns headers dict with API key for authenticated requests.
+    """
+    return get_auth_headers()
+
+
 @pytest.fixture(scope="session")
 def completed_type1_benchmark(base_url, tmp_path_factory):
     """
@@ -110,7 +133,7 @@ def completed_type1_benchmark(base_url, tmp_path_factory):
             "repeat_count": 1,
         }
 
-        headers = {"Authorization": "Bearer PR e2e check"}
+        headers = get_auth_headers()
 
         response = requests.post(
             f"{base_url}/start-benchmark",
@@ -139,6 +162,7 @@ def completed_type1_benchmark(base_url, tmp_path_factory):
             try:
                 status_response = requests.get(
                     f"{base_url}/runs/{benchmark_run_id}/status",
+                    headers=headers,
                     timeout=60,  # 1 minute for status checks
                 )
 

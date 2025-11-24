@@ -9,6 +9,7 @@ from fastapi import APIRouter, Body, File, Form, Header, Query, UploadFile
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
+from benchmarking.service.auth import require_auth, AuthenticationError
 from benchmarking.service.constants import get_shortcut_runner_app_name
 from benchmarking.service.constants import (
     DEFAULT_PAGE_SIZE,
@@ -64,6 +65,12 @@ async def create_test_case(
     authorization: Optional[str] = Header(None),
 ):
     """Create a new test case with file uploads"""
+    # Require authentication
+    try:
+        require_auth(authorization)
+    except AuthenticationError as e:
+        return JSONResponse(status_code=401, content={"error": str(e)})
+
     print(f"Creating test case with tags: {tags}")
     import re
     import shutil
@@ -205,8 +212,15 @@ async def update_test_case(
     supplementary_files: Optional[List[UploadFile]] = File(None),
     golden_file: Optional[UploadFile] = File(None),
     tags: Optional[List[str]] = Form(None),
+    authorization: Optional[str] = Header(None),
 ):
     """Update an existing test case. Only provided fields will be updated."""
+    # Require authentication
+    try:
+        require_auth(authorization)
+    except AuthenticationError as e:
+        return JSONResponse(status_code=401, content={"error": str(e)})
+
     import shutil
 
     # Debug logging
@@ -374,8 +388,14 @@ async def update_test_case(
 
 
 @test_handler_router.delete("/delete-test/{task_id}")
-async def delete_test_case(task_id: str):
+async def delete_test_case(task_id: str, authorization: Optional[str] = Header(None)):
     """Delete a test case and its associated files"""
+    # Require authentication
+    try:
+        require_auth(authorization)
+    except AuthenticationError as e:
+        return JSONResponse(status_code=401, content={"error": str(e)})
+
     import shutil
 
     # Get test for response before deleting
@@ -417,7 +437,10 @@ async def delete_test_case(task_id: str):
 
 
 @test_handler_router.post("/delete-tests-batch")
-async def delete_test_cases_batch(task_ids: List[str] = Body(..., embed=True)):
+async def delete_test_cases_batch(
+    task_ids: List[str] = Body(..., embed=True),
+    authorization: Optional[str] = Header(None),
+):
     """
     Batch delete multiple test cases and their associated files in a single operation.
 
@@ -427,6 +450,12 @@ async def delete_test_cases_batch(task_ids: List[str] = Body(..., embed=True)):
     Returns:
         JSON response with deletion results
     """
+    # Require authentication
+    try:
+        require_auth(authorization)
+    except AuthenticationError as e:
+        return JSONResponse(status_code=401, content={"error": str(e)})
+
     import shutil
 
     if not task_ids:
@@ -488,7 +517,11 @@ async def delete_test_cases_batch(task_ids: List[str] = Body(..., embed=True)):
 
 
 @test_handler_router.put("/set-test-tags/{task_id}")
-async def set_test_tags(task_id: str, request: SetTagsRequest = Body(...)):
+async def set_test_tags(
+    task_id: str,
+    request: SetTagsRequest = Body(...),
+    authorization: Optional[str] = Header(None),
+):
     """
     Set (replace) all tags for a test case.
 
@@ -502,6 +535,12 @@ async def set_test_tags(task_id: str, request: SetTagsRequest = Body(...)):
     Returns:
         JSON response with success status and updated test case
     """
+    # Require authentication
+    try:
+        require_auth(authorization)
+    except AuthenticationError as e:
+        return JSONResponse(status_code=401, content={"error": str(e)})
+
     # Check if test exists
     test_case = await db.get_test_case(task_id)
     if not test_case:
@@ -535,8 +574,14 @@ async def set_test_tags(task_id: str, request: SetTagsRequest = Body(...)):
 
 # Legacy endpoint for backward compatibility
 @test_handler_router.get("/tests")
-async def get_all_test_cases():
+async def get_all_test_cases(authorization: Optional[str] = Header(None)):
     """Get all test cases from database"""
+    # Require authentication
+    try:
+        require_auth(authorization)
+    except AuthenticationError as e:
+        return JSONResponse(status_code=401, content={"error": str(e)})
+
     test_cases = await db.get_test_cases_paginated(page=1, page_size=10000)
 
     # Apply file path fix to all test cases
@@ -553,6 +598,7 @@ async def get_benchmark_tasks(
     page_size: int = Query(DEFAULT_PAGE_SIZE),
     tags: List[str] = Query(default=[]),
     search: str = Query(default=None),
+    authorization: Optional[str] = Header(None),
 ):
     """
     Get test cases from database with pagination and optional filtering
@@ -568,6 +614,12 @@ async def get_benchmark_tasks(
         JSON with test cases and pagination info (has_next, has_prev)
         Note: Total count is not included to improve performance
     """
+    # Require authentication
+    try:
+        require_auth(authorization)
+    except AuthenticationError as e:
+        return JSONResponse(status_code=401, content={"error": str(e)})
+
     # Log incoming request parameters
     logging.info(
         f"GET /benchmark/tasks endpoint called with: page={page}, page_size={page_size}, tags={tags}, search={search}, type(tags)={type(tags)}"
@@ -614,15 +666,27 @@ async def get_benchmark_tasks(
 
 
 @test_handler_router.get("/tags")
-async def get_all_tags():
+async def get_all_tags(authorization: Optional[str] = Header(None)):
     """Get all tags from database"""
+    # Require authentication
+    try:
+        require_auth(authorization)
+    except AuthenticationError as e:
+        return JSONResponse(status_code=401, content={"error": str(e)})
+
     tags = await db.get_all_tags()
     return JSONResponse(content=tags)
 
 
 @test_handler_router.get("/tests/{task_id}")
-async def get_test_case_by_id(task_id: str):
+async def get_test_case_by_id(task_id: str, authorization: Optional[str] = Header(None)):
     """Get a test case from database"""
+    # Require authentication
+    try:
+        require_auth(authorization)
+    except AuthenticationError as e:
+        return JSONResponse(status_code=401, content={"error": str(e)})
+
     test_case = await db.get_test_case(task_id)
 
     if not test_case:
@@ -638,8 +702,16 @@ async def get_test_case_by_id(task_id: str):
 
 
 @test_handler_router.post("/tests-by-tags")
-async def get_test_cases_by_tags(tags: List[str] = Form(...)):
+async def get_test_cases_by_tags(
+    tags: List[str] = Form(...), authorization: Optional[str] = Header(None)
+):
     """Get test cases from database"""
+    # Require authentication
+    try:
+        require_auth(authorization)
+    except AuthenticationError as e:
+        return JSONResponse(status_code=401, content={"error": str(e)})
+
     test_cases = await db.get_test_cases_paginated(tags=tags, page=1, page_size=10000)
 
     # Apply file path fix to all test cases
@@ -651,7 +723,9 @@ async def get_test_cases_by_tags(tags: List[str] = Form(...)):
 
 @test_handler_router.delete("/delete-tests-by-tags")
 async def delete_test_cases_by_tags(
-    tags: List[str] = Form(...), require_all: bool = Form(False)
+    tags: List[str] = Form(...),
+    require_all: bool = Form(False),
+    authorization: Optional[str] = Header(None),
 ):
     """
     Batch delete test cases that have specific tags, including their files
@@ -661,6 +735,12 @@ async def delete_test_cases_by_tags(
         require_all: If True, delete only cases that have ALL tags.
                     If False, delete cases that have ANY of the tags.
     """
+    # Require authentication
+    try:
+        require_auth(authorization)
+    except AuthenticationError as e:
+        return JSONResponse(status_code=401, content={"error": str(e)})
+
     import shutil
 
     # First, get all test cases that match the tags
@@ -796,8 +876,14 @@ def add_test_to_zip(zip_file, test_case):
 
 
 @test_handler_router.get("/export-test/{task_id}")
-async def export_test_case(task_id: str):
+async def export_test_case(task_id: str, authorization: Optional[str] = Header(None)):
     """Export a test case as a zip file with the proper folder structure"""
+    # Require authentication
+    try:
+        require_auth(authorization)
+    except AuthenticationError as e:
+        return JSONResponse(status_code=401, content={"error": str(e)})
+
     import io
     import zipfile
 
@@ -828,7 +914,10 @@ async def export_test_case(task_id: str):
 
 
 @test_handler_router.post("/regenerate-golden-diffs")
-async def regenerate_golden_diffs(test_ids: Optional[List[str]] = Form(None)):
+async def regenerate_golden_diffs(
+    test_ids: Optional[List[str]] = Form(None),
+    authorization: Optional[str] = Header(None),
+):
     """
     Regenerate golden diffs for existing tests
 
@@ -836,6 +925,12 @@ async def regenerate_golden_diffs(test_ids: Optional[List[str]] = Form(None)):
         test_ids: Optional list of specific test IDs to regenerate.
                  If not provided, regenerates for all tests.
     """
+    # Require authentication
+    try:
+        require_auth(authorization)
+    except AuthenticationError as e:
+        return JSONResponse(status_code=401, content={"error": str(e)})
+
     # Get task IDs to process
     if test_ids:
         # Use provided IDs
@@ -906,7 +1001,9 @@ async def regenerate_golden_diffs(test_ids: Optional[List[str]] = Form(None)):
 
 @test_handler_router.post("/export-tests-by-tags")
 async def export_tests_by_tags(
-    tags: List[str] = Form(...), require_all: bool = Form(False)
+    tags: List[str] = Form(...),
+    require_all: bool = Form(False),
+    authorization: Optional[str] = Header(None),
 ):
     """
     Export multiple test cases that match tags as a single zip file
@@ -916,6 +1013,12 @@ async def export_tests_by_tags(
         require_all: If True, export only cases that have ALL tags.
                     If False, export cases that have ANY of the tags.
     """
+    # Require authentication
+    try:
+        require_auth(authorization)
+    except AuthenticationError as e:
+        return JSONResponse(status_code=401, content={"error": str(e)})
+
     import io
     import zipfile
 

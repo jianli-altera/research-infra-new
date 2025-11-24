@@ -23,6 +23,41 @@ A standalone Next.js application for viewing and managing benchmark test runs an
 1. You should recommend keep a separate `.env` and copy over the ones you want / need there, this way you don't override your personal config when you pull
 1. Whenever you need new env vars, you can run `vercel env pull .env.local`
 
+### Authentication Setup
+
+The UI requires JWT authentication to access the benchmark API. Configure the following in `.env.local`:
+
+```bash
+JWT_SECRET_BACKEND_AUTH=<your-jwt-secret>
+```
+
+**Important**: This JWT secret must match the value configured in the Modal backend secret (`benchmark-api-key`). See the [main benchmarking README](../benchmarking/README.md#authentication) for complete authentication setup instructions.
+
+#### How UI Authentication Works
+
+1. **User Login**: Users authenticate through the UI login page
+2. **Token Generation**: The auth service generates a JWT token signed with `JWT_SECRET_BACKEND_AUTH`
+3. **Token Storage**: The UI stores the token in `localStorage`
+4. **API Requests**: All API requests include the token in the Authorization header:
+   ```
+   Authorization: Bearer <jwt-token>
+   ```
+5. **Token Validation**: The backend validates the token using the same `JWT_SECRET_BACKEND_AUTH`
+
+#### Troubleshooting Authentication Issues
+
+**"Authentication required" errors:**
+
+- Check that `JWT_SECRET_BACKEND_AUTH` is set in `.env.local`
+- Verify the token is stored in browser localStorage (check DevTools > Application > Local Storage)
+- Try logging out and logging back in to get a fresh token
+
+**"Invalid token" errors:**
+
+- The JWT secret in `.env.local` doesn't match the backend Modal secret
+- The token may have expired (check token expiration time)
+- Ensure both frontend and backend are using the same secret value
+
 ### Development
 
 Run the development server:

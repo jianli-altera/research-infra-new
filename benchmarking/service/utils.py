@@ -73,30 +73,23 @@ def extract_user_from_auth_header(authorization: Optional[str]) -> Optional[str]
     """
     Extract username from authorization header.
 
-    Expected header: Authorization: Bearer <jwt_token>
-    The JWT token contains user information including email.
-    For now, we'll extract a simple identifier from the token.
+    This is a wrapper that returns only the email for compatibility with existing code.
+    For full user information, use benchmarking.service.auth.extract_user_from_auth_header
+
+    Args:
+        authorization: Authorization header value
+
+    Returns:
+        Email address if authentication succeeds, None otherwise
     """
-    print(f"Extracting user from authorization header: {authorization}")
-    if not authorization:
-        return None
+    from benchmarking.service.auth import (
+        extract_user_from_auth_header as extract_user_info,
+    )
 
-    # Case-insensitive check for "Bearer " prefix
-    if not authorization.lower().startswith("bearer "):
-        return None
-
-    token = authorization[
-        7:
-    ]  # Remove "Bearer " prefix (case doesn't matter for the token itself)
-
-    if not token:
-        return None
-
-    try:
-        # Simple extraction - take first 8 characters as identifier
-        return token[:8] if len(token) >= 8 else token
-    except Exception:
-        return None
+    user_info = extract_user_info(authorization)
+    if user_info:
+        return user_info.get("email")
+    return None
 
 
 def compute_average_programmatic_score(metadata: dict) -> float | None:

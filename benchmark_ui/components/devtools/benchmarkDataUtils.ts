@@ -3,6 +3,7 @@
  * Contains helper functions for fetching Longcut details, programmatic scores, and full run data
  */
 
+import { authenticatedFetch } from '@/lib/api-client';
 import type { BenchmarkRun, LongcutBenchmarkRunHttp } from './benchmark-types';
 
 /**
@@ -22,7 +23,7 @@ export const isShortcutRun = (run: BenchmarkRun | LongcutBenchmarkRunHttp): run 
 export const fetchLongcutDetails = async (benchmarkId: string, apiUrl: string) => {
   try {
     const url = `${apiUrl}/runs/${benchmarkId}/longcut-details`;
-    const response = await fetch(url);
+    const response = await authenticatedFetch(url);
 
     if (response.ok) {
       const data = await response.json();
@@ -46,7 +47,7 @@ export const fetchLongcutDetails = async (benchmarkId: string, apiUrl: string) =
 export const fetchProgrammaticScores = async (benchmarkId: string, apiUrl: string) => {
   try {
     const url = `${apiUrl}/runs/${benchmarkId}/programmatic-scores`;
-    const response = await fetch(url);
+    const response = await authenticatedFetch(url);
 
     if (response.ok) {
       const data = await response.json();
