@@ -7,7 +7,6 @@ Configure parameters at the top of main(), then run:
 """
 
 import asyncio
-import os
 import sys
 from pathlib import Path
 
@@ -21,6 +20,7 @@ from data.src.core.config import (
     DEFAULT_MODEL,
     SIMPLE_ACTION_AGENT_MODE,
     TARGET_URL,
+    get_benchmark_api_key,
 )
 from data.src.core.utils.logger import setup_logger
 
@@ -34,7 +34,7 @@ async def main(
     max_concurrent_sessions: int | None = None,
 ):
     # ========== CONFIGURATION ==========
-    AUTH = os.getenv("BENCHMARK_AUTH_USER", "peter")
+    AUTH = get_benchmark_api_key()
     # ===================================
 
     logger.info("=" * 80)
@@ -72,14 +72,12 @@ if __name__ == "__main__":
     Main entry point.
 
     Example:
-    uv run -m scripts.api.runs_start
+    uv run -m data.scripts.api.runs_start
     """
-    TARGET_URL = "https://dev.tryshortcut.ai/?apiUrl=https://712.preview.fundamentalresearch.ai&useInterrupt=false"
-    REPEAT_COUNT = 4
+    TARGET_URL = "https://dev.tryshortcut.ai/?apiUrl=https://776.preview.fundamentalresearch.ai&useInterrupt=false"
+    REPEAT_COUNT = 1
     TAGS = ["ssb_verified"]
-    MAX_CONCURRENT_SESSIONS = (
-        None  # Set to integer to limit concurrency (e.g., 5), or None for unlimited
-    )
+    MAX_CONCURRENT_SESSIONS = 200  # integer to limit concurrency, set to None for unlimited
 
     asyncio.run(
         main(

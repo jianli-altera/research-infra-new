@@ -4,7 +4,34 @@ Centralized configuration for all pipeline components. Import from here instead 
 hardcoding values in individual modules.
 """
 
+import os
+from pathlib import Path
 from typing import Final
+
+from dotenv import load_dotenv
+
+# Load .env file from the data directory
+_data_dir = Path(__file__).parent.parent.parent
+load_dotenv(_data_dir / ".env")
+
+
+def get_benchmark_api_key() -> str:
+    """Get the benchmark API key from environment variable.
+
+    Returns:
+        API key string
+
+    Raises:
+        ValueError: If BENCHMARK_API_KEY environment variable is not set
+    """
+    api_key = os.getenv("BENCHMARK_API_KEY")
+    if not api_key:
+        raise ValueError(
+            "BENCHMARK_API_KEY environment variable is required. "
+            "Set it in your .env file or export it in your shell."
+        )
+    return api_key
+
 
 # API Configuration
 DEFAULT_MAX_CONCURRENT: Final[int] = 20

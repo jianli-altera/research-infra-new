@@ -53,7 +53,7 @@ class BenchmarkAPIClient:
         """Async context manager entry."""
         headers = {}
         if self.auth_token:
-            headers["Authorization"] = f"Bearer {self.auth_token}"
+            headers["Authorization"] = f"ApiKey {self.auth_token}"
 
         self._client = httpx.AsyncClient(timeout=self.timeout, headers=headers)
         return self

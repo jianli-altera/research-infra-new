@@ -265,7 +265,12 @@ if __name__ == "__main__":
     import asyncio
 
     from data.src.core.benchmark_api.client import BenchmarkAPIClient
-    from data.src.core.config import BENCHMARK_API_URL, DEFAULT_MODEL, SIMPLE_ACTION_AGENT_MODE
+    from data.src.core.config import (
+        BENCHMARK_API_URL,
+        DEFAULT_MODEL,
+        SIMPLE_ACTION_AGENT_MODE,
+        get_benchmark_api_key,
+    )
     from data.src.task_labeling.prompts import LABELING_PROMPT
 
     async def main():
@@ -275,7 +280,9 @@ if __name__ == "__main__":
         output_dir = Path(f"{path}/2025_1030_aggregated_labeling_output")
         run_id = "benchmark_20251111_054640_52a8afe1"
 
-        async with BenchmarkAPIClient(base_url=BENCHMARK_API_URL, auth_token="peter") as api_client:
+        async with BenchmarkAPIClient(
+            base_url=BENCHMARK_API_URL, auth_token=get_benchmark_api_key()
+        ) as api_client:
             result = await run_label(
                 api_client=api_client,
                 input_dir=input_dir,

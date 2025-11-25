@@ -13,7 +13,7 @@ from datetime import datetime
 from pathlib import Path
 
 from data.src.core.benchmark_api.client import BenchmarkAPIClient
-from data.src.core.config import BENCHMARK_API_URL
+from data.src.core.config import BENCHMARK_API_URL, get_benchmark_api_key
 from data.src.core.utils.logger import setup_logger
 from data.src.task_generation.sources_config import SourceName, get_source_config
 from data.src.task_generation.steps import (
@@ -45,7 +45,7 @@ class PipelineConfig:
         self,
         source_name: SourceName,
         output_dir: str | None = None,
-        auth_token: str = "peter",
+        auth_token: str | None = None,
         from_step: str = "preprocess",
         to_step: str = "filter",
     ):
@@ -54,13 +54,13 @@ class PipelineConfig:
         Args:
             source_name: Name of the data source to process
             output_dir: Optional output directory path (defaults to timestamped dir)
-            auth_token: Authentication token for benchmark API
+            auth_token: Authentication token for benchmark API (defaults to BENCHMARK_API_KEY env var)
             from_step: First step to run (preprocess, generate, refine, split, screen, filter)
             to_step: Last step to run (preprocess, generate, refine, split, screen, filter)
         """
         self.source_name = source_name
         self.source_config = get_source_config(source_name)
-        self.auth_token = auth_token
+        self.auth_token = auth_token or get_benchmark_api_key()
 
         # Setup output directories
         if output_dir:
@@ -234,8 +234,8 @@ if __name__ == "__main__":
     parser.add_argument(
         "--auth-token",
         type=str,
-        default="peter",
-        help="Authentication token for benchmark API (default: peter)",
+        default=None,
+        help="Authentication token for benchmark API (default: BENCHMARK_API_KEY env var)",
     )
     parser.add_argument(
         "--from",

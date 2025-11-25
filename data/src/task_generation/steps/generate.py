@@ -151,7 +151,12 @@ if __name__ == "__main__":
     import asyncio
 
     from data.src.core.benchmark_api.client import BenchmarkAPIClient
-    from data.src.core.config import BENCHMARK_API_URL, DEFAULT_MODEL, SIMPLE_ACTION_AGENT_MODE
+    from data.src.core.config import (
+        BENCHMARK_API_URL,
+        DEFAULT_MODEL,
+        SIMPLE_ACTION_AGENT_MODE,
+        get_benchmark_api_key,
+    )
     from data.src.task_generation.prompts_generation import MENTIS_PROMPT
 
     async def main():
@@ -159,7 +164,9 @@ if __name__ == "__main__":
         step0_dir = Path(f"{path}/step0_preprocessed")
         step1_dir = Path(f"{path}/step1_generation")
 
-        async with BenchmarkAPIClient(base_url=BENCHMARK_API_URL, auth_token="peter") as api_client:
+        async with BenchmarkAPIClient(
+            base_url=BENCHMARK_API_URL, auth_token=get_benchmark_api_key()
+        ) as api_client:
             result = await run_generate(
                 api_client=api_client,
                 step0_dir=step0_dir,

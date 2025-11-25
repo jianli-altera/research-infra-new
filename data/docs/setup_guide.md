@@ -43,13 +43,13 @@ cp .env.example .env
 nano .env
 ```
 
-**Default configuration (.env.example):**
+**Required configuration (.env.example):**
 ```bash
-# Authentication token (shared development token)
-BENCHMARK_AUTH_USER=peter
+# API key for benchmark API authentication (required)
+BENCHMARK_API_KEY=your_api_key_here
 ```
 
-**Note:** The default authentication token works for development. For production or team-specific deployments, request your own token. The benchmark API URL is configured in `src/core/config.py` and does not need to be set in `.env`.
+**Note:** You must set a valid `BENCHMARK_API_KEY` to use the benchmark API. Request an API key from the team. The benchmark API URL is configured in `src/core/config.py` and does not need to be set in `.env`.
 
 ### 4. Verify Installation
 

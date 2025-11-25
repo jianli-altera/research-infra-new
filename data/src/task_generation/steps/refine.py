@@ -153,14 +153,21 @@ if __name__ == "__main__":
     import asyncio
 
     from data.src.core.benchmark_api.client import BenchmarkAPIClient
-    from data.src.core.config import BENCHMARK_API_URL, DEFAULT_MODEL, SIMPLE_ACTION_AGENT_MODE
+    from data.src.core.config import (
+        BENCHMARK_API_URL,
+        DEFAULT_MODEL,
+        SIMPLE_ACTION_AGENT_MODE,
+        get_benchmark_api_key,
+    )
 
     async def main():
         path = "data/generated/big_models_20251030"
         step1_dir = Path(f"{path}/step1_generation")
         step2_dir = Path(f"{path}/step2_refinement")
 
-        async with BenchmarkAPIClient(base_url=BENCHMARK_API_URL, auth_token="peter") as api_client:
+        async with BenchmarkAPIClient(
+            base_url=BENCHMARK_API_URL, auth_token=get_benchmark_api_key()
+        ) as api_client:
             result = await run_refine(
                 api_client=api_client,
                 step1_dir=step1_dir,

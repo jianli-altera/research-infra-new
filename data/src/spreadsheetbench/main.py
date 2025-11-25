@@ -20,6 +20,7 @@ from data.src.core.config import (
     SPREADSHEETBENCH_AGENT_MODE,
     SPREADSHEETBENCH_REPEAT_COUNT,
     SPREADSHEETBENCH_STALL_TIMEOUT,
+    get_benchmark_api_key,
 )
 from data.src.core.download import download_batch_outputs
 from data.src.core.utils.logger import setup_logger
@@ -63,7 +64,7 @@ async def main():
     SKIP_STEP4 = True  # Organize analysis outputs
     REPEAT_COUNT = SPREADSHEETBENCH_REPEAT_COUNT  # From config
     MODEL = DEFAULT_MODEL
-    AUTH = os.getenv("BENCHMARK_AUTH_USER", "peter")
+    AUTH = get_benchmark_api_key()
     # ===================================
 
     source_dir = Path(SOURCE_DIR).resolve()

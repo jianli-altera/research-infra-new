@@ -167,14 +167,21 @@ if __name__ == "__main__":
     import asyncio
 
     from data.src.core.benchmark_api.client import BenchmarkAPIClient
-    from data.src.core.config import BENCHMARK_API_URL, DEFAULT_MODEL, SIMPLE_ACTION_AGENT_MODE
+    from data.src.core.config import (
+        BENCHMARK_API_URL,
+        DEFAULT_MODEL,
+        SIMPLE_ACTION_AGENT_MODE,
+        get_benchmark_api_key,
+    )
 
     async def main():
         path = "data/generated/big_models_20251030"
         step3_dir = Path(f"{path}/step3_split")
         step4_dir = Path(f"{path}/step4_screening")
 
-        async with BenchmarkAPIClient(base_url=BENCHMARK_API_URL, auth_token="peter") as api_client:
+        async with BenchmarkAPIClient(
+            base_url=BENCHMARK_API_URL, auth_token=get_benchmark_api_key()
+        ) as api_client:
             result = await run_screen(
                 api_client=api_client,
                 step3_dir=step3_dir,
