@@ -27,11 +27,19 @@ class WorkbookClient:
     This is Phase 1 of the SDK - a simple, direct interface that provides
     an escape hatch for any operation by allowing raw JavaScript execution.
 
+    Attributes:
+        session_id: The unique session identifier
+        server_id: The server/VM identifier (available after session creation)
+        ttl_seconds: Session time-to-live in seconds (available after session creation)
+        expires_at: ISO 8601 timestamp when the session expires (available after session creation)
+
     Example:
         >>> # Basic usage
         >>> client = WorkbookClient("http://localhost:3000/api")
         >>> result = client.execute('return workbook.getActiveSheet().getName();')
         >>> print(f"Active sheet: {result}")
+        >>> print(f"Server ID: {client.server_id}")
+        >>> print(f"Session expires at: {client.expires_at}")
         >>> client.close()
         >>>
         >>> # With configuration
@@ -75,6 +83,11 @@ class WorkbookClient:
         self.client_id = client_id
         self._session = requests.Session()
 
+        # Session metadata fields
+        self.server_id: str | None = None
+        self.ttl_seconds: int | None = None
+        self.expires_at: str | None = None
+
         # Initialize session if not provided
         if not self.session_id:
             self._initialize_session()
@@ -97,12 +110,18 @@ class WorkbookClient:
             if self.client_id:
                 payload["client_id"] = self.client_id
 
-            response = self._session.post(url, json=payload, timeout=120)
+            headers = self.insert_server_id_header({})
+            response = self._session.post(url, json=payload, headers=headers, timeout=120)
             response.raise_for_status()
             data = response.json()
             self.session_id = data.get("sessionId")
             if not self.session_id:
                 raise WorkbookClientError("Server did not return a session ID")
+
+            # Extract optional metadata fields
+            self.server_id = data.get("serverId")
+            self.ttl_seconds = data.get("ttlSeconds")
+            self.expires_at = data.get("expiresAt")
         except requests.RequestException as e:
             raise WorkbookClientError(f"Failed to initialize session: {e}") from e
 
@@ -155,13 +174,15 @@ class WorkbookClient:
         url = f"{self.base_url}/sessions/{self.session_id}/upload"
         payload = {"filename": filename, "base64": base64_content}
 
+        headers = {"Content-Type": "application/json"}
+        headers = self.insert_server_id_header(headers)
+
         try:
             # Explicitly set Content-Type to application/json for base64 upload
             # TODO: Consider adding multipart/form-data support in the future
             # (see docs/TODO_MULTIPART_UPLOAD.md)
-            response = self._session.post(
-                url, json=payload, headers={"Content-Type": "application/json"}, timeout=60
-            )
+
+            response = self._session.post(url, json=payload, headers=headers, timeout=60)
             response.raise_for_status()
             data = response.json()
 
@@ -191,7 +212,8 @@ class WorkbookClient:
         url = f"{self.base_url}/sessions/{self.session_id}/download"
 
         try:
-            response = self._session.get(url, timeout=120, stream=True)
+            headers = self.insert_server_id_header({})
+            response = self._session.get(url, headers=headers, timeout=120, stream=True)
             response.raise_for_status()
 
             with open(dest_path, "wb") as f:
@@ -240,7 +262,8 @@ class WorkbookClient:
             payload["file_uploads"] = file_uploads
 
         try:
-            response = self._session.post(url, json=payload, timeout=http_timeout)
+            headers = self.insert_server_id_header({})
+            response = self._session.post(url, json=payload, headers=headers, timeout=http_timeout)
             response.raise_for_status()
             data = response.json()
 
@@ -271,7 +294,8 @@ class WorkbookClient:
         url = f"{self.base_url}/sessions/{self.session_id}/agent_queries/{query_id}"
 
         try:
-            response = self._session.get(url, timeout=timeout)
+            headers = self.insert_server_id_header({})
+            response = self._session.get(url, headers=headers, timeout=timeout)
             response.raise_for_status()
             data = response.json()
 
@@ -370,7 +394,8 @@ class WorkbookClient:
         url = f"{self.base_url}/sessions/{self.session_id}/agent_queries/{query_id}/data"
 
         try:
-            response = self._session.get(url, timeout=timeout)
+            headers = self.insert_server_id_header({})
+            response = self._session.get(url, headers=headers, timeout=timeout)
             response.raise_for_status()
             data = response.json()
 
@@ -410,7 +435,8 @@ class WorkbookClient:
         payload = {"code": code}
 
         try:
-            response = self._session.post(url, json=payload, timeout=timeout)
+            headers = self.insert_server_id_header({})
+            response = self._session.post(url, json=payload, headers=headers, timeout=timeout)
             response.raise_for_status()
             data = response.json()
 
@@ -432,7 +458,8 @@ class WorkbookClient:
         if self.session_id:
             url = f"{self.base_url}/sessions/{self.session_id}"
             try:
-                self._session.delete(url, timeout=10)
+                headers = self.insert_server_id_header({})
+                self._session.delete(url, headers=headers, timeout=10)
             except requests.RequestException:
                 # Best effort cleanup
                 pass
@@ -455,3 +482,9 @@ class WorkbookClient:
             self.close()
         except Exception:
             pass
+
+    def insert_server_id_header(self, headers: dict[str, str]) -> dict[str, str]:
+        """Insert the server ID header into the headers."""
+        if self.server_id:
+            headers["fly-force-instance-id"] = self.server_id
+        return headers
