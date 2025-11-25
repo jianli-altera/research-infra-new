@@ -6,6 +6,7 @@ All secrets are stored in workspace 'shortcut', environment 'longdev'.
 Usage:
     modal profile activate shortcut && modal run --env longdev --quiet scripts/fetch_modal_secret.py --secret-name auth-jwt-token --key JWT_SECRET_BACKEND_AUTH
     modal profile activate shortcut && modal run --env longdev --quiet scripts/fetch_modal_secret.py --secret-name googlecloud-secret --key POSTGRES_PASSWORD
+    modal profile activate shortcut && modal run --env longdev --quiet scripts/fetch_modal_secret.py --secret-name benchmark-api-key --key BENCHMARK_API_KEY
 """
 
 import modal
@@ -27,6 +28,9 @@ def get_auth_jwt_token(key: str):
 def get_googlecloud_secret(key: str):
     return os.environ.get(key)
 
+@app.function(secrets=[modal.Secret.from_name("benchmark-api-key")])
+def get_benchmark_api_key(key: str):
+    return os.environ.get(key)
 
 @app.local_entrypoint()
 def main(secret_name: str, key: str):
@@ -35,6 +39,7 @@ def main(secret_name: str, key: str):
     secret_functions = {
         "auth-jwt-token": get_auth_jwt_token,
         "googlecloud-secret": get_googlecloud_secret,
+        "benchmark-api-key": get_benchmark_api_key,
     }
 
     if secret_name not in secret_functions:

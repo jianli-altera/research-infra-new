@@ -62,8 +62,12 @@ with WorkbookClient("http://localhost:3000") as client:
 Run concurrent query verification tests from Python:
 
 ```python
+import os
 import time
 from shortcut_sdk.load_test import run_load_test, print_load_test_summary
+
+# Set API key for authentication (optional but recommended)
+api_key = os.getenv("BENCHMARK_API_KEY")
 
 # Run 20 concurrent tests
 start = time.time()
@@ -74,7 +78,8 @@ results = run_load_test(
     count=20,
     task_ids=["type_1", "Agios_FY22_FY29_Cash_Burn"],
     agent_run_timeout=300,
-    data_dir="downloads"
+    data_dir="downloads",
+    api_key=api_key  # Pass API key for authentication
 )
 duration = time.time() - start
 
@@ -111,6 +116,90 @@ BASE_URL=https://your-server.modal.host shortcut-load-test --count 5
 - `BASE_URL`: Server URL to test against (default: `http://localhost:3000`)
 - `BENCHMARK_API_URL`: Benchmark service URL
 - `VERIFICATION_API_URL`: Verification service URL
+- `BENCHMARK_API_KEY`: API key for authenticating with benchmark API (optional)
+
+## Authentication
+
+The SDK supports authentication for accessing protected benchmark API endpoints.
+
+### Getting an API Key
+
+Fetch the API key from Modal secrets:
+
+> **Note**: The API key is stored in Modal's `shortcut` workspace under the `longdev` environment. The `--env longdev` flag specifies which Modal environment to use when fetching the secret. Make sure you have access to the shortcut workspace before running these commands.
+
+```bash
+# Fetch and export the API key
+export BENCHMARK_API_KEY=$(modal run --env longdev --quiet scripts/fetch_modal_secret.py --secret-name benchmark-api-key --key BENCHMARK_API_KEY)
+
+# Or store in a file for reuse
+modal run --env longdev --quiet scripts/fetch_modal_secret.py --secret-name benchmark-api-key --key BENCHMARK_API_KEY > .api_key
+export BENCHMARK_API_KEY=$(cat .api_key)
+```
+
+### Using Authentication in Code
+
+All SDK functions that interact with the benchmark API accept an optional `api_key` parameter:
+
+```python
+import os
+from shortcut_sdk.utils import fetch_task_config, download_file
+from shortcut_sdk.tools.task_runner import run_task
+from shortcut_sdk.tools.load_test import run_load_test
+
+# Get API key from environment
+api_key = os.getenv("BENCHMARK_API_KEY")
+
+# Fetch task configuration with authentication
+task_config = fetch_task_config(
+    benchmark_api_url="https://shortcut-longdev--prod-benchmark-service-benchmark-api.modal.run",
+    task_id="type_1",
+    api_key=api_key
+)
+
+# Download files with authentication
+file_path = download_file(
+    url="https://shortcut-longdev--prod-benchmark-service-benchmark-api.modal.run/files/...",
+    api_key=api_key
+)
+
+# Run tasks with authentication
+result = run_task(
+    client_config=config,
+    benchmark_api_url="https://...",
+    task_id="type_1",
+    api_key=api_key
+)
+
+# Load testing with authentication
+results = run_load_test(
+    base_url="http://localhost:3000",
+    benchmark_api_url="https://...",
+    verification_api_url="https://...",
+    api_key=api_key
+)
+```
+
+### Authentication Methods
+
+The SDK supports two authentication methods:
+
+1. **JWT Tokens**: `Authorization: Bearer {token}` (for tokens starting with "ey")
+2. **API Keys**: `Authorization: ApiKey {key}` (for all other keys)
+
+The SDK automatically detects which format to use based on the key prefix.
+
+### CLI Authentication
+
+When using the CLI tool, set the environment variable:
+
+```bash
+# Set the API key
+export BENCHMARK_API_KEY=$(modal run --env longdev --quiet scripts/fetch_modal_secret.py --secret-name benchmark-api-key --key BENCHMARK_API_KEY)
+
+# Run load tests with authentication
+shortcut-load-test --count 10
+```
 
 ## API Reference
 
@@ -160,6 +249,7 @@ Run concurrent query verification tests.
 - `data_dir` (Optional[str]): Directory to save test data (default: None)
 - `agent_url` (Optional[str]): Custom agent URL (default: None)
 - `max_workers` (Optional[int]): Maximum concurrent workers (default: None)
+- `api_key` (Optional[str]): API key for authenticating with benchmark API (default: None)
 
 **Returns:** `List[LoadTestResult]`
 
@@ -183,9 +273,9 @@ Result from a single load test with the following attributes:
 from shortcut_sdk.utils import download_file, verify_result, fetch_task_config, AVAILABLE_TASK_IDS
 ```
 
-- `download_file(url: str, dest_path: Optional[str] = None) -> str`: Download a file from URL
+- `download_file(url: str, dest_path: Optional[str] = None, api_key: Optional[str] = None) -> str`: Download a file from URL with optional authentication
 - `verify_result(verification_api_url: str, task_id: str, output_file_path: str) -> Dict[str, Any]`: Verify result with API
-- `fetch_task_config(benchmark_api_url: str, task_id: str) -> Dict[str, Any]`: Fetch task configuration
+- `fetch_task_config(benchmark_api_url: str, task_id: str, api_key: Optional[str] = None) -> Dict[str, Any]`: Fetch task configuration with optional authentication
 - `AVAILABLE_TASK_IDS`: List of available task IDs for testing
 
 ## Available Task IDs

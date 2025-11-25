@@ -8,14 +8,15 @@ Maintains a bidirectional sync between database tags and a CSV file where:
 
 Usage:
     # upload tags from tags.csv to benchmark db
-    uv run python bg_agent/cli/benchmark_cli/tag_manager.py upload new_tags.csv
+    BENCHMARK_API_KEY=your_api_key uv run python bg_agent/cli/benchmark_cli/tag_manager.py upload new_tags.csv
 
     # download tags into tags.csv
-    uv run python bg_agent/cli/benchmark_cli/tag_manager.py download
+    BENCHMARK_API_KEY=your_api_key uv run python bg_agent/cli/benchmark_cli/tag_manager.py download
 """
 
 import argparse
 import csv
+import os
 import sys
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from typing import Dict, List
@@ -30,13 +31,20 @@ BATCH_SIZE = 10  # Number of concurrent updates per batch
 class TagCSVManager:
     """Manages bidirectional sync between database tags and CSV files"""
 
-    def __init__(self):
+    def __init__(self, api_key: str | None = None):
         self.api_url = MODAL_BASE_URL.rstrip("/")
+        self.headers = {}
+        if api_key:
+            # Support both JWT tokens (Bearer) and API keys (ApiKey)
+            if api_key.startswith("ey"):  # JWT tokens typically start with "ey"
+                self.headers["Authorization"] = f"Bearer {api_key}"
+            else:
+                self.headers["Authorization"] = f"ApiKey {api_key}"
 
     def _fetch_tests(self) -> List[Dict]:
         """Fetch all test cases from the API"""
         try:
-            response = requests.get(f"{self.api_url}/tests")
+            response = requests.get(f"{self.api_url}/tests", headers=self.headers)
             response.raise_for_status()
             return response.json()
         except Exception as e:
@@ -46,7 +54,7 @@ class TagCSVManager:
     def _fetch_tags(self) -> List[str]:
         """Fetch all unique tags from the API"""
         try:
-            response = requests.get(f"{self.api_url}/tags")
+            response = requests.get(f"{self.api_url}/tags", headers=self.headers)
             response.raise_for_status()
             return sorted(response.json())
         except Exception as e:
@@ -61,6 +69,7 @@ class TagCSVManager:
             response = requests.put(
                 f"{self.api_url}/set-test-tags/{task_id}",
                 json={"tags": tags},
+                headers=self.headers,
             )
             response.raise_for_status()
             return True
@@ -312,8 +321,13 @@ Examples:
         parser.print_help()
         sys.exit(1)
 
+    # Get API key from environment
+    api_key = os.getenv("BENCHMARK_API_KEY")
+    if not api_key:
+        print("⚠️  Warning: BENCHMARK_API_KEY environment variable not set. Authentication may fail.")
+
     # Create manager
-    manager = TagCSVManager()
+    manager = TagCSVManager(api_key=api_key)
 
     # Execute command
     if args.command == "download":

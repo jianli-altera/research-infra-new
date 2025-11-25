@@ -8,13 +8,14 @@ from urllib.parse import urljoin
 import requests
 
 
-def download_file(url: str, dest_path: str | None = None) -> str:
+def download_file(url: str, dest_path: str | None = None, api_key: str | None = None) -> str:
     """
     Download a file from a URL.
 
     Args:
         url: URL to download from
         dest_path: Optional destination path. If not provided, uses a temp file.
+        api_key: Optional API key for authentication (supports both JWT tokens and API keys)
 
     Returns:
         Path to the downloaded file
@@ -29,7 +30,15 @@ def download_file(url: str, dest_path: str | None = None) -> str:
 
         os.close(fd)
 
-    response = requests.get(url, timeout=60, stream=True)
+    headers = {}
+    if api_key:
+        # Support both JWT tokens (Bearer) and API keys (ApiKey)
+        if api_key.startswith("ey"):  # JWT tokens typically start with "ey"
+            headers["Authorization"] = f"Bearer {api_key}"
+        else:
+            headers["Authorization"] = f"ApiKey {api_key}"
+
+    response = requests.get(url, timeout=60, stream=True, headers=headers)
     response.raise_for_status()
 
     with open(dest_path, "wb") as f:
@@ -66,13 +75,14 @@ def verify_result(verification_api_url: str, task_id: str, output_file_path: str
         return response.json()
 
 
-def fetch_task_config(benchmark_api_url: str, task_id: str) -> dict[str, Any]:
+def fetch_task_config(benchmark_api_url: str, task_id: str, api_key: str | None = None) -> dict[str, Any]:
     """
     Fetch task configuration from benchmark service API.
 
     Args:
         benchmark_api_url: Base URL for benchmark API
         task_id: Task ID to fetch
+        api_key: Optional API key for authentication (supports both JWT tokens and API keys)
 
     Returns:
         Task configuration with 'id', 'query', and 'benchmarkFileUrl' fields
@@ -83,7 +93,15 @@ def fetch_task_config(benchmark_api_url: str, task_id: str) -> dict[str, Any]:
     """
     url = urljoin(benchmark_api_url, f"/tests/{task_id}")
 
-    response = requests.get(url, timeout=30)
+    headers = {}
+    if api_key:
+        # Support both JWT tokens (Bearer) and API keys (ApiKey)
+        if api_key.startswith("ey"):  # JWT tokens typically start with "ey"
+            headers["Authorization"] = f"Bearer {api_key}"
+        else:
+            headers["Authorization"] = f"ApiKey {api_key}"
+
+    response = requests.get(url, timeout=30, headers=headers)
     response.raise_for_status()
 
     data = response.json()

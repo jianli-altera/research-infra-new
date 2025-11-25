@@ -50,6 +50,7 @@ def run_load_test(
     agent_run_timeout: int = 300,
     data_dir: str | None = None,
     max_workers: int = 40,
+    api_key: str | None = None,
 ) -> list[LoadTestResult]:
     """
     Run concurrent query verification load tests.
@@ -66,6 +67,7 @@ def run_load_test(
         agent_run_timeout: Maximum time for query completion in seconds
         data_dir: Optional directory to save test data
         max_workers: Maximum number of concurrent workers
+        api_key: Optional API key for authentication
 
     Returns:
         List of LoadTestResult objects
@@ -120,6 +122,7 @@ def run_load_test(
                 save_output=bool(data_dir),
                 output_dir=data_dir,
                 verbose=True,
+                api_key=api_key,
             )
             future_to_test[future] = (test_num, task_id)
 

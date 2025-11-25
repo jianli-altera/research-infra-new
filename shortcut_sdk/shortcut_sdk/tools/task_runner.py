@@ -37,13 +37,14 @@ class TaskResult(BaseModel):
     error: str | None = None
 
 
-def fetch_task(benchmark_api_url: str, task_id: str) -> TaskConfig:
+def fetch_task(benchmark_api_url: str, task_id: str, api_key: str | None = None) -> TaskConfig:
     """
     Fetch task configuration from benchmark API.
 
     Args:
         benchmark_api_url: Base URL for benchmark API
         task_id: Task ID to fetch
+        api_key: Optional API key for authentication
 
     Returns:
         TaskConfig with task details
@@ -56,7 +57,7 @@ def fetch_task(benchmark_api_url: str, task_id: str) -> TaskConfig:
         >>> task = fetch_task("http://localhost:8000", "type_1")
         >>> print(task.query)
     """
-    task_dict = fetch_task_config(benchmark_api_url, task_id)
+    task_dict = fetch_task_config(benchmark_api_url, task_id, api_key)
     return TaskConfig(
         task_id=task_dict["id"],
         query=task_dict["query"],
@@ -73,6 +74,7 @@ def run_task(
     save_output: bool = False,
     output_dir: str | None = None,
     verbose: bool = False,
+    api_key: str | None = None,
 ) -> TaskResult:
     """
     Run a complete benchmark task: fetch config, download file, run query, verify.
@@ -93,6 +95,7 @@ def run_task(
         save_output: Whether to save output file and metadata
         output_dir: Directory to save output (required if save_output=True)
         verbose: Whether to print status updates
+        api_key: Optional API key for authentication
 
     Returns:
         TaskResult with execution details
@@ -118,14 +121,14 @@ def run_task(
             print(f"[{task_id}] Fetching task configuration...")
 
         # 1. Fetch task config
-        task = fetch_task(benchmark_api_url, task_id)
+        task = fetch_task(benchmark_api_url, task_id, api_key)
 
         if verbose:
             print(f"[{task_id}] Query: {task.query}")
             print(f"[{task_id}] Downloading benchmark file...")
 
         # 2. Download benchmark file
-        benchmark_file_path = download_file(task.benchmark_file_url)
+        benchmark_file_path = download_file(task.benchmark_file_url, api_key=api_key)
 
         # 3. Create temp output file
         with tempfile.NamedTemporaryFile(suffix=".xlsx", delete=False) as tmp:
