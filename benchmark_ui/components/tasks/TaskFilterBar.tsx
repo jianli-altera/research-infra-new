@@ -110,7 +110,7 @@ export function TaskFilterBar({
             variant="outline"
             size="sm"
             onClick={onToggleTagDropdown}
-            className="hover:border-excelgreen/30 hover:bg-excelgreen/5 focus:ring-excelgreen/20 flex min-h-[40px] max-w-[500px] min-w-[300px] items-center justify-between gap-2 border-slate-200 bg-slate-50 px-3 py-2 text-sm font-medium transition-all duration-200 hover:bg-white focus:ring-2"
+            className="hover:border-excelgreen/30 hover:bg-excelgreen/5 focus:ring-excelgreen/20 flex h-10 max-w-[320px] min-w-[200px] items-center justify-between gap-2 border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs font-medium transition-all duration-200 hover:bg-white focus:ring-2"
           >
             <div className="flex w-200 flex-1 items-center gap-2 overflow-hidden">
               <Tag className="h-3 w-3 flex-shrink-0 text-slate-500" />
@@ -155,35 +155,14 @@ export function TaskFilterBar({
                 <div className="mb-2 flex items-center justify-between border-b border-slate-100 pb-1">
                   <span className="text-xs font-semibold text-slate-800">Filter by tags</span>
                   {selectedTags.size > 0 && (
-                    <div className="flex gap-2">
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        onClick={onExportByTags}
-                        disabled={isExportingByTags}
-                        className="h-6 rounded px-2 text-xs font-medium text-green-600 transition-colors duration-200 hover:bg-green-50 hover:text-green-700 disabled:cursor-not-allowed disabled:opacity-50"
-                      >
-                        {isExportingByTags ? (
-                          <>
-                            <Loader2 className="mr-1 h-3 w-3 animate-spin" />
-                            Exporting...
-                          </>
-                        ) : (
-                          <>
-                            <Download className="mr-1 h-3 w-3" />
-                            Export by tags ({tasksCount})
-                          </>
-                        )}
-                      </Button>
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        onClick={onClearAllTags}
-                        className="h-6 rounded px-2 text-xs font-medium text-red-500 transition-colors duration-200 hover:bg-red-50 hover:text-red-600"
-                      >
-                        Clear all
-                      </Button>
-                    </div>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      onClick={onClearAllTags}
+                      className="h-6 rounded px-2 text-xs font-medium text-red-500 transition-colors duration-200 hover:bg-red-50 hover:text-red-600"
+                    >
+                      Clear all
+                    </Button>
                   )}
                 </div>
 
@@ -249,12 +228,12 @@ export function TaskFilterBar({
 
       {/* Tag Filter Mode Toggle - Only show when tags are selected */}
       {selectedTags.size > 0 && (
-        <div className="flex rounded-md border border-slate-200 bg-slate-50">
+        <div className="flex flex-shrink-0 rounded-md border border-slate-200 bg-slate-50">
           <Button
             variant="ghost"
             size="sm"
             onClick={() => onTagFilterModeChange('OR')}
-            className={`h-7 px-2 text-xs font-medium transition-all duration-200 ${
+            className={`h-6 px-1.5 text-xs font-medium transition-all duration-200 ${
               tagFilterMode === 'OR'
                 ? 'bg-excelgreen text-white shadow-sm'
                 : 'text-slate-600 hover:bg-slate-100 hover:text-slate-800'
@@ -267,7 +246,7 @@ export function TaskFilterBar({
             variant="ghost"
             size="sm"
             onClick={() => onTagFilterModeChange('AND')}
-            className={`h-7 px-2 text-xs font-medium transition-all duration-200 ${
+            className={`h-6 px-1.5 text-xs font-medium transition-all duration-200 ${
               tagFilterMode === 'AND'
                 ? 'bg-excelgreen text-white shadow-sm'
                 : 'text-slate-600 hover:bg-slate-100 hover:text-slate-800'
@@ -279,13 +258,36 @@ export function TaskFilterBar({
         </div>
       )}
 
+      {/* Export Tags Button - Only show when tags are selected */}
+      {selectedTags.size > 0 && (
+        <Button
+          variant="outline"
+          size="sm"
+          onClick={onExportByTags}
+          disabled={isExportingByTags}
+          className="flex h-7 flex-shrink-0 items-center gap-1 border-slate-200 px-2 text-xs font-medium whitespace-nowrap text-green-600 transition-all duration-200 hover:border-green-500/30 hover:bg-green-50 hover:text-green-700 disabled:cursor-not-allowed disabled:opacity-50"
+        >
+          {isExportingByTags ? (
+            <>
+              <Loader2 className="h-3 w-3 animate-spin" />
+              Exporting...
+            </>
+          ) : (
+            <>
+              <Download className="h-3 w-3" />
+              Export by Tags ({tasksCount})
+            </>
+          )}
+        </Button>
+      )}
+
       {/* Select All Button */}
       {totalTasks > 0 && (
         <Button
           variant="outline"
           size="sm"
           onClick={onToggleSelectAll}
-          className="hover:border-excelgreen/30 hover:bg-excelgreen/5 hover:text-excelgreen flex h-8 items-center gap-1 border-slate-200 px-3 text-sm font-medium whitespace-nowrap text-slate-700 transition-all duration-200"
+          className="hover:border-excelgreen/30 hover:bg-excelgreen/5 hover:text-excelgreen flex h-7 flex-shrink-0 items-center gap-1 border-slate-200 px-2 text-xs font-medium whitespace-nowrap text-slate-700 transition-all duration-200"
         >
           {isAllSelected ? <CheckSquare className="h-3 w-3" /> : <Square className="h-3 w-3" />}
           {isAllSelected ? 'Deselect All' : 'Select All'}
