@@ -65,11 +65,13 @@ def upgrade() -> None:
     """)
 
     # Print status distribution
-    result = conn.execute(text("""
+    result = conn.execute(
+        text("""
         SELECT status, COUNT(*) as count
         FROM benchmark_test_cases
         GROUP BY status
-    """))
+    """)
+    )
 
     print("=" * 80)
     print("✅ Soft delete column added successfully!")

@@ -59,7 +59,10 @@ class Database:
                 conn_params = self.connection_string
                 # Parse connection string to check for existing connect_timeout parameter
                 # Support both DSN format (postgres://...) and keyword format
-                if "connect_timeout=" not in conn_params and "connect-timeout=" not in conn_params:
+                if (
+                    "connect_timeout=" not in conn_params
+                    and "connect-timeout=" not in conn_params
+                ):
                     separator = "&" if "?" in conn_params else "?"
                     conn_params = f"{conn_params}{separator}connect_timeout={self.connect_timeout}"
 

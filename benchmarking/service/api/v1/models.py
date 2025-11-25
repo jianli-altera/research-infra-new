@@ -11,12 +11,20 @@ class BenchmarkRunBase(BaseModel):
 
     benchmark_run_id: str = Field(..., description="Unique benchmark run ID")
     status: str = Field(..., description="Overall run status")
-    created_at: Optional[str] = Field(None, description="Creation timestamp (ISO format)")
-    updated_at: Optional[str] = Field(None, description="Last update timestamp (ISO format)")
-    agent_commit_id: Optional[str] = Field(None, description="Git commit ID of the agent")
+    created_at: Optional[str] = Field(
+        None, description="Creation timestamp (ISO format)"
+    )
+    updated_at: Optional[str] = Field(
+        None, description="Last update timestamp (ISO format)"
+    )
+    agent_commit_id: Optional[str] = Field(
+        None, description="Git commit ID of the agent"
+    )
     description: Optional[str] = Field(None, description="Run description")
     created_by: Optional[str] = Field(None, description="Username who created the run")
-    total_executions: int = Field(0, description="Total number of executions (sum of task_repeat_count)")
+    total_executions: int = Field(
+        0, description="Total number of executions (sum of task_repeat_count)"
+    )
     execution_summary: Dict[ExecutionStatus, int] = Field(
         default_factory=dict,
         description="Map of ExecutionStatus to count of executions in that status",
@@ -82,7 +90,8 @@ class CreatorsListResponse(BaseModel):
     """Response model for list of creators."""
 
     creators: List[str] = Field(
-        default_factory=list, description="List of unique usernames who have created benchmark runs"
+        default_factory=list,
+        description="List of unique usernames who have created benchmark runs",
     )
 
 
@@ -90,7 +99,8 @@ class AgentServerUrlsListResponse(BaseModel):
     """Response model for list of agent server URLs."""
 
     agent_server_urls: List[str] = Field(
-        default_factory=list, description="List of unique agent server URLs from benchmark runs"
+        default_factory=list,
+        description="List of unique agent server URLs from benchmark runs",
     )
 
 
@@ -99,10 +109,16 @@ class TaskExecutionDetail(BaseModel):
 
     benchmark_run_id: str = Field(..., description="Benchmark run ID")
     task_id: str = Field(..., description="Task ID")
-    task_description: Optional[str] = Field(None, description="Task description/user query")
+    task_description: Optional[str] = Field(
+        None, description="Task description/user query"
+    )
     task_tags: Optional[List[str]] = Field(None, description="Task tags")
-    task_source: Optional[str] = Field(None, description="Task source (e.g., snorkel, richard)")
-    task_repeat_count: int = Field(..., description="Number of times this task was executed")
+    task_source: Optional[str] = Field(
+        None, description="Task source (e.g., snorkel, richard)"
+    )
+    task_repeat_count: int = Field(
+        ..., description="Number of times this task was executed"
+    )
     verifier_repeat_counts: Dict[str, int] = Field(
         default_factory=dict, description="Map of verifier name to repeat count"
     )
@@ -130,7 +146,9 @@ class TaskExecutionDetail(BaseModel):
     total_duration_ms: Optional[float] = Field(
         None, description="Total duration across all executions in milliseconds"
     )
-    agent_commit_id: Optional[str] = Field(None, description="Git commit ID of the agent")
+    agent_commit_id: Optional[str] = Field(
+        None, description="Git commit ID of the agent"
+    )
     agent_server_url: Optional[str] = Field(None, description="Agent server URL")
     analysis: Optional[str] = Field(
         None, description="Analysis for this task execution"
@@ -142,9 +160,15 @@ class TaskBase(BaseModel):
 
     task_id: str = Field(..., description="Unique task ID")
     description: Optional[str] = Field(None, description="Task description/user query")
-    tags: List[str] = Field(default_factory=list, description="Task tags for categorization")
-    created_at: Optional[str] = Field(None, description="Creation timestamp (ISO format)")
-    updated_at: Optional[str] = Field(None, description="Last update timestamp (ISO format)")
+    tags: List[str] = Field(
+        default_factory=list, description="Task tags for categorization"
+    )
+    created_at: Optional[str] = Field(
+        None, description="Creation timestamp (ISO format)"
+    )
+    updated_at: Optional[str] = Field(
+        None, description="Last update timestamp (ISO format)"
+    )
 
 
 class TaskListItem(TaskBase):
@@ -158,13 +182,16 @@ class TaskDetail(TaskBase):
     """Detailed task response model for v1 /tasks/{taskId} endpoint."""
 
     # Inherits: task_id, description, tags, created_at, updated_at
-    source: Optional[str] = Field(None, description="Task source (e.g., longcut, shortcut)")
+    source: Optional[str] = Field(
+        None, description="Task source (e.g., longcut, shortcut)"
+    )
     split: Optional[str] = Field(None, description="Data split (train, test, val)")
     initial_files: List[str] = Field(
         default_factory=list, description="Initial input files (GCS/S3 URLs)"
     )
     reference_data_files: List[str] = Field(
-        default_factory=list, description="Reference/expected output files (GCS/S3 URLs)"
+        default_factory=list,
+        description="Reference/expected output files (GCS/S3 URLs)",
     )
     golden_files: List[str] = Field(
         default_factory=list, description="Golden files for verification"

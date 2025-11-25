@@ -67,7 +67,7 @@ def _fetch_modal_secret(key: str, default: str = None) -> str:
             capture_output=True,
             check=False,  # Don't raise on failure - profile may not exist when using env vars
             cwd=repo_root,
-            env=env
+            env=env,
         )
 
         # Run fetch script with properly escaped arguments
@@ -88,7 +88,7 @@ def _fetch_modal_secret(key: str, default: str = None) -> str:
             text=True,
             check=True,
             cwd=repo_root,
-            env=env
+            env=env,
         )
         return result.stdout.strip()
     except subprocess.CalledProcessError as e:

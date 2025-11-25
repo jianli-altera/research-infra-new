@@ -15,7 +15,9 @@ class LongcutConfig:
     """
 
     # AWS Resources
-    region: str = field(default_factory=lambda: os.getenv("LONGCUT_AWS_REGION", "us-west-1"))
+    region: str = field(
+        default_factory=lambda: os.getenv("LONGCUT_AWS_REGION", "us-west-1")
+    )
     sqs_queue_url: str = field(
         default_factory=lambda: os.getenv(
             "LONGCUT_SQS_QUEUE_URL",
@@ -23,7 +25,9 @@ class LongcutConfig:
         )
     )
     dynamodb_table: str = field(
-        default_factory=lambda: os.getenv("LONGCUT_DYNAMODB_TABLE", "longcut-zweihander-ddb")
+        default_factory=lambda: os.getenv(
+            "LONGCUT_DYNAMODB_TABLE", "longcut-zweihander-ddb"
+        )
     )
     iam_role_arn: str = field(
         default_factory=lambda: os.getenv(

@@ -52,7 +52,7 @@ class TestBasicRateLimiting:
         # Make 5 requests (at the limit)
         for i in range(5):
             success = rate_limiter.try_acquire()
-            assert success, f"Request {i+1} should succeed immediately"
+            assert success, f"Request {i + 1} should succeed immediately"
 
     def test_blocks_requests_over_limit(self, rate_limiter):
         """Should block requests when over the rate limit."""
@@ -95,7 +95,7 @@ class TestBasicRateLimiting:
         # Should only allow 9 requests (90% of 10)
         for i in range(9):
             success = limiter.try_acquire()
-            assert success, f"Request {i+1} should succeed"
+            assert success, f"Request {i + 1} should succeed"
 
         # 10th request should be blocked
         success = limiter.try_acquire()
@@ -168,8 +168,12 @@ class TestReactiveBackoff:
     def test_backoff_caps_at_maximum(self, mock_dict):
         """Should cap exponential backoff at max_backoff value."""
         limiter = DistributedRateLimiter(
-            "capped", max_requests=5, time_window=10.0, dict_ref=mock_dict,
-            buffer_factor=1.0, max_backoff=60.0  # 1 minute max
+            "capped",
+            max_requests=5,
+            time_window=10.0,
+            dict_ref=mock_dict,
+            buffer_factor=1.0,
+            max_backoff=60.0,  # 1 minute max
         )
         backoff_key = "capped_backoff"
 
@@ -181,7 +185,9 @@ class TestReactiveBackoff:
         limiter.report_rate_limit_error()  # Should be capped at 60s, not 80s
 
         backoff_duration = mock_dict[backoff_key] - time.time()
-        assert 59 < backoff_duration <= 61, f"Backoff should be capped at 60s, got {backoff_duration}s"
+        assert 59 < backoff_duration <= 61, (
+            f"Backoff should be capped at 60s, got {backoff_duration}s"
+        )
 
         # Continue reporting errors - should stay at cap
         limiter.report_rate_limit_error()
@@ -191,8 +197,12 @@ class TestReactiveBackoff:
     def test_server_retry_after_caps_at_maximum(self, mock_dict):
         """Should cap server-provided Retry-After at max_backoff."""
         limiter = DistributedRateLimiter(
-            "capped", max_requests=5, time_window=10.0, dict_ref=mock_dict,
-            buffer_factor=1.0, max_backoff=60.0
+            "capped",
+            max_requests=5,
+            time_window=10.0,
+            dict_ref=mock_dict,
+            buffer_factor=1.0,
+            max_backoff=60.0,
         )
         backoff_key = "capped_backoff"
 
@@ -200,7 +210,9 @@ class TestReactiveBackoff:
         limiter.report_rate_limit_error(retry_after=1000.0)
 
         backoff_duration = mock_dict[backoff_key] - time.time()
-        assert 59 < backoff_duration <= 61, "Server retry-after should be capped at max_backoff"
+        assert 59 < backoff_duration <= 61, (
+            "Server retry-after should be capped at max_backoff"
+        )
 
 
 class TestDistributedCoordination:
@@ -209,10 +221,18 @@ class TestDistributedCoordination:
     def test_shared_state_across_instances(self, mock_dict):
         """Should coordinate rate limiting across multiple instances."""
         limiter1 = DistributedRateLimiter(
-            "shared", max_requests=5, time_window=10.0, dict_ref=mock_dict, buffer_factor=1.0
+            "shared",
+            max_requests=5,
+            time_window=10.0,
+            dict_ref=mock_dict,
+            buffer_factor=1.0,
         )
         limiter2 = DistributedRateLimiter(
-            "shared", max_requests=5, time_window=10.0, dict_ref=mock_dict, buffer_factor=1.0
+            "shared",
+            max_requests=5,
+            time_window=10.0,
+            dict_ref=mock_dict,
+            buffer_factor=1.0,
         )
 
         # First limiter makes 3 requests
@@ -222,7 +242,7 @@ class TestDistributedCoordination:
         # Second limiter should only be able to make 2 more
         for i in range(2):
             success = limiter2.try_acquire()
-            assert success, f"Request {i+1} should succeed"
+            assert success, f"Request {i + 1} should succeed"
 
         # 6th request should be blocked
         success = limiter2.try_acquire()
@@ -231,10 +251,18 @@ class TestDistributedCoordination:
     def test_backoff_shared_across_instances(self, mock_dict):
         """Should share backoff state across instances."""
         limiter1 = DistributedRateLimiter(
-            "shared", max_requests=5, time_window=10.0, dict_ref=mock_dict, buffer_factor=1.0
+            "shared",
+            max_requests=5,
+            time_window=10.0,
+            dict_ref=mock_dict,
+            buffer_factor=1.0,
         )
         limiter2 = DistributedRateLimiter(
-            "shared", max_requests=5, time_window=10.0, dict_ref=mock_dict, buffer_factor=1.0
+            "shared",
+            max_requests=5,
+            time_window=10.0,
+            dict_ref=mock_dict,
+            buffer_factor=1.0,
         )
 
         # First limiter reports rate limit
@@ -293,7 +321,11 @@ class TestEdgeCases:
     def test_handles_empty_dict(self, mock_dict):
         """Should handle empty dict (first request)."""
         limiter = DistributedRateLimiter(
-            "test", max_requests=5, time_window=10.0, dict_ref=mock_dict, buffer_factor=1.0
+            "test",
+            max_requests=5,
+            time_window=10.0,
+            dict_ref=mock_dict,
+            buffer_factor=1.0,
         )
 
         success = limiter.try_acquire()
@@ -318,7 +350,11 @@ class TestEdgeCases:
     def test_min_one_request_enforced(self, mock_dict):
         """Should enforce minimum of 1 request even when max_requests is 0."""
         limiter = DistributedRateLimiter(
-            "min", max_requests=0, time_window=10.0, dict_ref=mock_dict, buffer_factor=1.0
+            "min",
+            max_requests=0,
+            time_window=10.0,
+            dict_ref=mock_dict,
+            buffer_factor=1.0,
         )
 
         # Should allow at least 1 request (minimum enforced)
@@ -332,7 +368,11 @@ class TestEdgeCases:
     def test_clear_expired_backoff(self, mock_dict):
         """Should clear expired backoff state."""
         limiter = DistributedRateLimiter(
-            "test", max_requests=5, time_window=10.0, dict_ref=mock_dict, buffer_factor=1.0
+            "test",
+            max_requests=5,
+            time_window=10.0,
+            dict_ref=mock_dict,
+            buffer_factor=1.0,
         )
         backoff_key = "test_backoff"
 
@@ -348,7 +388,11 @@ class TestEdgeCases:
     def test_clear_expired_backoff_preserves_active(self, mock_dict):
         """Should preserve active (non-expired) backoff state."""
         limiter = DistributedRateLimiter(
-            "test", max_requests=5, time_window=10.0, dict_ref=mock_dict, buffer_factor=1.0
+            "test",
+            max_requests=5,
+            time_window=10.0,
+            dict_ref=mock_dict,
+            buffer_factor=1.0,
         )
         backoff_key = "test_backoff"
 
@@ -361,13 +405,19 @@ class TestEdgeCases:
 
         # Should still be there
         assert backoff_key in mock_dict, "Active backoff should be preserved"
-        assert mock_dict[backoff_key] == future_time, "Active backoff value should be unchanged"
+        assert mock_dict[backoff_key] == future_time, (
+            "Active backoff value should be unchanged"
+        )
 
     def test_clear_huge_stale_backoff(self, mock_dict):
         """Should clear extremely large stale backoff values (e.g., 20 million seconds)."""
         limiter = DistributedRateLimiter(
-            "test", max_requests=5, time_window=10.0, dict_ref=mock_dict,
-            buffer_factor=1.0, max_backoff=300.0
+            "test",
+            max_requests=5,
+            time_window=10.0,
+            dict_ref=mock_dict,
+            buffer_factor=1.0,
+            max_backoff=300.0,
         )
         backoff_key = "test_backoff"
 

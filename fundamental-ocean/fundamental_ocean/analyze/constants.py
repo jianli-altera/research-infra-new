@@ -197,9 +197,11 @@ def get_kraken_system_prompt_for_agent():
         otherwise returns plain string.
     """
     if ENABLE_PROMPT_CACHING:
-        return [{
-            "type": "text",
-            "text": KRAKEN_SYSTEM_PROMPT,
-            "cache_control": {"type": "ephemeral", "ttl": "1h"}
-        }]
+        return [
+            {
+                "type": "text",
+                "text": KRAKEN_SYSTEM_PROMPT,
+                "cache_control": {"type": "ephemeral", "ttl": "1h"},
+            }
+        ]
     return KRAKEN_SYSTEM_PROMPT

@@ -257,7 +257,10 @@ class BenchmarkClient:
                 return status
 
             # Check for stall (only after warmup)
-            if elapsed >= warmup_seconds and time_since_progress >= stall_timeout_seconds:
+            if (
+                elapsed >= warmup_seconds
+                and time_since_progress >= stall_timeout_seconds
+            ):
                 logger.warning(
                     f"Benchmark {benchmark_run_id} stalled - no progress for "
                     f"{stall_timeout_seconds}s. Treating as completion."

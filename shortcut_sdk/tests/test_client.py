@@ -64,7 +64,7 @@ class TestWorkbookClient:
         mock_instance.post.side_effect = [session_response, exec_response]
 
         client = WorkbookClient("http://localhost:3000")
-        result = client.execute('return 42;')
+        result = client.execute("return 42;")
 
         assert result == 42
 
@@ -82,7 +82,7 @@ class TestWorkbookClient:
         exec_response = Mock()
         exec_response.json.return_value = {
             "success": False,
-            "error": "ReferenceError: foo is not defined"
+            "error": "ReferenceError: foo is not defined",
         }
         exec_response.raise_for_status = Mock()
 
@@ -91,7 +91,7 @@ class TestWorkbookClient:
         client = WorkbookClient("http://localhost:3000")
 
         with pytest.raises(WorkbookClientError, match="ReferenceError"):
-            client.execute('return foo;')
+            client.execute("return foo;")
 
     def test_execute_without_session(self, mock_session):
         """Test that execute raises error when there's no session."""
@@ -102,7 +102,7 @@ class TestWorkbookClient:
         client.session_id = None  # Clear session
 
         with pytest.raises(WorkbookClientError, match="No active session"):
-            client.execute('return 42;')
+            client.execute("return 42;")
 
     def test_close(self, mock_session):
         """Test session cleanup."""

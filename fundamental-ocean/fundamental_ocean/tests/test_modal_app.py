@@ -24,25 +24,29 @@ class TestRunAnalysis:
         assert result.success is False
         assert result.error is not None
         # In CI, may fail on API key check before validation, so accept either error
-        assert ("Invalid request" in result.error or "trace_id" in result.error or
-                "API key" in result.error or "ANTHROPIC_API_KEY" in result.error)
+        assert (
+            "Invalid request" in result.error
+            or "trace_id" in result.error
+            or "API key" in result.error
+            or "ANTHROPIC_API_KEY" in result.error
+        )
 
     def test_run_analysis_invalid_command(self):
         """Test error handling for invalid command."""
         from fundamental_ocean.analyze.modal_app import run_analysis
 
-        with patch('fundamental_ocean.analyze.modal_app.os.getenv') as mock_getenv:
+        with patch("fundamental_ocean.analyze.modal_app.os.getenv") as mock_getenv:
             # Mock environment variables
             mock_getenv.side_effect = lambda key: {
-                'ANTHROPIC_API_KEY': 'test-key',
-                'LANGSMITH_API_KEY': 'test-key'
+                "ANTHROPIC_API_KEY": "test-key",
+                "LANGSMITH_API_KEY": "test-key",
             }.get(key)
 
-            with patch('fundamental_ocean.analyze.modal_app.KrakenAgent'):
+            with patch("fundamental_ocean.analyze.modal_app.KrakenAgent"):
                 invalid_request = {
                     "command": "invalid_command",
                     "trace_id": "test_trace",
-                    "model_name": "test-model"
+                    "model_name": "test-model",
                 }
 
                 result = run_analysis.local(invalid_request)
@@ -55,11 +59,11 @@ class TestRunAnalysis:
         """Test error handling when API keys are missing."""
         from fundamental_ocean.analyze.modal_app import run_analysis
 
-        with patch('fundamental_ocean.analyze.modal_app.os.getenv', return_value=None):
+        with patch("fundamental_ocean.analyze.modal_app.os.getenv", return_value=None):
             valid_request = {
                 "command": "trace",
                 "trace_id": "test_trace_123",
-                "model_name": "claude-sonnet-4-5-20250929"
+                "model_name": "claude-sonnet-4-5-20250929",
             }
 
             result = run_analysis.local(valid_request)
@@ -73,14 +77,16 @@ class TestRunAnalysis:
         """Test successful trace analysis."""
         from fundamental_ocean.analyze.modal_app import run_analysis
 
-        with patch('fundamental_ocean.analyze.modal_app.os.getenv') as mock_getenv:
+        with patch("fundamental_ocean.analyze.modal_app.os.getenv") as mock_getenv:
             # Mock environment variables
             mock_getenv.side_effect = lambda key: {
-                'ANTHROPIC_API_KEY': 'test-key',
-                'LANGSMITH_API_KEY': 'test-key'
+                "ANTHROPIC_API_KEY": "test-key",
+                "LANGSMITH_API_KEY": "test-key",
             }.get(key)
 
-            with patch('fundamental_ocean.analyze.modal_app.KrakenAgent') as mock_agent_class:
+            with patch(
+                "fundamental_ocean.analyze.modal_app.KrakenAgent"
+            ) as mock_agent_class:
                 mock_agent = Mock()
                 mock_agent.analyze.return_value = "Analysis result: test passed"
                 mock_agent_class.return_value = mock_agent
@@ -88,7 +94,7 @@ class TestRunAnalysis:
                 valid_request = {
                     "command": "trace",
                     "trace_id": "test_trace_123",
-                    "model_name": "claude-sonnet-4-5-20250929"
+                    "model_name": "claude-sonnet-4-5-20250929",
                 }
 
                 result = run_analysis.local(valid_request)
@@ -102,13 +108,15 @@ class TestRunAnalysis:
         from fundamental_ocean.analyze.modal_app import run_analysis
         from fundamental_ocean.analyze.constants import KRAKEN_ERROR_PREFIX
 
-        with patch('fundamental_ocean.analyze.modal_app.os.getenv') as mock_getenv:
+        with patch("fundamental_ocean.analyze.modal_app.os.getenv") as mock_getenv:
             mock_getenv.side_effect = lambda key: {
-                'ANTHROPIC_API_KEY': 'test-key',
-                'LANGSMITH_API_KEY': 'test-key'
+                "ANTHROPIC_API_KEY": "test-key",
+                "LANGSMITH_API_KEY": "test-key",
             }.get(key)
 
-            with patch('fundamental_ocean.analyze.modal_app.KrakenAgent') as mock_agent_class:
+            with patch(
+                "fundamental_ocean.analyze.modal_app.KrakenAgent"
+            ) as mock_agent_class:
                 mock_agent = Mock()
                 mock_agent.analyze.return_value = f"{KRAKEN_ERROR_PREFIX} Test error"
                 mock_agent_class.return_value = mock_agent
@@ -116,7 +124,7 @@ class TestRunAnalysis:
                 valid_request = {
                     "command": "trace",
                     "trace_id": "test_trace_123",
-                    "model_name": "claude-sonnet-4-5-20250929"
+                    "model_name": "claude-sonnet-4-5-20250929",
                 }
 
                 result = run_analysis.local(valid_request)
@@ -129,13 +137,15 @@ class TestRunAnalysis:
         """Test handling of exceptions during agent analysis."""
         from fundamental_ocean.analyze.modal_app import run_analysis
 
-        with patch('fundamental_ocean.analyze.modal_app.os.getenv') as mock_getenv:
+        with patch("fundamental_ocean.analyze.modal_app.os.getenv") as mock_getenv:
             mock_getenv.side_effect = lambda key: {
-                'ANTHROPIC_API_KEY': 'test-key',
-                'LANGSMITH_API_KEY': 'test-key'
+                "ANTHROPIC_API_KEY": "test-key",
+                "LANGSMITH_API_KEY": "test-key",
             }.get(key)
 
-            with patch('fundamental_ocean.analyze.modal_app.KrakenAgent') as mock_agent_class:
+            with patch(
+                "fundamental_ocean.analyze.modal_app.KrakenAgent"
+            ) as mock_agent_class:
                 mock_agent = Mock()
                 mock_agent.analyze.side_effect = Exception("Test exception")
                 mock_agent_class.return_value = mock_agent
@@ -143,7 +153,7 @@ class TestRunAnalysis:
                 valid_request = {
                     "command": "trace",
                     "trace_id": "test_trace_123",
-                    "model_name": "claude-sonnet-4-5-20250929"
+                    "model_name": "claude-sonnet-4-5-20250929",
                 }
 
                 result = run_analysis.local(valid_request)
@@ -155,7 +165,9 @@ class TestRunAnalysis:
         """Test handling of top-level exceptions in endpoint."""
         from fundamental_ocean.analyze.modal_app import run_analysis
 
-        with patch('fundamental_ocean.analyze.modal_app.KrakenAnalysisRequest') as mock_request:
+        with patch(
+            "fundamental_ocean.analyze.modal_app.KrakenAnalysisRequest"
+        ) as mock_request:
             # Make request validation raise an exception
             mock_request.side_effect = Exception("Unexpected error")
 

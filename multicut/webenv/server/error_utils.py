@@ -38,9 +38,13 @@ async def _wait_for_video_stability(video_path: str, session_id: str) -> None:
                     # If size is stable for 2 consecutive checks, consider it ready
                     if stable_count >= 2:
                         if size > 0:
-                            logging.info(f"Video file ready ({size} bytes) for {session_id}")
+                            logging.info(
+                                f"Video file ready ({size} bytes) for {session_id}"
+                            )
                         else:
-                            logging.warning(f"Video file is empty (0 bytes) for {session_id}")
+                            logging.warning(
+                                f"Video file is empty (0 bytes) for {session_id}"
+                            )
                         return
                 else:
                     stable_count = 0
@@ -171,7 +175,9 @@ async def handle_error_and_cleanup(
 
         # 1. Take screenshot first (before closing anything)
         page = session.get("page")
-        screenshot_path = await _capture_screenshot(page, session_id, error_type, data_dir)
+        screenshot_path = await _capture_screenshot(
+            page, session_id, error_type, data_dir
+        )
         if screenshot_path:
             diagnostic_paths["screenshot"] = screenshot_path
 

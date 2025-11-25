@@ -37,7 +37,7 @@ def create_verifications(
         Exception: If verification creation fails
     """
     verification_ids = []
-    
+
     for verification in verifications:
         # Handle verifier_trace if present (must get it before model_dump converts it to dict)
         verifier_trace_id = None
@@ -46,10 +46,10 @@ def create_verifications(
             verifier_trace_id, _ = agent_trace_operations.insert_agent_trace(
                 db, verification.verifier_trace
             )
-        
+
         # Convert VerificationResult model to dict
         v_data = verification.model_dump(exclude_unset=True)
-        
+
         # Remove verifier_trace from data since it was already handled
         v_data.pop("verifier_trace", None)
 
@@ -77,20 +77,27 @@ def create_verifications(
         """
 
         # Handle optional fields with defaults
-        for field in ["output_files", "metadata", "reason", "started_at", "ended_at", "duration_ms"]:
+        for field in [
+            "output_files",
+            "metadata",
+            "reason",
+            "started_at",
+            "ended_at",
+            "duration_ms",
+        ]:
             if field not in v_data:
                 v_data[field] = None
-        
+
         # Set verifier_trace_id
         v_data["verifier_trace_id"] = verifier_trace_id
-        
+
         # Convert metadata dict to JSON string for JSONB column
         if v_data.get("metadata") and isinstance(v_data["metadata"], dict):
             v_data["metadata"] = json.dumps(v_data["metadata"])
 
         db.execute(v_query, v_data)
         verification_ids.append(v_data["verification_id"])
-    
+
     return verification_ids
 
 
@@ -192,7 +199,7 @@ def append_verifications(
         List of verification IDs that were appended
     """
     verification_ids = []
-    
+
     for verification in verifications:
         # Handle verifier_trace if present (must get it before model_dump converts it to dict)
         verifier_trace_id = None
@@ -201,13 +208,13 @@ def append_verifications(
             verifier_trace_id, _ = agent_trace_operations.insert_agent_trace(
                 db, verification.verifier_trace
             )
-        
+
         # Convert VerificationResult model to dict
         v_data = verification.model_dump(exclude_unset=True)
-        
+
         # Remove verifier_trace from data since it was already handled
         v_data.pop("verifier_trace", None)
-        
+
         # Note: trace_id in verification_results table is a foreign key to executions.id (the execution)
         v_data["trace_id"] = execution_id
 
@@ -231,18 +238,25 @@ def append_verifications(
         """
 
         # Handle optional fields with defaults
-        for field in ["output_files", "metadata", "reason", "started_at", "ended_at", "duration_ms"]:
+        for field in [
+            "output_files",
+            "metadata",
+            "reason",
+            "started_at",
+            "ended_at",
+            "duration_ms",
+        ]:
             if field not in v_data:
                 v_data[field] = None
-        
+
         # Set verifier_trace_id
         v_data["verifier_trace_id"] = verifier_trace_id
-        
+
         # Convert metadata dict to JSON string for JSONB column
         if v_data.get("metadata") and isinstance(v_data["metadata"], dict):
             v_data["metadata"] = json.dumps(v_data["metadata"])
 
         db.execute(v_query, v_data)
         verification_ids.append(v_data["verification_id"])
-    
+
     return verification_ids

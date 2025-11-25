@@ -58,7 +58,9 @@ class TestMetadataWriteFunction:
                 )
 
                 # Verify path structure: /YYYY/MM/DD/{session_id}.txt
-                expected_path = Path(tmpdir) / "2025" / "10" / "23" / f"{session_id}.txt"
+                expected_path = (
+                    Path(tmpdir) / "2025" / "10" / "23" / f"{session_id}.txt"
+                )
                 assert Path(metadata_file) == expected_path
                 assert expected_path.exists()
 

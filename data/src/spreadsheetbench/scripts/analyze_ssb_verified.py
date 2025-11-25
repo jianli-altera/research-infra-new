@@ -34,9 +34,7 @@ def get_task_ids(directory: Path) -> set[str]:
         return set()
 
     return {
-        item.name
-        for item in directory.iterdir()
-        if item.is_dir() and not item.name.startswith("_")
+        item.name for item in directory.iterdir() if item.is_dir() and not item.name.startswith("_")
     }
 
 

@@ -57,7 +57,9 @@ def test_task_management(base_url, empty_file_path, task_id, auth_headers):
             "user_query": "type 1 in sheet 1 cell A1",
             "tags": [TEST_TAG],
         }
-        resp = requests.post(f"{base_url}/create-test", files=files, data=data, headers=auth_headers)
+        resp = requests.post(
+            f"{base_url}/create-test", files=files, data=data, headers=auth_headers
+        )
         resp.raise_for_status()
         assert resp.status_code == 200, resp.text
 
@@ -70,7 +72,9 @@ def test_task_management(base_url, empty_file_path, task_id, auth_headers):
     assert TEST_TAG in task.get("tags", [])
 
     # 3. Get "infra_test" tasks by tag - verify new task exists
-    resp = requests.get(f"{base_url}/benchmark/tasks", params={"tags": [TEST_TAG]}, headers=auth_headers)
+    resp = requests.get(
+        f"{base_url}/benchmark/tasks", params={"tags": [TEST_TAG]}, headers=auth_headers
+    )
     resp.raise_for_status()
     tasks = resp.json().get("tests", [])
     task_ids = [t["task_id"] for t in tasks]
@@ -83,7 +87,9 @@ def test_task_management(base_url, empty_file_path, task_id, auth_headers):
 
     # 4. Edit task - edit user query to "type 2 in sheet 1 cell A1"
     data = {"user_query": "type 2 in sheet 1 cell A1"}
-    resp = requests.put(f"{base_url}/update-test/{task_id}", data=data, headers=auth_headers)
+    resp = requests.put(
+        f"{base_url}/update-test/{task_id}", data=data, headers=auth_headers
+    )
     resp.raise_for_status()
 
     # 5. Get task - check all fields
@@ -99,7 +105,9 @@ def test_task_management(base_url, empty_file_path, task_id, auth_headers):
     resp.raise_for_status()
 
     # 7. Get "infra_test" tasks by tag - verify task is deleted
-    resp = requests.get(f"{base_url}/benchmark/tasks", params={"tags": [TEST_TAG]}, headers=auth_headers)
+    resp = requests.get(
+        f"{base_url}/benchmark/tasks", params={"tags": [TEST_TAG]}, headers=auth_headers
+    )
     resp.raise_for_status()
     tasks = resp.json()
     task_ids = [t["task_id"] for t in tasks.get("tasks", [])]

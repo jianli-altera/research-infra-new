@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Test baselines endpoint with various parameter combinations"""
+
 import requests
 
 BASE_URL = "https://shortcut-longdev--shortcut-runner-temp-benchmark-api.modal.run"

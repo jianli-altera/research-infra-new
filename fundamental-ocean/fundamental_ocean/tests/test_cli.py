@@ -54,12 +54,16 @@ def test_cli():
     print("\n2. Testing query commands...")
 
     # Query benchmark runs (fast alternative to executions query)
-    code, stdout, stderr = run_command("ocean db benchmark-runs --limit 1 --format json")
+    code, stdout, stderr = run_command(
+        "ocean db benchmark-runs --limit 1 --format json"
+    )
     if code == 0:
         try:
             data = json.loads(stdout)
             if isinstance(data, list):
-                print(f"✓ ocean db benchmark-runs --format json works: {len(data)} results")
+                print(
+                    f"✓ ocean db benchmark-runs --format json works: {len(data)} results"
+                )
                 tests_passed += 1
             else:
                 print("❌ ocean db benchmark-runs returned non-list JSON")
@@ -136,8 +140,8 @@ def test_cli():
     if code == 0:
         try:
             # Extract JSON from output (may have error messages before it)
-            lines = stdout.strip().split('\n')
-            json_line = lines[-1] if lines else '[]'
+            lines = stdout.strip().split("\n")
+            json_line = lines[-1] if lines else "[]"
             data = json.loads(json_line)
             if isinstance(data, list):
                 print(f"✓ ocean list datasets works: {len(data)} datasets")
@@ -161,8 +165,8 @@ def test_cli():
     if code == 0:
         try:
             # Extract JSON from output (may have error messages before it)
-            lines = stdout.strip().split('\n')
-            json_line = lines[-1] if lines else '[]'
+            lines = stdout.strip().split("\n")
+            json_line = lines[-1] if lines else "[]"
             data = json.loads(json_line)
             if isinstance(data, list):
                 print(f"✓ ocean list manifests works: {len(data)} manifests")
@@ -173,7 +177,9 @@ def test_cli():
         except json.JSONDecodeError:
             # If we can't parse JSON, check if it's due to missing credentials
             if "credentials" in stdout.lower() or "authentication" in stdout.lower():
-                print("⚠️  ocean list manifests skipped - GCS credentials not configured")
+                print(
+                    "⚠️  ocean list manifests skipped - GCS credentials not configured"
+                )
             else:
                 print("❌ ocean list manifests returned invalid JSON")
                 tests_failed += 1
@@ -185,7 +191,9 @@ def test_cli():
     print("\n5. Testing output formats...")
 
     # Table format using fast benchmark-runs command
-    code, stdout, stderr = run_command("ocean db benchmark-runs --limit 1 --format table")
+    code, stdout, stderr = run_command(
+        "ocean db benchmark-runs --limit 1 --format table"
+    )
     if code == 0 and len(stdout) > 0:
         print("✓ ocean db benchmark-runs --format table works")
         tests_passed += 1
@@ -206,7 +214,9 @@ def test_cli():
     print("\n6. Testing filters...")
 
     # Test benchmark-runs with limit flag
-    code, stdout, stderr = run_command("ocean db benchmark-runs --limit 1 --format json")
+    code, stdout, stderr = run_command(
+        "ocean db benchmark-runs --limit 1 --format json"
+    )
     if code == 0:
         print("✓ ocean db benchmark-runs with flags works")
         tests_passed += 1

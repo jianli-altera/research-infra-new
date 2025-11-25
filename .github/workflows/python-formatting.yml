@@ -1,0 +1,48 @@
+name: Python Formatting
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  formatting:
+    runs-on: ubuntu-latest
+
+    steps:
+    - uses: actions/checkout@v4
+
+    - name: Install uv
+      uses: astral-sh/setup-uv@v5
+      with:
+        enable-cache: true
+
+    - name: Install dependencies
+      run: uv sync
+
+    - name: Check formatting with Ruff
+      id: ruff_check
+      run: uv run ruff format --check .
+      continue-on-error: true
+
+    - name: Comment on PR if formatting fails
+      if: steps.ruff_check.outcome == 'failure' && github.event_name == 'pull_request'
+      uses: actions/github-script@v7
+      with:
+        script: |
+          github.rest.issues.createComment({
+            issue_number: context.issue.number,
+            owner: context.repo.owner,
+            repo: context.repo.repo,
+            body: '## ❌ Ruff Formatting Check Failed\n\nYour code needs to be formatted. Please run:\n\n```bash\nuv run ruff format .\n```\n\nThen commit and push the changes.\n\nSee the [Code Formatting section in the README](https://github.com/lyfegame/research-infra#code-formatting) for more information on setting up pre-commit hooks to automatically format your code before each commit.'
+          })
+
+    - name: Fail if formatting check failed
+      if: steps.ruff_check.outcome == 'failure'
+      run: exit 1

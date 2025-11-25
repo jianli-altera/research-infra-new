@@ -160,9 +160,7 @@ class TestWaitForQueryCompletion:
 
         # Mock query status response (completed)
         status_response = Mock()
-        status_response.json.return_value = {
-            "query": {"status": "completed", "result": "Success"}
-        }
+        status_response.json.return_value = {"query": {"status": "completed", "result": "Success"}}
         status_response.raise_for_status = Mock()
         mock_instance.get.return_value = status_response
 
@@ -291,9 +289,7 @@ class TestGetQueryStatus:
 
         # Mock status response
         status_response = Mock()
-        status_response.json.return_value = {
-            "query": {"status": "running", "progress": 50}
-        }
+        status_response.json.return_value = {"query": {"status": "running", "progress": 50}}
         status_response.raise_for_status = Mock()
         mock_instance.get.return_value = status_response
 

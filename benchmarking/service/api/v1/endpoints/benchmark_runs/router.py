@@ -14,7 +14,12 @@ The routers are included in a specific order to ensure proper route matching:
 
 from fastapi import APIRouter
 
-from benchmarking.service.api.v1.endpoints.benchmark_runs import create, detail, list, task_detail
+from benchmarking.service.api.v1.endpoints.benchmark_runs import (
+    create,
+    detail,
+    list,
+    task_detail,
+)
 
 # Create main router for all benchmark run endpoints
 router = APIRouter()

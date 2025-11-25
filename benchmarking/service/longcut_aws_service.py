@@ -340,10 +340,14 @@ class LongcutAWSService:
                         elapsed,
                     )
 
-                elif status_result.status in (
-                    JobStatus.RUNNING,
-                    JobStatus.DEQUEUED,
-                ) and not running_logged:
+                elif (
+                    status_result.status
+                    in (
+                        JobStatus.RUNNING,
+                        JobStatus.DEQUEUED,
+                    )
+                    and not running_logged
+                ):
                     logger.info(
                         "Job picked up by worker - run_id=%s, status=%s",
                         run_id,

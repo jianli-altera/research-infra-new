@@ -92,6 +92,7 @@ class DatasetManager:
 
         except Exception as e:
             import sys
+
             print(f"Error listing datasets: {e}", file=sys.stderr)
             return []
 
@@ -162,7 +163,11 @@ class DatasetManager:
 
                             except Exception as e:
                                 import sys
-                                print(f"Error reading manifest {manifest_uri}: {e}", file=sys.stderr)
+
+                                print(
+                                    f"Error reading manifest {manifest_uri}: {e}",
+                                    file=sys.stderr,
+                                )
 
                 except Exception:
                     # Directory might not exist

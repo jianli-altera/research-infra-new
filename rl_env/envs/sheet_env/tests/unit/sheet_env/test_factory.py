@@ -117,11 +117,16 @@ class TestGetTaskInfo:
         call_kwargs = mock_client_class.call_args[1]
         assert call_kwargs["bearer_token"] == "legacy-token"
         # Base URL has trailing slash stripped by client
-        assert call_kwargs["base_url"] in ["https://benchmark.example.com", "https://benchmark.example.com/"]
+        assert call_kwargs["base_url"] in [
+            "https://benchmark.example.com",
+            "https://benchmark.example.com/",
+        ]
         assert call_kwargs["timeout"] == 30.0
 
     @pytest.mark.asyncio
-    async def test_get_task_info_creates_default_config(self, sample_task_def, mock_benchmark_client):
+    async def test_get_task_info_creates_default_config(
+        self, sample_task_def, mock_benchmark_client
+    ):
         """Should create default config if none provided."""
         mock_client_class, mock_client = mock_benchmark_client
         result = await get_task_info("task-123")

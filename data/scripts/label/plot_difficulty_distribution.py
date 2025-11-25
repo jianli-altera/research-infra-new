@@ -74,8 +74,24 @@ def plot_difficulty_comparison(
     width = 0.35
 
     # Input and Output bars side-by-side
-    ax.bar(x - width/2, input_pcts, width, label="Input", color="lightblue", alpha=0.7, edgecolor="black")
-    ax.bar(x + width/2, output_pcts, width, label="Output", color="coral", alpha=0.7, edgecolor="black")
+    ax.bar(
+        x - width / 2,
+        input_pcts,
+        width,
+        label="Input",
+        color="lightblue",
+        alpha=0.7,
+        edgecolor="black",
+    )
+    ax.bar(
+        x + width / 2,
+        output_pcts,
+        width,
+        label="Output",
+        color="coral",
+        alpha=0.7,
+        edgecolor="black",
+    )
 
     ax.set_xlabel("Difficulty", fontweight="bold")
     ax.set_ylabel("Percentage (%)", fontweight="bold")

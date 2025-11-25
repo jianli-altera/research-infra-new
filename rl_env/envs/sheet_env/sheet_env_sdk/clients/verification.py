@@ -92,9 +92,7 @@ class VerificationClient(BaseHTTPClient):
 
         except Exception as e:
             logger.error(f"Verification failed for {task_id}: {e}")
-            raise VerificationError(
-                f"Failed to verify task {task_id}: {str(e)}"
-            ) from e
+            raise VerificationError(f"Failed to verify task {task_id}: {str(e)}") from e
 
     async def verify_with_file(
         self,
@@ -171,6 +169,4 @@ class VerificationClient(BaseHTTPClient):
 
         except Exception as e:
             logger.error(f"Failed to save annotated file to {save_path}: {e}")
-            raise VerificationError(
-                f"Failed to save annotated file: {str(e)}"
-            ) from e
+            raise VerificationError(f"Failed to save annotated file: {str(e)}") from e

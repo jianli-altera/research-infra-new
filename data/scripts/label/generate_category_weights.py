@@ -50,8 +50,7 @@ def generate_category_weights(domains, domain_weights):
 
     # Convert to dict with rounded weights
     category_weights = {
-        category: round(weight, 4)
-        for category, weight in category_contributions.items()
+        category: round(weight, 4) for category, weight in category_contributions.items()
     }
 
     return category_weights

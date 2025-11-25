@@ -22,12 +22,8 @@ def update_tags_file(tags_file: Path, dry_run: bool = True) -> dict:
         current_content = tags_file.read_text()
 
         # Replace the tag (handles both underscore and space versions)
-        new_content = current_content.replace(
-            "programmatically_verifiable_tasks", "pv_tasks_v2"
-        )
-        new_content = new_content.replace(
-            "programmatically verifiable tasks", "pv tasks v2"
-        )
+        new_content = current_content.replace("programmatically_verifiable_tasks", "pv_tasks_v2")
+        new_content = new_content.replace("programmatically verifiable tasks", "pv tasks v2")
 
         # Check if anything changed
         if current_content == new_content:

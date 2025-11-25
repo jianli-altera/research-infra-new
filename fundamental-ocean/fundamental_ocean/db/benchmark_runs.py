@@ -560,7 +560,9 @@ class BenchmarkRunQueries:
 
         # Use PostgreSQL's || operator for atomic JSONB merge
         # Convert enum values to strings for JSON serialization
-        updates = ["status_by_execution_id = COALESCE(status_by_execution_id, '{}'::jsonb) || %s::jsonb"]
+        updates = [
+            "status_by_execution_id = COALESCE(status_by_execution_id, '{}'::jsonb) || %s::jsonb"
+        ]
         params = [json.dumps({k: v.value for k, v in execution_statuses.items()})]
 
         # Auto-calculate overall status if not explicitly provided
@@ -568,7 +570,9 @@ class BenchmarkRunQueries:
             # Merge current and new statuses to calculate overall status
             merged_statuses = dict(current_run.status_by_execution_id or {})
             merged_statuses.update(execution_statuses)
-            overall_status = self._calculate_overall_status_from_executions(merged_statuses)
+            overall_status = self._calculate_overall_status_from_executions(
+                merged_statuses
+            )
 
         return updates, params, overall_status
 
@@ -615,15 +619,17 @@ class BenchmarkRunQueries:
             "  - Run status only: ocean.status.update_benchmark_run_status(run_id, status)\n"
             "See StatusManager documentation for details.",
             DeprecationWarning,
-            stacklevel=2
+            stacklevel=2,
         )
         updates = []
         params = []
 
         # Handle execution status updates with atomic JSONB merge
         if execution_statuses is not None:
-            exec_updates, exec_params, calculated_status = self._prepare_execution_status_update(
-                benchmark_run_id, execution_statuses, overall_status
+            exec_updates, exec_params, calculated_status = (
+                self._prepare_execution_status_update(
+                    benchmark_run_id, execution_statuses, overall_status
+                )
             )
             if not exec_updates:
                 return False  # Benchmark run not found
@@ -737,7 +743,9 @@ class BenchmarkRunQueries:
 
         try:
             result = self.db.execute(query)
-            return [row["agent_server_url"] for row in result if row["agent_server_url"]]
+            return [
+                row["agent_server_url"] for row in result if row["agent_server_url"]
+            ]
         except Exception as e:
             print(f"Error getting distinct agent server URLs: {e}")
             return []

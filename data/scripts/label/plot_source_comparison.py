@@ -115,8 +115,7 @@ def plot_source_comparison(
         (input_counts.get(k, 0) / total_input * 100) if total_input > 0 else 0 for k in all_keys
     ]
     output_pcts = [
-        (output_counts.get(k, 0) / total_output * 100) if total_output > 0 else 0
-        for k in all_keys
+        (output_counts.get(k, 0) / total_output * 100) if total_output > 0 else 0 for k in all_keys
     ]
     desired_pcts = [
         (desired_counts.get(k, 0) / total_desired * 100) if total_desired > 0 else 0

@@ -18,9 +18,7 @@ async def main(tag: str):
         page_size = 1000
 
         while True:
-            result = await client.get_tasks(
-                filter_tags=[tag], page=page, page_size=page_size
-            )
+            result = await client.get_tasks(filter_tags=[tag], page=page, page_size=page_size)
             tasks = result.get("tests", [])
             all_tasks.extend(tasks)
 

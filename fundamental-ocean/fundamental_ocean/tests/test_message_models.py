@@ -174,9 +174,12 @@ class TestAgentTrace:
         assert restored.agent_name == original.agent_name
         assert restored.trace_id == original.trace_id
         assert len(restored.message_history) == len(original.message_history)
-        assert restored.message_history[0].content == original.message_history[0].content
-        assert restored.message_history[1].content == original.message_history[1].content
-
+        assert (
+            restored.message_history[0].content == original.message_history[0].content
+        )
+        assert (
+            restored.message_history[1].content == original.message_history[1].content
+        )
 
 
 class TestMultimodalContent:
@@ -188,7 +191,10 @@ class TestMultimodalContent:
         msg = HumanMessage(
             content=[
                 {"type": "text", "text": "Analyze this image"},
-                {"type": "image_url", "image_url": {"url": "data:image/png;base64,..."}},
+                {
+                    "type": "image_url",
+                    "image_url": {"url": "data:image/png;base64,..."},
+                },
             ]
         )
         assert isinstance(msg.content, list)

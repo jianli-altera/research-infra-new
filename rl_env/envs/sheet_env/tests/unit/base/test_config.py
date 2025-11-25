@@ -25,10 +25,7 @@ def test_config_validates_bearer_token():
 def test_config_validates_urls():
     """Config should validate URL formats."""
     with pytest.raises(ValidationError):
-        Config(
-            bearer_token="test",
-            session_url="not-a-valid-url"
-        )
+        Config(bearer_token="test", session_url="not-a-valid-url")
 
 
 def test_config_validates_timeout_range():
@@ -36,13 +33,13 @@ def test_config_validates_timeout_range():
     with pytest.raises(ValidationError):
         Config(
             bearer_token="test",
-            default_timeout=0.5  # Too low (minimum is 1.0)
+            default_timeout=0.5,  # Too low (minimum is 1.0)
         )
 
     with pytest.raises(ValidationError):
         Config(
             bearer_token="test",
-            default_timeout=700.0  # Too high (maximum is 600.0)
+            default_timeout=700.0,  # Too high (maximum is 600.0)
         )
 
 
@@ -51,13 +48,13 @@ def test_config_validates_max_connections():
     with pytest.raises(ValidationError):
         Config(
             bearer_token="test",
-            max_connections=0  # Too low
+            max_connections=0,  # Too low
         )
 
     with pytest.raises(ValidationError):
         Config(
             bearer_token="test",
-            max_connections=200  # Too high
+            max_connections=200,  # Too high
         )
 
 

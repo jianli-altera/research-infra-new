@@ -42,7 +42,9 @@ def extract_user_from_jwt(token: str) -> Optional[dict]:
         # - JWT_SECRET_BACKEND_AUTH (for JWT validation - MUST match frontend)
         jwt_secret = os.getenv("JWT_SECRET_BACKEND_AUTH")
         if not jwt_secret:
-            logger.error("JWT_SECRET_BACKEND_AUTH not configured in Modal secret 'benchmark-api-key'")
+            logger.error(
+                "JWT_SECRET_BACKEND_AUTH not configured in Modal secret 'benchmark-api-key'"
+            )
             return None
 
         # Decode and verify JWT

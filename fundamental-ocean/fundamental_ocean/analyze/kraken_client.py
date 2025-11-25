@@ -38,6 +38,7 @@ logger = logging.getLogger(__name__)
 # When True, it will always regenerate analyses even if they already exist
 REGENERATE_ANALYSES = False
 
+
 class KrakenAgentClient:
     """
     Local client interface for calling the Modal-deployed Kraken Agent system.
@@ -48,13 +49,14 @@ class KrakenAgentClient:
     """
 
     def __init__(
-        self, model_name: str = "claude-sonnet-4-5-20250929", endpoint_url: Optional[str] = None, console: Optional[Any] = None
+        self,
+        model_name: str = "claude-sonnet-4-5-20250929",
+        endpoint_url: Optional[str] = None,
+        console: Optional[Any] = None,
     ) -> None:
         """Initialize the Kraken Agent Client."""
         self.model_name = model_name
-        self.endpoint_url = (
-            endpoint_url or get_modal_url(OCEAN_KRAKEN, "run-analysis")
-        )
+        self.endpoint_url = endpoint_url or get_modal_url(OCEAN_KRAKEN, "run-analysis")
         self._ocean = None
         self.console = console
 
@@ -83,7 +85,9 @@ class KrakenAgentClient:
         """Destructor to ensure cleanup."""
         self.close()
 
-    def _get_trace_ids(self, benchmark_run_id: str, task_id: Optional[str] = None) -> List[str]:
+    def _get_trace_ids(
+        self, benchmark_run_id: str, task_id: Optional[str] = None
+    ) -> List[str]:
         """Get trace IDs for a benchmark run, optionally filtered by task_id.
 
         Args:
@@ -95,25 +99,33 @@ class KrakenAgentClient:
         """
         try:
             executions = self.ocean.executions.query(
-                benchmark_run_id=benchmark_run_id, 
-                task_id=task_id
+                benchmark_run_id=benchmark_run_id, task_id=task_id
             )
-            
+
             if not executions:
-                logger.warning(f"No executions found for benchmark_run_id={benchmark_run_id}, task_id={task_id}")
+                logger.warning(
+                    f"No executions found for benchmark_run_id={benchmark_run_id}, task_id={task_id}"
+                )
                 return []
-            
+
             trace_ids = [e.id for e in executions]
-            logger.info(f"Found {len(trace_ids)} trace IDs for benchmark {benchmark_run_id}")
+            logger.info(
+                f"Found {len(trace_ids)} trace IDs for benchmark {benchmark_run_id}"
+            )
             return trace_ids
-            
+
         except Exception as e:
             logger.error(f"Error getting trace IDs: {e}")
             return []
 
     def _log(self, message: str, level: str = "info") -> None:
         """Helper to log messages to console or stdout."""
-        color_map = {"info": "blue", "success": "green", "warning": "yellow", "error": "red"}
+        color_map = {
+            "info": "blue",
+            "success": "green",
+            "warning": "yellow",
+            "error": "red",
+        }
         color = color_map.get(level, "white")
 
         if self.console:
@@ -147,7 +159,9 @@ class KrakenAgentClient:
         except Exception as e:
             logger.error(f"Failed to update execution status for {execution_id}: {e}")
 
-    def _process_trace(self, benchmark_run_id: str, task_id: str, trace_ids: List[str]) -> List[Dict[str, Any]]:
+    def _process_trace(
+        self, benchmark_run_id: str, task_id: str, trace_ids: List[str]
+    ) -> List[Dict[str, Any]]:
         """Process trace analysis - analyzes multiple traces in parallel and saves each.
 
         Args:
@@ -172,7 +186,7 @@ class KrakenAgentClient:
                     existing = self.ocean.analyses.get(
                         benchmark_run_id=benchmark_run_id,
                         task_id=task_id,
-                        trace_ids=[tid]
+                        trace_ids=[tid],
                     )
                     if existing:
                         # Analysis already exists, update status
@@ -186,7 +200,7 @@ class KrakenAgentClient:
                             "trace_id": tid,
                             "status": "skipped",
                             "reason": "exists",
-                            "analysis": existing.analysis
+                            "analysis": existing.analysis,
                         }
 
                 # Update execution status to ANALYSING
@@ -215,7 +229,7 @@ class KrakenAgentClient:
                         "trace_id": tid,
                         "status": "failed",
                         "error": analysis,
-                        "analysis": analysis
+                        "analysis": analysis,
                     }
 
                 # Save to database
@@ -224,7 +238,7 @@ class KrakenAgentClient:
                         "trace_id": tid,
                         "status": "success",
                         "analysis": analysis,
-                        "warning": "not saved - no benchmark_run_id"
+                        "warning": "not saved - no benchmark_run_id",
                     }
 
                 try:
@@ -232,7 +246,7 @@ class KrakenAgentClient:
                         analysis,
                         benchmark_run_id=benchmark_run_id,
                         task_id=task_id,
-                        trace_ids=[tid]
+                        trace_ids=[tid],
                     )
 
                     # Update execution status to COMPLETED after successful analysis
@@ -242,13 +256,11 @@ class KrakenAgentClient:
                         status=ExecutionStatus.COMPLETED,
                     )
 
-                    return {
-                        "trace_id": tid,
-                        "status": "success",
-                        "analysis": analysis
-                    }
+                    return {"trace_id": tid, "status": "success", "analysis": analysis}
                 except Exception as save_error:
-                    logger.error(f"Failed to save trace analysis for {tid}: {save_error}")
+                    logger.error(
+                        f"Failed to save trace analysis for {tid}: {save_error}"
+                    )
 
                     # Update to ANALYSIS_FAILED if save fails (even though analysis succeeded)
                     self._update_execution_status(
@@ -262,7 +274,7 @@ class KrakenAgentClient:
                         "trace_id": tid,
                         "status": "success",
                         "analysis": analysis,
-                        "warning": f"analysis completed but save failed: {str(save_error)}"
+                        "warning": f"analysis completed but save failed: {str(save_error)}",
                     }
 
             except Exception as e:
@@ -280,13 +292,12 @@ class KrakenAgentClient:
                     "trace_id": tid,
                     "status": "error",
                     "error": str(e),
-                    "analysis": f"{KRAKEN_ERROR_PREFIX} {str(e)}"
+                    "analysis": f"{KRAKEN_ERROR_PREFIX} {str(e)}",
                 }
 
         with ThreadPoolExecutor(max_workers=min(len(trace_ids), 10)) as executor:
             future_to_trace = {
-                executor.submit(_process_single_trace, tid): tid
-                for tid in trace_ids
+                executor.submit(_process_single_trace, tid): tid for tid in trace_ids
             }
 
             for future in as_completed(future_to_trace):
@@ -299,16 +310,28 @@ class KrakenAgentClient:
                 # Log based on status
                 status = result["status"]
                 if status == "success":
-                    self._log(f"✓ [{completed_count}/{len(trace_ids)}] Completed: {tid}", "success")
+                    self._log(
+                        f"✓ [{completed_count}/{len(trace_ids)}] Completed: {tid}",
+                        "success",
+                    )
                     if "warning" in result:
                         self._log(f"  ⚠ Warning: {result['warning']}", "warning")
                 elif status == "skipped":
-                    self._log(f"○ [{completed_count}/{len(trace_ids)}] Skipped: {tid} ({result.get('reason', 'unknown')})", "info")
+                    self._log(
+                        f"○ [{completed_count}/{len(trace_ids)}] Skipped: {tid} ({result.get('reason', 'unknown')})",
+                        "info",
+                    )
                 elif status == "failed":
-                    self._log(f"✗ [{completed_count}/{len(trace_ids)}] Failed: {tid}", "error")
-                    self._log(f"  Error: {result.get('error', 'Unknown error')}", "error")
+                    self._log(
+                        f"✗ [{completed_count}/{len(trace_ids)}] Failed: {tid}", "error"
+                    )
+                    self._log(
+                        f"  Error: {result.get('error', 'Unknown error')}", "error"
+                    )
                 elif status == "error":
-                    self._log(f"✗ [{completed_count}/{len(trace_ids)}] Error: {tid}", "error")
+                    self._log(
+                        f"✗ [{completed_count}/{len(trace_ids)}] Error: {tid}", "error"
+                    )
                     self._log(f"  {result.get('error', 'Unknown error')}", "error")
 
         # Aggregate and report results
@@ -336,19 +359,22 @@ class KrakenAgentClient:
 
         return results
 
-    def _combine_trace_analyses(self, trace_analyses: List[Dict[str, str]], benchmark_run_id: str) -> str:
+    def _combine_trace_analyses(
+        self, trace_analyses: List[Dict[str, str]], benchmark_run_id: str
+    ) -> str:
         """Combine multiple trace analyses into a task-level analysis."""
         try:
             analyses_text = ""
             for i, analysis in enumerate(trace_analyses, 1):
-                trace_id = analysis.get('trace_id', f'Trace {i}')
-                analyses_text += f"\n--- Trace Analysis {i} (Trace ID: {trace_id[:12]}...) ---\n"
-                analyses_text += analysis['analysis']
+                trace_id = analysis.get("trace_id", f"Trace {i}")
+                analyses_text += (
+                    f"\n--- Trace Analysis {i} (Trace ID: {trace_id[:12]}...) ---\n"
+                )
+                analyses_text += analysis["analysis"]
                 analyses_text += "\n"
 
             prompt = TRACE_COMBINATION_PROMPT.format(
-                benchmark_run_id=benchmark_run_id,
-                analyses_text=analyses_text
+                benchmark_run_id=benchmark_run_id, analyses_text=analyses_text
             )
 
             return self._call_llm_for_analysis(prompt)
@@ -370,7 +396,9 @@ class KrakenAgentClient:
 
         api_key = os.getenv("ANTHROPIC_API_KEY")
         if not api_key:
-            return f"{KRAKEN_ERROR_PREFIX} ANTHROPIC_API_KEY environment variable not set"
+            return (
+                f"{KRAKEN_ERROR_PREFIX} ANTHROPIC_API_KEY environment variable not set"
+            )
 
         client = anthropic.Anthropic(api_key=api_key)
 
@@ -378,11 +406,7 @@ class KrakenAgentClient:
         if use_caching:
             # Enable prompt caching by marking the prompt content
             message_content = [
-                {
-                    "type": "text",
-                    "text": prompt,
-                    "cache_control": {"type": "ephemeral"}
-                }
+                {"type": "text", "text": prompt, "cache_control": {"type": "ephemeral"}}
             ]
         else:
             message_content = prompt
@@ -391,23 +415,24 @@ class KrakenAgentClient:
             model=self.model_name,
             max_tokens=4000,
             temperature=0.1,
-            messages=[{"role": "user", "content": message_content}]
+            messages=[{"role": "user", "content": message_content}],
         )
         return response.content[0].text
 
-    def _combine_task_analyses(self, task_analyses: List[Dict[str, str]], benchmark_run_id: str) -> str:
+    def _combine_task_analyses(
+        self, task_analyses: List[Dict[str, str]], benchmark_run_id: str
+    ) -> str:
         """Combine multiple task analyses into a summary analysis."""
         try:
             analyses_text = ""
             for i, analysis in enumerate(task_analyses, 1):
-                task_id = analysis.get('task_id', f'Task {i}')
+                task_id = analysis.get("task_id", f"Task {i}")
                 analyses_text += f"\n--- Task Analysis {i} (Task ID: {task_id}) ---\n"
-                analyses_text += analysis['analysis']
+                analyses_text += analysis["analysis"]
                 analyses_text += "\n"
 
             prompt = TASK_COMBINATION_PROMPT.format(
-                benchmark_run_id=benchmark_run_id,
-                analyses_text=analyses_text
+                benchmark_run_id=benchmark_run_id, analyses_text=analyses_text
             )
 
             return self._call_llm_for_analysis(prompt)
@@ -433,15 +458,17 @@ class KrakenAgentClient:
 
             # Try to get existing task analysis (task_id set, trace_ids should be NULL)
             existing_task_analysis = self.ocean.analyses.get(
-                benchmark_run_id=benchmark_run_id,
-                task_id=task_id
+                benchmark_run_id=benchmark_run_id, task_id=task_id
             )
 
             if existing_task_analysis:
                 self._log(f"✓ Found existing task analysis for {task_id}", "success")
                 return existing_task_analysis.analysis
             else:
-                self._log(f"No existing task analysis found for {task_id}, generating new one...", "warning")
+                self._log(
+                    f"No existing task analysis found for {task_id}, generating new one...",
+                    "warning",
+                )
 
         # Generate new analyses (original behavior)
         trace_ids = self._get_trace_ids(benchmark_run_id, task_id)
@@ -453,16 +480,17 @@ class KrakenAgentClient:
 
         # Step 1: Analyze traces and save each individually using _process_trace
         trace_analyses = self._process_trace(
-            benchmark_run_id=benchmark_run_id,
-            task_id=task_id,
-            trace_ids=trace_ids
+            benchmark_run_id=benchmark_run_id, task_id=task_id, trace_ids=trace_ids
         )
 
         if not trace_analyses:
             return f"No trace analyses could be generated for task {task_id}"
 
         # Step 2: Combine trace analyses into task analysis
-        self._log(f"Combining {len(trace_analyses)} trace analyses into task analysis...", "warning")
+        self._log(
+            f"Combining {len(trace_analyses)} trace analyses into task analysis...",
+            "warning",
+        )
         task_analysis = self._combine_trace_analyses(trace_analyses, benchmark_run_id)
 
         # Step 3: Save task analysis
@@ -495,12 +523,14 @@ class KrakenAgentClient:
         existing_summary_text = None
 
         if not REGENERATE_ANALYSES:
-            self._log(f"Checking for existing summary analysis for benchmark {benchmark_run_id}...", "info")
+            self._log(
+                f"Checking for existing summary analysis for benchmark {benchmark_run_id}...",
+                "info",
+            )
 
             # Try to get existing summary analysis (task_id and trace_ids should be NULL)
             existing_summary = self.ocean.analyses.get(
-                benchmark_run_id=benchmark_run_id,
-                task_id=None
+                benchmark_run_id=benchmark_run_id, task_id=None
             )
 
             if existing_summary:
@@ -508,7 +538,10 @@ class KrakenAgentClient:
                 summary_exists = True
                 existing_summary_text = existing_summary.analysis
             else:
-                self._log(f"No existing summary analysis found, will generate new one...", "warning")
+                self._log(
+                    f"No existing summary analysis found, will generate new one...",
+                    "warning",
+                )
 
         # Generate new analyses (original behavior)
         all_executions = self.ocean.executions.query(benchmark_run_id=benchmark_run_id)
@@ -533,12 +566,14 @@ class KrakenAgentClient:
                 # Generate task analysis (which will analyze traces)
                 task_analysis_result = self._process_task(benchmark_run_id, task_id)
 
-                task_analyses.append({
-                    "task_id": task_id,
-                    "analysis": task_analysis_result
-                })
+                task_analyses.append(
+                    {"task_id": task_id, "analysis": task_analysis_result}
+                )
             except Exception as e:
-                self._log(f"✗ Failed to generate task analysis for {task_id}: {str(e)}", "error")
+                self._log(
+                    f"✗ Failed to generate task analysis for {task_id}: {str(e)}",
+                    "error",
+                )
                 logger.error(f"Failed to generate task analysis for {task_id}: {e}")
 
         if not task_analyses:
@@ -546,11 +581,16 @@ class KrakenAgentClient:
 
         # If summary already exists, return it (task and trace analyses now ensured)
         if summary_exists:
-            self._log("✓ All task and trace analyses ensured, returning existing summary", "success")
+            self._log(
+                "✓ All task and trace analyses ensured, returning existing summary",
+                "success",
+            )
             return existing_summary_text
 
         # Step 2: Combine task analyses into summary (only if summary doesn't exist)
-        self._log(f"Combining {len(task_analyses)} task analyses into summary...", "warning")
+        self._log(
+            f"Combining {len(task_analyses)} task analyses into summary...", "warning"
+        )
         summary_analysis = self._combine_task_analyses(task_analyses, benchmark_run_id)
 
         # Step 3: Save summary analysis
@@ -561,7 +601,9 @@ class KrakenAgentClient:
             self._log("✓ Summary analysis completed and saved", "success")
             logger.info(f"Summary analysis completed for {benchmark_run_id}")
         except Exception as e:
-            logger.error(f"✗ Failed to save summary analysis for {benchmark_run_id}: {e}")
+            logger.error(
+                f"✗ Failed to save summary analysis for {benchmark_run_id}: {e}"
+            )
             self._log(f"Failed to save summary analysis: {e}", "error")
             # Return analysis even if save fails
             return summary_analysis
@@ -591,9 +633,15 @@ class KrakenAgentClient:
             if command == "trace":
                 # Single trace command - wrap in list and return first result's analysis
                 if not trace_id:
-                    return f"{KRAKEN_ERROR_PREFIX} trace_id is required for trace command"
+                    return (
+                        f"{KRAKEN_ERROR_PREFIX} trace_id is required for trace command"
+                    )
                 results = self._process_trace(benchmark_run_id, task_id, [trace_id])
-                return results[0]['analysis'] if results else f"{KRAKEN_ERROR_PREFIX} No analysis generated"
+                return (
+                    results[0]["analysis"]
+                    if results
+                    else f"{KRAKEN_ERROR_PREFIX} No analysis generated"
+                )
             elif command == "benchmark-task":
                 return self._process_task(benchmark_run_id, task_id)
             elif command == "summary":
@@ -689,5 +737,5 @@ class KrakenAgentClient:
             command="trace",
             benchmark_run_id=benchmark_run_id,
             task_id=task_id,
-            trace_id=trace_id
+            trace_id=trace_id,
         )

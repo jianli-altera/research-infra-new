@@ -36,9 +36,9 @@ def _get_rate_limiter_dict():
     global _rate_limiter_dict
     if _rate_limiter_dict is None:
         import modal
+
         _rate_limiter_dict = modal.Dict.from_name(
-            "langsmith-rate-limits",
-            create_if_missing=True
+            "langsmith-rate-limits", create_if_missing=True
         )
     return _rate_limiter_dict
 
@@ -128,9 +128,7 @@ def fetch_traces_from_langsmith(
             rate_limiter_dict = _get_rate_limiter_dict()
 
         rate_limiter = create_langsmith_rate_limiter(
-            dict_ref=rate_limiter_dict,
-            start_time=start_dt,
-            end_time=end_dt
+            dict_ref=rate_limiter_dict, start_time=start_dt, end_time=end_dt
         )
 
         # Clear any expired backoff state from previous runs

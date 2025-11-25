@@ -142,9 +142,9 @@ def completed_type1_benchmark(base_url, tmp_path_factory):
             timeout=120,  # 2 minutes for starting benchmark
         )
 
-        assert (
-            response.status_code == 200
-        ), f"Failed to start benchmark: {response.text}"
+        assert response.status_code == 200, (
+            f"Failed to start benchmark: {response.text}"
+        )
 
         result = response.json()
         benchmark_run_id = result["request_id"]

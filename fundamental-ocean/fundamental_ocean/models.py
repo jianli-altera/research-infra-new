@@ -159,7 +159,9 @@ class BaseExecution(OceanModel):
     ended_at: str | None = None
     duration_ms: float | None = None
     status: ExecutionStatus | None = None  # Execution lifecycle status
-    status_reason: str | None = None  # Human-readable explanation (especially for failures)
+    status_reason: str | None = (
+        None  # Human-readable explanation (especially for failures)
+    )
     metadata: dict[str, Any] | None = (
         None  # share link, video file path, network trace, etc
     )
@@ -167,7 +169,7 @@ class BaseExecution(OceanModel):
         None  # shortcut deployment url, environment, version, etc
     )
 
-    @field_validator('status', mode='before')
+    @field_validator("status", mode="before")
     @classmethod
     def deserialize_status(cls, value: Any) -> ExecutionStatus | None:
         """Deserialize status string from database to ExecutionStatus enum."""
@@ -184,7 +186,7 @@ class BaseExecution(OceanModel):
                 return None
         return None
 
-    @field_serializer('status')
+    @field_serializer("status")
     def serialize_status(self, status: ExecutionStatus | None, _info) -> str | None:
         """Serialize ExecutionStatus enum to string value for database."""
         if status is None:

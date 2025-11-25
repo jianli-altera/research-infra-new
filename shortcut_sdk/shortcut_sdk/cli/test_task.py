@@ -54,9 +54,7 @@ def main(
     \b
     Available tasks:
       {tasks}
-    """.format(
-        tasks="\n  ".join(f"- {task}" for task in AVAILABLE_TASK_IDS)
-    )
+    """.format(tasks="\n  ".join(f"- {task}" for task in AVAILABLE_TASK_IDS))
 
     # Validate task ID
     if task_id not in AVAILABLE_TASK_IDS:
@@ -72,9 +70,13 @@ def main(
         "BENCHMARK_API_URL",
         "https://shortcut-longdev--prod-benchmark-service-benchmark-api.modal.run",
     )
-    verification_api_url = None if no_verify else os.environ.get(
-        "VERIFICATION_API_URL",
-        "https://shortcut-longdev--prod-verification-api-verification-api.modal.run",
+    verification_api_url = (
+        None
+        if no_verify
+        else os.environ.get(
+            "VERIFICATION_API_URL",
+            "https://shortcut-longdev--prod-verification-api-verification-api.modal.run",
+        )
     )
 
     try:

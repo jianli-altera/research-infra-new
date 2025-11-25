@@ -52,8 +52,12 @@ class TestFilesEndpoint:
             test_file = Path(tmpdir) / "test.json"
             test_file.write_text('{"test": "data"}')
 
-            with patch("benchmarking.service.routes.helper_routes.safe_join") as mock_safe_join, \
-                 patch("os.path.exists") as mock_exists:
+            with (
+                patch(
+                    "benchmarking.service.routes.helper_routes.safe_join"
+                ) as mock_safe_join,
+                patch("os.path.exists") as mock_exists,
+            ):
                 mock_safe_join.return_value = str(test_file)
                 mock_exists.return_value = True
 
@@ -70,8 +74,12 @@ class TestFilesEndpoint:
             test_file = Path(tmpdir) / "test.json"
             test_file.write_text('{"test": "data"}')
 
-            with patch("benchmarking.service.routes.helper_routes.safe_join") as mock_safe_join, \
-                 patch("os.path.exists") as mock_exists:
+            with (
+                patch(
+                    "benchmarking.service.routes.helper_routes.safe_join"
+                ) as mock_safe_join,
+                patch("os.path.exists") as mock_exists,
+            ):
                 mock_safe_join.return_value = str(test_file)
                 # mock_exists is needed because we're mocking safe_join to return a fake path
                 # Without this, os.path.exists would try to check the mocked path
@@ -90,8 +98,12 @@ class TestFilesEndpoint:
             test_file = Path(tmpdir) / "test.json"
             test_file.write_text('{"test": "data"}')
 
-            with patch("benchmarking.service.routes.helper_routes.safe_join") as mock_safe_join, \
-                 patch("os.path.exists") as mock_exists:
+            with (
+                patch(
+                    "benchmarking.service.routes.helper_routes.safe_join"
+                ) as mock_safe_join,
+                patch("os.path.exists") as mock_exists,
+            ):
                 mock_safe_join.return_value = str(test_file)
                 mock_exists.return_value = True
 
@@ -109,8 +121,12 @@ class TestFilesEndpoint:
             test_file.parent.mkdir(parents=True, exist_ok=True)
             test_file.write_text('{"test": "data"}')
 
-            with patch("benchmarking.service.routes.helper_routes.safe_join") as mock_safe_join, \
-                 patch("os.path.exists") as mock_exists:
+            with (
+                patch(
+                    "benchmarking.service.routes.helper_routes.safe_join"
+                ) as mock_safe_join,
+                patch("os.path.exists") as mock_exists,
+            ):
                 mock_safe_join.return_value = str(test_file)
                 mock_exists.return_value = True
 
@@ -136,8 +152,12 @@ class TestFilesEndpoint:
                 test_file = Path(tmpdir) / f"test{ext}"
                 test_file.write_text("test content")
 
-                with patch("benchmarking.service.routes.helper_routes.safe_join") as mock_safe_join, \
-                     patch("os.path.exists") as mock_exists:
+                with (
+                    patch(
+                        "benchmarking.service.routes.helper_routes.safe_join"
+                    ) as mock_safe_join,
+                    patch("os.path.exists") as mock_exists,
+                ):
                     mock_safe_join.return_value = str(test_file)
                     mock_exists.return_value = True
 
@@ -146,8 +166,12 @@ class TestFilesEndpoint:
 
     def test_serve_file_not_found(self):
         """Test that missing files return 404"""
-        with patch("benchmarking.service.routes.helper_routes.safe_join") as mock_safe_join, \
-             patch("os.path.exists") as mock_exists:
+        with (
+            patch(
+                "benchmarking.service.routes.helper_routes.safe_join"
+            ) as mock_safe_join,
+            patch("os.path.exists") as mock_exists,
+        ):
             mock_safe_join.return_value = "/data/nonexistent.json"
             mock_exists.return_value = False
 
@@ -170,7 +194,9 @@ class TestHealthEndpoint:
     def test_health_check(self):
         """Test that health check returns ok status"""
         # Mock the get_pool_stats function by patching where it's called
-        with patch("benchmarking.service.routes.helper_routes.BenchmarkDatabase") as mock_db:
+        with patch(
+            "benchmarking.service.routes.helper_routes.BenchmarkDatabase"
+        ) as mock_db:
             mock_db.get_pool_stats.return_value = {"size": 10, "available": 8}
             response = client.get("/health")
             assert response.status_code == 200

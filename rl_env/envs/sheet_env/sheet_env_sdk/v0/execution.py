@@ -173,9 +173,7 @@ class ExecutionMixin:
         """
         if self.spreadsheet_type == "excel":
             if not checkpoint_id:
-                raise ExecutionError(
-                    "checkpoint_id is required for Excel sessions"
-                )
+                raise ExecutionError("checkpoint_id is required for Excel sessions")
             return await self.agent_client.get_checkpoint(checkpoint_id)
         else:
             # SpreadJS: get current state from session

@@ -46,13 +46,15 @@ def upgrade() -> None:
 
     # Pre-check 2: Verify no duplicate UUIDs exist
     # (Should be impossible with uuid_generate_v4(), but good to verify)
-    dup_result = conn.execute(text("""
+    dup_result = conn.execute(
+        text("""
         SELECT uuid, COUNT(*) as count
         FROM benchmark_test_cases
         GROUP BY uuid
         HAVING COUNT(*) > 1
         LIMIT 1
-    """))
+    """)
+    )
     duplicate = dup_result.fetchone()
 
     if duplicate:

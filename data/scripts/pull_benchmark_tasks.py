@@ -40,7 +40,7 @@ def main():
     temp_extract_dir.mkdir(parents=True, exist_ok=True)
 
     print("Extracting aggregated archive...")
-    with zipfile.ZipFile(aggregated_zip, 'r') as zf:
+    with zipfile.ZipFile(aggregated_zip, "r") as zf:
         zf.extractall(temp_extract_dir)
 
     # Process tasks
@@ -54,7 +54,7 @@ def main():
 
         # Try to find matching directory in temp extract
         # The aggregated archive has tasks without the final _run_1 suffix
-        base_task_name = task_id.rsplit('_run_', 1)[0]  # Remove final _run_1
+        base_task_name = task_id.rsplit("_run_", 1)[0]  # Remove final _run_1
 
         # Look for the task in extracted files
         extracted_task_dir = temp_extract_dir / base_task_name

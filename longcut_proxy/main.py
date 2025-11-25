@@ -23,6 +23,7 @@ logging.basicConfig(
 app = modal.App(name="longcut-proxy")
 proxy = modal.Proxy.from_name("longcut-proxy", environment_name="dev")
 
+
 @app.function(
     image=longcut_proxy_image,
     volumes={"/data": gcp_test_bucket},

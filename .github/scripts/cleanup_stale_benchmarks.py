@@ -16,24 +16,19 @@ from datetime import datetime, timezone
 from typing import List, Dict, Tuple, Optional
 
 
-def run_modal_command(command: List[str], env: str, profile: Optional[str] = None) -> str:
+def run_modal_command(
+    command: List[str], env: str, profile: Optional[str] = None
+) -> str:
     """Run a modal CLI command and return its output."""
     if profile:
         # Activate profile before running command
         subprocess.run(
-            ["modal", "profile", "activate", profile],
-            capture_output=True,
-            check=False
+            ["modal", "profile", "activate", profile], capture_output=True, check=False
         )
 
     cmd = ["modal"] + command + ["--env", env]
     try:
-        result = subprocess.run(
-            cmd,
-            capture_output=True,
-            text=True,
-            check=False
-        )
+        result = subprocess.run(cmd, capture_output=True, text=True, check=False)
         return result.stdout if result.returncode == 0 else ""
     except Exception as e:
         print(f"⚠ Warning: Failed to run command {' '.join(cmd)}: {e}", file=sys.stderr)
@@ -66,25 +61,27 @@ def get_queues(env: str, profile: Optional[str] = None) -> List[Dict]:
         return []
 
 
-def is_stale_app(app: Dict, cutoff_timestamp: int, workspace: str = "shortcut") -> Tuple[bool, str]:
+def is_stale_app(
+    app: Dict, cutoff_timestamp: int, workspace: str = "shortcut"
+) -> Tuple[bool, str]:
     """
     Check if an app is stale based on creation time.
 
     Returns:
         Tuple of (is_stale, status_message)
     """
-    name = app.get('Description', '')
+    name = app.get("Description", "")
 
     # Check test benchmark apps based on workspace
     if workspace == "shortcut":
-        if not (name.startswith('bench-test-') or name.startswith('verify-api-test-')):
+        if not (name.startswith("bench-test-") or name.startswith("verify-api-test-")):
             return False, "not_test_app"
     elif workspace == "fairies":
         # Session API apps in fairies workspace
         if not name.startswith("bench-test-") or "spreadsheet-session" not in name:
             return False, "not_test_app"
 
-    created_at = app.get('Created at', '')
+    created_at = app.get("Created at", "")
     if not created_at:
         return True, "stale"  # No timestamp = assume stale
 
@@ -106,16 +103,14 @@ def stop_app(app_name: str, env: str, profile: Optional[str] = None) -> bool:
     """Stop a Modal app."""
     if profile:
         subprocess.run(
-            ["modal", "profile", "activate", profile],
-            capture_output=True,
-            check=False
+            ["modal", "profile", "activate", profile], capture_output=True, check=False
         )
 
     result = subprocess.run(
         ["modal", "app", "stop", "--env", env, app_name],
         capture_output=True,
         text=True,
-        check=False
+        check=False,
     )
     return result.returncode == 0
 
@@ -124,16 +119,23 @@ def delete_queue(queue_name: str, env: str, profile: Optional[str] = None) -> bo
     """Delete a Modal queue."""
     if profile:
         subprocess.run(
-            ["modal", "profile", "activate", profile],
-            capture_output=True,
-            check=False
+            ["modal", "profile", "activate", profile], capture_output=True, check=False
         )
 
     result = subprocess.run(
-        ["modal", "queue", "delete", "--yes", "--allow-missing", "--env", env, queue_name],
+        [
+            "modal",
+            "queue",
+            "delete",
+            "--yes",
+            "--allow-missing",
+            "--env",
+            env,
+            queue_name,
+        ],
         capture_output=True,
         text=True,
-        check=False
+        check=False,
     )
     return result.returncode == 0
 
@@ -145,7 +147,7 @@ def cleanup_app_queues(app_name: str, env: str, profile: Optional[str] = None) -
     Returns:
         Number of queues cleaned up
     """
-    if not app_name.startswith('bench-test-'):
+    if not app_name.startswith("bench-test-"):
         return 0
 
     queue_pattern = f"runner-q-{app_name}"
@@ -155,7 +157,7 @@ def cleanup_app_queues(app_name: str, env: str, profile: Optional[str] = None) -
     cleaned = 0
 
     for queue in queues:
-        queue_name = queue.get('Name', '')
+        queue_name = queue.get("Name", "")
         if queue_pattern in queue_name:
             print(f"    Deleting queue: {queue_name}")
             if delete_queue(queue_name, env, profile):
@@ -166,7 +168,9 @@ def cleanup_app_queues(app_name: str, env: str, profile: Optional[str] = None) -
     return cleaned
 
 
-def cleanup_workspace(env: str, cutoff_timestamp: int, workspace_name: str, profile: Optional[str] = None) -> Tuple[int, int]:
+def cleanup_workspace(
+    env: str, cutoff_timestamp: int, workspace_name: str, profile: Optional[str] = None
+) -> Tuple[int, int]:
     """Clean up stale apps in a specific workspace."""
     cutoff_date = datetime.fromtimestamp(cutoff_timestamp, tz=timezone.utc)
 
@@ -188,8 +192,8 @@ def cleanup_workspace(env: str, cutoff_timestamp: int, workspace_name: str, prof
     cleaned_queues = 0
 
     for app in apps:
-        app_name = app.get('Description', '')
-        created_at = app.get('Created at', '')
+        app_name = app.get("Description", "")
+        created_at = app.get("Created at", "")
 
         is_stale, status = is_stale_app(app, cutoff_timestamp, workspace_name)
 
@@ -206,11 +210,15 @@ def cleanup_workspace(env: str, cutoff_timestamp: int, workspace_name: str, prof
                 queues_cleaned = cleanup_app_queues(app_name, env, profile)
                 cleaned_queues += queues_cleaned
             else:
-                print(f"⚠ Warning: Failed to stop {app_name} (may not exist or already stopped)")
+                print(
+                    f"⚠ Warning: Failed to stop {app_name} (may not exist or already stopped)"
+                )
         else:
             print(f"ℹ️  Keeping recent app: {app_name} (created: {created_at})")
 
-    print(f"📊 {workspace_name} Summary: Stopped {stopped_apps} apps, cleaned {cleaned_queues} queues")
+    print(
+        f"📊 {workspace_name} Summary: Stopped {stopped_apps} apps, cleaned {cleaned_queues} queues"
+    )
     return stopped_apps, cleaned_queues
 
 

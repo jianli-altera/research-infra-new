@@ -17,7 +17,10 @@ class GenerationSettings(BaseSettings):
     """Settings for agent generation with environment-specific configuration."""
 
     # Environment configuration
-    env: str = Field(default_factory=lambda: os.environ.get("ENV", "dev"), description="Environment name (dev, prod, etc.)")
+    env: str = Field(
+        default_factory=lambda: os.environ.get("ENV", "dev"),
+        description="Environment name (dev, prod, etc.)",
+    )
 
     # Application settings
     application_name: str = Field(..., description="Name of the application")
@@ -28,7 +31,7 @@ class GenerationSettings(BaseSettings):
         env_file_encoding = "utf-8"
         case_sensitive = False
         extra = "ignore"
-        protected_namespaces = ('settings_',)
+        protected_namespaces = ("settings_",)
 
     @validator("application_name", pre=True)
     def add_user_suffix_for_dev(cls, v, values):
@@ -54,6 +57,7 @@ def load_settings(env: Optional[str] = None) -> GenerationSettings:
     # Create settings with environment files
     return GenerationSettings(_env_file=env_file)
 
+
 def get_env_file(env: Optional[str] = None) -> Path:
     # Determine environment - prioritize passed parameter, then ENV env var, then default
     if env is None:
@@ -64,6 +68,7 @@ def get_env_file(env: Optional[str] = None) -> Path:
         env_file = Path(f"/.env.{env}")
 
     return env_file
+
 
 def get_required_setting(setting_name: str, description: Optional[str] = None) -> str:
     """

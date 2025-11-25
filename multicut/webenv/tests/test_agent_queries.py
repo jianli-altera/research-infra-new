@@ -20,13 +20,17 @@ from fastapi import HTTPException
 from fastapi.testclient import TestClient
 
 # Mock Modal and dependencies before any module imports that need them
-sys.modules['modal'] = MagicMock()
-sys.modules['multicut.agent_proxy'] = MagicMock()
-sys.modules['multicut.agent_proxy.agent_routes'] = MagicMock()
+sys.modules["modal"] = MagicMock()
+sys.modules["multicut.agent_proxy"] = MagicMock()
+sys.modules["multicut.agent_proxy.agent_routes"] = MagicMock()
 
 # Import our modules after mocking dependencies
 from multicut.webenv.server.models import AgentQueryRequest
-from multicut.webenv.server.session_api import run_agent_query, get_agent_query_status, session_router
+from multicut.webenv.server.session_api import (
+    run_agent_query,
+    get_agent_query_status,
+    session_router,
+)
 from multicut.webenv.server.spreadjs_env_app import app
 
 # Test constants
@@ -52,11 +56,13 @@ def mock_sessions():
     """Mock Modal sessions dict"""
     with patch("multicut.webenv.server.session_api.sessions") as mock:
         mock.contains.aio = AsyncMock(return_value=True)
-        mock.get.aio = AsyncMock(return_value={
-            "session_id": TEST_SESSION_ID,
-            "tunnel_url": TEST_TUNNEL_URL,
-            "status": "active",
-        })
+        mock.get.aio = AsyncMock(
+            return_value={
+                "session_id": TEST_SESSION_ID,
+                "tunnel_url": TEST_TUNNEL_URL,
+                "status": "active",
+            }
+        )
         yield mock
 
 
@@ -90,16 +96,14 @@ class TestProxyLayerRunAgentQuery:
             json=lambda: {
                 "success": True,
                 "queryId": TEST_QUERY_ID,
-                "message": f"Query started. Use /sessions/{session_id}/agent_queries/{TEST_QUERY_ID} to check progress."
-            }
+                "message": f"Query started. Use /sessions/{session_id}/agent_queries/{TEST_QUERY_ID} to check progress.",
+            },
         )
         mock_http_client.post.return_value.raise_for_status = Mock()
 
         # Create request
         request = AgentQueryRequest(
-            query="Calculate sum of A1:A10",
-            agent_mode="action",
-            timeout_ms=60000
+            query="Calculate sum of A1:A10", agent_mode="action", timeout_ms=60000
         )
 
         # Call endpoint
@@ -108,7 +112,10 @@ class TestProxyLayerRunAgentQuery:
         # Verify HTTP client was called with correct URL
         mock_http_client.post.assert_called_once()
         call_args = mock_http_client.post.call_args
-        assert call_args[0][0] == f"{TEST_TUNNEL_URL}/sessions/{session_id}/run_agent_query"
+        assert (
+            call_args[0][0]
+            == f"{TEST_TUNNEL_URL}/sessions/{session_id}/run_agent_query"
+        )
 
         # Verify response
         assert response["success"] is True
@@ -154,9 +161,9 @@ class TestProxyLayerGetAgentQueryStatus:
                     "completedAt": time.time(),
                     "durationMs": 10000,
                     "chunks": [],
-                    "error": None
-                }
-            }
+                    "error": None,
+                },
+            },
         )
         mock_http_client.get.return_value.raise_for_status = Mock()
 
@@ -166,7 +173,9 @@ class TestProxyLayerGetAgentQueryStatus:
         # Verify HTTP client was called with correct URL
         mock_http_client.get.assert_called_once()
         call_args = mock_http_client.get.call_args
-        expected_url = f"{TEST_TUNNEL_URL}/sessions/{session_id}/agent_queries/{query_id}"
+        expected_url = (
+            f"{TEST_TUNNEL_URL}/sessions/{session_id}/agent_queries/{query_id}"
+        )
         assert call_args[0][0] == expected_url
 
         # Verify response
@@ -195,11 +204,13 @@ class TestProxyLayerGetAgentQueryStatus:
     ):
         """Test get_agent_query_status returns 503 when tunnel unavailable"""
         # Mock session without tunnel_url
-        mock_sessions.get.aio = AsyncMock(return_value={
-            "session_id": session_id,
-            "tunnel_url": None,
-            "status": "creating",
-        })
+        mock_sessions.get.aio = AsyncMock(
+            return_value={
+                "session_id": session_id,
+                "tunnel_url": None,
+                "status": "creating",
+            }
+        )
 
         # Should raise HTTPException
         with pytest.raises(HTTPException) as exc_info:
@@ -220,19 +231,21 @@ class TestSandboxLayerGetAgentQueryStatus:
         started_at = time.time() - 10
         completed_at = time.time()
         mock_agent_queries.__contains__ = Mock(return_value=True)
-        mock_agent_queries.__getitem__ = Mock(return_value={
-            "query_id": query_id,
-            "session_id": session_id,
-            "status": "completed",
-            "user_query": "Calculate sum of A1:A10",
-            "client_id": session_id,
-            "agent_mode": "action",
-            "created_at": started_at,
-            "completed_at": completed_at,
-            "result": {"message": "Query completed successfully"},
-            "error": None,
-            "chunks": []
-        })
+        mock_agent_queries.__getitem__ = Mock(
+            return_value={
+                "query_id": query_id,
+                "session_id": session_id,
+                "status": "completed",
+                "user_query": "Calculate sum of A1:A10",
+                "client_id": session_id,
+                "agent_mode": "action",
+                "created_at": started_at,
+                "completed_at": completed_at,
+                "result": {"message": "Query completed successfully"},
+                "error": None,
+                "chunks": [],
+            }
+        )
 
         # Call endpoint via TestClient
         client = TestClient(app)
@@ -273,14 +286,16 @@ class TestSandboxLayerGetAgentQueryStatus:
         # Mock query exists but belongs to different session
         different_session_id = "different-session-456"
         mock_agent_queries.__contains__ = Mock(return_value=True)
-        mock_agent_queries.__getitem__ = Mock(return_value={
-            "query_id": query_id,
-            "session_id": different_session_id,  # Different session!
-            "status": "completed",
-            "user_query": "test",
-            "created_at": time.time(),
-            "completed_at": time.time(),
-        })
+        mock_agent_queries.__getitem__ = Mock(
+            return_value={
+                "query_id": query_id,
+                "session_id": different_session_id,  # Different session!
+                "status": "completed",
+                "user_query": "test",
+                "created_at": time.time(),
+                "completed_at": time.time(),
+            }
+        )
 
         # Call endpoint with wrong session_id via TestClient
         client = TestClient(app)
@@ -297,19 +312,21 @@ class TestSandboxLayerGetAgentQueryStatus:
         # Mock running query
         started_at = time.time() - 5
         mock_agent_queries.__contains__ = Mock(return_value=True)
-        mock_agent_queries.__getitem__ = Mock(return_value={
-            "query_id": query_id,
-            "session_id": session_id,
-            "status": "running",
-            "user_query": "Processing...",
-            "client_id": session_id,
-            "agent_mode": "action",
-            "created_at": started_at,
-            "completed_at": None,  # Still running
-            "result": None,
-            "error": None,
-            "chunks": []
-        })
+        mock_agent_queries.__getitem__ = Mock(
+            return_value={
+                "query_id": query_id,
+                "session_id": session_id,
+                "status": "running",
+                "user_query": "Processing...",
+                "client_id": session_id,
+                "agent_mode": "action",
+                "created_at": started_at,
+                "completed_at": None,  # Still running
+                "result": None,
+                "error": None,
+                "chunks": [],
+            }
+        )
 
         # Call endpoint via TestClient
         client = TestClient(app)
@@ -343,14 +360,22 @@ class TestEndpointURLStructure:
         assert "{query_id}" in route.path
         # Verify it's session-scoped, not global
         # Route includes the router prefix /sessions + the route path
-        assert route.path in ["/{session_id}/agent_queries/{query_id}", "/sessions/{session_id}/agent_queries/{query_id}"]
+        assert route.path in [
+            "/{session_id}/agent_queries/{query_id}",
+            "/sessions/{session_id}/agent_queries/{query_id}",
+        ]
 
     def test_sandbox_endpoint_url_includes_session_id(self):
         """Verify sandbox endpoint path includes session_id"""
         # Find the get_agent_query_status route
         route = None
         for r in app.routes:
-            if hasattr(r, 'path') and "agent_queries" in r.path and hasattr(r, 'methods') and "GET" in r.methods:
+            if (
+                hasattr(r, "path")
+                and "agent_queries" in r.path
+                and hasattr(r, "methods")
+                and "GET" in r.methods
+            ):
                 route = r
                 break
 

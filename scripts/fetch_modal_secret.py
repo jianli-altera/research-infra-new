@@ -7,6 +7,7 @@ Usage:
     modal profile activate shortcut && modal run --env longdev --quiet scripts/fetch_modal_secret.py --secret-name auth-jwt-token --key JWT_SECRET_BACKEND_AUTH
     modal profile activate shortcut && modal run --env longdev --quiet scripts/fetch_modal_secret.py --secret-name googlecloud-secret --key POSTGRES_PASSWORD
 """
+
 import modal
 import sys
 import os
@@ -16,13 +17,16 @@ app = modal.App("fetch-secret")
 # Note: We can't use dynamic secrets in decorators, so we'll create functions for common secrets
 # and select which one to use based on the secret-name parameter
 
+
 @app.function(secrets=[modal.Secret.from_name("auth-jwt-token")])
 def get_auth_jwt_token(key: str):
     return os.environ.get(key)
 
+
 @app.function(secrets=[modal.Secret.from_name("googlecloud-secret")])
 def get_googlecloud_secret(key: str):
     return os.environ.get(key)
+
 
 @app.local_entrypoint()
 def main(secret_name: str, key: str):
@@ -34,7 +38,10 @@ def main(secret_name: str, key: str):
     }
 
     if secret_name not in secret_functions:
-        print(f"Error: Unknown secret '{secret_name}'. Supported secrets: {list(secret_functions.keys())}", file=sys.stderr)
+        print(
+            f"Error: Unknown secret '{secret_name}'. Supported secrets: {list(secret_functions.keys())}",
+            file=sys.stderr,
+        )
         sys.exit(1)
 
     # Call the appropriate function
@@ -42,7 +49,9 @@ def main(secret_name: str, key: str):
     secret_value = func.remote(key)
 
     if secret_value:
-        print(secret_value, end='')
+        print(secret_value, end="")
     else:
-        print(f"Error: Key '{key}' not found in secret '{secret_name}'", file=sys.stderr)
+        print(
+            f"Error: Key '{key}' not found in secret '{secret_name}'", file=sys.stderr
+        )
         sys.exit(1)

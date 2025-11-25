@@ -9,7 +9,13 @@ for analyzing agent execution traces, running on Modal.
 import logging
 from typing import Annotated, Any, Dict, List, Literal, TypedDict
 from langchain_anthropic import ChatAnthropic
-from langchain_core.messages import BaseMessage, AIMessage, HumanMessage, ToolMessage, SystemMessage
+from langchain_core.messages import (
+    BaseMessage,
+    AIMessage,
+    HumanMessage,
+    ToolMessage,
+    SystemMessage,
+)
 from langchain_anthropic.chat_models import convert_to_anthropic_tool
 from langgraph.graph import StateGraph, END
 from langgraph.graph.message import add_messages
@@ -37,6 +43,7 @@ class AgentState(TypedDict):
     This is critical for Anthropic's tool calling - tool_result must immediately
     follow the assistant message with the corresponding tool_use.
     """
+
     messages: Annotated[List[BaseMessage], add_messages]
 
 
@@ -61,7 +68,7 @@ class KrakenAgent:
                 "extra_headers": {
                     "anthropic-beta": "prompt-caching-2024-07-31,extended-cache-ttl-2025-04-11"
                 }
-            }
+            },
         )
 
         # Define the tools list
@@ -87,7 +94,9 @@ class KrakenAgent:
         # Build the graph
         self.graph = self._build_graph()
 
-        logger.info(f"KrakenAgent initialized with model: {model_name} (StateGraph with prompt caching)")
+        logger.info(
+            f"KrakenAgent initialized with model: {model_name} (StateGraph with prompt caching)"
+        )
 
     def _build_graph(self) -> StateGraph:
         """Build the LangGraph StateGraph for the agent."""
@@ -108,7 +117,7 @@ class KrakenAgent:
             {
                 "continue": "execute_tools",
                 "end": END,
-            }
+            },
         )
 
         # Add edge from tools back to model
@@ -160,7 +169,9 @@ class KrakenAgent:
         while attempt <= max_retries:
             try:
                 if attempt > 0:
-                    logger.info(f"Retry attempt {attempt}/{max_retries} for query analysis")
+                    logger.info(
+                        f"Retry attempt {attempt}/{max_retries} for query analysis"
+                    )
                 else:
                     logger.info(f"Analyzing query: {query}")
 
@@ -173,20 +184,19 @@ class KrakenAgent:
                     system_message = SystemMessage(content=system_prompt_content)
                 else:
                     # Plain string format - wrap in cache control structure with 1-hour TTL
-                    system_message = SystemMessage(content=[
-                        {
-                            "type": "text",
-                            "text": system_prompt_content,
-                            "cache_control": {"type": "ephemeral", "ttl": "1h"}
-                        }
-                    ])
+                    system_message = SystemMessage(
+                        content=[
+                            {
+                                "type": "text",
+                                "text": system_prompt_content,
+                                "cache_control": {"type": "ephemeral", "ttl": "1h"},
+                            }
+                        ]
+                    )
 
                 # Create initial state with system message and user message
                 initial_state = {
-                    "messages": [
-                        system_message,
-                        HumanMessage(content=query)
-                    ]
+                    "messages": [system_message, HumanMessage(content=query)]
                 }
 
                 # Invoke the graph with recursion limit
@@ -200,10 +210,11 @@ class KrakenAgent:
                 # Handle various formats: "Final Report", "Final Report:", "**Final Report**", etc.
                 # TODO: Explore using a more robust approach to extract the final report (non-regex)
                 import re
-                match = re.search(r'Final Report[:\s]*', content, re.IGNORECASE)
+
+                match = re.search(r"Final Report[:\s]*", content, re.IGNORECASE)
                 if match:
                     # Return everything after the "Final Report" marker and any trailing colons/whitespace
-                    return content[match.end():].lstrip()
+                    return content[match.end() :].lstrip()
 
                 # If no "Final Report" marker found, return the full content
                 return content
@@ -212,13 +223,20 @@ class KrakenAgent:
                 error_msg = str(e)
 
                 # Check if it's a recursion limit error
-                if "recursion limit" in error_msg.lower() or "without hitting a stop condition" in error_msg.lower():
+                if (
+                    "recursion limit" in error_msg.lower()
+                    or "without hitting a stop condition" in error_msg.lower()
+                ):
                     if attempt < max_retries:
-                        logger.warning(f"Recursion limit reached on attempt {attempt + 1}, retrying...")
+                        logger.warning(
+                            f"Recursion limit reached on attempt {attempt + 1}, retrying..."
+                        )
                         attempt += 1
                         continue
                     else:
-                        logger.error(f"Recursion limit reached after {max_retries} retries, returning partial analysis")
+                        logger.error(
+                            f"Recursion limit reached after {max_retries} retries, returning partial analysis"
+                        )
                         # Return a message indicating the agent completed but hit limits
                         return f"{KRAKEN_ERROR_PREFIX} Analysis partially completed. The agent reached its recursion limit after multiple attempts. This may indicate a complex trace that requires manual review."
                 else:

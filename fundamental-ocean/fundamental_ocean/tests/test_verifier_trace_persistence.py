@@ -171,9 +171,9 @@ class TestVerifierTracePersistence:
         assert v2.verifier_trace.model == "gpt-4"
 
         v3 = verif_map[f"v_multi_3_{unique_id}"]
-        assert (
-            v3.verifier_trace is None
-        ), "Programmatic verification should have no verifier trace"
+        assert v3.verifier_trace is None, (
+            "Programmatic verification should have no verifier trace"
+        )
 
     def test_verification_timing_fields(
         self, ocean, test_execution_data, unique_id, cleanup_execution
@@ -218,13 +218,16 @@ class TestVerifierTracePersistence:
 
         # Parse timestamps to compare (handle any timezone)
         from datetime import datetime
-        started_dt = datetime.fromisoformat(v.started_at.replace('Z', '+00:00'))
-        ended_dt = datetime.fromisoformat(v.ended_at.replace('Z', '+00:00'))
+
+        started_dt = datetime.fromisoformat(v.started_at.replace("Z", "+00:00"))
+        ended_dt = datetime.fromisoformat(v.ended_at.replace("Z", "+00:00"))
         expected_start = datetime.fromisoformat("2025-01-13T12:00:00+00:00")
         expected_end = datetime.fromisoformat("2025-01-13T12:05:30+00:00")
 
         # Compare as datetime objects (handles timezone conversion)
-        assert started_dt == expected_start, f"Expected {expected_start}, got {started_dt}"
+        assert started_dt == expected_start, (
+            f"Expected {expected_start}, got {started_dt}"
+        )
         assert ended_dt == expected_end, f"Expected {expected_end}, got {ended_dt}"
 
     def test_verifier_trace_with_all_fields(

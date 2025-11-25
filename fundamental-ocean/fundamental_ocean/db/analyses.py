@@ -23,8 +23,13 @@ class ExecutionAnalysisQueries:
         """
         self.db = db
 
-
-    def upsert(self, analysis: str, benchmark_run_id: str = None, task_id: str = None, trace_ids: list[str] = None) -> ExecutionAnalysisResponse:
+    def upsert(
+        self,
+        analysis: str,
+        benchmark_run_id: str = None,
+        task_id: str = None,
+        trace_ids: list[str] = None,
+    ) -> ExecutionAnalysisResponse:
         """Create a new execution analysis or update if it already exists.
 
         Args:
@@ -53,7 +58,9 @@ class ExecutionAnalysisQueries:
         # - Trace-level: benchmark_run_id + task_id + trace_ids (all three set)
 
         # Check if a row already exists
-        existing = self.get(benchmark_run_id=benchmark_run_id, task_id=task_id, trace_ids=trace_ids)
+        existing = self.get(
+            benchmark_run_id=benchmark_run_id, task_id=task_id, trace_ids=trace_ids
+        )
 
         if existing:
             # Update existing row
@@ -62,6 +69,7 @@ class ExecutionAnalysisQueries:
         else:
             # Insert new row
             import json
+
             query = """
             INSERT INTO execution_analysis (
                 benchmark_run_id, task_id, trace_ids, analysis
@@ -73,7 +81,7 @@ class ExecutionAnalysisQueries:
                 benchmark_run_id,
                 task_id,
                 json.dumps(trace_ids) if trace_ids else None,
-                analysis
+                analysis,
             )
 
             try:
@@ -91,13 +99,19 @@ class ExecutionAnalysisQueries:
                 error_msg = str(e).lower()
                 if "unique" in error_msg or "duplicate" in error_msg:
                     # Row was created between our check and insert - try to get it and update
-                    existing = self.get(benchmark_run_id=benchmark_run_id, task_id=task_id, trace_ids=trace_ids)
+                    existing = self.get(
+                        benchmark_run_id=benchmark_run_id,
+                        task_id=task_id,
+                        trace_ids=trace_ids,
+                    )
 
                     if existing:
                         existing.analysis = analysis
                         return self.update(existing)
                     else:
-                        raise RuntimeError(f"Unique constraint violation occurred but could not find existing row: {e}")
+                        raise RuntimeError(
+                            f"Unique constraint violation occurred but could not find existing row: {e}"
+                        )
                 else:
                     raise RuntimeError(f"Failed to create execution analysis: {e}")
 
@@ -135,6 +149,7 @@ class ExecutionAnalysisQueries:
         # trace_ids
         if analysis.trace_ids is not None:
             import json
+
             where_parts.append("trace_ids = %s::jsonb")
             params.append(json.dumps(analysis.trace_ids))
         else:
@@ -211,6 +226,7 @@ class ExecutionAnalysisQueries:
 
         if trace_ids is not None:
             import json
+
             # Use exact equality for trace_ids when checking for existing rows
             where_clauses.append("trace_ids = %s::jsonb")
             params.append(json.dumps(trace_ids))
@@ -258,7 +274,12 @@ class ExecutionAnalysisQueries:
 
         return convert_execution_analyses(results)
 
-    def get(self, benchmark_run_id: str = None, task_id: str = None, trace_ids: list[str] = None) -> Optional[ExecutionAnalysisResponse]:
+    def get(
+        self,
+        benchmark_run_id: str = None,
+        task_id: str = None,
+        trace_ids: list[str] = None,
+    ) -> Optional[ExecutionAnalysisResponse]:
         """Get a single execution analysis by natural keys.
 
         Args:
@@ -304,12 +325,14 @@ class ExecutionAnalysisQueries:
             task_id=task_id if task_id is not None else None,
             trace_ids=trace_ids,
             filter=filter_clause,
-            limit=1
+            limit=1,
         )
 
         return results[0] if results else None
 
-    def get_all_by_benchmark_run(self, benchmark_run_id: str) -> List[ExecutionAnalysisResponse]:
+    def get_all_by_benchmark_run(
+        self, benchmark_run_id: str
+    ) -> List[ExecutionAnalysisResponse]:
         """Get all analyses for a specific benchmark run.
 
         Args:
@@ -353,7 +376,9 @@ class ExecutionAnalysisQueries:
 
         return convert_execution_analyses(results)
 
-    def get_all_by_traces(self, trace_ids: list[str]) -> List[ExecutionAnalysisResponse]:
+    def get_all_by_traces(
+        self, trace_ids: list[str]
+    ) -> List[ExecutionAnalysisResponse]:
         """Get all analyses for a specific traces.
 
         Args:
@@ -404,6 +429,7 @@ class ExecutionAnalysisQueries:
         if kwargs.get("trace_ids"):
             where_clauses.append("trace_ids @> %s::jsonb")
             import json
+
             params.append(json.dumps(kwargs["trace_ids"]))
 
         if kwargs.get("created_after"):
@@ -457,7 +483,4 @@ class ExecutionAnalysisQueries:
         # Calculate the start date based on hours parameter
         start_date = datetime.now() - timedelta(hours=hours)
 
-        return self.query(
-            created_after=start_date,
-            limit=limit
-        )
+        return self.query(created_after=start_date, limit=limit)

@@ -24,7 +24,7 @@ client_config = WorkbookClientConfig(
     base_url="https://fairies-dev--spreadsheet-session-api-session-api.modal.run",
     spreadsheet_type="spreadjs",
     # spreadsheet_type="headless-spreadjs",  # alternative 2
-    api_url="https://staging.tryshortcut.ai", # this is needed if type is spreadjs
+    api_url="https://staging.tryshortcut.ai",  # this is needed if type is spreadjs
     agent_url="https://staging-agent.fundamentalresearch.ai",
 )
 

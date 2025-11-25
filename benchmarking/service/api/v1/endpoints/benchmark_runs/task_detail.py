@@ -135,14 +135,14 @@ async def get_benchmark_run_task(
             task_analysis = None
             try:
                 analysis_result = ocean.analyses.get(
-                    benchmark_run_id=benchmark_run_id,
-                    task_id=task_id,
-                    trace_ids=None
+                    benchmark_run_id=benchmark_run_id, task_id=task_id, trace_ids=None
                 )
                 if analysis_result:
                     task_analysis = analysis_result.analysis
             except Exception as e:
-                logger.warning(f"Failed to fetch analysis for task {task_id} in run {benchmark_run_id}: {e}")
+                logger.warning(
+                    f"Failed to fetch analysis for task {task_id} in run {benchmark_run_id}: {e}"
+                )
 
             # 9. Build response model
             detail = TaskExecutionDetail(

@@ -30,9 +30,15 @@ status_df["task_clean"] = status_df["task"].str.replace("v2_", "", regex=False).
 df["v2_variance"] = df[["v2_accuracy_run1", "v2_accuracy_run2", "v2_accuracy_run3"]].std(axis=1)
 
 # Merge with status
-df = df.merge(status_df[["task_clean", "Status and comments"]], left_on="task", right_on="task_clean", how="left")
+df = df.merge(
+    status_df[["task_clean", "Status and comments"]],
+    left_on="task",
+    right_on="task_clean",
+    how="left",
+)
 df.rename(columns={"Status and comments": "status_full"}, inplace=True)
 df.drop(columns=["task_clean"], inplace=True)
+
 
 # Categorize SMB relevance based on task name patterns
 def categorize_smb_relevance(task_name):
@@ -40,24 +46,54 @@ def categorize_smb_relevance(task_name):
     task_lower = task_name.lower()
 
     # High SMB relevance
-    if any(x in task_lower for x in [
-        "projection", "forecast", "3_statement", "simple", "cohort", "customer",
-        "revenue", "workcap", "cashflow", "breakeven", "ebitda"
-    ]):
+    if any(
+        x in task_lower
+        for x in [
+            "projection",
+            "forecast",
+            "3_statement",
+            "simple",
+            "cohort",
+            "customer",
+            "revenue",
+            "workcap",
+            "cashflow",
+            "breakeven",
+            "ebitda",
+        ]
+    ):
         return "high"
 
     # Medium SMB relevance
-    if any(x in task_lower for x in [
-        "valuation", "dcf", "real_estate", "cre_", "financial_model",
-        "extracting_historicals", "pdf_historicals", "balance_sheet", "income"
-    ]):
+    if any(
+        x in task_lower
+        for x in [
+            "valuation",
+            "dcf",
+            "real_estate",
+            "cre_",
+            "financial_model",
+            "extracting_historicals",
+            "pdf_historicals",
+            "balance_sheet",
+            "income",
+        ]
+    ):
         return "medium"
 
     # Low SMB relevance (complex IB)
-    if any(x in task_lower for x in [
-        "lbo", "ipo", "merger", "accretion", "dilution", "m&a",
-        "correction"  # Multi-turn correction tasks
-    ]):
+    if any(
+        x in task_lower
+        for x in [
+            "lbo",
+            "ipo",
+            "merger",
+            "accretion",
+            "dilution",
+            "m&a",
+            "correction",  # Multi-turn correction tasks
+        ]
+    ):
         return "low"
 
     # Multi-turn creation can be medium if not complex
@@ -65,6 +101,7 @@ def categorize_smb_relevance(task_name):
         return "medium"
 
     return "medium"  # Default to medium
+
 
 df["smb_relevance"] = df["task"].apply(categorize_smb_relevance)
 
@@ -87,6 +124,7 @@ print(f"SMB-relevant tasks: {len(smb_df)}")
 print(f"\nSMB relevance distribution:")
 print(smb_df["smb_relevance"].value_counts())
 
+
 # Categorize by difficulty using adjusted score
 def categorize_difficulty(score):
     if score > 0.7:
@@ -95,6 +133,7 @@ def categorize_difficulty(score):
         return "medium"
     else:
         return "hard"
+
 
 smb_df["difficulty"] = smb_df["adjusted_score"].apply(categorize_difficulty)
 
@@ -113,13 +152,15 @@ easy_tasks = smb_df[smb_df["difficulty"] == "easy"].copy()
 medium_tasks = smb_df[smb_df["difficulty"] == "medium"].copy()
 hard_tasks = smb_df[smb_df["difficulty"] == "hard"].copy()
 
+
 # Sort each group by adjusted score (descending), prioritizing "Done" status
 def sort_by_priority(df_subset):
     """Sort by: Done > Done with notes > adjusted_score > low variance"""
     return df_subset.sort_values(
         by=["status_category", "adjusted_score", "v2_variance"],
-        ascending=[True, False, True]  # Done sorts first alphabetically
+        ascending=[True, False, True],  # Done sorts first alphabetically
     )
+
 
 easy_tasks = sort_by_priority(easy_tasks)
 medium_tasks = sort_by_priority(medium_tasks)
@@ -140,7 +181,7 @@ print(f"  Hard: {len(selected_hard)}")
 
 # Check PDF distribution
 pdf_count = selected_tasks["has_pdf"].sum()
-print(f"\nPDF tasks: {pdf_count} ({100*pdf_count/len(selected_tasks):.1f}%)")
+print(f"\nPDF tasks: {pdf_count} ({100 * pdf_count / len(selected_tasks):.1f}%)")
 
 # If too many PDFs, replace some with non-PDF tasks
 if pdf_count > PDF_TARGET:
@@ -153,8 +194,7 @@ if pdf_count > PDF_TARGET:
 
     # Get replacement non-PDF tasks from the pool
     available_non_pdfs = smb_df[
-        (~smb_df["has_pdf"]) &
-        (~smb_df["task"].isin(selected_tasks["task"]))
+        (~smb_df["has_pdf"]) & (~smb_df["task"].isin(selected_tasks["task"]))
     ]
     available_non_pdfs = sort_by_priority(available_non_pdfs)
 
@@ -172,7 +212,9 @@ if pdf_count > PDF_TARGET:
             removed_tasks.append(pdf_task["task"])
             added_tasks.append(replacement)
             # Remove this replacement from available pool
-            available_non_pdfs = available_non_pdfs[available_non_pdfs["task"] != replacement["task"]]
+            available_non_pdfs = available_non_pdfs[
+                available_non_pdfs["task"] != replacement["task"]
+            ]
 
     # Apply removals and additions
     selected_tasks = selected_tasks[~selected_tasks["task"].isin(removed_tasks)]
@@ -185,10 +227,7 @@ elif pdf_count < PDF_TARGET:
     print(f"\nAdjusting PDF count from {pdf_count} to {PDF_TARGET}...")
 
     # Get high-quality PDF tasks not yet selected
-    available_pdfs = smb_df[
-        (smb_df["has_pdf"]) &
-        (~smb_df["task"].isin(selected_tasks["task"]))
-    ]
+    available_pdfs = smb_df[(smb_df["has_pdf"]) & (~smb_df["task"].isin(selected_tasks["task"]))]
     available_pdfs = sort_by_priority(available_pdfs)
 
     pdfs_to_add = PDF_TARGET - pdf_count
@@ -201,8 +240,7 @@ elif pdf_count < PDF_TARGET:
 
             # Find lowest-scoring non-PDF of same difficulty to replace
             diff_non_pdfs = selected_tasks[
-                (selected_tasks["difficulty"] == difficulty) &
-                (~selected_tasks["has_pdf"])
+                (selected_tasks["difficulty"] == difficulty) & (~selected_tasks["has_pdf"])
             ]
 
             if len(diff_non_pdfs) > 0:
@@ -226,12 +264,23 @@ print(selected_tasks["status_category"].value_counts())
 # Add 'selected' column to full SMB dataset
 smb_df["selected"] = smb_df["task"].isin(selected_tasks["task"])
 
-report_df = smb_df[[
-    "task", "selected", "difficulty", "base_score", "adjusted_score", "v2_variance",
-    "status_category", "has_pdf", "smb_relevance"
-]].copy()
+report_df = smb_df[
+    [
+        "task",
+        "selected",
+        "difficulty",
+        "base_score",
+        "adjusted_score",
+        "v2_variance",
+        "status_category",
+        "has_pdf",
+        "smb_relevance",
+    ]
+].copy()
 
-report_df = report_df.sort_values(["selected", "difficulty", "adjusted_score"], ascending=[False, True, False])
+report_df = report_df.sort_values(
+    ["selected", "difficulty", "adjusted_score"], ascending=[False, True, False]
+)
 
 # Save to scripts/ directory
 report_filename_scripts = Path("scripts/pv_v2_1_selection_report.csv")
@@ -254,7 +303,11 @@ else:
 
     # Copy task directories
     # Build a mapping from lowercase names to actual directory names
-    all_v2_dirs = {d.name.lower(): d.name for d in pv_v2_source.iterdir() if d.is_dir() and d.name.startswith("v2_")}
+    all_v2_dirs = {
+        d.name.lower(): d.name
+        for d in pv_v2_source.iterdir()
+        if d.is_dir() and d.name.startswith("v2_")
+    }
 
     copied_count = 0
     not_found = []
@@ -299,9 +352,13 @@ else:
         f.write("Selected subset of 70 high-quality tasks from pv_v2.\n\n")
         f.write("## Selection Criteria\n\n")
         f.write("- **Total tasks**: 70 (half of pv_v2's 143 tasks)\n")
-        f.write("- **Difficulty distribution**: 20% easy (>0.7), 60% medium (0.3-0.7), 20% hard (<0.3)\n")
+        f.write(
+            "- **Difficulty distribution**: 20% easy (>0.7), 60% medium (0.3-0.7), 20% hard (<0.3)\n"
+        )
         f.write("- **Emphasis**: Medium difficulty tasks (60% of dataset)\n")
-        f.write("- **SMB relevance**: Crucial - focus on projections, forecasting, 3-statements, cohort analysis\n")
+        f.write(
+            "- **SMB relevance**: Crucial - focus on projections, forecasting, 3-statements, cohort analysis\n"
+        )
         f.write("- **Quality signals**:\n")
         f.write("  - Human review: 'Done' status = +0.2 boost, 'Done with notes' = +0.1 boost\n")
         f.write("  - Low variance: std < 0.1 = +0.1 boost\n")
@@ -312,18 +369,24 @@ else:
         f.write(f"- Medium tasks: {(selected_tasks['difficulty'] == 'medium').sum()}\n")
         f.write(f"- Hard tasks: {(selected_tasks['difficulty'] == 'hard').sum()}\n")
         f.write(f"- PDF tasks: {selected_tasks['has_pdf'].sum()}\n")
-        f.write(f"- Tasks with 'Done' status: {(selected_tasks['status_category'] == 'Done').sum()}\n")
-        f.write(f"- Tasks with 'Done with notes' status: {(selected_tasks['status_category'] == 'Done with notes').sum()}\n\n")
+        f.write(
+            f"- Tasks with 'Done' status: {(selected_tasks['status_category'] == 'Done').sum()}\n"
+        )
+        f.write(
+            f"- Tasks with 'Done with notes' status: {(selected_tasks['status_category'] == 'Done with notes').sum()}\n\n"
+        )
         f.write("## Files\n\n")
         f.write("- `selection_report.csv` - Detailed selection report with metrics for all tasks\n")
         f.write("- `task_list.txt` - List of all selected tasks\n")
         f.write("- Individual task directories (v2_*) - Task data from pv_v2\n\n")
         f.write("## Generation\n\n")
         f.write("Created by `scripts/create_pv_v2_1.py`\n")
-        f.write("Selection report available in: `scripts/pv_v2_1_selection_report.csv` and `selection_report.csv`\n")
+        f.write(
+            "Selection report available in: `scripts/pv_v2_1_selection_report.csv` and `selection_report.csv`\n"
+        )
 
     print(f"Created README: {readme_file}")
 
-print("\n" + "="*60)
+print("\n" + "=" * 60)
 print("pv_v2_1 dataset creation complete!")
-print("="*60)
+print("=" * 60)

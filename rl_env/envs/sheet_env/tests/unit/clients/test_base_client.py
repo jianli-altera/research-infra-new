@@ -54,9 +54,7 @@ class TestBaseHTTPClient:
     @respx.mock
     async def test_delete_success(self, base_client):
         """Should make DELETE request successfully."""
-        respx.delete("https://test-api.example.com/endpoint").mock(
-            return_value=Response(204)
-        )
+        respx.delete("https://test-api.example.com/endpoint").mock(return_value=Response(204))
 
         response = await base_client._delete("endpoint")
 
@@ -78,9 +76,7 @@ class TestBaseHTTPClient:
     @respx.mock
     async def test_request_strips_leading_slash(self, base_client):
         """Should handle endpoints with leading slash."""
-        route = respx.get("https://test-api.example.com/endpoint").mock(
-            return_value=Response(200)
-        )
+        route = respx.get("https://test-api.example.com/endpoint").mock(return_value=Response(200))
 
         await base_client._get("/endpoint")
 
@@ -162,9 +158,7 @@ class TestBaseHTTPClient:
     @respx.mock
     async def test_bearer_token_included(self, base_client):
         """Should include bearer token in requests."""
-        route = respx.get("https://test-api.example.com/endpoint").mock(
-            return_value=Response(200)
-        )
+        route = respx.get("https://test-api.example.com/endpoint").mock(return_value=Response(200))
 
         await base_client._get("endpoint")
 
@@ -188,8 +182,5 @@ class TestBaseHTTPClient:
 
     def test_strips_trailing_slash_from_base_url(self):
         """Should strip trailing slash from base URL."""
-        client = BaseHTTPClient(
-            base_url="https://test.com/",
-            bearer_token="token"
-        )
+        client = BaseHTTPClient(base_url="https://test.com/", bearer_token="token")
         assert client.base_url == "https://test.com"

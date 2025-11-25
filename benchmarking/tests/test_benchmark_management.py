@@ -184,6 +184,7 @@ def start_benchmark_with_tasks(base_url, task_list, repeat_count=1):
         "programmatic_only": True,
     }
     from conftest import get_auth_headers
+
     headers = get_auth_headers()
     # Increased timeout from 120s to 300s to account for batch spawning and DB operations
     resp = requests.post(
@@ -205,6 +206,7 @@ def start_benchmark_with_tags(base_url, tag_list, repeat_count=1):
         "target_url": "https://staging.tryshortcut.ai",
     }
     from conftest import get_auth_headers
+
     headers = get_auth_headers()
     # Increased timeout from 120s to 300s to account for batch spawning and DB operations
     resp = requests.post(
@@ -237,16 +239,18 @@ def poll_benchmark_status(base_url, run_id, expected_total):
     # Check runs-light endpoint with retry logic (handles race condition with DB write)
     # Limit to 1 hour to avoid overwhelming the API with too much data
     print(f"Checking runs-light endpoint for run_id: {run_id}")
-    resp = requests.get(f"{base_url}/runs-light", params={"hours": 1}, headers=auth_headers)
+    resp = requests.get(
+        f"{base_url}/runs-light", params={"hours": 1}, headers=auth_headers
+    )
     resp.raise_for_status()
     runs_light_data = resp.json()
     print(f"Found {len(runs_light_data)} runs in runs-light")
     run_ids = [r.get("run_id") or r.get("benchmark_id") for r in runs_light_data]
     print(f"Run IDs: {run_ids}")
     print(f"Looking for: {run_id}")
-    assert (
-        run_id in run_ids
-    ), f"Run {run_id} not found in runs-light. Found {len(runs_light_data)} runs with IDs: {run_ids}"
+    assert run_id in run_ids, (
+        f"Run {run_id} not found in runs-light. Found {len(runs_light_data)} runs with IDs: {run_ids}"
+    )
 
     # Get run details
     details_resp = requests.get(f"{base_url}/runs/{run_id}", headers=auth_headers)
@@ -297,18 +301,24 @@ def poll_benchmark_status(base_url, run_id, expected_total):
         verifying = status.get("verifying_tasks", 0)
         effective_completed = completed + verifying
         assert total == expected_total, f"Expected {expected_total} tasks, got {total}"
-        print(f"Status: completed: {completed}, verifying: {verifying}, effective: {effective_completed} out of {total}")
+        print(
+            f"Status: completed: {completed}, verifying: {verifying}, effective: {effective_completed} out of {total}"
+        )
 
         # Validate dual write during polling (every 3rd poll, ~30 seconds)
         if poll_count % 3 == 0:
             print(f"\nValidating dual write during polling (poll #{poll_count})...")
 
             # Re-fetch current data
-            runs_light_resp = requests.get(f"{base_url}/runs-light", headers=auth_headers)
+            runs_light_resp = requests.get(
+                f"{base_url}/runs-light", headers=auth_headers
+            )
             runs_light_resp.raise_for_status()
             runs_light_data = runs_light_resp.json()
 
-            details_resp = requests.get(f"{base_url}/runs/{run_id}", headers=auth_headers)
+            details_resp = requests.get(
+                f"{base_url}/runs/{run_id}", headers=auth_headers
+            )
             details_resp.raise_for_status()
             run_details = details_resp.json()
 
@@ -339,9 +349,9 @@ def poll_benchmark_status(base_url, run_id, expected_total):
         poll_count += 1
 
     # Assert completion (including verifying tasks as they're effectively complete)
-    assert (
-        effective_completed == total == expected_total
-    ), f"Expected {expected_total} completed, got {effective_completed}/{total} (completed: {completed}, verifying: {verifying})"
+    assert effective_completed == total == expected_total, (
+        f"Expected {expected_total} completed, got {effective_completed}/{total} (completed: {completed}, verifying: {verifying})"
+    )
 
     # === PHASE 3: COMPLETED - Final validation after benchmark completes ===
     print(f"\n{'=' * 80}")
@@ -353,28 +363,30 @@ def poll_benchmark_status(base_url, run_id, expected_total):
     details_resp = requests.get(f"{base_url}/runs/{run_id}", headers=auth_headers)
     details_resp.raise_for_status()
     details = details_resp.json()
-    assert (
-        details.get("run_id") == run_id
-    ), f"Run ID mismatch: {details.get('run_id')} != {run_id} {details}"
-    assert (
-        details.get("total_tasks") == expected_total
-    ), f"Details total_tasks mismatch: {details.get('total_tasks')} != {expected_total} {details}"
+    assert details.get("run_id") == run_id, (
+        f"Run ID mismatch: {details.get('run_id')} != {run_id} {details}"
+    )
+    assert details.get("total_tasks") == expected_total, (
+        f"Details total_tasks mismatch: {details.get('total_tasks')} != {expected_total} {details}"
+    )
     # For programmatic_only benchmarks, check that all tasks completed or are verifying
     # Note: Verifying tasks are effectively complete - verification is post-processing
-    completed_count = details.get("completed_tasks", 0) + details.get("verifying_tasks", 0)
-    assert (
-        completed_count == expected_total
-    ), f"Not all tasks completed: {completed_count}/{expected_total} (completed: {details.get('completed_tasks', 0)}, verifying: {details.get('verifying_tasks', 0)}) {details}"
+    completed_count = details.get("completed_tasks", 0) + details.get(
+        "verifying_tasks", 0
+    )
+    assert completed_count == expected_total, (
+        f"Not all tasks completed: {completed_count}/{expected_total} (completed: {details.get('completed_tasks', 0)}, verifying: {details.get('verifying_tasks', 0)}) {details}"
+    )
     # Verify programmatic scores exist for all tasks
     programmatic_score_count = len(
         details.get("metadata", {}).get("programmatic_scores", [])
     )
-    assert (
-        programmatic_score_count == expected_total
-    ), f"Not all programmatic scores present: {programmatic_score_count}/{expected_total} {details}"
-    assert (
-        len(details.get("tasks", [])) == expected_total
-    ), f"Task details count mismatch: {len(details.get('tasks', []))} != {expected_total} {details}"
+    assert programmatic_score_count == expected_total, (
+        f"Not all programmatic scores present: {programmatic_score_count}/{expected_total} {details}"
+    )
+    assert len(details.get("tasks", [])) == expected_total, (
+        f"Task details count mismatch: {len(details.get('tasks', []))} != {expected_total} {details}"
+    )
 
     # Final dual-write validation
     print("\nPerforming final dual-write validation...")
@@ -422,9 +434,9 @@ def poll_benchmark_status(base_url, run_id, expected_total):
                 print(f"     Warnings: {v['warnings']}")
 
     # Assert that the final validation passed
-    assert validation_results[-1][
-        "passed"
-    ], f"Final dual-write validation failed: {validation_results[-1]['errors']}"
+    assert validation_results[-1]["passed"], (
+        f"Final dual-write validation failed: {validation_results[-1]['errors']}"
+    )
 
     # poll until all completed_stage1 complete programmatic or timeout
     # print(f"Checking programmatic completion for run_id: {run_id}")
@@ -468,7 +480,9 @@ def poll_benchmark_status(base_url, run_id, expected_total):
     return run_id, total, completed, avg_scores, validation_results
 
 
-def test_dual_write_validation_with_shared_fixture(base_url, completed_type1_benchmark, auth_headers):
+def test_dual_write_validation_with_shared_fixture(
+    base_url, completed_type1_benchmark, auth_headers
+):
     """Test dual-write validation using shared type_1 benchmark fixture.
 
     This test validates that benchmark data is consistent between:
@@ -502,13 +516,15 @@ def test_dual_write_validation_with_shared_fixture(base_url, completed_type1_ben
     print(f"Found {len(runs_light_data)} runs in runs-light")
 
     run_ids = [r.get("run_id") or r.get("benchmark_id") for r in runs_light_data]
-    assert (
-        run_id in run_ids
-    ), f"Run {run_id} not found in runs-light. Found {len(runs_light_data)} runs"
+    assert run_id in run_ids, (
+        f"Run {run_id} not found in runs-light. Found {len(runs_light_data)} runs"
+    )
 
     # Get run details
     print(f"\nChecking /runs/{run_id} endpoint")
-    details_resp = requests.get(f"{base_url}/runs/{run_id}", headers=auth_headers, timeout=60)
+    details_resp = requests.get(
+        f"{base_url}/runs/{run_id}", headers=auth_headers, timeout=60
+    )
     details_resp.raise_for_status()
     details = details_resp.json()
 

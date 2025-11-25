@@ -63,7 +63,7 @@ class TestStatusManagerUnit:
             execution_id="exec-123",
             status=ExecutionStatus.COMPLETED,
             status_reason=None,
-            benchmark_run_id="run-abc"
+            benchmark_run_id="run-abc",
         )
 
         # Verify
@@ -74,7 +74,9 @@ class TestStatusManagerUnit:
     def test_update_execution_status_with_reason(self):
         """Test status update includes status_reason."""
         mock_db = Mock()
-        mock_db.execute.return_value = [{"id": "exec-123", "benchmark_run_id": "run-abc"}]
+        mock_db.execute.return_value = [
+            {"id": "exec-123", "benchmark_run_id": "run-abc"}
+        ]
         mock_db.transaction.return_value.__enter__ = Mock()
         mock_db.transaction.return_value.__exit__ = Mock(return_value=None)
 
@@ -84,7 +86,7 @@ class TestStatusManagerUnit:
             execution_id="exec-123",
             status=ExecutionStatus.AGENT_FAILED,
             status_reason="Timeout after 300 seconds",
-            benchmark_run_id="run-abc"
+            benchmark_run_id="run-abc",
         )
 
         assert result is True
@@ -105,7 +107,7 @@ class TestStatusManagerUnit:
         result = status_mgr.update_execution_status(
             execution_id="nonexistent",
             status=ExecutionStatus.COMPLETED,
-            benchmark_run_id="run-abc"
+            benchmark_run_id="run-abc",
         )
 
         # Should fail gracefully
@@ -129,7 +131,7 @@ class TestStatusManagerUnit:
         result = status_mgr.bulk_update_execution_status(
             benchmark_run_id="run-abc",
             execution_statuses=execution_statuses,
-            overall_status=BenchmarkRunStatus.COMPLETED
+            overall_status=BenchmarkRunStatus.COMPLETED,
         )
 
         assert result is True
@@ -143,8 +145,7 @@ class TestStatusManagerUnit:
         status_mgr = StatusManager(mock_db)
 
         result = status_mgr.update_benchmark_run_status(
-            benchmark_run_id="run-abc",
-            overall_status=BenchmarkRunStatus.CANCELLED
+            benchmark_run_id="run-abc", overall_status=BenchmarkRunStatus.CANCELLED
         )
 
         assert result is True
@@ -274,9 +275,14 @@ class TestStatusManagerIntegration:
         assert benchmark_run_after is not None
         assert benchmark_run_after.status_by_execution_id is not None
         assert exec_id in benchmark_run_after.status_by_execution_id
-        assert benchmark_run_after.status_by_execution_id[exec_id] == ExecutionStatus.COMPLETED
+        assert (
+            benchmark_run_after.status_by_execution_id[exec_id]
+            == ExecutionStatus.COMPLETED
+        )
 
-    def test_status_reason_persists_in_executions_table(self, ocean, unique_id, cleanup_test_data):
+    def test_status_reason_persists_in_executions_table(
+        self, ocean, unique_id, cleanup_test_data
+    ):
         """Test that status_reason is stored in executions table."""
         run_id = f"test_run_{unique_id}"
         benchmark_run = BenchmarkRun(
@@ -358,7 +364,10 @@ class TestStatusManagerIntegration:
         benchmark_run_after = ocean.benchmark_runs.get_by_id(run_id)
         assert benchmark_run_after.status == BenchmarkRunStatus.CANCELLED
         for exec_id in exec_ids:
-            assert benchmark_run_after.status_by_execution_id[exec_id] == ExecutionStatus.CANCELLED
+            assert (
+                benchmark_run_after.status_by_execution_id[exec_id]
+                == ExecutionStatus.CANCELLED
+            )
 
     def test_auto_calculated_overall_status(self, ocean, unique_id, cleanup_test_data):
         """Test overall status is auto-calculated correctly."""
@@ -408,7 +417,9 @@ class TestStatusManagerIntegration:
         benchmark_run_final = ocean.benchmark_runs.get_by_id(run_id)
         assert benchmark_run_final.status == BenchmarkRunStatus.COMPLETED
 
-    def test_update_benchmark_run_status_without_executions(self, ocean, unique_id, cleanup_test_data):
+    def test_update_benchmark_run_status_without_executions(
+        self, ocean, unique_id, cleanup_test_data
+    ):
         """Test updating benchmark run status when no executions exist."""
         run_id = f"test_run_{unique_id}"
         benchmark_run = BenchmarkRun(

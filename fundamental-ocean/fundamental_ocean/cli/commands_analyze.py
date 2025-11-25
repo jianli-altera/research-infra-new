@@ -11,6 +11,7 @@ from fundamental_ocean.cli.types import ProfileOption, ConfigOption
 app = typer.Typer(help="Run Kraken analysis workflow", no_args_is_help=True)
 console = Console()
 
+
 @app.command(name="benchmark-task")
 def benchmark_task(
     benchmark_run_id: Annotated[str, typer.Argument(help="Benchmark run ID")],
@@ -38,7 +39,9 @@ def benchmark_task(
             console.print(
                 "The analysis workflow needs a valid benchmark run ID to access research files."
             )
-            console.print("Usage: ocean analyze benchmark-task <benchmark_id> <task_id>")
+            console.print(
+                "Usage: ocean analyze benchmark-task <benchmark_id> <task_id>"
+            )
             raise typer.Exit(1)
 
         if model_name:
@@ -56,9 +59,7 @@ def benchmark_task(
         console.print("\n[bold blue]Starting task analysis...[/bold blue]")
 
         # Execute the analysis using the deployed function
-        result = agent.task_process(
-            benchmark_run_id=benchmark_run_id, task_id=task_id
-        )
+        result = agent.task_process(benchmark_run_id=benchmark_run_id, task_id=task_id)
 
         # Display results
         console.print("\n[bold green]Task analysis completed![/bold green]")
@@ -113,9 +114,7 @@ def summary(
         console.print("\n[bold blue]Starting summary analysis...[/bold blue]")
 
         # Execute the analysis using the deployed function
-        result = agent.summary_process(
-            benchmark_run_id=benchmark_run_id
-        )
+        result = agent.summary_process(benchmark_run_id=benchmark_run_id)
         # Display results
         console.print("\n[bold green]Summary analysis completed![/bold green]")
         console.print(Panel(result, title="Benchmark Summary", border_style="green"))

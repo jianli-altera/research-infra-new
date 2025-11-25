@@ -32,5 +32,6 @@ def main():
     start_benchmark_data = start_benchmark_response.json()
     print(f"✅ Started benchmark: {start_benchmark_data['job_id']}")
 
+
 if __name__ == "__main__":
     main()

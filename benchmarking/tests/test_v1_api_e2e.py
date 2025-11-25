@@ -16,7 +16,9 @@ import requests
 from fundamental_ocean import Ocean
 
 
-def test_v1_benchmark_runs_list_endpoint(base_url, completed_type1_benchmark, auth_headers):
+def test_v1_benchmark_runs_list_endpoint(
+    base_url, completed_type1_benchmark, auth_headers
+):
     """
     Test GET /v1/benchmark-runs endpoint returns paginated list of runs.
 
@@ -63,15 +65,17 @@ def test_v1_benchmark_runs_list_endpoint(base_url, completed_type1_benchmark, au
 
         # Verify our completed run is in the list
         run_ids = [r["benchmark_run_id"] for r in data["runs"]]
-        assert (
-            completed_type1_benchmark in run_ids
-        ), f"Our benchmark run {completed_type1_benchmark} not found in list"
+        assert completed_type1_benchmark in run_ids, (
+            f"Our benchmark run {completed_type1_benchmark} not found in list"
+        )
         print(f"   ✅ Our run {completed_type1_benchmark} found in list")
 
     print("   ✅ List endpoint structure verified")
 
 
-def test_v1_api_consistency_with_legacy_and_ocean(base_url, completed_type1_benchmark, auth_headers):
+def test_v1_api_consistency_with_legacy_and_ocean(
+    base_url, completed_type1_benchmark, auth_headers
+):
     """
     Test that v1 API returns consistent data with legacy API and Ocean SDK.
 
@@ -96,9 +100,9 @@ def test_v1_api_consistency_with_legacy_and_ocean(base_url, completed_type1_benc
         timeout=90,
     )
 
-    assert (
-        legacy_response.status_code == 200
-    ), f"Legacy API failed: {legacy_response.text}"
+    assert legacy_response.status_code == 200, (
+        f"Legacy API failed: {legacy_response.text}"
+    )
 
     legacy_data = legacy_response.json()
     print(f"   ✅ Legacy API returned run ID: {legacy_data.get('run_id')}")
@@ -143,9 +147,9 @@ def test_v1_api_consistency_with_legacy_and_ocean(base_url, completed_type1_benc
     print(f"   Ocean status: {ocean_status}")
 
     assert v1_status is not None, "v1 API status is None"
-    assert (
-        v1_status == ocean_status
-    ), f"Status mismatch: v1={v1_status}, ocean={ocean_status}"
+    assert v1_status == ocean_status, (
+        f"Status mismatch: v1={v1_status}, ocean={ocean_status}"
+    )
     print("   ✅ Status matches between v1 and Ocean")
 
     # Verify task counts (execution summary)
@@ -174,9 +178,9 @@ def test_v1_api_consistency_with_legacy_and_ocean(base_url, completed_type1_benc
     ocean_commit = ocean_run.agent_commit_id
 
     if v1_commit and ocean_commit:
-        assert (
-            v1_commit == ocean_commit
-        ), f"Agent commit IDs don't match: v1={v1_commit}, ocean={ocean_commit}"
+        assert v1_commit == ocean_commit, (
+            f"Agent commit IDs don't match: v1={v1_commit}, ocean={ocean_commit}"
+        )
         print(f"   ✅ Agent commit IDs match: {v1_commit}")
 
     # NEW: Verify score fields are present and consistent
@@ -186,8 +190,12 @@ def test_v1_api_consistency_with_legacy_and_ocean(base_url, completed_type1_benc
     ocean_avg = ocean_run.avg_programmatic_score
 
     # Score fields should be present (may be null)
-    assert "avg_programmatic_score" in v1_data, "Missing avg_programmatic_score in v1 API"
-    assert hasattr(ocean_run, "avg_programmatic_score"), "Missing avg_programmatic_score in Ocean SDK"
+    assert "avg_programmatic_score" in v1_data, (
+        "Missing avg_programmatic_score in v1 API"
+    )
+    assert hasattr(ocean_run, "avg_programmatic_score"), (
+        "Missing avg_programmatic_score in Ocean SDK"
+    )
 
     # For type_1 benchmark, we expect a score of 10.0 (perfect match)
     assert v1_avg is not None, (
@@ -208,7 +216,9 @@ def test_v1_api_consistency_with_legacy_and_ocean(base_url, completed_type1_benc
     # Verify score_stats_by_type is present and has data
     v1_score_stats = v1_data.get("score_stats_by_type")
     assert v1_score_stats is not None, "Missing score_stats_by_type in v1 API"
-    assert len(v1_score_stats) > 0, "score_stats_by_type should have at least one verification type"
+    assert len(v1_score_stats) > 0, (
+        "score_stats_by_type should have at least one verification type"
+    )
 
     ocean_score_stats = ocean_run.score_stats_by_type or {}
 
@@ -256,12 +266,12 @@ def test_v1_csv_export(base_url, completed_type1_benchmark, auth_headers):
 
     # Verify Content-Disposition header
     content_disposition = csv_response.headers.get("Content-Disposition", "")
-    assert (
-        "attachment" in content_disposition
-    ), f"Expected attachment disposition, got: {content_disposition}"
-    assert (
-        f"benchmark_run_{run_id}.csv" in content_disposition
-    ), f"Expected filename in disposition, got: {content_disposition}"
+    assert "attachment" in content_disposition, (
+        f"Expected attachment disposition, got: {content_disposition}"
+    )
+    assert f"benchmark_run_{run_id}.csv" in content_disposition, (
+        f"Expected filename in disposition, got: {content_disposition}"
+    )
 
     # Verify CSV content
     csv_content = csv_response.text
@@ -389,16 +399,16 @@ def test_v1_created_by_filtering(base_url, completed_type1_benchmark, auth_heade
 
         # Verify our run is in the filtered results
         run_ids = [r["benchmark_run_id"] for r in filtered_runs]
-        assert (
-            completed_type1_benchmark in run_ids
-        ), f"Our run {completed_type1_benchmark} not found in creator filter"
+        assert completed_type1_benchmark in run_ids, (
+            f"Our run {completed_type1_benchmark} not found in creator filter"
+        )
 
         # Verify all returned runs have the requested creator
         for run in filtered_runs:
             if run.get("created_by"):
-                assert (
-                    run["created_by"] == our_creator
-                ), f"Expected creator '{our_creator}', got '{run['created_by']}'"
+                assert run["created_by"] == our_creator, (
+                    f"Expected creator '{our_creator}', got '{run['created_by']}'"
+                )
 
         print(f"   ✅ All filtered runs have creator '{our_creator}'")
         print("   ✅ Creator filtering verified")
@@ -406,7 +416,9 @@ def test_v1_created_by_filtering(base_url, completed_type1_benchmark, auth_heade
         print("   ⚠️  Run has no creator metadata, skipping filter test")
 
 
-def test_v1_agent_server_url_filtering(base_url, completed_type1_benchmark, auth_headers):
+def test_v1_agent_server_url_filtering(
+    base_url, completed_type1_benchmark, auth_headers
+):
     """
     Test filtering by agent server URL.
 
@@ -415,7 +427,9 @@ def test_v1_agent_server_url_filtering(base_url, completed_type1_benchmark, auth
     - Filtering works correctly
     - Returns runs with the specified agent server URL
     """
-    print("\n🧪 Testing agent server URL filtering (GET /v1/benchmark-runs?agent_server_url=...)")
+    print(
+        "\n🧪 Testing agent server URL filtering (GET /v1/benchmark-runs?agent_server_url=...)"
+    )
 
     # Get agent server URL of our completed run
     response = requests.get(
@@ -444,9 +458,9 @@ def test_v1_agent_server_url_filtering(base_url, completed_type1_benchmark, auth
 
         # Verify our run is in the filtered results
         run_ids = [r["benchmark_run_id"] for r in filtered_runs]
-        assert (
-            completed_type1_benchmark in run_ids
-        ), f"Our run {completed_type1_benchmark} not found in URL filter"
+        assert completed_type1_benchmark in run_ids, (
+            f"Our run {completed_type1_benchmark} not found in URL filter"
+        )
 
         print(f"   ✅ Our run found in filtered results")
         print("   ✅ Agent server URL filtering verified")
@@ -454,7 +468,9 @@ def test_v1_agent_server_url_filtering(base_url, completed_type1_benchmark, auth
         print("   ⚠️  Run has no agent_server_url, skipping filter test")
 
 
-def test_v1_list_includes_score_fields(base_url, completed_type1_benchmark, auth_headers):
+def test_v1_list_includes_score_fields(
+    base_url, completed_type1_benchmark, auth_headers
+):
     """
     Test that list endpoint includes new score fields.
 
@@ -496,14 +512,20 @@ def test_v1_list_includes_score_fields(base_url, completed_type1_benchmark, auth
         f"Expected avg_programmatic_score to be 10.0 for type_1 benchmark, but got None. "
         f"This likely means the v1 API list endpoint is not passing through score fields."
     )
-    assert avg_score == 10.0, f"Expected avg_programmatic_score of 10.0 for type_1 benchmark, but got {avg_score}"
+    assert avg_score == 10.0, (
+        f"Expected avg_programmatic_score of 10.0 for type_1 benchmark, but got {avg_score}"
+    )
     print(f"   ✅ avg_programmatic_score = 10.0 (expected for type_1)")
 
     # Verify score_stats_by_type structure
     stats = our_run.get("score_stats_by_type")
-    assert stats is not None, "score_stats_by_type should not be None for type_1 benchmark"
+    assert stats is not None, (
+        "score_stats_by_type should not be None for type_1 benchmark"
+    )
     assert isinstance(stats, dict), "score_stats_by_type should be a dict"
-    assert len(stats) > 0, "score_stats_by_type should have at least one verification type"
+    assert len(stats) > 0, (
+        "score_stats_by_type should have at least one verification type"
+    )
     print(f"   ✅ score_stats_by_type has {len(stats)} verification types")
 
     # Check first type has correct structure
@@ -518,7 +540,9 @@ def test_v1_list_includes_score_fields(base_url, completed_type1_benchmark, auth
     print("   ✅ List API score fields verified")
 
 
-def test_v1_detail_includes_score_fields(base_url, completed_type1_benchmark, auth_headers):
+def test_v1_detail_includes_score_fields(
+    base_url, completed_type1_benchmark, auth_headers
+):
     """
     Test that detail endpoint includes new score fields including per-task breakdown.
 
@@ -549,14 +573,20 @@ def test_v1_detail_includes_score_fields(base_url, completed_type1_benchmark, au
         f"Expected avg_programmatic_score to be 10.0 for type_1 benchmark, but got None. "
         f"This likely means the v1 API detail endpoint is not passing through score fields."
     )
-    assert avg_score == 10.0, f"Expected avg_programmatic_score of 10.0 for type_1 benchmark, but got {avg_score}"
+    assert avg_score == 10.0, (
+        f"Expected avg_programmatic_score of 10.0 for type_1 benchmark, but got {avg_score}"
+    )
     print(f"   ✅ avg_programmatic_score = 10.0 (expected for type_1)")
 
     # Verify score_stats_by_type structure
     stats = data.get("score_stats_by_type")
-    assert stats is not None, "score_stats_by_type should not be None for type_1 benchmark"
+    assert stats is not None, (
+        "score_stats_by_type should not be None for type_1 benchmark"
+    )
     assert isinstance(stats, dict), "score_stats_by_type should be a dict"
-    assert len(stats) > 0, "score_stats_by_type should have at least one verification type"
+    assert len(stats) > 0, (
+        "score_stats_by_type should have at least one verification type"
+    )
     print(f"   ✅ score_stats_by_type has {len(stats)} verification types")
 
     # Check structure
@@ -565,12 +595,16 @@ def test_v1_detail_includes_score_fields(base_url, completed_type1_benchmark, au
     required_fields = ["avg", "min", "max", "count"]
     for field in required_fields:
         assert field in first_stats, f"Missing '{field}' in score stats"
-    assert first_stats["avg"] == 10.0, f"Expected per-type avg of 10.0, got {first_stats['avg']}"
+    assert first_stats["avg"] == 10.0, (
+        f"Expected per-type avg of 10.0, got {first_stats['avg']}"
+    )
     print(f"   ✅ Score stats structure valid: {first_type} = {first_stats}")
 
     # Verify task_score_details structure
     task_details = data.get("task_score_details")
-    assert task_details is not None, "task_score_details should not be None for type_1 benchmark"
+    assert task_details is not None, (
+        "task_score_details should not be None for type_1 benchmark"
+    )
     assert isinstance(task_details, dict), "task_score_details should be a dict"
     assert len(task_details) > 0, "task_score_details should have at least one task"
     print(f"   ✅ task_score_details has {len(task_details)} tasks")
@@ -580,15 +614,21 @@ def test_v1_detail_includes_score_fields(base_url, completed_type1_benchmark, au
     first_task = task_details[first_task_id]
 
     assert "task_id" in first_task, "Missing task_id in task_score_details"
-    assert "avg_programmatic_score" in first_task, "Missing avg_programmatic_score in task"
+    assert "avg_programmatic_score" in first_task, (
+        "Missing avg_programmatic_score in task"
+    )
     assert "score_stats_by_type" in first_task, "Missing score_stats_by_type in task"
 
     # Verify task_id matches key
-    assert first_task["task_id"] == first_task_id, "task_id mismatch in task_score_details"
+    assert first_task["task_id"] == first_task_id, (
+        "task_id mismatch in task_score_details"
+    )
 
     # Verify task score is also 10.0
     task_avg = first_task.get("avg_programmatic_score")
-    assert task_avg == 10.0, f"Expected task avg_programmatic_score of 10.0, got {task_avg}"
+    assert task_avg == 10.0, (
+        f"Expected task avg_programmatic_score of 10.0, got {task_avg}"
+    )
 
     print(f"   ✅ Task structure valid: {first_task_id}")
     print(f"      - avg: {first_task.get('avg_programmatic_score')}")
@@ -613,9 +653,9 @@ def test_v1_404_handling(base_url, auth_headers):
         timeout=90,
     )
 
-    assert (
-        response.status_code == 404
-    ), f"Expected 404 for non-existent run, got {response.status_code}"
+    assert response.status_code == 404, (
+        f"Expected 404 for non-existent run, got {response.status_code}"
+    )
 
     error_data = response.json()
     assert "error" in error_data, "Error response should contain 'error' field"

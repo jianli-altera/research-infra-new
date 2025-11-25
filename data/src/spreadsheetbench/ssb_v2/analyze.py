@@ -106,6 +106,7 @@ summary.append(
     f"Tasks unchanged:          {len(same):3d} ({len(same) / len(comparison) * 100:5.1f}%)"
 )
 
+
 def calc_grader_stats(group):
     return pd.Series(
         {
@@ -169,7 +170,9 @@ def analyze_grader_performance(v1_data, v2_data, grader_col, level_name):
         for grader in sorted(v2_only_graders):
             if pd.notna(grader):
                 row = grader_stats_v2.loc[grader]
-                section.append(f"{grader:15s}: v2 {row['avg_success']:.1%} ({int(row['count'])} tasks)")
+                section.append(
+                    f"{grader:15s}: v2 {row['avg_success']:.1%} ({int(row['count'])} tasks)"
+                )
 
     return grader_comparison, "\n".join(section)
 
@@ -276,6 +279,7 @@ ax.grid(True, alpha=0.3, axis="y")
 plt.tight_layout()
 plt.savefig(output_dir / "improvement_categories.png", dpi=150)
 print(f"Saved plot: {output_dir}/improvement_categories.png")
+
 
 def plot_grader_performance(grader_comparison, v1_data, v2_data, level_name, filename):
     """Create grader performance plot."""

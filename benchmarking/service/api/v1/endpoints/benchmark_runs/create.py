@@ -49,7 +49,9 @@ async def create_benchmark_run(
 
     try:
         utc_now = datetime.now(timezone.utc)
-        benchmark_run_id = f"benchmark_{utc_now.strftime('%Y%m%d')}_{uuid.uuid4().hex[:8]}"
+        benchmark_run_id = (
+            f"benchmark_{utc_now.strftime('%Y%m%d')}_{uuid.uuid4().hex[:8]}"
+        )
 
         task_runs = {}
         if isinstance(request, StartBenchmarkRunByTaskIdsRequest):
@@ -86,7 +88,9 @@ async def create_benchmark_run(
             # Wrap non-JSONResponse in a 201 response
             return JSONResponse(
                 status_code=201,
-                content=response if isinstance(response, dict) else {"benchmark_run_id": benchmark_run_id}
+                content=response
+                if isinstance(response, dict)
+                else {"benchmark_run_id": benchmark_run_id},
             )
 
         return response
@@ -95,5 +99,5 @@ async def create_benchmark_run(
         logger.error(f"Error creating benchmark run: {e}", exc_info=True)
         return JSONResponse(
             status_code=500,
-            content={"error": f"Failed to create benchmark run: {str(e)}"}
+            content={"error": f"Failed to create benchmark run: {str(e)}"},
         )

@@ -60,13 +60,17 @@ class TestFileUpload:
     async def test_upload_with_automation_api(self):
         """Test file upload using automation API"""
         page = AsyncMock(spec=Page)
-        page.evaluate = AsyncMock(return_value={
-            "success": True,
-            "fileId": "file123",
-            "conversationId": "conv456"
-        })
+        page.evaluate = AsyncMock(
+            return_value={
+                "success": True,
+                "fileId": "file123",
+                "conversationId": "conv456",
+            }
+        )
 
-        result = await upload_file_with_automation_api(page, "https://example.com/file.xlsx")
+        result = await upload_file_with_automation_api(
+            page, "https://example.com/file.xlsx"
+        )
 
         assert result["success"] is True
         assert result["fileId"] == "file123"
@@ -77,10 +81,9 @@ class TestFileUpload:
     async def test_upload_with_automation_api_failure(self):
         """Test file upload failure using automation API"""
         page = AsyncMock(spec=Page)
-        page.evaluate = AsyncMock(return_value={
-            "success": False,
-            "error": "File too large"
-        })
+        page.evaluate = AsyncMock(
+            return_value={"success": False, "error": "File too large"}
+        )
 
         with pytest.raises(Exception, match="Failed to upload file: File too large"):
             await upload_file_with_automation_api(page, "https://example.com/file.xlsx")
@@ -108,25 +111,28 @@ class TestFileDownload:
     async def test_download_with_automation_api(self):
         """Test file download using automation API"""
         page = AsyncMock(spec=Page)
-        page.evaluate = AsyncMock(return_value={
-            "success": True,
-            "fileName": "output.xlsx",
-            "fileData": [72, 101, 108, 108, 111]  # "Hello" as bytes
-        })
+        page.evaluate = AsyncMock(
+            return_value={
+                "success": True,
+                "fileName": "output.xlsx",
+                "fileData": [72, 101, 108, 108, 111],  # "Hello" as bytes
+            }
+        )
 
-        file_bytes, file_name = await _download_file_from_automation_api(page, "session123")
+        file_bytes, file_name = await _download_file_from_automation_api(
+            page, "session123"
+        )
 
-        assert file_bytes == b'Hello'
+        assert file_bytes == b"Hello"
         assert file_name == "output.xlsx"
 
     @pytest.mark.asyncio
     async def test_download_with_automation_api_failure(self):
         """Test file download failure using automation API"""
         page = AsyncMock(spec=Page)
-        page.evaluate = AsyncMock(return_value={
-            "success": False,
-            "error": "No file to download"
-        })
+        page.evaluate = AsyncMock(
+            return_value={"success": False, "error": "No file to download"}
+        )
 
         with pytest.raises(Exception, match="No file to download"):
             await _download_file_from_automation_api(page, "session123")
@@ -144,7 +150,9 @@ class TestFileDownload:
         page.query_selector = AsyncMock(return_value=button_mock)
 
         sessions = {}
-        result = await validate_download_button(page, "session123", sessions, raise_on_error=False)
+        result = await validate_download_button(
+            page, "session123", sessions, raise_on_error=False
+        )
 
         assert result is True
 
@@ -161,7 +169,9 @@ class TestFileDownload:
         page.query_selector = AsyncMock(return_value=button_mock)
 
         sessions = {}
-        result = await validate_download_button(page, "session123", sessions, raise_on_error=False)
+        result = await validate_download_button(
+            page, "session123", sessions, raise_on_error=False
+        )
 
         assert result is False
 
@@ -172,7 +182,9 @@ class TestFileDownload:
         page.query_selector = AsyncMock(return_value=None)
 
         sessions = {}
-        result = await validate_download_button(page, "session123", sessions, raise_on_error=False)
+        result = await validate_download_button(
+            page, "session123", sessions, raise_on_error=False
+        )
 
         assert result is False
 
@@ -184,11 +196,13 @@ class TestConditionalDownload:
     async def test_download_with_automation_api_available(self, tmp_path):
         """Test download uses automation API when available"""
         page = AsyncMock(spec=Page)
-        page.evaluate = AsyncMock(return_value={
-            "success": True,
-            "fileName": "output.xlsx",
-            "fileData": [72, 101, 108, 108, 111]  # "Hello" as bytes
-        })
+        page.evaluate = AsyncMock(
+            return_value={
+                "success": True,
+                "fileName": "output.xlsx",
+                "fileData": [72, 101, 108, 108, 111],  # "Hello" as bytes
+            }
+        )
 
         sessions = {
             "session123": {
@@ -209,7 +223,7 @@ class TestConditionalDownload:
         # Verify file was saved
         with open(xlsx_path, "rb") as f:
             content = f.read()
-            assert content == b'Hello'
+            assert content == b"Hello"
 
     @pytest.mark.asyncio
     async def test_download_with_legacy_method(self, tmp_path):
@@ -225,7 +239,7 @@ class TestConditionalDownload:
         # Mock download
         download_mock = AsyncMock()
         download_path_mock = tmp_path / "temp_download.xlsx"
-        download_path_mock.write_bytes(b'LegacyContent')
+        download_path_mock.write_bytes(b"LegacyContent")
         download_mock.path = AsyncMock(return_value=str(download_path_mock))
         page.click = AsyncMock()
 
@@ -257,7 +271,7 @@ class TestConditionalDownload:
         # Verify file was saved with legacy content
         with open(xlsx_path, "rb") as f:
             content = f.read()
-            assert content == b'LegacyContent'
+            assert content == b"LegacyContent"
 
 
 class TestSessionCapabilityStorage:

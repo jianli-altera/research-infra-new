@@ -14,6 +14,7 @@ from psycopg2.extras import Json, RealDictCursor
 
 logger = logging.getLogger(__name__)
 
+
 class TaskDefinition(BaseModel):
     """Structure for individual task context"""
 
@@ -42,6 +43,7 @@ class TaskDefinition(BaseModel):
         False  # If True, run only programmatic verification (skip agentic)
     )
 
+
 class ScoreDataPoint(TaskDefinition):
     """Benchmark score data point that extends TaskDefinition"""
 
@@ -54,8 +56,6 @@ class ScoreDataPoint(TaskDefinition):
     execution_time_ms: Optional[int] = None
     target_url: Optional[str] = None
     golden_reason: Optional[str] = None
-
-
 
 
 class BenchmarkDatabase:
@@ -976,19 +976,23 @@ class BenchmarkDatabase:
             params.extend(tags)
 
         # Build WHERE clause safely - use string concatenation instead of f-string
-        where_sql = ("WHERE " + ' AND '.join(where_clauses)) if where_clauses else ""
+        where_sql = ("WHERE " + " AND ".join(where_clauses)) if where_clauses else ""
 
         # Use string concatenation instead of f-string for SQL construction
-        query_sql = """
+        query_sql = (
+            """
         SELECT
             score, target_url, model, run_id, verification_run_number,
             trial_number, original_task_id, timestamp, tags, execution_time_ms,
             golden_reason, created_at
         FROM benchmark_verification_scores
-        """ + where_sql + """
+        """
+            + where_sql
+            + """
         ORDER BY timestamp DESC
         LIMIT %s
         """
+        )
         params.append(limit)
 
         try:
@@ -1049,19 +1053,25 @@ class BenchmarkDatabase:
                 params.append(target_url)
 
             # Build WHERE clause safely - use string concatenation instead of f-string
-            where_sql = ("WHERE " + ' AND '.join(where_clauses)) if where_clauses else ""
+            where_sql = (
+                ("WHERE " + " AND ".join(where_clauses)) if where_clauses else ""
+            )
 
             # Use DISTINCT ON to get one row per task (the most recent)
             # Use string concatenation instead of f-string for SQL construction
-            query_sql = """
+            query_sql = (
+                """
             SELECT DISTINCT ON (original_task_id)
                 original_task_id,
                 score,
                 timestamp
             FROM benchmark_programmatic_scores
-            """ + where_sql + """
+            """
+                + where_sql
+                + """
             ORDER BY original_task_id, timestamp DESC
             """
+            )
 
             logger.info(
                 f"Fetching baselines: task_id={task_id}, tags={tags}, target_url={target_url}"

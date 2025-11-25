@@ -6,7 +6,9 @@ Rename programmatically_verifiable_tasks folders to lowercase and suffix init fi
 import os
 from pathlib import Path
 
-BASE_DIR = Path("/Users/pwang/Desktop/WORK/shortcut-data/data/sources/programmatically_verifiable_tasks")
+BASE_DIR = Path(
+    "/Users/pwang/Desktop/WORK/shortcut-data/data/sources/programmatically_verifiable_tasks"
+)
 
 
 def main():

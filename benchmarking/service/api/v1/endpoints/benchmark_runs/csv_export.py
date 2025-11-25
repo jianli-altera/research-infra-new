@@ -66,7 +66,9 @@ def generate_benchmark_run_csv(run, benchmark_run_id: str, execution_summary: di
                         task_id,
                         "",  # task_repeat_count not applicable for execution rows
                         execution_id,
-                        status if isinstance(status, str) else (status.value if status else ""),
+                        status
+                        if isinstance(status, str)
+                        else (status.value if status else ""),
                         run.created_at or "",
                         run.updated_at or "",
                         run.agent_commit_id or "",
@@ -119,7 +121,7 @@ def generate_task_execution_csv(
     benchmark_run_id: str,
     task_id: str,
     executions: List[Dict[str, Any]],
-    include_trace: bool = False
+    include_trace: bool = False,
 ):
     """Generate CSV response for task execution details.
 

@@ -59,7 +59,9 @@ class DistributedRateLimiter:
             max_backoff: Maximum backoff duration in seconds (default: 300s = 5 min)
         """
         self.name = name
-        self.max_requests = max(1, int(max_requests * buffer_factor))  # Ensure at least 1
+        self.max_requests = max(
+            1, int(max_requests * buffer_factor)
+        )  # Ensure at least 1
         self.time_window = time_window
         self.dict_ref = dict_ref
         self.backoff_key = f"{name}_backoff"  # Key for storing backoff state
@@ -95,7 +97,9 @@ class DistributedRateLimiter:
                     return False
 
             # Sleep and retry
-            time.sleep(min(wait_time, 0.1))  # Check frequently for distributed coordination
+            time.sleep(
+                min(wait_time, 0.1)
+            )  # Check frequently for distributed coordination
 
     def try_acquire(self) -> bool:
         """
@@ -159,7 +163,7 @@ class DistributedRateLimiter:
             return max(0, wait_time)
 
         # Edge case: max_requests is 0
-        return float('inf')
+        return float("inf")
 
     def report_rate_limit_error(self, retry_after: Optional[float] = None):
         """
@@ -177,7 +181,9 @@ class DistributedRateLimiter:
             # Use server-provided retry-after, but cap it
             backoff_duration = min(retry_after, self.max_backoff)
             backoff_until = now + backoff_duration
-            print(f"⚠️  429 Rate Limit: Backing off for {backoff_duration}s (server-provided)")
+            print(
+                f"⚠️  429 Rate Limit: Backing off for {backoff_duration}s (server-provided)"
+            )
         else:
             # Use exponential backoff, starting at 10 seconds
             current_backoff = self.dict_ref.get(self.backoff_key, 0)
@@ -192,7 +198,9 @@ class DistributedRateLimiter:
                 new_backoff = 10.0
 
             backoff_until = now + new_backoff
-            print(f"⚠️  429 Rate Limit: Backing off for {new_backoff:.1f}s (exponential, max {self.max_backoff}s)")
+            print(
+                f"⚠️  429 Rate Limit: Backing off for {new_backoff:.1f}s (exponential, max {self.max_backoff}s)"
+            )
 
         # Store in shared dict so all containers respect this
         self.dict_ref[self.backoff_key] = backoff_until
@@ -216,7 +224,9 @@ class DistributedRateLimiter:
             # Clear if unreasonably large (more than 2x max_backoff in the future)
             elif (current_backoff - now) > (self.max_backoff * 2):
                 remaining = current_backoff - now
-                print(f"⚠️  Clearing stale/corrupt backoff: {remaining:.0f}s remaining (max: {self.max_backoff}s)")
+                print(
+                    f"⚠️  Clearing stale/corrupt backoff: {remaining:.0f}s remaining (max: {self.max_backoff}s)"
+                )
                 del self.dict_ref[self.backoff_key]
 
     def get_stats(self) -> dict:
@@ -231,7 +241,9 @@ class DistributedRateLimiter:
             "active_requests": active_requests,
             "max_requests": self.max_requests,
             "time_window": self.time_window,
-            "utilization": active_requests / self.max_requests if self.max_requests > 0 else 0,
+            "utilization": active_requests / self.max_requests
+            if self.max_requests > 0
+            else 0,
             "distributed": True,
         }
 
@@ -264,9 +276,9 @@ def create_langsmith_rate_limiter(
         max_requests = 10
     else:
         # Ensure timezone awareness
-        if hasattr(start_time, 'tzinfo') and start_time.tzinfo is None:
+        if hasattr(start_time, "tzinfo") and start_time.tzinfo is None:
             start_time = start_time.replace(tzinfo=timezone.utc)
-        if hasattr(end_time, 'tzinfo') and end_time.tzinfo is None:
+        if hasattr(end_time, "tzinfo") and end_time.tzinfo is None:
             end_time = end_time.replace(tzinfo=timezone.utc)
 
         # Use total_seconds() to handle fractional days correctly

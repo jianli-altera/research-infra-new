@@ -84,8 +84,7 @@ class BenchmarkDatabase:
             service = DatabaseService()
             # Add timeout of 60 seconds for database operations
             result = await asyncio.wait_for(
-                service.execute_operation.remote.aio(operation, params),
-                timeout=60.0
+                service.execute_operation.remote.aio(operation, params), timeout=60.0
             )
             return result
         except asyncio.TimeoutError:
@@ -474,14 +473,14 @@ class BenchmarkDatabase:
         """
         result = await self._execute_operation(params=self._build_params(**locals()))
         if result["success"]:
-            logger.info(f"Added {len(function_ids)} cancelled function IDs for benchmark run {run_id}")
+            logger.info(
+                f"Added {len(function_ids)} cancelled function IDs for benchmark run {run_id}"
+            )
             return result["data"]
         logger.error(f"Failed to add cancelled function IDs: {result.get('error')}")
         return False
 
-    async def update_benchmark_metadata(
-        self, run_id: str, metadata: Dict
-    ) -> bool:
+    async def update_benchmark_metadata(self, run_id: str, metadata: Dict) -> bool:
         """
         Update the metadata field for a benchmark run.
 

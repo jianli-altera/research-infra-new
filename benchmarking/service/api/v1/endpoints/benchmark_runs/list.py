@@ -29,7 +29,9 @@ async def list_benchmark_runs(
     page_size: int = Query(20, ge=1, le=100, description="Items per page"),
     status: Optional[str] = Query(None, description="Filter by status"),
     created_by: Optional[str] = Query(None, description="Filter by creator username"),
-    agent_server_url: Optional[str] = Query(None, description="Filter by agent server URL"),
+    agent_server_url: Optional[str] = Query(
+        None, description="Filter by agent server URL"
+    ),
     authorization: Optional[str] = Header(None),
 ):
     """
@@ -60,6 +62,7 @@ async def list_benchmark_runs(
         if status:
             try:
                 from fundamental_ocean.models import BenchmarkRunStatus
+
                 status_enum = BenchmarkRunStatus(status)
             except ValueError:
                 return JSONResponse(
@@ -75,7 +78,7 @@ async def list_benchmark_runs(
                 created_by=created_by,
                 agent_server_url=agent_server_url,
                 limit=page_size + 1,  # Get one extra to check has_more
-                offset=offset
+                offset=offset,
             )
 
             # Check if there are more results
@@ -200,7 +203,9 @@ async def list_agent_server_urls(
         with Ocean() as ocean:
             # Use legacy queries to include old benchmark_runs table data
             legacy_queries = LegacyBenchmarkRunQueries(ocean)
-            agent_server_urls = legacy_queries.get_distinct_agent_server_urls_with_legacy()
+            agent_server_urls = (
+                legacy_queries.get_distinct_agent_server_urls_with_legacy()
+            )
             return AgentServerUrlsListResponse(agent_server_urls=agent_server_urls)
 
     except Exception as e:

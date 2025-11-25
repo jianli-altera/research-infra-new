@@ -10,7 +10,7 @@ from .endpoints import (
     get_http_monitor_configs,
     get_heartbeat_configs,
     get_alert_config,
-    get_status_page_config
+    get_status_page_config,
 )
 
 __all__ = [

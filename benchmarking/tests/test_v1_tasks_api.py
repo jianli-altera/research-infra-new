@@ -75,13 +75,20 @@ class TestV1TasksAPI:
             for task in filtered["tasks"]:
                 assert test_tag in task.get("tags", [])
 
-            print(f"   ✅ Single tag filter works: '{test_tag}' ({len(filtered['tasks'])} tasks)")
+            print(
+                f"   ✅ Single tag filter works: '{test_tag}' ({len(filtered['tasks'])} tasks)"
+            )
 
         # 4. Test multiple tags with OR operator (if available)
         if test_tags_multi:
             response = requests.get(
                 f"{base_url}/v1/tasks",
-                params={"tags": test_tags_multi, "tag_operator": "OR", "page": 1, "page_size": 20},
+                params={
+                    "tags": test_tags_multi,
+                    "tag_operator": "OR",
+                    "page": 1,
+                    "page_size": 20,
+                },
                 headers=auth_headers,
                 timeout=90,
             )
@@ -94,12 +101,19 @@ class TestV1TasksAPI:
                 task_tags = set(task.get("tags", []))
                 assert len(task_tags & set(test_tags_multi)) > 0
 
-            print(f"   ✅ OR filter works: {test_tags_multi} ({len(or_filtered['tasks'])} tasks)")
+            print(
+                f"   ✅ OR filter works: {test_tags_multi} ({len(or_filtered['tasks'])} tasks)"
+            )
 
             # 5. Test multiple tags with AND operator
             response = requests.get(
                 f"{base_url}/v1/tasks",
-                params={"tags": test_tags_multi, "tag_operator": "AND", "page": 1, "page_size": 20},
+                params={
+                    "tags": test_tags_multi,
+                    "tag_operator": "AND",
+                    "page": 1,
+                    "page_size": 20,
+                },
                 headers=auth_headers,
                 timeout=90,
             )
@@ -112,7 +126,9 @@ class TestV1TasksAPI:
                 task_tags = set(task.get("tags", []))
                 assert set(test_tags_multi).issubset(task_tags)
 
-            print(f"   ✅ AND filter works: {test_tags_multi} ({len(and_filtered['tasks'])} tasks)")
+            print(
+                f"   ✅ AND filter works: {test_tags_multi} ({len(and_filtered['tasks'])} tasks)"
+            )
 
         # 6. Test invalid operator validation
         response = requests.get(
@@ -158,15 +174,20 @@ class TestV1TasksAPI:
         response = requests.get(
             f"{base_url}/v1/tasks/{test_task_id}",
             headers=auth_headers,
-
-        timeout=90,
+            timeout=90,
         )
 
         assert response.status_code == 200
         task = response.json()
 
         # Verify structure
-        required_fields = ["task_id", "description", "tags", "initial_files", "reference_data_files"]
+        required_fields = [
+            "task_id",
+            "description",
+            "tags",
+            "initial_files",
+            "reference_data_files",
+        ]
         for field in required_fields:
             assert field in task
 
@@ -190,8 +211,7 @@ class TestV1TasksAPI:
         response = requests.get(
             f"{base_url}/v1/tasks/nonexistent_task_999",
             headers=auth_headers,
-
-        timeout=90,
+            timeout=90,
         )
 
         assert response.status_code == 404
@@ -212,8 +232,7 @@ class TestV1TasksAPI:
         response = requests.get(
             f"{base_url}/v1/tasks/tags",
             headers=auth_headers,
-
-        timeout=90,
+            timeout=90,
         )
 
         assert response.status_code == 200
@@ -249,7 +268,9 @@ class TestV1TasksAPI:
             for task in filtered_tasks:
                 assert test_tag in task.get("tags", [])
 
-            print(f"   ✅ Tag '{test_tag}' can be used for filtering ({len(filtered_tasks)} tasks)")
+            print(
+                f"   ✅ Tag '{test_tag}' can be used for filtering ({len(filtered_tasks)} tasks)"
+            )
 
     def test_pagination_edge_cases(self, base_url, auth_headers):
         """

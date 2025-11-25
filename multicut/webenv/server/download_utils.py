@@ -148,7 +148,9 @@ async def validate_download_button(
             )
             error_detail = f"Download button not available. Make sure a query has completed successfully first. Error: {str(e)}"
             if diagnostic_paths:
-                error_detail = f"{error_detail} (screenshot: {diagnostic_paths.get('screenshot')})"
+                error_detail = (
+                    f"{error_detail} (screenshot: {diagnostic_paths.get('screenshot')})"
+                )
             raise HTTPException(status_code=400, detail=error_detail)
         else:
             logging.warning(f"{error_msg} for {session_id}")
@@ -234,7 +236,9 @@ async def download_and_save_xlsx(
             )
         else:
             # Legacy way: validate button and click
-            logging.info(f"Using legacy button click for download (session {session_id})")
+            logging.info(
+                f"Using legacy button click for download (session {session_id})"
+            )
             if not await validate_download_button(
                 page, session_id, sessions, raise_on_error=validate_strict
             ):
@@ -271,7 +275,9 @@ async def download_and_save_xlsx(
             )
             error_detail = str(e)
             if diagnostic_paths:
-                error_detail = f"{error_detail} (screenshot: {diagnostic_paths.get('screenshot')})"
+                error_detail = (
+                    f"{error_detail} (screenshot: {diagnostic_paths.get('screenshot')})"
+                )
             raise HTTPException(status_code=500, detail=error_detail)
         else:
             logging.warning(error_msg)

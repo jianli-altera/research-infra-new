@@ -526,7 +526,9 @@ class LegacyBenchmarkRunQueries:
 
         try:
             result = self.ocean.db.execute(query)
-            return [row["agent_server_url"] for row in result if row["agent_server_url"]]
+            return [
+                row["agent_server_url"] for row in result if row["agent_server_url"]
+            ]
         except Exception as e:
             logger.error(f"Error getting distinct agent server URLs: {e}")
             return []

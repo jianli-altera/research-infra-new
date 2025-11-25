@@ -283,9 +283,7 @@ class TestAgentClient:
     @pytest.mark.asyncio
     async def test_execute_code_unexpected_error_handling(self, agent_client):
         """Should handle unexpected errors gracefully."""
-        agent_client.post_custom_event = AsyncMock(
-            side_effect=ValueError("Unexpected value error")
-        )
+        agent_client.post_custom_event = AsyncMock(side_effect=ValueError("Unexpected value error"))
 
         result = await agent_client.execute_code(
             code="test_code",

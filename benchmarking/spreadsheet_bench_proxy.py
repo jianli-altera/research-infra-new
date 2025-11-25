@@ -16,7 +16,10 @@ from fastapi import APIRouter, FastAPI, File, HTTPException, UploadFile
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 from fundamental_ocean.modal_utils.app_names import create_env_secret
-from benchmarking.deployment.modal_constants import BENCHMARK_SERVICE, EXTERNAL_BENCHMARK_API
+from benchmarking.deployment.modal_constants import (
+    BENCHMARK_SERVICE,
+    EXTERNAL_BENCHMARK_API,
+)
 from benchmarking.deployment.modal_utils import get_app_name, get_modal_url
 
 EXTERNAL_API_TAG = "external_benchmark_api"

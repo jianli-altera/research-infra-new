@@ -440,7 +440,12 @@ def main():
     )
 
     analyze_selection(
-        selected_tasks, metadata, category_targets, source_targets, valid_categories, source_weights_flat
+        selected_tasks,
+        metadata,
+        category_targets,
+        source_targets,
+        valid_categories,
+        source_weights_flat,
     )
 
     # Save selected tasks

@@ -47,9 +47,15 @@ def test_processing():
     #    - Would need coordination with the team to decide on the best approach
     #    - The workaround (skipping the test) is acceptable for now since other tests pass
     #
-    print("\n⚠️  Processing workflow test skipped - ocean.manifests.from_executions() uses slow query")
-    print("    Issue: ManifestInterface.from_executions() needs individual execution records,")
-    print("    but executions.query() has performance issues with GROUP BY on 20k+ rows.")
+    print(
+        "\n⚠️  Processing workflow test skipped - ocean.manifests.from_executions() uses slow query"
+    )
+    print(
+        "    Issue: ManifestInterface.from_executions() needs individual execution records,"
+    )
+    print(
+        "    but executions.query() has performance issues with GROUP BY on 20k+ rows."
+    )
     print("    See comments in test file for detailed explanation.")
     print("=" * 60)
     return  # Skip test for now

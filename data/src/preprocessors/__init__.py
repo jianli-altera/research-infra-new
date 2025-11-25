@@ -8,7 +8,15 @@ Each preprocessor transforms domain-specific input formats into the standard tas
 All preprocessors follow the interface: preprocess(input_dir: str, output_dir: str) -> dict
 """
 
-from data.src.preprocessors import acre, big_models, cpdbox, tts_bonus, tts_drills, tts_tasks, wsp_accounting
+from data.src.preprocessors import (
+    acre,
+    big_models,
+    cpdbox,
+    tts_bonus,
+    tts_drills,
+    tts_tasks,
+    wsp_accounting,
+)
 
 __all__ = [
     "acre",

@@ -18,10 +18,7 @@ from pathlib import Path
 import httpx
 
 # Configure logging
-logging.basicConfig(
-    level=logging.INFO,
-    format='%(asctime)s - %(levelname)s - %(message)s'
-)
+logging.basicConfig(level=logging.INFO, format="%(asctime)s - %(levelname)s - %(message)s")
 logger = logging.getLogger(__name__)
 
 
@@ -78,7 +75,7 @@ async def create_session(session_url: str, session_id: str, api_url: str) -> dic
                 "api_url": api_url,
                 "agent_url": f"{session_url}/agents",
                 "use_proxy": True,
-            }
+            },
         )
         response.raise_for_status()
         result = response.json()
@@ -123,7 +120,7 @@ async def upload_file(session_url: str, session_id: str, file_path: str) -> str:
         with open(file_path, "rb") as f:
             response = await client.post(
                 f"{session_url}/sessions/{session_id}/upload_file",
-                files={"file": (Path(file_path).name, f)}
+                files={"file": (Path(file_path).name, f)},
             )
             response.raise_for_status()
             result = response.json()
@@ -134,10 +131,7 @@ async def upload_file(session_url: str, session_id: str, file_path: str) -> str:
 
 
 async def execute_query(
-    session_url: str,
-    session_id: str,
-    user_query: str,
-    file_uploads: list = None
+    session_url: str, session_id: str, user_query: str, file_uploads: list = None
 ) -> dict:
     """Execute user query in the session."""
     logger.info(f"Executing query: {user_query[:60]}...")
@@ -149,7 +143,7 @@ async def execute_query(
                 "user_query": user_query,
                 "file_uploads": file_uploads or [],
                 "timeout_ms": 600000,
-            }
+            },
         )
         response.raise_for_status()
         result = response.json()
@@ -163,9 +157,7 @@ async def download_checkpoint(session_url: str, session_id: str, output_path: st
     logger.info(f"Downloading checkpoint...")
 
     async with httpx.AsyncClient(timeout=60.0) as client:
-        response = await client.post(
-            f"{session_url}/sessions/{session_id}/download_checkpoint"
-        )
+        response = await client.post(f"{session_url}/sessions/{session_id}/download_checkpoint")
         response.raise_for_status()
 
         with open(output_path, "wb") as f:
@@ -252,12 +244,7 @@ async def run_benchmark_task(
         print("\n" + "=" * 60)
         print(f"Step 8/9: Execute user query")
         print("=" * 60)
-        result = await execute_query(
-            session_url,
-            session_id,
-            task["user_query"],
-            file_urls
-        )
+        result = await execute_query(session_url, session_id, task["user_query"], file_urls)
 
         # Step 9: Download checkpoint
         print("\n" + "=" * 60)

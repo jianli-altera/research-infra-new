@@ -36,14 +36,30 @@ def create(
     ] = None,
     spreadsheet_type: Annotated[
         str,
-        typer.Option("--type", help="Spreadsheet environment type (spreadjs, headless-spreadjs, excel)")
+        typer.Option(
+            "--type",
+            help="Spreadsheet environment type (spreadjs, headless-spreadjs, excel)",
+        ),
     ] = "spreadjs",
     timeout: Annotated[
-        int, typer.Option("--timeout", help="Timeout for the VM in seconds (defaults based on type if not specified)")
+        int,
+        typer.Option(
+            "--timeout",
+            help="Timeout for the VM in seconds (defaults based on type if not specified)",
+        ),
     ] = None,
-    cpu: Annotated[int, typer.Option("--cpu", help="CPU for the VM (defaults based on type if not specified)")] = None,
+    cpu: Annotated[
+        int,
+        typer.Option(
+            "--cpu", help="CPU for the VM (defaults based on type if not specified)"
+        ),
+    ] = None,
     memory: Annotated[
-        int, typer.Option("--memory", help="Memory for the VM in MB (defaults based on type if not specified)")
+        int,
+        typer.Option(
+            "--memory",
+            help="Memory for the VM in MB (defaults based on type if not specified)",
+        ),
     ] = None,
 ):
     """
@@ -111,7 +127,9 @@ def create(
             typer.echo(f"Health:        {health}")
         typer.echo(f"Created At:    {result['created_at']}")
         typer.echo("=" * 60)
-        typer.echo(f"\nNext: Use 'start {session_id} {result['tunnel_url']}' to initialize a session")
+        typer.echo(
+            f"\nNext: Use 'start {session_id} {result['tunnel_url']}' to initialize a session"
+        )
 
         return result
 
@@ -241,7 +259,10 @@ def check(
 def list(
     filter_type: Annotated[
         str,
-        typer.Option("--type", help="Filter by spreadsheet type (spreadjs, headless-spreadjs, excel)")
+        typer.Option(
+            "--type",
+            help="Filter by spreadsheet type (spreadjs, headless-spreadjs, excel)",
+        ),
     ] = None,
 ):
     """
@@ -261,12 +282,14 @@ def list(
         sessions_to_show = result["sessions"]
         if filter_type:
             sessions_to_show = [
-                s for s in sessions_to_show
-                if s.get("spreadsheet_type") == filter_type
+                s for s in sessions_to_show if s.get("spreadsheet_type") == filter_type
             ]
 
         typer.echo("\n" + "=" * 60)
-        typer.echo(f"Total Sessions: {len(sessions_to_show)}" + (f" (filtered)" if filter_type else ""))
+        typer.echo(
+            f"Total Sessions: {len(sessions_to_show)}"
+            + (f" (filtered)" if filter_type else "")
+        )
         typer.echo("=" * 60)
 
         if len(sessions_to_show) == 0:

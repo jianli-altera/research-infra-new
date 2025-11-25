@@ -5,6 +5,7 @@ This example demonstrates how to:
 1. Download initial files for multiple tasks using BenchmarkClient
 2. Verify the initial files against task definitions concurrently
 """
+
 import asyncio
 from getpass import getuser
 
@@ -29,17 +30,17 @@ async def download_and_verify_task(benchmark, verification, task_id):
 
         # Download initial file if available
         if not task_def.initial_file:
-            return (task_id, VerificationResponse(
-                score=0.0,
-                verification_type="error",
-                success=False,
-                error="No initial file available"
-            ))
+            return (
+                task_id,
+                VerificationResponse(
+                    score=0.0,
+                    verification_type="error",
+                    success=False,
+                    error="No initial file available",
+                ),
+            )
 
-        init_path = benchmark.download_file(
-            task_def.initial_file,
-            f"{task_id}_initial.xlsx"
-        )
+        init_path = benchmark.download_file(task_def.initial_file, f"{task_id}_initial.xlsx")
         print(f"  {task_id}: Downloaded to {init_path}")
 
         # Verify the initial file
@@ -47,27 +48,21 @@ async def download_and_verify_task(benchmark, verification, task_id):
         return (task_id, result)
 
     except Exception as e:
-        return (task_id, VerificationResponse(
-            score=0.0,
-            verification_type="error",
-            success=False,
-            error=str(e)
-        ))
+        return (
+            task_id,
+            VerificationResponse(score=0.0, verification_type="error", success=False, error=str(e)),
+        )
 
 
 async def main():
     benchmark = BenchmarkClient(base_url=BENCHMARK_BASE_URL, bearer_token=BEARER_TOKEN)
-    verification = VerificationClient(
-        base_url=VERIFICATION_BASE_URL,
-        bearer_token=BEARER_TOKEN
-    )
+    verification = VerificationClient(base_url=VERIFICATION_BASE_URL, bearer_token=BEARER_TOKEN)
 
     # Download and verify multiple tasks in parallel
     print(f"Downloading and verifying {len(TASK_IDS)} tasks in parallel...")
-    results = await asyncio.gather(*[
-        download_and_verify_task(benchmark, verification, task_id)
-        for task_id in TASK_IDS
-    ])
+    results = await asyncio.gather(
+        *[download_and_verify_task(benchmark, verification, task_id) for task_id in TASK_IDS]
+    )
 
     # Summarize
     total_score = sum(r.score for _, r in results)
@@ -80,7 +75,7 @@ async def main():
 
     print("\nDetailed Results:")
     for task_id, result in results:
-        status = '✓' if result.success else '✗'
+        status = "✓" if result.success else "✗"
         print(f"  {task_id}: {result.score:.2f} {status}")
         if result.error:
             print(f"    Error: {result.error}")

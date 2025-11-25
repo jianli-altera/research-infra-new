@@ -34,6 +34,7 @@ def _parse_retry_after(error: Exception) -> Optional[float]:
 
     # Look for patterns like "Retry-After: 10" or "retry after 10 seconds"
     import re
+
     patterns = [
         r"retry[- ]after[:\s]+(\d+)",
         r"retry in (\d+) second",
@@ -147,7 +148,11 @@ def fetch_runs_in_batches(
                 except Exception as e:
                     # Check if this is a rate limit error
                     error_str = str(e).lower()
-                    is_rate_limit = "429" in error_str or "rate limit" in error_str or "too many requests" in error_str
+                    is_rate_limit = (
+                        "429" in error_str
+                        or "rate limit" in error_str
+                        or "too many requests" in error_str
+                    )
 
                     if is_rate_limit and attempt < max_retries - 1:
                         # Parse Retry-After header if available
@@ -155,7 +160,9 @@ def fetch_runs_in_batches(
                         rate_limiter.report_rate_limit_error(retry_after)
 
                         # Wait for backoff period then retry this batch
-                        print(f" ⚠️  Rate limited (attempt {attempt + 1}/{max_retries}), waiting for backoff...")
+                        print(
+                            f" ⚠️  Rate limited (attempt {attempt + 1}/{max_retries}), waiting for backoff..."
+                        )
 
                         # Acquire rate limiter slot for retry
                         # This blocks until both:
@@ -169,7 +176,9 @@ def fetch_runs_in_batches(
                     else:
                         # Either not a rate limit error, or we've exhausted retries
                         if is_rate_limit:
-                            print(f" → Rate limit retry exhausted after {max_retries} attempts")
+                            print(
+                                f" → Rate limit retry exhausted after {max_retries} attempts"
+                            )
                         raise  # Re-raise to be caught by outer handler
 
             if not runs:
@@ -247,7 +256,11 @@ def _fetch_all_runs(
         except Exception as e:
             # Check if this is a rate limit error
             error_str = str(e).lower()
-            is_rate_limit = "429" in error_str or "rate limit" in error_str or "too many requests" in error_str
+            is_rate_limit = (
+                "429" in error_str
+                or "rate limit" in error_str
+                or "too many requests" in error_str
+            )
 
             if is_rate_limit and attempt < max_retries - 1:
                 # Parse Retry-After header if available
@@ -255,7 +268,9 @@ def _fetch_all_runs(
                 rate_limiter.report_rate_limit_error(retry_after)
 
                 # Wait for backoff period then retry
-                print(f"  ⚠️  Rate limited (attempt {attempt + 1}/{max_retries}), waiting for backoff...")
+                print(
+                    f"  ⚠️  Rate limited (attempt {attempt + 1}/{max_retries}), waiting for backoff..."
+                )
 
                 # Acquire rate limiter slot for retry
                 # This blocks until both:
@@ -269,7 +284,9 @@ def _fetch_all_runs(
             else:
                 # Either not a rate limit error, or we've exhausted retries
                 if is_rate_limit:
-                    print(f"  → Rate limit retry exhausted after {max_retries} attempts")
+                    print(
+                        f"  → Rate limit retry exhausted after {max_retries} attempts"
+                    )
                 raise  # Re-raise to allow caller to handle
 
     if not runs:

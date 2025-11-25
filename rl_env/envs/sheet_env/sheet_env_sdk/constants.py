@@ -20,7 +20,9 @@ DEFAULT_AGENT_URL = "https://fairies-training2--agent-proxy-agent-proxy-api.moda
 DEFAULT_BENCHMARK_URL = "https://shortcut-longdev--prod-benchmark-service-benchmark-api.modal.run"
 """Default benchmark service base URL for accessing task definitions and files."""
 
-DEFAULT_VERIFICATION_URL = "https://shortcut-longdev--prod-verification-api-verification-api.modal.run"
+DEFAULT_VERIFICATION_URL = (
+    "https://shortcut-longdev--prod-verification-api-verification-api.modal.run"
+)
 """Default verification service base URL for programmatic verification."""
 
 DEFAULT_API_URL = "https://pr-sc-2442.shortcut.ai"

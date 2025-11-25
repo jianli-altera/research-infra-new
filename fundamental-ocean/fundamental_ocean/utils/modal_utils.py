@@ -33,5 +33,14 @@ export_volume = Volume.from_name("export-data", create_if_missing=True)
 # NOTE: All ocean apps now use shortcut/longdev environment
 
 # Secrets - environment_name omitted so Modal uses deployment environment
-LANGSMITH_SECRET = modal.Secret.from_name("langsmith-secret", required_keys=["LANGCHAIN_API_KEY", "LANGSMITH_API_KEY"])
-GCS_SECRET = modal.Secret.from_name("googlecloud-secret", required_keys=["GOOGLE_ACCESS_KEY_ID", "GOOGLE_ACCESS_KEY_SECRET", "POSTGRES_PASSWORD"])
+LANGSMITH_SECRET = modal.Secret.from_name(
+    "langsmith-secret", required_keys=["LANGCHAIN_API_KEY", "LANGSMITH_API_KEY"]
+)
+GCS_SECRET = modal.Secret.from_name(
+    "googlecloud-secret",
+    required_keys=[
+        "GOOGLE_ACCESS_KEY_ID",
+        "GOOGLE_ACCESS_KEY_SECRET",
+        "POSTGRES_PASSWORD",
+    ],
+)

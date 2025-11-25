@@ -41,6 +41,7 @@ def page_retry(func: Callable) -> Callable:
 
     Max 3 attempts with exponential backoff (4-15 seconds between attempts).
     """
+
     def should_retry(retry_state):
         """Custom retry predicate that excludes FileDownloadError."""
         if retry_state.outcome.failed:
@@ -258,7 +259,7 @@ async def upload_file_with_automation_api(page: Page, file_url: str) -> dict:
             return await window.shortcutAutomation.loadFile(url);
         }
         """,
-        file_url
+        file_url,
     )
 
     if not result.get("success"):
@@ -266,7 +267,9 @@ async def upload_file_with_automation_api(page: Page, file_url: str) -> dict:
         logging.error(f"File upload failed via automation API: {error_msg}")
         raise Exception(f"Failed to upload file: {error_msg}")
 
-    logging.info(f"File uploaded successfully via automation API. File ID: {result.get('fileId')}, Conversation ID: {result.get('conversationId')}")
+    logging.info(
+        f"File uploaded successfully via automation API. File ID: {result.get('fileId')}, Conversation ID: {result.get('conversationId')}"
+    )
     return result
 
 

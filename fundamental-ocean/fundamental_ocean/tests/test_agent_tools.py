@@ -96,6 +96,7 @@ class TestParseOceanObjects:
 
     def test_parse_custom_object(self):
         """Test that custom objects without model_dump fall back to str()."""
+
         class CustomObject:
             def __init__(self, value):
                 self.value = value
@@ -162,7 +163,7 @@ class TestTruncateQueryResult:
         from fundamental_ocean.analyze.agent_tools import truncate_query_result
 
         output = "This is a short output"
-        result = truncate_query_result(output, complexity='metadata')
+        result = truncate_query_result(output, complexity="metadata")
         assert result == output
 
     def test_truncate_metadata_complexity(self):
@@ -171,7 +172,7 @@ class TestTruncateQueryResult:
 
         # Create output longer than 2000 chars
         output = "\n".join([f"Line {i}: " + "x" * 100 for i in range(100)])
-        result = truncate_query_result(output, complexity='metadata')
+        result = truncate_query_result(output, complexity="metadata")
 
         assert len(result) < len(output)
         assert "[Truncated" in result
@@ -181,7 +182,7 @@ class TestTruncateQueryResult:
         from fundamental_ocean.analyze.agent_tools import truncate_query_result
 
         output = "\n".join([f"Line {i}: " + "x" * 100 for i in range(100)])
-        result = truncate_query_result(output, complexity='sample')
+        result = truncate_query_result(output, complexity="sample")
 
         assert len(result) < len(output)
         assert "[Truncated" in result
@@ -191,7 +192,7 @@ class TestTruncateQueryResult:
         from fundamental_ocean.analyze.agent_tools import truncate_query_result
 
         output = "\n".join([f"Line {i}: " + "x" * 100 for i in range(150)])
-        result = truncate_query_result(output, complexity='analysis')
+        result = truncate_query_result(output, complexity="analysis")
 
         assert len(result) < len(output)
         assert "[Truncated" in result
@@ -202,7 +203,7 @@ class TestTruncateQueryResult:
         from fundamental_ocean.analyze.agent_tools import truncate_query_result
 
         output = "\n".join([f"Line {i}: " + "x" * 100 for i in range(100)])
-        result = truncate_query_result(output, complexity='unknown')
+        result = truncate_query_result(output, complexity="unknown")
 
         assert len(result) < len(output)
         assert "[Truncated" in result
@@ -245,7 +246,9 @@ class TestQueryExcel:
         import os
 
         # Create a temporary file to avoid file not found error in parsing
-        result = query_excel("What are the headers /data/kraken-data/traces/test123/test.xlsx")
+        result = query_excel(
+            "What are the headers /data/kraken-data/traces/test123/test.xlsx"
+        )
 
         # Should extract query and file path correctly, though file won't exist
         assert "Error" in result

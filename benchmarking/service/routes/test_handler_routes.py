@@ -151,12 +151,14 @@ async def create_test_case(
     for t in tags or []:
         if t.strip():
             # Handle comma-separated tags (for FastAPI UI compatibility)
-            if ',' in t:
+            if "," in t:
                 # Split by comma and process each tag
-                comma_separated_tags = [tag.strip() for tag in t.split(',')]
+                comma_separated_tags = [tag.strip() for tag in t.split(",")]
                 for tag in comma_separated_tags:
                     if tag.strip():
-                        tag_list.append(tag.strip().lower().replace(" ", "_").replace("-", "_"))
+                        tag_list.append(
+                            tag.strip().lower().replace(" ", "_").replace("-", "_")
+                        )
             else:
                 # Single tag
                 tag_list.append(t.strip().lower().replace(" ", "_").replace("-", "_"))
@@ -256,15 +258,19 @@ async def update_test_case(
         sanitized_tags = []
         for t in tags:
             if t.strip():
-                if ',' in t:
+                if "," in t:
                     # Split by comma and process each tag
-                    comma_separated_tags = [tag.strip() for tag in t.split(',')]
+                    comma_separated_tags = [tag.strip() for tag in t.split(",")]
                     for tag in comma_separated_tags:
                         if tag.strip():
-                            sanitized_tags.append(tag.strip().lower().replace(" ", "_").replace("-", "_"))
+                            sanitized_tags.append(
+                                tag.strip().lower().replace(" ", "_").replace("-", "_")
+                            )
                 else:
                     # Single tag
-                    sanitized_tags.append(t.strip().lower().replace(" ", "_").replace("-", "_"))
+                    sanitized_tags.append(
+                        t.strip().lower().replace(" ", "_").replace("-", "_")
+                    )
         updates["tags"] = sanitized_tags
         logging.info(f"Updated tags for test '{task_id}': {sanitized_tags}")
 
@@ -679,7 +685,9 @@ async def get_all_tags(authorization: Optional[str] = Header(None)):
 
 
 @test_handler_router.get("/tests/{task_id}")
-async def get_test_case_by_id(task_id: str, authorization: Optional[str] = Header(None)):
+async def get_test_case_by_id(
+    task_id: str, authorization: Optional[str] = Header(None)
+):
     """Get a test case from database"""
     # Require authentication
     try:

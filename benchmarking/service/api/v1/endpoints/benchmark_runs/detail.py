@@ -21,12 +21,15 @@ logger = logging.getLogger(__name__)
 router = APIRouter()
 
 # Constants
-MAX_EXECUTIONS_QUERY_LIMIT = 10000  # Maximum number of executions to fetch in a single query
+MAX_EXECUTIONS_QUERY_LIMIT = (
+    10000  # Maximum number of executions to fetch in a single query
+)
 
 
 # Pydantic models for type safety
 class ExecutionResponse(BaseModel):
     """Minimal execution response from Ocean query."""
+
     execution_id: Optional[str] = None
     id: Optional[str] = None  # Fallback field name
     task_id: Optional[str] = None
@@ -40,6 +43,7 @@ class ExecutionResponse(BaseModel):
 
 class TaskExecutionData(BaseModel):
     """Efficient data structure for task execution aggregation."""
+
     model_config = ConfigDict(arbitrary_types_allowed=True)
 
     statuses: List[str]
@@ -69,7 +73,7 @@ def compute_task_status(executions_statuses: list[str]) -> str:
     running_statuses = {
         ExecutionStatus.AGENT_RUNNING.value,
         ExecutionStatus.VERIFYING.value,
-        ExecutionStatus.ANALYSING.value
+        ExecutionStatus.ANALYSING.value,
     }
     if any(status in status_set for status in running_statuses):
         return "running"
@@ -102,9 +106,7 @@ def compute_task_status(executions_statuses: list[str]) -> str:
 
 
 def fetch_and_aggregate_executions(
-    ocean: Ocean,
-    benchmark_run_id: str,
-    run
+    ocean: Ocean, benchmark_run_id: str, run
 ) -> Dict[str, TaskExecutionData]:
     """
     Fetch all executions for a benchmark run and aggregate by task.
@@ -125,9 +127,11 @@ def fetch_and_aggregate_executions(
         all_executions = ocean.executions.query(
             benchmark_run_id=benchmark_run_id,
             include_fields=["execution_id", "task_id", "status"],
-            limit=MAX_EXECUTIONS_QUERY_LIMIT
+            limit=MAX_EXECUTIONS_QUERY_LIMIT,
         )
-        logger.info(f"Fetched {len(all_executions)} executions for run {benchmark_run_id}")
+        logger.info(
+            f"Fetched {len(all_executions)} executions for run {benchmark_run_id}"
+        )
 
         if all_executions:
             matched_count = 0
@@ -136,7 +140,8 @@ def fetch_and_aggregate_executions(
             for raw_execution in all_executions:
                 try:
                     execution = ExecutionResponse.model_validate(
-                        raw_execution if isinstance(raw_execution, dict)
+                        raw_execution
+                        if isinstance(raw_execution, dict)
                         else raw_execution.model_dump()
                     )
 
@@ -144,12 +149,16 @@ def fetch_and_aggregate_executions(
                     task_id = execution.task_id
                     # Use execution's current status (real-time) or fall back to cached status
                     status = execution.status or (
-                        run.status_by_execution_id.get(exec_id) if run.status_by_execution_id else None
+                        run.status_by_execution_id.get(exec_id)
+                        if run.status_by_execution_id
+                        else None
                     )
 
                     if exec_id and task_id and status:
                         task_execution_data[task_id].statuses.append(status)
-                        task_execution_data[task_id].summary[status] = task_execution_data[task_id].summary.get(status, 0) + 1
+                        task_execution_data[task_id].summary[status] = (
+                            task_execution_data[task_id].summary.get(status, 0) + 1
+                        )
                         task_execution_data[task_id].total_count += 1
                         matched_count += 1
                     elif exec_id and not task_id:
@@ -171,10 +180,14 @@ def fetch_and_aggregate_executions(
                     f"{unmatched_executions[:5]}{'...' if len(unmatched_executions) > 5 else ''}"
                 )
         else:
-            logger.warning(f"No executions or status data found for run {benchmark_run_id}")
+            logger.warning(
+                f"No executions or status data found for run {benchmark_run_id}"
+            )
 
     except (ConnectionError, TimeoutError) as e:
-        logger.error(f"Network error fetching executions for run {benchmark_run_id}: {e}")
+        logger.error(
+            f"Network error fetching executions for run {benchmark_run_id}: {e}"
+        )
         # Return empty mapping - will fall back to task_repeat_count
     except Exception as e:
         logger.error(f"Unexpected error fetching executions: {e}", exc_info=True)
@@ -184,8 +197,7 @@ def fetch_and_aggregate_executions(
 
 
 def compute_task_runs_with_status(
-    run,
-    task_execution_data: Dict[str, TaskExecutionData]
+    run, task_execution_data: Dict[str, TaskExecutionData]
 ) -> Dict[str, Dict]:
     """
     Compute task-level statuses and execution summaries for all tasks.
@@ -200,7 +212,9 @@ def compute_task_runs_with_status(
     task_runs_with_status = {}
 
     for task_id, task_run in run.task_runs.items():
-        task_run_dict = task_run if isinstance(task_run, dict) else task_run.model_dump()
+        task_run_dict = (
+            task_run if isinstance(task_run, dict) else task_run.model_dump()
+        )
 
         # Get expected execution count
         expected_executions = task_run_dict.get("task_repeat_count", 0)
@@ -219,8 +233,10 @@ def compute_task_runs_with_status(
             if missing_count > 0:
                 # Use helper to determine status of missing executions
                 existing_cancelled = execution_summary.get("cancelled", 0)
-                execution_status_enum, missing_summary = compute_missing_execution_status(
-                    run.status, missing_count, existing_cancelled
+                execution_status_enum, missing_summary = (
+                    compute_missing_execution_status(
+                        run.status, missing_count, existing_cancelled
+                    )
                 )
                 execution_summary.update(missing_summary)
                 execution_statuses.extend([execution_status_enum.value] * missing_count)
@@ -236,8 +252,8 @@ def compute_task_runs_with_status(
             if expected_executions > 0:
                 # Task was planned but executions not found
                 # Use helper to determine status of missing executions
-                execution_status_enum, missing_summary = compute_missing_execution_status(
-                    run.status, expected_executions, 0
+                execution_status_enum, missing_summary = (
+                    compute_missing_execution_status(run.status, expected_executions, 0)
                 )
                 task_run_dict["status"] = execution_status_enum.value
                 task_run_dict["execution_summary"] = missing_summary
@@ -254,7 +270,7 @@ def compute_task_runs_with_status(
 
 
 def aggregate_run_level_execution_summary(
-    task_runs_with_status: Dict[str, Dict]
+    task_runs_with_status: Dict[str, Dict],
 ) -> Dict[str, int]:
     """
     Aggregate execution summaries from all tasks to compute run-level summary.
@@ -269,7 +285,9 @@ def aggregate_run_level_execution_summary(
     for task_run in task_runs_with_status.values():
         task_summary = task_run.get("execution_summary", {})
         for status, count in task_summary.items():
-            aggregated_execution_summary[status] = aggregated_execution_summary.get(status, 0) + count
+            aggregated_execution_summary[status] = (
+                aggregated_execution_summary.get(status, 0) + count
+            )
     return aggregated_execution_summary
 
 
@@ -320,33 +338,41 @@ async def get_benchmark_run(
 
             # Handle CSV format
             if format and format.lower() == "csv":
-                return generate_benchmark_run_csv(run, benchmark_run_id, run.execution_summary or {})
+                return generate_benchmark_run_csv(
+                    run, benchmark_run_id, run.execution_summary or {}
+                )
 
             # Compute task-level statuses and execution summaries
             task_runs_with_status = {}
             if run.task_runs:
                 # Fetch and aggregate execution data by task
-                task_execution_data = fetch_and_aggregate_executions(ocean, benchmark_run_id, run)
+                task_execution_data = fetch_and_aggregate_executions(
+                    ocean, benchmark_run_id, run
+                )
 
                 # Compute task-level statuses from execution data
-                task_runs_with_status = compute_task_runs_with_status(run, task_execution_data)
+                task_runs_with_status = compute_task_runs_with_status(
+                    run, task_execution_data
+                )
 
             # Aggregate run-level execution summary from task-level summaries
-            aggregated_execution_summary = aggregate_run_level_execution_summary(task_runs_with_status)
+            aggregated_execution_summary = aggregate_run_level_execution_summary(
+                task_runs_with_status
+            )
 
             # Query summary analysis for this benchmark run
             # Summary analysis has benchmark_run_id set, but task_id and trace_ids are None
             summary_analysis = None
             try:
                 analysis_result = ocean.analyses.get(
-                    benchmark_run_id=benchmark_run_id,
-                    task_id=None,
-                    trace_ids=None
+                    benchmark_run_id=benchmark_run_id, task_id=None, trace_ids=None
                 )
                 if analysis_result:
                     summary_analysis = analysis_result.analysis
             except Exception as e:
-                logger.warning(f"Failed to fetch analysis for run {benchmark_run_id}: {e}")
+                logger.warning(
+                    f"Failed to fetch analysis for run {benchmark_run_id}: {e}"
+                )
 
             # Default JSON response
             detail = BenchmarkRunDetail(
@@ -359,11 +385,15 @@ async def get_benchmark_run(
                 api_url=run.api_url,
                 description=run.description,
                 created_by=extract_created_by(run.metadata or {}),
-                task_runs=task_runs_with_status if task_runs_with_status else (run.task_runs or {}),
+                task_runs=task_runs_with_status
+                if task_runs_with_status
+                else (run.task_runs or {}),
                 metadata=run.metadata or {},
                 status_by_execution_id=run.status_by_execution_id,
                 total_executions=run.total_executions or 0,
-                execution_summary=aggregated_execution_summary if aggregated_execution_summary else (run.execution_summary or {}),
+                execution_summary=aggregated_execution_summary
+                if aggregated_execution_summary
+                else (run.execution_summary or {}),
                 avg_programmatic_score=run.avg_programmatic_score,
                 score_stats_by_type=run.score_stats_by_type,
                 task_score_details=run.task_score_details,

@@ -175,9 +175,7 @@ def main():
     # Extract matrices
     print("\nExtracting category × difficulty matrices...")
     input_matrix = extract_category_difficulty_matrix(input_task_ids, metadata, valid_categories)
-    output_matrix = extract_category_difficulty_matrix(
-        output_task_ids, metadata, valid_categories
-    )
+    output_matrix = extract_category_difficulty_matrix(output_task_ids, metadata, valid_categories)
 
     # Generate plot
     print("\nGenerating comparison plot...")

@@ -12,6 +12,7 @@ Usage:
     python scripts/print_app_names.py benchmark-service
     python scripts/print_app_names.py ocean-kraken
 """
+
 import sys
 import os
 from pathlib import Path

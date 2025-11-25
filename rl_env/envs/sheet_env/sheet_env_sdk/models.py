@@ -79,6 +79,10 @@ class SessionCreateRequest(BaseModel):
     agent_url: str = Field(..., description="Agent service URL")
     use_proxy: bool = Field(default=constants.DEFAULT_USE_PROXY, description="Use proxy for agent")
     # Infrastructure parameters (optional, for advanced use)
-    timeout: int = Field(default=constants.DEFAULT_SANDBOX_TIMEOUT, description="Sandbox lifetime in seconds")
+    timeout: int = Field(
+        default=constants.DEFAULT_SANDBOX_TIMEOUT, description="Sandbox lifetime in seconds"
+    )
     cpu: int = Field(default=constants.DEFAULT_SANDBOX_CPU, description="CPU cores for sandbox")
-    memory: int = Field(default=constants.DEFAULT_SANDBOX_MEMORY, description="Memory in MB for sandbox")
+    memory: int = Field(
+        default=constants.DEFAULT_SANDBOX_MEMORY, description="Memory in MB for sandbox"
+    )

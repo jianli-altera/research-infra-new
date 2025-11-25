@@ -207,7 +207,12 @@ async def run_shortcut(
     """Run shortcut benchmark task. Implementation in main.py"""
 
     return await run_shortcut_impl(
-        task_definition, url, cookie_file, report_task_function, existing_run_id, benchmark_run_id
+        task_definition,
+        url,
+        cookie_file,
+        report_task_function,
+        existing_run_id,
+        benchmark_run_id,
     )
 
 
@@ -258,34 +263,43 @@ async def run_shortcut_batch(
     from benchmarking.service.main import run_shortcut_impl
 
     results = []
-    print(f"🔵 Batch worker starting: processing {len(task_definitions)} tasks sequentially")
+    print(
+        f"🔵 Batch worker starting: processing {len(task_definitions)} tasks sequentially"
+    )
 
     for i, task_def in enumerate(task_definitions):
-        print(f"🔵 Batch worker: processing task {i+1}/{len(task_definitions)} - {task_def.task_id}")
+        print(
+            f"🔵 Batch worker: processing task {i + 1}/{len(task_definitions)} - {task_def.task_id}"
+        )
         try:
             result = await run_shortcut_impl(
-                task_def, url, cookie_file, report_task_function, existing_run_id, benchmark_run_id
+                task_def,
+                url,
+                cookie_file,
+                report_task_function,
+                existing_run_id,
+                benchmark_run_id,
             )
-            results.append({
-                "task_id": task_def.task_id,
-                "status": "success",
-                "result": result
-            })
-            print(f"✅ Batch worker: completed task {i+1}/{len(task_definitions)} - {task_def.task_id}")
+            results.append(
+                {"task_id": task_def.task_id, "status": "success", "result": result}
+            )
+            print(
+                f"✅ Batch worker: completed task {i + 1}/{len(task_definitions)} - {task_def.task_id}"
+            )
         except Exception as e:
-            print(f"❌ Batch worker: failed task {i+1}/{len(task_definitions)} - {task_def.task_id}: {e}")
-            results.append({
-                "task_id": task_def.task_id,
-                "status": "failed",
-                "error": str(e)
-            })
+            print(
+                f"❌ Batch worker: failed task {i + 1}/{len(task_definitions)} - {task_def.task_id}: {e}"
+            )
+            results.append(
+                {"task_id": task_def.task_id, "status": "failed", "error": str(e)}
+            )
 
     print(f"🔵 Batch worker completed: {len(results)} tasks processed")
     return {
         "total_tasks": len(task_definitions),
         "completed": sum(1 for r in results if r["status"] == "success"),
         "failed": sum(1 for r in results if r["status"] == "failed"),
-        "results": results
+        "results": results,
     }
 
 

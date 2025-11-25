@@ -10,12 +10,17 @@ git clone https://github.com/lyfegame/research-infra.git
 cd research-infra
 uv venv && source .venv/bin/activate && uv sync
 
+# Setup pre-commit hooks (optional but recommended)
+uv run pre-commit install
+
 # Run benchmarks
 cd benchmarking && ./service/deploy_dev.sh
 
 # Train agents
 modal run --detach --env training sft/orchestrator_sft_training.py
 ```
+
+**Note:** Pre-commit hooks are optional for local development. CI will enforce formatting on all PRs regardless of whether you have hooks installed locally.
 
 ## Documentation
 
@@ -42,3 +47,24 @@ This repository contains four major components. For detailed information on each
 - Component status (Production / In Progress / Deprecated)
 - Known issues and migration guides
 - Approved cleanup plans
+
+## Code Formatting
+
+This repository uses [Ruff](https://docs.astral.sh/ruff/) for code formatting and linting. Formatting is enforced in CI on all PRs.
+
+### Local Setup (Optional)
+
+Pre-commit hooks automatically format your code before each commit:
+
+```bash
+uv run pre-commit install --allow-missing-config
+```
+
+Now `ruff format` will run automatically before each commit.
+
+### Manual Formatting
+
+Format all Python files:
+```bash
+uv run ruff format .
+```

@@ -80,8 +80,12 @@ class SdkRunner:
 
         logging.info(f"[SDK Runner] Starting benchmark task: {task_name}")
         logging.info(f"[SDK Runner] Input file: {input_file}")
-        logging.info(f"[SDK Runner] Supplementary files (paths): {supplementary_file_paths}")
-        logging.info(f"[SDK Runner] Supplementary files (URLs): {supplementary_file_urls}")
+        logging.info(
+            f"[SDK Runner] Supplementary files (paths): {supplementary_file_paths}"
+        )
+        logging.info(
+            f"[SDK Runner] Supplementary files (URLs): {supplementary_file_urls}"
+        )
         logging.info(f"[SDK Runner] Query: {user_query}")
         logging.info(f"[SDK Runner] Executor URL: {self.executor_url}")
         logging.info(f"[SDK Runner] Agent URL: {self.agent_url}")
@@ -142,7 +146,9 @@ class SdkRunner:
                 query_res = client.run_query(
                     query=user_query,
                     agent_url=self.agent_url,
-                    file_uploads=supplementary_file_urls if supplementary_file_urls else None,
+                    file_uploads=supplementary_file_urls
+                    if supplementary_file_urls
+                    else None,
                     timeout_sec=self.timeout_seconds,
                 )
                 if supplementary_file_urls:

@@ -20,6 +20,7 @@ config = context.config
 # Using shared env_utils to avoid duplication with config.py
 try:
     from fundamental_ocean.env_utils import get_schema
+
     target_schema = get_schema()
 except ImportError:
     # Fallback if env_utils not available (e.g., during initial setup)
@@ -28,8 +29,10 @@ except ImportError:
 
 # Validate schema name to prevent SQL injection
 # PostgreSQL identifiers must start with letter/underscore, contain only alphanumeric/underscore
-if not re.match(r'^[a-zA-Z_][a-zA-Z0-9_]*$', target_schema):
-    raise ValueError(f"Invalid schema name: {target_schema}. Must be a valid PostgreSQL identifier.")
+if not re.match(r"^[a-zA-Z_][a-zA-Z0-9_]*$", target_schema):
+    raise ValueError(
+        f"Invalid schema name: {target_schema}. Must be a valid PostgreSQL identifier."
+    )
 
 # Get database URL from environment or config
 database_url = os.getenv("DATABASE_URL")
@@ -37,6 +40,7 @@ if not database_url:
     # Fallback to config.py connection string
     try:
         from fundamental_ocean.config import get_database_url
+
         database_url = get_database_url()
     except ImportError:
         pass
@@ -110,6 +114,7 @@ def run_migrations_online() -> None:
         # or SET search_path because schema names must be identifiers, not values.
         # We validate target_schema above using regex to prevent SQL injection.
         from sqlalchemy import text
+
         connection.execute(text(f"CREATE SCHEMA IF NOT EXISTS {target_schema}"))
         connection.commit()
 

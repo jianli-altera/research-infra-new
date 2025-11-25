@@ -7,7 +7,11 @@ import subprocess
 import logging
 import httpx
 import time
-from agent.generation.utils.settings import get_env_file, load_settings, get_required_setting
+from agent.generation.utils.settings import (
+    get_env_file,
+    load_settings,
+    get_required_setting,
+)
 import agent.generation as generation
 
 # Load environment variables from .env file using centralized utility
@@ -15,8 +19,7 @@ load_settings()
 
 # Configure logging
 logging.basicConfig(
-    level=logging.INFO,
-    format='%(asctime)s - %(levelname)s - %(message)s'
+    level=logging.INFO, format="%(asctime)s - %(levelname)s - %(message)s"
 )
 logger = logging.getLogger(__name__)
 
@@ -70,14 +73,18 @@ def load_model_path(model_name: str) -> str:
         return model_name
 
     # Look for a file called "latest_checkpointed_iteration.txt"
-    latest_checkpoint_file = os.path.join(model_name, "latest_checkpointed_iteration.txt")
+    latest_checkpoint_file = os.path.join(
+        model_name, "latest_checkpointed_iteration.txt"
+    )
     if not os.path.exists(latest_checkpoint_file):
-        logger.error("No model checkpoints are found - latest_checkpointed_iteration.txt not found")
+        logger.error(
+            "No model checkpoints are found - latest_checkpointed_iteration.txt not found"
+        )
         return model_name  # Return original path, let vLLM handle the error
 
     # Read the latest checkpoint number
     try:
-        with open(latest_checkpoint_file, 'r') as f:
+        with open(latest_checkpoint_file, "r") as f:
             latest_checkpoint = f.read().strip()
     except Exception as e:
         logger.error(f"Error reading latest checkpoint file: {e}")
@@ -86,7 +93,9 @@ def load_model_path(model_name: str) -> str:
     logger.info(f"Using latest checkpoint: {latest_checkpoint}")
 
     # Look for a directory called "global_step_<number>_consolidated"
-    consolidated_dir = os.path.join(model_name, f"global_step_{latest_checkpoint}_consolidated")
+    consolidated_dir = os.path.join(
+        model_name, f"global_step_{latest_checkpoint}_consolidated"
+    )
     consolidated_config_path = os.path.join(consolidated_dir, "config.json")
 
     if os.path.exists(consolidated_config_path):
@@ -106,7 +115,9 @@ def load_model_path(model_name: str) -> str:
             if os.path.exists(consolidated_config_path):
                 return consolidated_dir
             else:
-                logger.error("Consolidation completed but consolidated directory not found")
+                logger.error(
+                    "Consolidation completed but consolidated directory not found"
+                )
                 return model_name
         else:
             logger.error("Consolidation failed")
@@ -125,15 +136,14 @@ def load_model_path(model_name: str) -> str:
     logger.error("No model checkpoints are found")
     return model_name
 
+
 # Build a vLLM engine and serve it
 @app.function(
     image=vllm_image,
     gpu=GPU_CONFIG,
     scaledown_window=15 * MINUTES,  # how long should we stay up with no requests?
     timeout=10 * MINUTES,  # how long should we wait for container start?
-    volumes={
-        "/checkpoints": modal.Volume.from_name("training-checkpoints")
-    },
+    volumes={"/checkpoints": modal.Volume.from_name("training-checkpoints")},
 )
 @modal.concurrent(  # how many requests can one replica handle? tune carefully!
     max_inputs=32
@@ -162,13 +172,19 @@ def serve():
 
     # Check for model weights (pytorch_model.bin or model.safetensors)
     weights_found = False
-    for weight_file in ["pytorch_model.bin", "model.safetensors", "pytorch_model-00001-of-00001.bin"]:
+    for weight_file in [
+        "pytorch_model.bin",
+        "model.safetensors",
+        "pytorch_model-00001-of-00001.bin",
+    ]:
         if os.path.exists(os.path.join(model_path, weight_file)):
             weights_found = True
             break
 
     if not weights_found:
-        logger.warning(f"No standard weight files found in {model_path}, but proceeding anyway")
+        logger.warning(
+            f"No standard weight files found in {model_path}, but proceeding anyway"
+        )
 
     logger.info(f"Model validation passed for path: {model_path}")
 
@@ -188,7 +204,8 @@ def serve():
         "--trust-remote-code",
         "--disable-log-requests",
         # Additional flags to ensure local loading
-        "--download-dir", "/tmp",  # Use local temp directory
+        "--download-dir",
+        "/tmp",  # Use local temp directory
     ]
 
     # enforce-eager disables both Torch compilation and CUDA graph capture
@@ -202,10 +219,10 @@ def serve():
 
     subprocess.Popen(" ".join(cmd), shell=True)
 
+
 # Testing the server
 @app.local_entrypoint()
 async def test(test_timeout=10 * MINUTES, content=None, twice=True):
-
     url = serve.get_web_url()
 
     system_prompt = {

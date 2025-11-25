@@ -22,9 +22,10 @@ from pydantic import BaseModel
 logger = logging.getLogger(__name__)
 
 from longcut_proxy.db import BenchmarkDatabase
-from longcut_proxy.utils import pop_or_none 
+from longcut_proxy.utils import pop_or_none
 
 db = BenchmarkDatabase()
+
 
 # Session status enum for better type safety
 class SessionStatus(str, Enum):
@@ -33,6 +34,7 @@ class SessionStatus(str, Enum):
     DISCONNECTED = "disconnected"
     ENDED = "ended"
 
+
 class RegisterSessionRequest(BaseModel):
     session_id: str
     task_id: str
@@ -40,10 +42,12 @@ class RegisterSessionRequest(BaseModel):
     agent_url: Optional[str] = None
     experiment: Optional[str] = None
 
+
 class SendMessageRequest(BaseModel):
     session_id: str
     message: dict
     timeout_seconds: Optional[int] = 300  # 5 minute default timeout
+
 
 class DeleteSessionsRequest(BaseModel):
     regex: str = "*"
@@ -81,9 +85,13 @@ proxy_router = APIRouter()
 session_dict = Dict.from_name("longcut-sessions", create_if_missing=True)
 session_to_vm_dict = Dict.from_name("longcut-session-to-vm", create_if_missing=True)
 vm_status_dict = Dict.from_name("longcut-vm-status", create_if_missing=True)
-session_initial_checkpoint_dict = Dict.from_name("longcut-session-initial-checkpoint", create_if_missing=True)
+session_initial_checkpoint_dict = Dict.from_name(
+    "longcut-session-initial-checkpoint", create_if_missing=True
+)
 checkpoint_dict = Dict.from_name("longcut-checkpoints", create_if_missing=True)
-session_heartbeat_dict = Dict.from_name("longcut-session-heartbeat", create_if_missing=True)
+session_heartbeat_dict = Dict.from_name(
+    "longcut-session-heartbeat", create_if_missing=True
+)
 confirmation_codes_dict = Dict.from_name(
     "longcut-confirmation-codes", create_if_missing=True
 )
@@ -95,9 +103,7 @@ response_queue = Queue.from_name("longcut-response-queue", create_if_missing=Tru
 result_queue = Queue.from_name("longcut-result-queue", create_if_missing=True)
 
 # Store tool_call_id to session_id mapping for routing responses
-tool_session_map = Dict.from_name(
-    "longcut-tool-session-map", create_if_missing=True
-)
+tool_session_map = Dict.from_name("longcut-tool-session-map", create_if_missing=True)
 
 # Per-tool_call_id coordination for handling concurrent requests
 # Architecture: Each session gets a background response_router_task that continuously
@@ -152,12 +158,14 @@ async def cleanup_session(session_id: str, reason: str = "unknown") -> None:
                     future.set_exception(
                         HTTPException(
                             status_code=410,
-                            detail=f"Session {session_id} was deleted: {reason}"
+                            detail=f"Session {session_id} was deleted: {reason}",
                         )
                     )
                     cancelled_count += 1
         if cancelled_count > 0:
-            logger.info(f"Cancelled {cancelled_count} pending futures for session {session_id}")
+            logger.info(
+                f"Cancelled {cancelled_count} pending futures for session {session_id}"
+            )
 
     await pop_or_none(session_initial_checkpoint_dict, session_id)
     await pop_or_none(session_heartbeat_dict, session_id)
@@ -166,9 +174,8 @@ async def cleanup_session(session_id: str, reason: str = "unknown") -> None:
     await pop_or_none(checkpoint_dict, session_id)
 
     logger.info(f"Removed session {session_id} from session_dict")
-    logger.info(
-        f"Session {session_id} cleaned up (reason: {reason})"
-    )
+    logger.info(f"Session {session_id} cleaned up (reason: {reason})")
+
 
 def normalize_tool_name(name: str) -> str:
     """
@@ -178,6 +185,7 @@ def normalize_tool_name(name: str) -> str:
     if not name:
         return ""
     return name.replace("-", "_")
+
 
 def format_sse(event_type: str, data: Any) -> str:
     """
@@ -190,26 +198,40 @@ def format_sse(event_type: str, data: Any) -> str:
 
     return f"event: {event_type}\ndata: {json_data}\n\n"
 
-async def create_shutdown_sse(
-    session_id: str, reason: str = "Session terminated"
-):
+
+async def create_shutdown_sse(session_id: str, reason: str = "Session terminated"):
     tool_call_id = await create_tool_call_mapping(session_id)
     shutdown_event = {"tool_call_id": tool_call_id, "status": "done", "reason": reason}
     logger.info(f"Sending shutdown signal for session {session_id}: {reason}")
 
     return tool_call_id, format_sse("agent-status", shutdown_event)
 
+
 async def create_restore_sse(
     session_id: str,
     initial_checkpoint_id: str,
 ) -> str:
     tool_call_id = await create_tool_call_mapping(session_id)
-    restore_event = {"tool_call_id": tool_call_id, "status": "restore", "initial_checkpoint_id": initial_checkpoint_id}
-    logger.info(f"Sending restore signal for session {session_id}: {initial_checkpoint_id}")
+    restore_event = {
+        "tool_call_id": tool_call_id,
+        "status": "restore",
+        "initial_checkpoint_id": initial_checkpoint_id,
+    }
+    logger.info(
+        f"Sending restore signal for session {session_id}: {initial_checkpoint_id}"
+    )
     return tool_call_id, format_sse("restore", restore_event)
 
+
 async def send_sqs_job(
-    session_id: str, task_id: str, experiment: str, initial_file: str, prompt: str, file_names: list[str], api_url: str | None, agent_url: str | None
+    session_id: str,
+    task_id: str,
+    experiment: str,
+    initial_file: str,
+    prompt: str,
+    file_names: list[str],
+    api_url: str | None,
+    agent_url: str | None,
 ) -> None:
     """
     Set up AWS resources (SQS/DDB) for a new session.
@@ -224,7 +246,7 @@ async def send_sqs_job(
     """
     # Create aioboto3 session
     session = aioboto3.Session()
-    
+
     # Assume role with web identity
     async with session.client("sts", region_name="us-west-1") as sts:
         creds_response = await sts.assume_role_with_web_identity(
@@ -232,11 +254,11 @@ async def send_sqs_job(
             RoleSessionName="longcut-zweihander-modal-runner",
             WebIdentityToken=os.getenv("MODAL_IDENTITY_TOKEN"),
         )
-    
+
     logger.info("Assumed role with web identity")
-    
+
     creds = creds_response["Credentials"]
-    
+
     # Convert STS credentials format to aioboto3 client format
     boto3_creds = {
         "aws_access_key_id": creds["AccessKeyId"],
@@ -266,17 +288,16 @@ async def send_sqs_job(
             QueueUrl="https://sqs.us-west-1.amazonaws.com/411731113094/longcut-zweihander-sqs.fifo",
             MessageGroupId=session_id,
             MessageDeduplicationId=session_id,
-            MessageBody=orjson.dumps(
-                {
-                    "files": file_names, 
-                    "prompts": [prompt]
-                }
-            ).decode("utf-8"),
+            MessageBody=orjson.dumps({"files": file_names, "prompts": [prompt]}).decode(
+                "utf-8"
+            ),
             MessageAttributes=payload,
         )
 
     # Update DynamoDB
-    async with session.client("dynamodb", region_name="us-west-1", **boto3_creds) as ddb:
+    async with session.client(
+        "dynamodb", region_name="us-west-1", **boto3_creds
+    ) as ddb:
         await ddb.put_item(
             TableName="longcut-zweihander-ddb",
             Item={
@@ -286,6 +307,7 @@ async def send_sqs_job(
         )
 
     logger.info(f"AWS resources set up for session {session_id} (SQS and DDB updated)")
+
 
 async def ensure_router_running(session_id: str) -> None:
     """
@@ -297,6 +319,7 @@ async def ensure_router_running(session_id: str) -> None:
             asyncio.create_task(response_router_task(session_id))
             logger.info(f"Started response router task for session {session_id}")
 
+
 async def response_router_task(session_id: str):
     """
     Background task that continuously drains the response queue and routes
@@ -306,43 +329,45 @@ async def response_router_task(session_id: str):
     # Register this router
     async with active_routers_lock:
         if session_id in active_routers:
-            logger.warning(f"Router already exists for session {session_id}, exiting duplicate")
+            logger.warning(
+                f"Router already exists for session {session_id}, exiting duplicate"
+            )
             return
         active_routers.add(session_id)
-    
+
     logger.info(f"Starting response router for session {session_id}")
-    
+
     # Track messages we've seen to avoid infinite retry loops
     message_retry_counts: dict[str, int] = {}
     MAX_RETRIES = 5
-    
+
     try:
         while True:
             # Check if session still exists
             if not await session_dict.get.aio(session_id):
-                logger.info(f"Session {session_id} no longer exists, stopping response router")
+                logger.info(
+                    f"Session {session_id} no longer exists, stopping response router"
+                )
                 break
-            
+
             try:
                 # Non-blocking check with short timeout
                 message = await response_queue.get.aio(
-                    partition=session_id,
-                    timeout=3,
-                    block=True
+                    partition=session_id, timeout=3, block=True
                 )
-                
+
                 if not message:
                     continue
-                
+
                 tool_call_id = message.get("tool_call_id")
                 if not tool_call_id:
                     logger.warning(f"Response message missing tool_call_id: {message}")
                     continue
-                
+
                 # Route to the correct waiter
                 async with pending_tool_calls_lock:
                     future = pending_tool_calls.get(tool_call_id)
-                
+
                 if future and not future.done():
                     future.set_result(message)
                     logger.debug(f"Routed response for tool_call_id {tool_call_id}")
@@ -351,7 +376,7 @@ async def response_router_task(session_id: str):
                 else:
                     # No waiter found - may have timed out or not registered yet
                     retry_count = message_retry_counts.get(tool_call_id, 0)
-                    
+
                     if retry_count >= MAX_RETRIES:
                         # Drop message after max retries to prevent infinite loops
                         logger.warning(
@@ -362,20 +387,20 @@ async def response_router_task(session_id: str):
                     else:
                         # Put back and retry with exponential backoff
                         message_retry_counts[tool_call_id] = retry_count + 1
-                        backoff = 0.1 * (2 ** retry_count)  # 0.1s, 0.2s, 0.4s, 0.8s, 1.6s
+                        backoff = 0.1 * (2**retry_count)  # 0.1s, 0.2s, 0.4s, 0.8s, 1.6s
                         logger.debug(
                             f"No waiter for tool_call_id {tool_call_id} (retry {retry_count + 1}/{MAX_RETRIES}), "
                             f"putting message back with {backoff:.1f}s backoff"
                         )
                         await response_queue.put.aio(message, partition=session_id)
                         await asyncio.sleep(backoff)
-                    
+
             except queue.Empty:
                 continue
             except Exception as e:
                 logger.error(f"Error in response router for session {session_id}: {e}")
                 await asyncio.sleep(1)  # Back off on errors
-                
+
     except Exception as e:
         logger.error(f"Response router crashed for session {session_id}: {e}")
     finally:
@@ -384,30 +409,32 @@ async def response_router_task(session_id: str):
             active_routers.discard(session_id)
         logger.info(f"Response router stopped for session {session_id}")
 
-async def wait_for_queue(q: Queue, session_id: str,  timeout_seconds = 300) -> dict:
+
+async def wait_for_queue(q: Queue, session_id: str, timeout_seconds=300) -> dict:
     """
     Generically waits for a message in a queue.
     """
     message = ""
     try:
         message = await q.get.aio(
-            partition=session_id, 
-            timeout=timeout_seconds,
-            block=True
+            partition=session_id, timeout=timeout_seconds, block=True
         )
     except queue.Empty:
-        raise asyncio.TimeoutError(f"Timeout waiting for message for {timeout_seconds} in queue {q.name}")
+        raise asyncio.TimeoutError(
+            f"Timeout waiting for message for {timeout_seconds} in queue {q.name}"
+        )
     except Exception as e:
         logger.exception(f"Error getting message from queue {q.name}: {e}")
-        raise 
+        raise
 
     if message:
         return message
     else:
         return ""
 
+
 async def wait_for_tool_call(
-    session_id: str, tool_call_id: str, timeout_seconds = 300
+    session_id: str, tool_call_id: str, timeout_seconds=300
 ) -> dict:
     """
     Wait for a response queue message from VM for tool call.
@@ -416,17 +443,17 @@ async def wait_for_tool_call(
     # Ensure response router is running for this session
     # This handles cases where sessions were connected before deployment
     await ensure_router_running(session_id)
-    
+
     # Create a future for this specific tool call
     future = asyncio.get_event_loop().create_future()
-    
+
     async with pending_tool_calls_lock:
         pending_tool_calls[tool_call_id] = future
-    
+
     try:
         # Wait for the response router to deliver the message
         message = await asyncio.wait_for(future, timeout=timeout_seconds)
-        
+
         if (
             message.get("message_type") == "response"
             and message.get("tool_call_id") == tool_call_id
@@ -434,14 +461,18 @@ async def wait_for_tool_call(
             logger.info(f"Received response for tool_call_id {tool_call_id}")
             return message.get("payload", {})
         else:
-            logger.error(f"Received unexpected message for tool_call_id {tool_call_id}: {message}")
-            raise HTTPException(
-                status_code=400, 
-                detail=f"Received unexpected response for tool_call_id {tool_call_id}"
+            logger.error(
+                f"Received unexpected message for tool_call_id {tool_call_id}: {message}"
             )
-            
+            raise HTTPException(
+                status_code=400,
+                detail=f"Received unexpected response for tool_call_id {tool_call_id}",
+            )
+
     except asyncio.TimeoutError:
-        logger.warning(f"Timeout waiting for tool_call_id {tool_call_id} after {timeout_seconds}s")
+        logger.warning(
+            f"Timeout waiting for tool_call_id {tool_call_id} after {timeout_seconds}s"
+        )
         raise asyncio.TimeoutError(
             f"Timeout waiting for tool_call_id {tool_call_id} after {timeout_seconds}s"
         )
@@ -450,25 +481,27 @@ async def wait_for_tool_call(
         async with pending_tool_calls_lock:
             pending_tool_calls.pop(tool_call_id, None)
 
-async def wait_for_result(session_id: str, timeout_seconds = 300) -> dict:
+
+async def wait_for_result(session_id: str, timeout_seconds=300) -> dict:
     """
     Waits for VM result queue message.
     """
     return await wait_for_queue(result_queue, session_id, timeout_seconds)
 
-PROTECTED_SESSION_IDS = [
-    "all"
-]
+
+PROTECTED_SESSION_IDS = ["all"]
 
 # ============================================================================
 # ROUTE HANDLERS
 # ============================================================================
+
 
 # TODO: Deprecate
 @proxy_router.post("/register_session")
 async def register_session(request: RegisterSessionRequest):
     """Register a new session. Must be called before sending messages."""
     return await post_session(request)
+
 
 @proxy_router.post("/session")
 async def post_session(request: RegisterSessionRequest):
@@ -482,7 +515,9 @@ async def post_session(request: RegisterSessionRequest):
 
     # Check if session already exists
     if await session_dict.get.aio(request.session_id):
-        existing_status = (await session_dict.get.aio(request.session_id)).get("status", "unknown")
+        existing_status = (await session_dict.get.aio(request.session_id)).get(
+            "status", "unknown"
+        )
         return ORJSONResponse(
             status_code=400,
             content={
@@ -516,14 +551,17 @@ async def post_session(request: RegisterSessionRequest):
         agent_url=request.agent_url,
     )
 
-    await session_dict.put.aio(request.session_id, {
-        "session_id": request.session_id,
-        "task_id": request.task_id,
-        "experiment": experiment,
-        "status": SessionStatus.PENDING.value,
-        "created_at": current_time,
-        "last_message_received_at": current_time,
-    })
+    await session_dict.put.aio(
+        request.session_id,
+        {
+            "session_id": request.session_id,
+            "task_id": request.task_id,
+            "experiment": experiment,
+            "status": SessionStatus.PENDING.value,
+            "created_at": current_time,
+            "last_message_received_at": current_time,
+        },
+    )
 
     logger.info(f"Session {request.session_id} registered successfully")
 
@@ -535,6 +573,7 @@ async def post_session(request: RegisterSessionRequest):
             "status": SessionStatus.PENDING.value,
         },
     )
+
 
 @proxy_router.get("/get_session")
 async def get_session(session_id: str):
@@ -548,19 +587,25 @@ async def get_session_id(session_id: str):
     session_heartbeat = await session_heartbeat_dict.get.aio(session_id)
     if not session:
         raise HTTPException(status_code=404, detail=f"Session {session_id} not found")
-    return ORJSONResponse(status_code=200, content={"session": session, "session_heartbeat": session_heartbeat})
+    return ORJSONResponse(
+        status_code=200,
+        content={"session": session, "session_heartbeat": session_heartbeat},
+    )
 
 
 @proxy_router.get("/get_sessions")
 async def get_sessions():
     return await get_all_sessions()
 
+
 @proxy_router.get("/session/all")
 async def get_all_sessions():
     """Get all session statuses."""
     sessions = [session async for session in session_dict.values.aio()]
     for session in sessions:
-        session["last_message_received_at"] = await session_heartbeat_dict.get.aio(session.get("session_id"))
+        session["last_message_received_at"] = await session_heartbeat_dict.get.aio(
+            session.get("session_id")
+        )
 
     # Sort by creation time (newest first)
     sessions.sort(key=lambda x: x.get("created_at", ""), reverse=True)
@@ -569,43 +614,50 @@ async def get_all_sessions():
         status_code=200, content={"sessions": sessions, "total": len(sessions)}
     )
 
-    
+
 @proxy_router.post("/cleanup_sessions")
 async def cleanup_sessions():
     return await cleanup_all_sessions()
 
+
 @proxy_router.post("/session/all/cleanup")
 async def cleanup_all_sessions():
-
     statuses = {}
 
     async for session_id, session in session_dict.items.aio():
-        await cleanup_session(session_id, f"cleanup_all_sessions call for session {session_id}")
+        await cleanup_session(
+            session_id, f"cleanup_all_sessions call for session {session_id}"
+        )
         statuses[session.get("status")] = statuses.get(session.get("status"), 0) + 1
 
-    return ORJSONResponse(status_code=200, content={"statuses": statuses, "message": f"Cleaned up {len(statuses)} sessions"})
+    return ORJSONResponse(
+        status_code=200,
+        content={
+            "statuses": statuses,
+            "message": f"Cleaned up {len(statuses)} sessions",
+        },
+    )
+
 
 @proxy_router.post("/delete_sessions")
 async def delete_sessions(request: DeleteSessionsRequest):
     return await delete_all_sessions(request)
 
+
 @proxy_router.delete("/session/all")
 async def delete_all_sessions(request: DeleteSessionsRequest):
     import re
-    
+
     current_time = datetime.utcnow()
-    
+
     # Convert "*" to ".*" for "match all" convenience
     regex_pattern = request.regex if request.regex != "*" else ".*"
-    
+
     # Compile regex to validate it and use for matching
     try:
         pattern = re.compile(regex_pattern)
     except re.error as e:
-        raise HTTPException(
-            status_code=400,
-            detail=f"Invalid regex pattern: {str(e)}"
-        )
+        raise HTTPException(status_code=400, detail=f"Invalid regex pattern: {str(e)}")
 
     if not request.confirmation_code:
         # Phase 1: Generate confirmation code and show matching sessions
@@ -623,14 +675,16 @@ async def delete_all_sessions(request: DeleteSessionsRequest):
         matching_sessions = []
         async for session_id, session_data in session_dict.items.aio():
             if pattern.search(session_id):
-                matching_sessions.append({
-                    "session_id": session_id,
-                    "status": session_data.get("status", "unknown"),
-                    "created_at": session_data.get("created_at", "unknown")
-                })
-        
+                matching_sessions.append(
+                    {
+                        "session_id": session_id,
+                        "status": session_data.get("status", "unknown"),
+                        "created_at": session_data.get("created_at", "unknown"),
+                    }
+                )
+
         session_count = len(matching_sessions)
-        
+
         if session_count == 0:
             return ORJSONResponse(
                 status_code=200,
@@ -638,8 +692,8 @@ async def delete_all_sessions(request: DeleteSessionsRequest):
                     "status": "no_matches",
                     "message": f"No sessions match the regex pattern: {request.regex}",
                     "regex": request.regex,
-                    "matching_sessions": []
-                }
+                    "matching_sessions": [],
+                },
             )
 
         # Generate new confirmation code
@@ -647,13 +701,16 @@ async def delete_all_sessions(request: DeleteSessionsRequest):
         expiry_time = current_time + timedelta(minutes=5)
 
         # Store the confirmation code with expiration AND the regex pattern
-        await confirmation_codes_dict.put.aio(confirmation_code, {
-            "created_at": current_time.isoformat(),
-            "expires_at": expiry_time.isoformat(),
-            "action": "delete_sessions_regex",
-            "regex": request.regex,  # Store the original regex pattern
-            "requestor": "api_user",
-        })
+        await confirmation_codes_dict.put.aio(
+            confirmation_code,
+            {
+                "created_at": current_time.isoformat(),
+                "expires_at": expiry_time.isoformat(),
+                "action": "delete_sessions_regex",
+                "regex": request.regex,  # Store the original regex pattern
+                "requestor": "api_user",
+            },
+        )
 
         logger.warning(
             f"Delete sessions confirmation requested. {session_count} sessions matching regex '{request.regex}' will be affected."
@@ -669,7 +726,7 @@ async def delete_all_sessions(request: DeleteSessionsRequest):
                 "regex": request.regex,
                 "sessions_to_delete": session_count,
                 "matching_sessions": [s["session_id"] for s in matching_sessions],
-                "session_details": matching_sessions
+                "session_details": matching_sessions,
             },
         )
 
@@ -697,7 +754,7 @@ async def delete_all_sessions(request: DeleteSessionsRequest):
                 status_code=403,
                 detail="Confirmation code has expired. Please request a new one.",
             )
-        
+
         # Validate that the regex matches the one stored in the confirmation code
         stored_regex = code_data.get("regex")
         if stored_regex != request.regex:
@@ -723,8 +780,7 @@ async def delete_all_sessions(request: DeleteSessionsRequest):
 
             # Run all graceful shutdowns in parallel
             shutdown_tasks = [
-                end_session_id(session_id)
-                for session_id in matching_session_items
+                end_session_id(session_id) for session_id in matching_session_items
             ]
 
             # Wait for all shutdowns to complete (or timeout)
@@ -762,6 +818,7 @@ async def delete_all_sessions(request: DeleteSessionsRequest):
             },
         )
 
+
 @proxy_router.post("/end_session")
 async def end_session(request: EndSessionRequest):
     return await end_session_id(request.session_id)
@@ -779,8 +836,15 @@ async def end_session_id(session_id: str):
         raise HTTPException(status_code=404, detail=f"Session {session_id} not found")
 
     if session.get("status") != SessionStatus.CONNECTED.value:
-        await cleanup_session(session_id, f"Cleaning up {session.get("status")} session")
-        return ORJSONResponse(status_code=200, content={"message": f"Session wasn't connected (it was {session.get('status')}), so it was deleted instead"})
+        await cleanup_session(
+            session_id, f"Cleaning up {session.get('status')} session"
+        )
+        return ORJSONResponse(
+            status_code=200,
+            content={
+                "message": f"Session wasn't connected (it was {session.get('status')}), so it was deleted instead"
+            },
+        )
 
     logger.info(f"Gracefully ending session {session_id}")
 
@@ -797,22 +861,33 @@ async def end_session_id(session_id: str):
         await cleanup_session(session_id, "Cleaning up connected session")
         logger.info(f"Session {session_id} gracefully ended")
         return ORJSONResponse(
-            status_code=200, 
+            status_code=200,
             content={
                 "message": f"Session {session_id} gracefully ended",
                 "output_file": result.get("output_file"),
                 "vm_result": result,
                 "session_id": session_id,
-                "shutdown_method": "graceful"
-            }
+                "shutdown_method": "graceful",
+            },
         )
 
     except asyncio.TimeoutError:
         logger.warning(f"Session {session_id} did not acknowledge shutdown in time")
-        return ORJSONResponse(status_code=408, content={"message": f"Session {session_id} did not acknowledge shutdown in time"})
+        return ORJSONResponse(
+            status_code=408,
+            content={
+                "message": f"Session {session_id} did not acknowledge shutdown in time"
+            },
+        )
     except Exception as e:
-        logger.error(f"Error gracefully ending session {session_id}: {traceback.format_exc()}")
-        return ORJSONResponse(status_code=500, content={"message": f"Error gracefully ending session {session_id}: {e}"})
+        logger.error(
+            f"Error gracefully ending session {session_id}: {traceback.format_exc()}"
+        )
+        return ORJSONResponse(
+            status_code=500,
+            content={"message": f"Error gracefully ending session {session_id}: {e}"},
+        )
+
 
 @proxy_router.post("/reset_session")
 async def reset_session(request: ResetSessionRequest):
@@ -836,7 +911,10 @@ async def reset_session_id(session_id: str):
         )
 
     tool_call_id = await create_tool_call_mapping(session_id)
-    sse = format_sse("restore", {"tool_call_id": tool_call_id, "checkpoint_id": initial_checkpoint_id})
+    sse = format_sse(
+        "restore",
+        {"tool_call_id": tool_call_id, "checkpoint_id": initial_checkpoint_id},
+    )
     # Add message to session queue
     await message_queue.put.aio(sse, block=False, partition=session_id)
 
@@ -846,12 +924,8 @@ async def reset_session_id(session_id: str):
 
     try:
         # Wait for the restore operation to complete
-        result = await wait_for_tool_call(
-            session_id, tool_call_id, timeout_seconds=30
-        )
-        logger.info(
-            f"Session {session_id} successfully reset to initial checkpoint"
-        )
+        result = await wait_for_tool_call(session_id, tool_call_id, timeout_seconds=30)
+        logger.info(f"Session {session_id} successfully reset to initial checkpoint")
         return ORJSONResponse(
             status_code=200,
             content={
@@ -878,6 +952,7 @@ async def reset_session_id(session_id: str):
             status_code=500, detail=f"Error resetting session: {str(e)}"
         )
 
+
 class SessionCallbackRequest(BaseModel):
     status: str
     job: dict
@@ -885,9 +960,9 @@ class SessionCallbackRequest(BaseModel):
     logs: dict
     output_file: str
 
+
 @proxy_router.post("/session/{session_id}/callback")
 async def session_callback(session_id: str, request: SessionCallbackRequest):
-
     payload = {
         **request.model_dump(),
         "session_id": session_id,
@@ -908,10 +983,13 @@ async def session_callback(session_id: str, request: SessionCallbackRequest):
     if callback_url and callback_url != "":
         try:
             async with httpx.AsyncClient(timeout=10.0) as client:
-                await client.post(f"{callback_url}/session/{session_id}/callback", json=payload)
+                await client.post(
+                    f"{callback_url}/session/{session_id}/callback", json=payload
+                )
         except Exception as e:
             logger.error(f"Error calling callback url {callback_url}: {e}")
-            pass # not a big deal if this fails
+            pass  # not a big deal if this fails
+
 
 @proxy_router.post("/send_message")
 async def send_message(request: SendMessageRequest):
@@ -928,7 +1006,7 @@ async def session_send(session_id: str, request: SendMessageRequest):
 
     # Create tool call for tracking
     tool_call_id = await create_tool_call_mapping(session_id)
-    event_type = request.message.pop('type')
+    event_type = request.message.pop("type")
     payload = {
         **request.message,
         "tool_call_id": tool_call_id,
@@ -938,7 +1016,9 @@ async def session_send(session_id: str, request: SendMessageRequest):
     sse = format_sse(event_type, payload)
 
     await message_queue.put.aio(sse, block=False, partition=session_id)
-    await session_heartbeat_dict.put.aio(session_id, datetime.now(timezone.utc).isoformat())
+    await session_heartbeat_dict.put.aio(
+        session_id, datetime.now(timezone.utc).isoformat()
+    )
     logger.info(
         f"Message queued for session {session_id} with tool_call_id {tool_call_id}"
     )
@@ -969,6 +1049,7 @@ async def session_send(session_id: str, request: SendMessageRequest):
             status_code=500, detail=f"Error processing message: {str(e)}"
         )
 
+
 @proxy_router.get("/task_definition")
 async def task_definition(task_id: str):
     return await get_task(task_id)
@@ -979,9 +1060,12 @@ async def get_task(task_id: str):
     logger.info(f"Getting task definition for {task_id}")
     return ORJSONResponse(status_code=200, content=db.get_test_case(task_id))
 
+
 """
 SSE endpoint for VMs to receive messages from the queue.
 """
+
+
 @proxy_router.get("/{session_id}/events")
 async def events(session_id: str):
     """
@@ -1004,7 +1088,9 @@ async def events(session_id: str):
             shutdown_event = {"tool_call_id": tool_call_id, "status": "done"}
             yield format_sse("agent-status", shutdown_event)
             # Also send error for clarity
-            yield format_sse("error", {"message": "Session not found - VM should shut down"})
+            yield format_sse(
+                "error", {"message": "Session not found - VM should shut down"}
+            )
             return
 
         if session["status"] != "pending":
@@ -1029,7 +1115,10 @@ async def events(session_id: str):
         )
 
         # Trigger initial checkpoint capture
-        initial_checkpoint_event = {"tool_call_id": initial_checkpoint_id, "status": "ready"}
+        initial_checkpoint_event = {
+            "tool_call_id": initial_checkpoint_id,
+            "status": "ready",
+        }
         yield format_sse("agent-status", initial_checkpoint_event)
         logger.info(f"Sent initial checkpoint trigger for session {session_id}")
 
@@ -1038,17 +1127,23 @@ async def events(session_id: str):
         try:
             while True:
                 message = ""
-                try: 
-                    message = await wait_for_queue(message_queue, session_id, timeout_seconds=3)
+                try:
+                    message = await wait_for_queue(
+                        message_queue, session_id, timeout_seconds=3
+                    )
                 except asyncio.TimeoutError:
                     pass
                 except Exception as e:
-                    logger.error(f"Error getting message from queue {message_queue.name}: {e}")
+                    logger.error(
+                        f"Error getting message from queue {message_queue.name}: {e}"
+                    )
                     raise asyncio.CancelledError("error getting message from queue")
 
                 if message:
-                    yield message 
-                    logger.info(f"SSE message \"{message[:29]}...\" sent for session {session_id}")
+                    yield message
+                    logger.info(
+                        f'SSE message "{message[:29]}..." sent for session {session_id}'
+                    )
 
                 # Send heartbeat every 10 polls and check status
                 heartbeat_count += 1
@@ -1067,11 +1162,17 @@ async def events(session_id: str):
             # Send agent-status done event to properly shutdown the VM
             shutdown_event = {"tool_call_id": tool_call_id, "status": "done"}
             yield format_sse("agent-status", shutdown_event)
-            yield format_sse("close", {"message": "Session terminated - please shut down"})
+            yield format_sse(
+                "close", {"message": "Session terminated - please shut down"}
+            )
         except asyncio.CancelledError:
             # Connection closed by VM - clean up the session
-            logger.warning(f"VM disconnected from session {session_id}, session removed")
-            yield format_sse("close", {"message": "Connection closed - session terminated"})
+            logger.warning(
+                f"VM disconnected from session {session_id}, session removed"
+            )
+            yield format_sse(
+                "close", {"message": "Connection closed - session terminated"}
+            )
         except Exception as e:
             logger.error(f"SSE error for session {session_id}: {e}")
             yield format_sse("error", {"message": str(e)})
@@ -1092,6 +1193,8 @@ async def events(session_id: str):
 """
 VM posts the result of a tool execution here.
 """
+
+
 @proxy_router.post("/{tool_call_id}/exec")
 async def exec(tool_call_id: str, result: ClientToolResult):
     logger.info(f"Received result for tool_call_id {tool_call_id}")
@@ -1158,7 +1261,8 @@ async def exec(tool_call_id: str, result: ClientToolResult):
     except Exception as e:
         logger.error(f"Error fetching toolcall result: {e}")
         return ORJSONResponse(
-            status_code=500, content={"message": f"Failed to fetch toolcall result: {str(e)}"}
+            status_code=500,
+            content={"message": f"Failed to fetch toolcall result: {str(e)}"},
         )
 
 
@@ -1166,6 +1270,8 @@ async def exec(tool_call_id: str, result: ClientToolResult):
 Upload checkpoint - saves the Excel file state after tool execution.
 The addin sends the entire Excel file as binary data in FormData.
 """
+
+
 @proxy_router.post("/{tool_call_id}/checkpoint")
 async def upload_checkpoint(tool_call_id: str, file: UploadFile = File(...)):
     logger.info(f"Received checkpoint upload for tool_call_id {tool_call_id}")
@@ -1178,7 +1284,9 @@ async def upload_checkpoint(tool_call_id: str, file: UploadFile = File(...)):
         logger.warning(f"Tool_call_id {tool_call_id} is not the initial checkpoint")
         return ORJSONResponse(
             status_code=200,
-            content={"message": "Received but checkpoint not saved - not the initial checkpoint"},
+            content={
+                "message": "Received but checkpoint not saved - not the initial checkpoint"
+            },
         )
 
     try:
@@ -1186,14 +1294,17 @@ async def upload_checkpoint(tool_call_id: str, file: UploadFile = File(...)):
         content = await file.read()
 
         # Store in Modal Dict with metadata
-        await checkpoint_dict.put.aio(tool_call_id, {
-            "data": content,  # Binary data
-            "filename": file.filename or "checkpoint.xlsx",
-            "content_type": file.content_type
-            or "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-            "uploaded_at": datetime.now(timezone.utc).isoformat(),
-            "size": len(content),
-        })
+        await checkpoint_dict.put.aio(
+            tool_call_id,
+            {
+                "data": content,  # Binary data
+                "filename": file.filename or "checkpoint.xlsx",
+                "content_type": file.content_type
+                or "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                "uploaded_at": datetime.now(timezone.utc).isoformat(),
+                "size": len(content),
+            },
+        )
 
         logger.info(f"Checkpoint saved for {tool_call_id}, size: {len(content)} bytes")
 
@@ -1211,6 +1322,7 @@ async def upload_checkpoint(tool_call_id: str, file: UploadFile = File(...)):
         raise HTTPException(
             status_code=500, detail=f"Failed to save checkpoint: {str(e)}"
         )
+
 
 @proxy_router.get("/{tool_call_id}/checkpoint")
 async def get_checkpoint(tool_call_id: str):

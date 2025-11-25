@@ -288,7 +288,9 @@ class AgentClient(BaseHTTPClient):
                 )
 
             if elapsed >= timeout:
-                logger.error(f"Timeout waiting for {tool_call_id} after {elapsed:.1f}s ({poll_count} polls)")
+                logger.error(
+                    f"Timeout waiting for {tool_call_id} after {elapsed:.1f}s ({poll_count} polls)"
+                )
                 raise TimeoutError(
                     f"Timeout waiting for tool result after {elapsed:.1f}s. "
                     f"Consider making code execution smaller/faster or increasing timeout."
@@ -308,7 +310,9 @@ class AgentClient(BaseHTTPClient):
                 )
 
                 if response.is_success:
-                    logger.info(f"Tool result received for {tool_call_id} after {elapsed:.1f}s ({poll_count} polls)")
+                    logger.info(
+                        f"Tool result received for {tool_call_id} after {elapsed:.1f}s ({poll_count} polls)"
+                    )
                     data = response.json()
                     return ClientToolResult(**data)
 

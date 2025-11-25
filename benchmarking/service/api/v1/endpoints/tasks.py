@@ -89,8 +89,12 @@ async def list_tags(
 async def list_tasks(
     page: int = Query(1, ge=1, description="Page number (1-indexed)"),
     page_size: int = Query(20, ge=1, le=100, description="Items per page"),
-    tags: Optional[List[str]] = Query(None, description="Filter by tags (comma-separated)"),
-    tag_operator: str = Query("AND", description="Tag filter operator: 'AND' or 'OR' (default: AND)"),
+    tags: Optional[List[str]] = Query(
+        None, description="Filter by tags (comma-separated)"
+    ),
+    tag_operator: str = Query(
+        "AND", description="Tag filter operator: 'AND' or 'OR' (default: AND)"
+    ),
     authorization: Optional[str] = Header(None),
 ):
     """

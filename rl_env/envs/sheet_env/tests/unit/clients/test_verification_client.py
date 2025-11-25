@@ -53,9 +53,7 @@ class TestVerificationClient:
     @respx.mock
     async def test_verify_with_bytes_with_benchmark_id(self, verification_client):
         """Should include benchmark_id in request."""
-        route = respx.post(
-            "https://test-verification.example.com/learning/verify-with-file"
-        ).mock(
+        route = respx.post("https://test-verification.example.com/learning/verify-with-file").mock(
             return_value=Response(
                 200,
                 json={
@@ -157,9 +155,7 @@ class TestVerificationClient:
     @respx.mock
     async def test_verify_with_summarize_flag(self, verification_client):
         """Should send summarize parameter."""
-        route = respx.post(
-            "https://test-verification.example.com/learning/verify-with-file"
-        ).mock(
+        route = respx.post("https://test-verification.example.com/learning/verify-with-file").mock(
             return_value=Response(
                 200,
                 json={"score": 1.0, "verification_type": "exact", "success": True},

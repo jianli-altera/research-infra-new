@@ -17,6 +17,7 @@ import requests
 
 BASE_URL = "https://fairies-dev--longcut-proxy-longcut-proxy-api.modal.run"
 
+
 class LongcutProxyClient:
     """Client for interacting with the Longcut Proxy API."""
 
@@ -113,7 +114,8 @@ class LongcutProxyClient:
 
     def reset_session(self, session_id: str, print_all: bool = True) -> dict:
         response = self.session.post(
-            f"{self.base_url}/session/{session_id}/reset", json={"session_id": session_id}
+            f"{self.base_url}/session/{session_id}/reset",
+            json={"session_id": session_id},
         )
         if response.status_code == 200:
             if print_all:
@@ -126,9 +128,7 @@ class LongcutProxyClient:
             return {"success": False, "error": response.text}
 
     def get_task_definition(self, task_id: str, print_all: bool = True) -> dict:
-        response = self.session.get(
-            f"{self.base_url}/task/{task_id}"
-        )
+        response = self.session.get(f"{self.base_url}/task/{task_id}")
         if response.status_code == 200:
             if print_all:
                 print(f"✅ Task definition found: {response.json()}")
@@ -234,24 +234,34 @@ class LongcutProxyClient:
             if print_all:
                 print(f"✅ Found {len(sessions)} sessions")
                 for session in sessions:
-                    session_id = session['session_id']
-                    status = session['status']
-                    
+                    session_id = session["session_id"]
+                    status = session["status"]
+
                     # Truncate session_id if too long (max 30 chars with ellipsis)
                     if len(session_id) > 30:
                         display_id = session_id[:27] + "..."
                     else:
                         display_id = session_id
-                    
-                    # Format last receipt time in local timezone
-                    last_receipt = session.get('last_message_received_at', session.get('created_at', 'N/A'))
-                    if not last_receipt or last_receipt == 'N/A' or last_receipt == 'None':
-                        formatted_time = 'N/A'
-                    else:   
-                        print(last_receipt)
-                        formatted_time = datetime.fromisoformat(str(last_receipt)).replace(tzinfo=ZoneInfo('UTC'))
 
-                    print(f"   {display_id:40s} | {status:12s} | Last: {formatted_time}")
+                    # Format last receipt time in local timezone
+                    last_receipt = session.get(
+                        "last_message_received_at", session.get("created_at", "N/A")
+                    )
+                    if (
+                        not last_receipt
+                        or last_receipt == "N/A"
+                        or last_receipt == "None"
+                    ):
+                        formatted_time = "N/A"
+                    else:
+                        print(last_receipt)
+                        formatted_time = datetime.fromisoformat(
+                            str(last_receipt)
+                        ).replace(tzinfo=ZoneInfo("UTC"))
+
+                    print(
+                        f"   {display_id:40s} | {status:12s} | Last: {formatted_time}"
+                    )
             return {"success": True, "sessions": sessions}
         else:
             if print_all:
@@ -280,16 +290,19 @@ class LongcutProxyClient:
             return {"success": False, "error": response.text}
 
     def delete_sessions(
-        self, regex: str = "*", confirmation_code: Optional[str] = None, print_all: bool = True
+        self,
+        regex: str = "*",
+        confirmation_code: Optional[str] = None,
+        print_all: bool = True,
     ) -> dict:
         """
         Delete sessions matching a regex pattern (two-phase with confirmation).
-        
+
         Args:
             regex: Regex pattern to match session IDs. Use "*" to match all sessions.
             confirmation_code: Confirmation code from the first call (optional)
             print_all: Whether to print detailed output
-            
+
         Returns:
             Response dictionary
         """
@@ -297,7 +310,7 @@ class LongcutProxyClient:
             f"{self.base_url}/delete_sessions",
             json={"regex": regex, "confirmation_code": confirmation_code},
         )
-        
+
         if response.status_code == 200:
             result_json = response.json()
             if print_all:
@@ -306,29 +319,37 @@ class LongcutProxyClient:
                     print("⚠️  DELETION CONFIRMATION REQUIRED")
                     print("=" * 60)
                     print(f"Regex pattern: {result_json.get('regex', regex)}")
-                    print(f"Sessions to delete: {result_json.get('sessions_to_delete', 0)}")
-                    
+                    print(
+                        f"Sessions to delete: {result_json.get('sessions_to_delete', 0)}"
+                    )
+
                     matching_sessions = result_json.get("matching_sessions", [])
                     if matching_sessions:
                         print("\n📋 Sessions that will be deleted:")
                         for session_id in matching_sessions:
                             print(f"   • {session_id}")
-                    
-                    print(f"\n🔑 Confirmation code: {result_json.get('confirmation_code')}")
+
+                    print(
+                        f"\n🔑 Confirmation code: {result_json.get('confirmation_code')}"
+                    )
                     print(f"⏰ Expires at: {result_json.get('expires_at')}")
                     print("\n💡 To confirm deletion, run:")
-                    print(f"   python -m test_client delete {regex} {result_json.get('confirmation_code')}")
+                    print(
+                        f"   python -m test_client delete {regex} {result_json.get('confirmation_code')}"
+                    )
                     print("=" * 60)
-                
+
                 # Phase 1 alternative: No matches
                 elif result_json.get("status") == "no_matches":
-                    print(f"ℹ️  No sessions match the regex pattern: {result_json.get('regex')}")
-                
+                    print(
+                        f"ℹ️  No sessions match the regex pattern: {result_json.get('regex')}"
+                    )
+
                 # Phase 2: Deletion completed
                 elif result_json.get("status") == "success":
                     print("✅ DELETION COMPLETED")
                     print("=" * 60)
-                    
+
                     print(f"Regex pattern: {result_json.get('regex', regex)}")
                     print(f"\n📊 Shutdown Summary:")
                     print(
@@ -356,7 +377,7 @@ class LongcutProxyClient:
                         print(
                             f"\n⚠️  Failed graceful shutdowns: {result_json['failed_graceful_sessions']}"
                         )
-                    
+
                     print("=" * 60)
                 else:
                     print(f"✅ Response: {result_json}")
@@ -441,7 +462,9 @@ class LongcutProxyClient:
                 print(f"   Response: {response.text}")
             return {"success": False, "error": response.text}
 
-    def vm_sync_all(self, confirmation_code: Optional[str] = None, print_all: bool = True) -> dict:
+    def vm_sync_all(
+        self, confirmation_code: Optional[str] = None, print_all: bool = True
+    ) -> dict:
         payload = {"confirmation_code": confirmation_code} if confirmation_code else {}
         response = self.session.post(f"{self.base_url}/vm/sync_all", json=payload)
         if response.status_code == 200:
@@ -456,7 +479,9 @@ class LongcutProxyClient:
                     print(f"\n🔑 Confirmation code: {data.get('confirmation_code')}")
                     print(f"⏰ Expires at: {data.get('expires_at')}")
                     print("\n💡 To confirm, run:")
-                    print(f"   python -m test_client vm_sync_all {data.get('confirmation_code')}")
+                    print(
+                        f"   python -m test_client vm_sync_all {data.get('confirmation_code')}"
+                    )
                     print("=" * 60)
                 elif status == "scheduled":
                     print("✅ SYNC SCHEDULED")
@@ -472,7 +497,9 @@ class LongcutProxyClient:
                 print(f"   Response: {response.text}")
             return {"success": False, "error": response.text}
 
-    def vm_reboot_all(self, confirmation_code: Optional[str] = None, print_all: bool = True) -> dict:
+    def vm_reboot_all(
+        self, confirmation_code: Optional[str] = None, print_all: bool = True
+    ) -> dict:
         payload = {"confirmation_code": confirmation_code} if confirmation_code else {}
         response = self.session.post(f"{self.base_url}/vm/reboot_all", json=payload)
         if response.status_code == 200:
@@ -487,7 +514,9 @@ class LongcutProxyClient:
                     print(f"\n🔑 Confirmation code: {data.get('confirmation_code')}")
                     print(f"⏰ Expires at: {data.get('expires_at')}")
                     print("\n💡 To confirm, run:")
-                    print(f"   python -m test_client vm_reboot_all {data.get('confirmation_code')}")
+                    print(
+                        f"   python -m test_client vm_reboot_all {data.get('confirmation_code')}"
+                    )
                     print("=" * 60)
                 elif status == "scheduled":
                     print("✅ REBOOT SCHEDULED")
@@ -503,9 +532,13 @@ class LongcutProxyClient:
                 print(f"   Response: {response.text}")
             return {"success": False, "error": response.text}
 
-    def vm_force_reboot_all(self, confirmation_code: Optional[str] = None, print_all: bool = True) -> dict:
+    def vm_force_reboot_all(
+        self, confirmation_code: Optional[str] = None, print_all: bool = True
+    ) -> dict:
         payload = {"confirmation_code": confirmation_code} if confirmation_code else {}
-        response = self.session.post(f"{self.base_url}/vm/force_reboot_all", json=payload)
+        response = self.session.post(
+            f"{self.base_url}/vm/force_reboot_all", json=payload
+        )
         if response.status_code == 200:
             data = response.json()
             if print_all:
@@ -518,7 +551,9 @@ class LongcutProxyClient:
                     print(f"\n🔑 Confirmation code: {data.get('confirmation_code')}")
                     print(f"⏰ Expires at: {data.get('expires_at')}")
                     print("\n💡 To confirm, run:")
-                    print(f"   python -m test_client vm_force_reboot_all {data.get('confirmation_code')}")
+                    print(
+                        f"   python -m test_client vm_force_reboot_all {data.get('confirmation_code')}"
+                    )
                     print("=" * 60)
                 elif status == "scheduled":
                     print("✅ FORCE REBOOT SCHEDULED")
@@ -544,7 +579,7 @@ class LongcutProxyClient:
                 print(f"   Active VMs: {data.get('active_vms', 0)}")
                 print(f"   Stale VMs: {data.get('stale_vms', 0)}")
                 print(f"\n   State Breakdown:")
-                for state, count in data.get('state_breakdown', {}).items():
+                for state, count in data.get("state_breakdown", {}).items():
                     print(f"     {state}: {count}")
             return {"success": True, "response": response.json()}
         else:
@@ -580,7 +615,7 @@ class LongcutProxyClient:
                 print(f"   Timestamp: {data.get('timestamp')}")
                 print(f"   State: {data.get('state')}")
                 print(f"   Instance: {data.get('instance')}")
-                if data.get('metadata'):
+                if data.get("metadata"):
                     print(f"   Metadata: {json.dumps(data.get('metadata'), indent=4)}")
             return {"success": True, "response": response.json()}
         else:
@@ -590,16 +625,16 @@ class LongcutProxyClient:
             return {"success": False, "error": response.text}
 
     def send_fake_heartbeat(
-        self, 
-        hostname: str, 
-        state: str = "idle", 
+        self,
+        hostname: str,
+        state: str = "idle",
         metadata: Optional[dict] = None,
         instance: str = "test-instance",
-        print_all: bool = True
+        print_all: bool = True,
     ) -> dict:
         """
         Send a fake heartbeat to the server for testing.
-        
+
         Args:
             hostname: VM hostname
             state: VM state (idle, running, draining, syncing, stopping, dead)
@@ -613,12 +648,11 @@ class LongcutProxyClient:
             "metadata": metadata or {},
             "instance": instance,
         }
-        
+
         response = self.session.post(
-            f"{self.base_url}/vm/{hostname}/heartbeat",
-            json=heartbeat_data
+            f"{self.base_url}/vm/{hostname}/heartbeat", json=heartbeat_data
         )
-        
+
         if print_all:
             if response.status_code == 200:
                 print(f"✅ Heartbeat sent to {hostname} (state: {state})")
@@ -627,10 +661,12 @@ class LongcutProxyClient:
             else:
                 print(f"❌ Failed to send heartbeat: {response.status_code}")
                 print(f"   Response: {response.text}")
-        
+
         return {
             "success": response.status_code == 200,
-            "response": response.json() if response.status_code == 200 else response.text
+            "response": response.json()
+            if response.status_code == 200
+            else response.text,
         }
 
     def demo_performance(self, num_messages: int = 10) -> dict:
@@ -640,42 +676,42 @@ class LongcutProxyClient:
         2. Sends N messages and collects timing metrics
         3. Resets the session
         4. Ends the session
-        
+
         Args:
             num_messages: Number of messages to send (default 10)
-        
+
         Returns:
             Performance metrics dictionary
         """
         print("\n" + "=" * 70)
         print("🚀 PERFORMANCE DEMO")
         print("=" * 70)
-        
+
         # Generate session ID
         session_id = f"test_client-{uuid.uuid4().hex[:8]}"
         task_id = "say_hi"
-        
+
         # Start overall timer
         demo_start = time.perf_counter()
-        
+
         # 1. Start session
         print(f"\n1️⃣  Creating session: {session_id}")
         session_start = time.perf_counter()
         start_result = self.start_session(session_id, task_id, print_all=False)
         session_duration = time.perf_counter() - session_start
-        
+
         if not start_result.get("success"):
             print(f"❌ Failed to start session: {start_result.get('error')}")
             return {"success": False, "error": start_result.get("error")}
-        
+
         print(f"   ✅ Session created in {session_duration:.3f}s")
-        
+
         # Wait for VM to connect (poll until status is "connected")
         print(f"\n2️⃣  Waiting for VM to connect...")
         connect_start = time.perf_counter()
         connect_timeout = 30  # 30 second timeout
         connected = False
-        
+
         while time.perf_counter() - connect_start < connect_timeout:
             try:
                 check_result = self.get_session(session_id, print_all=False)
@@ -694,28 +730,28 @@ class LongcutProxyClient:
             except Exception as e:
                 print(f"   ⚠️  Error checking status: {e}")
                 time.sleep(0.5)
-        
+
         if not connected:
             print(f"   ❌ VM failed to connect within {connect_timeout}s")
             return {"success": False, "error": "VM connection timeout"}
-        
+
         # 2. Send messages and collect metrics
         print(f"\n3️⃣  Sending {num_messages} messages...")
         messages_start = time.perf_counter()
-        
+
         execute_times = []
         checkpoint_times = []
         roundtrip_times = []
-        
+
         for i in range(num_messages):
             msg_start = time.perf_counter()
-            
+
             # Send execute-code message
             execute_code_message = {
                 "type": "execute-code",
                 "code": f'console.log("Message {i + 1}");',
             }
-            
+
             try:
                 response = self.session.post(
                     f"{self.base_url}/send_message",
@@ -725,68 +761,72 @@ class LongcutProxyClient:
                         "timeout_seconds": 30,
                     },
                 )
-                
+
                 msg_duration = time.perf_counter() - msg_start
                 roundtrip_times.append(msg_duration)
-                
+
                 if response.status_code == 200:
                     result = response.json()
                     payload = result.get("result", {})
                     artifact = payload.get("artifact", {})
-                    
+
                     # Extract performance metrics
                     exec_time = artifact.get("perf_execute_code_execute", 0)
                     checkpoint_time = artifact.get("perf_execute_code_checkpoint", 0)
-                    
+
                     execute_times.append(exec_time)
                     checkpoint_times.append(checkpoint_time)
-                    
-                    print(f"   Message {i + 1:2d}: roundtrip={msg_duration*1000:7.2f}ms  exec={exec_time:7.2f}ms  checkpoint={checkpoint_time:7.2f}ms")
+
+                    print(
+                        f"   Message {i + 1:2d}: roundtrip={msg_duration * 1000:7.2f}ms  exec={exec_time:7.2f}ms  checkpoint={checkpoint_time:7.2f}ms"
+                    )
                 else:
                     print(f"   Message {i + 1:2d}: ❌ Failed ({response.status_code})")
-                    
+
             except Exception as e:
                 print(f"   Message {i + 1:2d}: ❌ Error: {e}")
-        
+
         messages_duration = time.perf_counter() - messages_start
-        
+
         # Calculate statistics
         if execute_times:
             avg_exec = sum(execute_times) / len(execute_times)
             avg_checkpoint = sum(checkpoint_times) / len(checkpoint_times)
             avg_roundtrip = sum(roundtrip_times) / len(roundtrip_times)
-            
+
             print(f"\n   📊 Statistics:")
-            print(f"      Avg roundtrip:  {avg_roundtrip*1000:7.2f}ms")
+            print(f"      Avg roundtrip:  {avg_roundtrip * 1000:7.2f}ms")
             print(f"      Avg execution:  {avg_exec:7.2f}ms")
             print(f"      Avg checkpoint: {avg_checkpoint:7.2f}ms")
-            print(f"      Avg total time: {(avg_exec + avg_checkpoint + avg_roundtrip):.3f}ms")
-        
+            print(
+                f"      Avg total time: {(avg_exec + avg_checkpoint + avg_roundtrip):.3f}ms"
+            )
+
         # 3. Reset session
         print(f"\n4️⃣  Resetting session...")
         reset_start = time.perf_counter()
         reset_result = self.reset_session(session_id, print_all=False)
         reset_duration = time.perf_counter() - reset_start
-        
+
         if reset_result.get("success"):
             print(f"   ✅ Session reset in {reset_duration:.3f}s")
         else:
             print(f"   ⚠️  Reset failed: {reset_result.get('error')}")
-        
+
         # 4. End session
         print(f"\n5️⃣  Ending session...")
         end_start = time.perf_counter()
         end_result = self.stop_session(session_id, print_all=False)
         end_duration = time.perf_counter() - end_start
-        
+
         if end_result.get("success"):
             print(f"   ✅ Session ended in {end_duration:.3f}s")
         else:
             print(f"   ⚠️  End failed: {end_result.get('error')}")
-        
+
         # Total time
         demo_duration = time.perf_counter() - demo_start
-        
+
         # Summary
         print(f"\n" + "=" * 70)
         print("📊 PERFORMANCE SUMMARY")
@@ -801,16 +841,16 @@ class LongcutProxyClient:
         print(f"  Session reset:      {reset_duration:.3f}s")
         print(f"  Session end:        {end_duration:.3f}s")
         print(f"  Total time:         {demo_duration:.3f}s")
-        
+
         if execute_times:
             print(f"\nExecution Metrics:")
-            print(f"  Avg roundtrip:      {avg_roundtrip*1000:.2f}ms")
+            print(f"  Avg roundtrip:      {avg_roundtrip * 1000:.2f}ms")
             print(f"  Avg execution:      {avg_exec:.2f}ms")
             print(f"  Avg checkpoint:     {avg_checkpoint:.2f}ms")
             print(f"  Messages/second:    {len(execute_times) / messages_duration:.2f}")
-        
+
         print("=" * 70)
-        
+
         return {
             "success": True,
             "session_id": session_id,
@@ -828,7 +868,9 @@ class LongcutProxyClient:
                 "avg_roundtrip_ms": avg_roundtrip * 1000 if execute_times else 0,
                 "avg_execution_ms": avg_exec if execute_times else 0,
                 "avg_checkpoint_ms": avg_checkpoint if execute_times else 0,
-                "messages_per_second": len(execute_times) / messages_duration if execute_times and messages_duration > 0 else 0,
+                "messages_per_second": len(execute_times) / messages_duration
+                if execute_times and messages_duration > 0
+                else 0,
             },
         }
 
@@ -877,7 +919,9 @@ class LongcutProxyClient:
             print("-" * 60)
             for vm in running_vms:
                 stale_flag = " [STALE]" if vm.get("is_stale") else ""
-                print(f"  {vm['hostname']:15s}: {(vm['state'] + (f' ({vm["metadata"]["running_count"]})' if vm["metadata"]["running_count"] else '')):11s} (last: {vm['last_heartbeat']}){stale_flag}")
+                print(
+                    f"  {vm['hostname']:15s}: {(vm['state'] + (f' ({vm["metadata"]["running_count"]})' if vm['metadata']['running_count'] else '')):11s} (last: {vm['last_heartbeat']}){stale_flag}"
+                )
 
         # List state
         if other_vms:
@@ -885,7 +929,7 @@ class LongcutProxyClient:
             print("-" * 60)
             other_states = {}
             for vm in vms:
-                state = vm['state']
+                state = vm["state"]
                 other_states[state] = other_states.get(state, 0) + 1
             for state, count in sorted(other_states.items()):
                 print(f"  • {state.capitalize()}: {count}")
@@ -928,14 +972,18 @@ def main():
         print("  python -m test_client send <session_id>")
         print("  python -m test_client reset <session_id>")
         print("  python -m test_client task <task_id>")
-        print("  python -m test_client demo [num_messages]         # Run performance demo (default 10)")
+        print(
+            "  python -m test_client demo [num_messages]         # Run performance demo (default 10)"
+        )
         print("")
         print("Bulk Commands:")
         print("  python -m test_client list")
         print(
             "  python -m test_client cleanup                     # Clean up disconnected/stale sessions"
         )
-        print("  python -m test_client delete [regex]              # Request deletion (use * for all)")
+        print(
+            "  python -m test_client delete [regex]              # Request deletion (use * for all)"
+        )
         print("  python -m test_client delete [regex] <code>       # Confirm deletion")
         print("")
         print("VM Commands:")
@@ -953,8 +1001,10 @@ def main():
         print("")
         print("VM Heartbeat Commands:")
         print("  python -m test_client vm_heartbeat <hostname>")
-        print("  python -m test_client test_heartbeat <hostname> [state]  # Send fake heartbeat")
-        
+        print(
+            "  python -m test_client test_heartbeat <hostname> [state]  # Send fake heartbeat"
+        )
+
         sys.exit(1)
 
     client = LongcutProxyClient(BASE_URL)

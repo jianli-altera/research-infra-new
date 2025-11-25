@@ -29,7 +29,7 @@ from fundamental_ocean.models import (
     BenchmarkExecution,
     AgentTrace,
     ExecutionStatus,
-    VerificationType
+    VerificationType,
 )
 from fundamental_ocean.analyze.kraken_client import KrakenAgentClient
 from fundamental_ocean.analyze.constants import DEFAULT_ANALYSIS_TIMEOUT
@@ -73,10 +73,8 @@ def simple_task_execution(unique_benchmark_id):
         agent_trace=AgentTrace(
             agent_name="test_agent",
             model="claude-sonnet-4-5-20250929",
-            message_history=[
-                HumanMessage(content="Write the number 1 in cell A1")
-            ]
-        )
+            message_history=[HumanMessage(content="Write the number 1 in cell A1")],
+        ),
     )
 
 
@@ -89,7 +87,7 @@ class TestKrakenE2E:
         require_credentials,
         ocean: Ocean,
         unique_benchmark_id: str,
-        simple_task_execution: BenchmarkExecution
+        simple_task_execution: BenchmarkExecution,
     ):
         """
         Test complete flow: execution → trace analysis → task analysis → summary analysis.
@@ -132,9 +130,7 @@ class TestKrakenE2E:
         print(f"\n[E2E] Checking trace-level analysis...")
 
         trace_analysis = ocean.analyses.get(
-            benchmark_run_id=unique_benchmark_id,
-            task_id="type_1",
-            trace_ids=[trace_id]
+            benchmark_run_id=unique_benchmark_id, task_id="type_1", trace_ids=[trace_id]
         )
 
         assert trace_analysis is not None, "Trace-level analysis should exist"
@@ -145,14 +141,24 @@ class TestKrakenE2E:
         # Kraken should correctly identify missing files or analyze based on trace data
         analysis_lower = trace_analysis.analysis.lower()
         # Check that analysis either mentions the task details OR correctly identifies missing files OR contains error info
-        has_task_context = ("a1" in analysis_lower or "cell" in analysis_lower or "1" in trace_analysis.analysis)
-        has_file_status = ("file" in analysis_lower or "not found" in analysis_lower or "not available" in analysis_lower)
-        has_error_info = ("error" in analysis_lower or "kraken error" in analysis_lower)
-        assert (
-            has_task_context or has_file_status or has_error_info
-        ), f"Trace analysis should reference the task, file status, or error. Got: {trace_analysis.analysis[:200]}..."
+        has_task_context = (
+            "a1" in analysis_lower
+            or "cell" in analysis_lower
+            or "1" in trace_analysis.analysis
+        )
+        has_file_status = (
+            "file" in analysis_lower
+            or "not found" in analysis_lower
+            or "not available" in analysis_lower
+        )
+        has_error_info = "error" in analysis_lower or "kraken error" in analysis_lower
+        assert has_task_context or has_file_status or has_error_info, (
+            f"Trace analysis should reference the task, file status, or error. Got: {trace_analysis.analysis[:200]}..."
+        )
 
-        print(f"[E2E] ✓ Trace-level analysis exists ({len(trace_analysis.analysis)} chars)")
+        print(
+            f"[E2E] ✓ Trace-level analysis exists ({len(trace_analysis.analysis)} chars)"
+        )
         print(f"[E2E]   Preview: {trace_analysis.analysis[:150]}...")
 
         # STEP 4: Verify task-level analysis exists
@@ -161,7 +167,7 @@ class TestKrakenE2E:
         task_analysis = ocean.analyses.get(
             benchmark_run_id=unique_benchmark_id,
             task_id="type_1",
-            trace_ids=None  # NULL for task-level
+            trace_ids=None,  # NULL for task-level
         )
 
         assert task_analysis is not None, "Task-level analysis should exist"
@@ -169,14 +175,26 @@ class TestKrakenE2E:
 
         # Verify task analysis is relevant
         task_analysis_lower = task_analysis.analysis.lower()
-        has_task_context = ("a1" in task_analysis_lower or "cell" in task_analysis_lower or "1" in task_analysis.analysis)
-        has_file_status = ("file" in task_analysis_lower or "not found" in task_analysis_lower or "not available" in task_analysis_lower)
-        has_error_info = ("error" in task_analysis_lower or "kraken error" in task_analysis_lower)
-        assert (
-            has_task_context or has_file_status or has_error_info
-        ), f"Task analysis should reference the task, file status, or error. Got: {task_analysis.analysis[:200]}..."
+        has_task_context = (
+            "a1" in task_analysis_lower
+            or "cell" in task_analysis_lower
+            or "1" in task_analysis.analysis
+        )
+        has_file_status = (
+            "file" in task_analysis_lower
+            or "not found" in task_analysis_lower
+            or "not available" in task_analysis_lower
+        )
+        has_error_info = (
+            "error" in task_analysis_lower or "kraken error" in task_analysis_lower
+        )
+        assert has_task_context or has_file_status or has_error_info, (
+            f"Task analysis should reference the task, file status, or error. Got: {task_analysis.analysis[:200]}..."
+        )
 
-        print(f"[E2E] ✓ Task-level analysis exists ({len(task_analysis.analysis)} chars)")
+        print(
+            f"[E2E] ✓ Task-level analysis exists ({len(task_analysis.analysis)} chars)"
+        )
         print(f"[E2E]   Preview: {task_analysis.analysis[:150]}...")
 
         # STEP 5: Verify summary-level analysis exists
@@ -185,22 +203,34 @@ class TestKrakenE2E:
         summary_analysis = ocean.analyses.get(
             benchmark_run_id=unique_benchmark_id,
             task_id=None,  # NULL for summary
-            trace_ids=None  # NULL for summary
+            trace_ids=None,  # NULL for summary
         )
 
         assert summary_analysis is not None, "Summary-level analysis should exist"
-        assert len(summary_analysis.analysis) > 0, "Summary analysis should have content"
+        assert len(summary_analysis.analysis) > 0, (
+            "Summary analysis should have content"
+        )
 
         # Verify summary is relevant
         summary_lower = summary_analysis.analysis.lower()
-        has_task_context = ("a1" in summary_lower or "cell" in summary_lower or "1" in summary_analysis.analysis)
-        has_file_status = ("file" in summary_lower or "not found" in summary_lower or "not available" in summary_lower)
-        has_error_info = ("error" in summary_lower or "kraken error" in summary_lower)
-        assert (
-            has_task_context or has_file_status or has_error_info
-        ), f"Summary analysis should reference the task, file status, or error. Got: {summary_analysis.analysis[:200]}..."
+        has_task_context = (
+            "a1" in summary_lower
+            or "cell" in summary_lower
+            or "1" in summary_analysis.analysis
+        )
+        has_file_status = (
+            "file" in summary_lower
+            or "not found" in summary_lower
+            or "not available" in summary_lower
+        )
+        has_error_info = "error" in summary_lower or "kraken error" in summary_lower
+        assert has_task_context or has_file_status or has_error_info, (
+            f"Summary analysis should reference the task, file status, or error. Got: {summary_analysis.analysis[:200]}..."
+        )
 
-        print(f"[E2E] ✓ Summary-level analysis exists ({len(summary_analysis.analysis)} chars)")
+        print(
+            f"[E2E] ✓ Summary-level analysis exists ({len(summary_analysis.analysis)} chars)"
+        )
         print(f"[E2E]   Preview: {summary_analysis.analysis[:150]}...")
 
         # STEP 6: Verify all three analyses are distinct
@@ -215,22 +245,31 @@ class TestKrakenE2E:
 
         # Check distinctness for pairs, but allow identical messages if both are errors
         if not (is_trace_error and is_task_error):
-            assert trace_analysis.analysis != task_analysis.analysis, \
+            assert trace_analysis.analysis != task_analysis.analysis, (
                 "Trace and task analyses should be different (unless both are errors)"
+            )
         else:
-            print(f"[E2E] ℹ Trace and task are both error messages (skipping distinctness check)")
+            print(
+                f"[E2E] ℹ Trace and task are both error messages (skipping distinctness check)"
+            )
 
         if not (is_task_error and is_summary_error):
-            assert task_analysis.analysis != summary_analysis.analysis, \
+            assert task_analysis.analysis != summary_analysis.analysis, (
                 "Task and summary analyses should be different (unless both are errors)"
+            )
         else:
-            print(f"[E2E] ℹ Task and summary are both error messages (skipping distinctness check)")
+            print(
+                f"[E2E] ℹ Task and summary are both error messages (skipping distinctness check)"
+            )
 
         if not (is_trace_error and is_summary_error):
-            assert trace_analysis.analysis != summary_analysis.analysis, \
+            assert trace_analysis.analysis != summary_analysis.analysis, (
                 "Trace and summary analyses should be different (unless both are errors)"
+            )
         else:
-            print(f"[E2E] ℹ Trace and summary are both error messages (skipping distinctness check)")
+            print(
+                f"[E2E] ℹ Trace and summary are both error messages (skipping distinctness check)"
+            )
 
         print(f"[E2E] ✓ Distinctness check completed")
 
@@ -245,7 +284,7 @@ class TestKrakenE2E:
         require_credentials,
         ocean: Ocean,
         unique_benchmark_id: str,
-        simple_task_execution: BenchmarkExecution
+        simple_task_execution: BenchmarkExecution,
     ):
         """
         Test that analysis generation completes in reasonable time.
@@ -268,23 +307,20 @@ class TestKrakenE2E:
 
         # Analysis should complete within reasonable time
         # (adjust threshold based on your infrastructure)
-        assert elapsed_time < DEFAULT_ANALYSIS_TIMEOUT, f"Analysis took {elapsed_time:.1f}s (expected < {DEFAULT_ANALYSIS_TIMEOUT}s)"
+        assert elapsed_time < DEFAULT_ANALYSIS_TIMEOUT, (
+            f"Analysis took {elapsed_time:.1f}s (expected < {DEFAULT_ANALYSIS_TIMEOUT}s)"
+        )
 
         print(f"[E2E] Analysis completed in {elapsed_time:.1f} seconds")
 
         # Verify analysis was generated
         summary_analysis = ocean.analyses.get(
-            benchmark_run_id=unique_benchmark_id,
-            task_id=None,
-            trace_ids=None
+            benchmark_run_id=unique_benchmark_id, task_id=None, trace_ids=None
         )
         assert summary_analysis is not None
 
     def test_analysis_handles_missing_files(
-        self,
-        require_credentials,
-        ocean: Ocean,
-        unique_benchmark_id: str
+        self, require_credentials, ocean: Ocean, unique_benchmark_id: str
     ):
         """
         Test that analysis gracefully handles missing files.
@@ -300,8 +336,8 @@ class TestKrakenE2E:
             agent_trace=AgentTrace(
                 agent_name="test_agent",
                 model="claude-sonnet-4-5-20250929",
-                message_history=[HumanMessage(content="Test")]
-            )
+                message_history=[HumanMessage(content="Test")],
+            ),
         )
 
         execution = ocean.executions.create(execution_data)
@@ -316,9 +352,7 @@ class TestKrakenE2E:
 
                 # Analysis should still be generated (may contain error info)
                 summary_analysis = ocean.analyses.get(
-                    benchmark_run_id=unique_benchmark_id,
-                    task_id=None,
-                    trace_ids=None
+                    benchmark_run_id=unique_benchmark_id, task_id=None, trace_ids=None
                 )
 
                 # Either analysis exists or graceful failure occurred

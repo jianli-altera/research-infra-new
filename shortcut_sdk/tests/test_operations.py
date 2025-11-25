@@ -114,9 +114,7 @@ class TestRunAgentQuery:
             "durationMs": 4000,
         }
 
-        result = run_agent_query(
-            mock_client, "Format cells", output_file="/tmp/result.xlsx"
-        )
+        result = run_agent_query(mock_client, "Format cells", output_file="/tmp/result.xlsx")
 
         assert result["queryId"] == "query-download"
 
@@ -142,9 +140,7 @@ class TestRunAgentQuery:
             "console_errors": [],
         }
 
-        result = run_agent_query(
-            mock_client, "Test query", include_share_data=True
-        )
+        result = run_agent_query(mock_client, "Test query", include_share_data=True)
 
         assert result["share_link"] == "https://tryshortcut.ai/share/abc123"
         assert result["share_id"] == "abc123"
@@ -324,7 +320,4 @@ class TestRunAgentWithFile:
 
         # Check for verbose output
         captured = capsys.readouterr()
-        assert (
-            "Session created:" in captured.out
-            or "test-session-verbose" in captured.out
-        )
+        assert "Session created:" in captured.out or "test-session-verbose" in captured.out

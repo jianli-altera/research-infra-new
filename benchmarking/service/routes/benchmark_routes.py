@@ -158,7 +158,9 @@ async def fetch_test_data_by_id(task_ids: str | list[str]) -> dict | dict[str, d
 
 
 @benchmark_router.get("/runs-light")
-async def list_benchmark_runs_light(hours: int = 48, authorization: Optional[str] = Header(None)):
+async def list_benchmark_runs_light(
+    hours: int = 48, authorization: Optional[str] = Header(None)
+):
     """
     Lightweight benchmark runs listing using only database queries.
 
@@ -329,7 +331,9 @@ async def list_benchmark_runs_light(hours: int = 48, authorization: Optional[str
 
 
 @benchmark_router.get("/runs/{run_id}/status")
-async def get_benchmark_status(run_id: str, authorization: Optional[str] = Header(None)):
+async def get_benchmark_status(
+    run_id: str, authorization: Optional[str] = Header(None)
+):
     """
     Get completion status for a benchmark run.
 
@@ -361,7 +365,9 @@ async def get_benchmark_status(run_id: str, authorization: Optional[str] = Heade
 
 
 @benchmark_router.get("/runs/{run_id}/programmatic-scores")
-async def get_programmatic_scores(run_id: str, authorization: Optional[str] = Header(None)):
+async def get_programmatic_scores(
+    run_id: str, authorization: Optional[str] = Header(None)
+):
     """Get programmatic verification scores for a specific benchmark run"""
     # Require authentication
     try:
@@ -390,7 +396,9 @@ async def get_programmatic_scores(run_id: str, authorization: Optional[str] = He
 
 
 @benchmark_router.get("/runs/{run_id}/agentic-analyses")
-async def get_agentic_analyses(run_id: str, authorization: Optional[str] = Header(None)):
+async def get_agentic_analyses(
+    run_id: str, authorization: Optional[str] = Header(None)
+):
     """Get agentic analyses for a specific benchmark run"""
     # Require authentication
     try:
@@ -424,7 +432,9 @@ async def get_agentic_analyses(run_id: str, authorization: Optional[str] = Heade
 
 
 @benchmark_router.get("/runs/{benchmark_id}/longcut-details")
-async def get_longcut_benchmark_details(benchmark_id: str, authorization: Optional[str] = Header(None)):
+async def get_longcut_benchmark_details(
+    benchmark_id: str, authorization: Optional[str] = Header(None)
+):
     """Get detailed task_groups data for a specific longcut benchmark run
 
     Args:
@@ -780,7 +790,10 @@ async def get_longcut_benchmark_details(benchmark_id: str, authorization: Option
 
 @benchmark_router.get("/runs/{run_id}")
 async def get_benchmark_run(
-    run_id: str, include_metadata: bool = False, bypass_cache: bool = False, authorization: Optional[str] = Header(None)
+    run_id: str,
+    include_metadata: bool = False,
+    bypass_cache: bool = False,
+    authorization: Optional[str] = Header(None),
 ):
     """Get status and results for a specific benchmark run
 
@@ -919,7 +932,9 @@ async def get_benchmark_run(
                             "total_time_ms": score.get("execution_time_ms", 0),
                             "error": None,
                             "video_file": None,
-                            "share_link": score.get("metadata", {}).get("details_share_link", ""),
+                            "share_link": score.get("metadata", {}).get(
+                                "details_share_link", ""
+                            ),
                             "modal_url": None,
                             "result_json_path": None,
                             "console_errors": [],
@@ -929,9 +944,13 @@ async def get_benchmark_run(
                         }
 
                 tasks = list(tasks_map.values())
-                logging.info(f"Loaded {len(tasks)} tasks from database for run {run_id}")
+                logging.info(
+                    f"Loaded {len(tasks)} tasks from database for run {run_id}"
+                )
             except Exception as e:
-                logging.warning(f"Could not load tasks from database for run {run_id}: {e}")
+                logging.warning(
+                    f"Could not load tasks from database for run {run_id}: {e}"
+                )
                 tasks = []
 
             if benchmark_type == "longcut":
@@ -1090,7 +1109,9 @@ async def get_benchmark_run(
     # This ensures that fields like trigger_analysis that are updated in the file are reflected
     if metadata:
         try:
-            file_metadata_dict = metadata.model_dump() if hasattr(metadata, "model_dump") else {}
+            file_metadata_dict = (
+                metadata.model_dump() if hasattr(metadata, "model_dump") else {}
+            )
             # Only merge specific fields that should come from file metadata
             # Avoid overwriting complex database fields like spawned_functions, cancelled_function_ids
             if "trigger_analysis" in file_metadata_dict:
@@ -1753,12 +1774,18 @@ async def start_benchmark(
         total_tasks = len(tasks_to_spawn)
 
         # Calculate tasks per worker
-        tasks_per_worker = (total_tasks + max_workers - 1) // max_workers  # Ceiling division
+        tasks_per_worker = (
+            total_tasks + max_workers - 1
+        ) // max_workers  # Ceiling division
 
-        print(f"🔵 Using batch workers: {max_workers} workers, ~{tasks_per_worker} tasks per worker")
+        print(
+            f"🔵 Using batch workers: {max_workers} workers, ~{tasks_per_worker} tasks per worker"
+        )
 
         # Get the batch worker function
-        batch_runner = modal.Function.from_name(get_shortcut_runner_app_name(), "run_shortcut_batch")
+        batch_runner = modal.Function.from_name(
+            get_shortcut_runner_app_name(), "run_shortcut_batch"
+        )
 
         # Partition tasks into batches for each worker
         worker_batches = []
@@ -1766,7 +1793,9 @@ async def start_benchmark(
             start_idx = worker_idx * tasks_per_worker
             end_idx = min(start_idx + tasks_per_worker, total_tasks)
             if start_idx < total_tasks:
-                batch_tasks = [task_def for _, task_def in tasks_to_spawn[start_idx:end_idx]]
+                batch_tasks = [
+                    task_def for _, task_def in tasks_to_spawn[start_idx:end_idx]
+                ]
                 worker_batches.append((worker_idx, batch_tasks))
 
         # Spawn batch workers
@@ -1786,37 +1815,38 @@ async def start_benchmark(
                     "worker_idx": worker_idx,
                     "num_tasks": len(batch_tasks),
                     "function_id": function_call.object_id,
-                    "task_ids": [t.task_id for t in batch_tasks]
+                    "task_ids": [t.task_id for t in batch_tasks],
                 }
             except Exception as e:
                 return {
                     "success": False,
                     "worker_idx": worker_idx,
                     "error": str(e),
-                    "task_ids": [t.task_id for t in batch_tasks]
+                    "task_ids": [t.task_id for t in batch_tasks],
                 }
 
         # Spawn all workers in parallel
-        worker_results = await asyncio.gather(*[
-            spawn_batch_worker(worker_idx, batch_tasks)
-            for worker_idx, batch_tasks in worker_batches
-        ])
+        worker_results = await asyncio.gather(
+            *[
+                spawn_batch_worker(worker_idx, batch_tasks)
+                for worker_idx, batch_tasks in worker_batches
+            ]
+        )
 
         # Process results
         for result in worker_results:
             if result["success"]:
                 spawned.extend(result["task_ids"])
-                spawned_functions.append({
-                    "worker_idx": result["worker_idx"],
-                    "function_id": result["function_id"],
-                    "task_ids": result["task_ids"]
-                })
+                spawned_functions.append(
+                    {
+                        "worker_idx": result["worker_idx"],
+                        "function_id": result["function_id"],
+                        "task_ids": result["task_ids"],
+                    }
+                )
             else:
                 for task_id in result["task_ids"]:
-                    failed.append({
-                        "test_id": task_id,
-                        "error": result["error"]
-                    })
+                    failed.append({"test_id": task_id, "error": result["error"]})
     else:
         # Original approach: spawn each task individually
         # Spawn tasks in batches to avoid overwhelming the Modal API
@@ -1824,7 +1854,14 @@ async def start_benchmark(
         BATCH_SIZE = 50  # Spawn 50 tasks concurrently at a time
 
         # Helper function to spawn a single task (defined at function scope to avoid closure issues)
-        async def spawn_single_task(task_id, task_def, runner_func, target_url, existing_run_id, benchmark_run_id):
+        async def spawn_single_task(
+            task_id,
+            task_def,
+            runner_func,
+            target_url,
+            existing_run_id,
+            benchmark_run_id,
+        ):
             """Spawn a single task and return result"""
             try:
                 # Run the synchronous spawn call in a thread pool
@@ -1839,44 +1876,43 @@ async def start_benchmark(
                 return {
                     "success": True,
                     "task_id": task_id,
-                    "function_id": function_call.object_id
+                    "function_id": function_call.object_id,
                 }
             except Exception as e:
-                return {
-                    "success": False,
-                    "task_id": task_id,
-                    "error": str(e)
-                }
+                return {"success": False, "task_id": task_id, "error": str(e)}
 
         # Process batches
         for i in range(0, len(tasks_to_spawn), BATCH_SIZE):
-            batch = tasks_to_spawn[i:i + BATCH_SIZE]
+            batch = tasks_to_spawn[i : i + BATCH_SIZE]
 
             # Spawn all tasks in this batch concurrently
-            batch_results = await asyncio.gather(*[
-                spawn_single_task(
-                    task_id,
-                    task_def,
-                    runner,
-                    request.target_url,
-                    request.existing_run_id,
-                    request_id
-                )
-                for task_id, task_def in batch
-            ])
+            batch_results = await asyncio.gather(
+                *[
+                    spawn_single_task(
+                        task_id,
+                        task_def,
+                        runner,
+                        request.target_url,
+                        request.existing_run_id,
+                        request_id,
+                    )
+                    for task_id, task_def in batch
+                ]
+            )
 
             for result in batch_results:
                 if result["success"]:
                     spawned.append(result["task_id"])
-                    spawned_functions.append({
-                        "task_id": result["task_id"],
-                        "function_id": result["function_id"]
-                    })
+                    spawned_functions.append(
+                        {
+                            "task_id": result["task_id"],
+                            "function_id": result["function_id"],
+                        }
+                    )
                 else:
-                    failed.append({
-                        "test_id": result["task_id"],
-                        "error": result["error"]
-                    })
+                    failed.append(
+                        {"test_id": result["task_id"], "error": result["error"]}
+                    )
 
     # Create benchmark run tracking record in database
     total_tasks = len(spawned)
@@ -2033,7 +2069,10 @@ async def cancel_benchmark(run_id: str, authorization: Optional[str] = Header(No
             if benchmark_run and benchmark_run.status_by_execution_id:
                 # Build dict of execution_id -> CANCELLED for all non-terminal executions
                 execution_statuses = {}
-                for exec_id, current_status in benchmark_run.status_by_execution_id.items():
+                for (
+                    exec_id,
+                    current_status,
+                ) in benchmark_run.status_by_execution_id.items():
                     # Only update executions that aren't already in a terminal state
                     status_enum = ExecutionStatus(current_status)
                     if not status_enum.is_terminal:
@@ -2046,7 +2085,9 @@ async def cancel_benchmark(run_id: str, authorization: Optional[str] = Header(No
                         execution_statuses=execution_statuses,
                         overall_status=BenchmarkRunStatus.CANCELLED,
                     )
-                    logging.info(f"Marked {len(execution_statuses)} executions as CANCELLED for run {run_id}")
+                    logging.info(
+                        f"Marked {len(execution_statuses)} executions as CANCELLED for run {run_id}"
+                    )
                 else:
                     # No executions to update, just update overall status
                     ocean.status.update_benchmark_run_status(
@@ -2125,7 +2166,9 @@ async def analyze_benchmark(run_id: str, authorization: Optional[str] = Header(N
                 with open(metadata_path, "w") as f:
                     json.dump(metadata, f, indent=2, default=str)
 
-                logging.info(f"Updated file metadata at {metadata_path} for {run_id} to mark analysis as triggered")
+                logging.info(
+                    f"Updated file metadata at {metadata_path} for {run_id} to mark analysis as triggered"
+                )
             except Exception as e:
                 logging.warning(f"Could not update file metadata for {run_id}: {e}")
                 # Continue anyway - analysis can still run
@@ -2137,7 +2180,9 @@ async def analyze_benchmark(run_id: str, authorization: Optional[str] = Header(N
                 db_metadata = db_status.get("metadata", {})
                 db_metadata["trigger_analysis"] = True
                 await db.update_benchmark_metadata(run_id, db_metadata)
-                logging.info(f"Updated PostgreSQL metadata for {run_id} to mark analysis as triggered")
+                logging.info(
+                    f"Updated PostgreSQL metadata for {run_id} to mark analysis as triggered"
+                )
         except Exception as e:
             logging.warning(f"Could not update PostgreSQL metadata for {run_id}: {e}")
             # Continue anyway - analysis can still run
@@ -2154,11 +2199,15 @@ async def analyze_benchmark(run_id: str, authorization: Optional[str] = Header(N
                         updated_at = %s
                     WHERE run_id = %s
                     """,
-                    (datetime.now(), run_id)
+                    (datetime.now(), run_id),
                 )
-                logging.info(f"Updated Ocean database metadata for {run_id} to mark analysis as triggered")
+                logging.info(
+                    f"Updated Ocean database metadata for {run_id} to mark analysis as triggered"
+                )
         except Exception as e:
-            logging.warning(f"Could not update Ocean database metadata for {run_id}: {e}")
+            logging.warning(
+                f"Could not update Ocean database metadata for {run_id}: {e}"
+            )
             # Continue anyway - analysis can still run
 
         logging.info(f"Starting Kraken analysis for benchmark run: {run_id}")
@@ -2171,15 +2220,12 @@ async def analyze_benchmark(run_id: str, authorization: Optional[str] = Header(N
             content={
                 "run_id": run_id,
                 "status": "started",
-                "message": f"Analysis started for benchmark run {run_id}"
-            }
+                "message": f"Analysis started for benchmark run {run_id}",
+            },
         )
 
     except Exception as e:
         logging.error(f"Failed to start analysis for {run_id}: {e}")
         return JSONResponse(
-            status_code=500,
-            content={
-                "error": f"Failed to start analysis: {str(e)}"
-            }
+            status_code=500, content={"error": f"Failed to start analysis: {str(e)}"}
         )

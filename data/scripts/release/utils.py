@@ -430,9 +430,7 @@ def extract_durations_from_metadata(output_dir: Path) -> None:
     logger.info(f"Saved durations to: {output_csv}")
 
     # Print summary statistics
-    durations = [
-        float(row["duration_min"]) for row in rows if row["duration_min"] is not None
-    ]
+    durations = [float(row["duration_min"]) for row in rows if row["duration_min"] is not None]
     if durations:
         logger.info("")
         logger.info("=== Duration Summary ===")

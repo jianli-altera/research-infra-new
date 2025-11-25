@@ -383,7 +383,7 @@ class ExecutionQueries:
         # Prepare data for insertion by converting the execution model to a dictionary
         # exclude_unset=True means only fields that were explicitly set are included
         # mode='json' triggers field serializers (e.g., ExecutionStatus enum -> string)
-        data = execution.model_dump(exclude_unset=True, mode='json')
+        data = execution.model_dump(exclude_unset=True, mode="json")
 
         # Remove agent_traces from data since they will be inserted separately
         data.pop("agent_traces", None)
@@ -645,7 +645,9 @@ class ExecutionQueries:
         if status is not None:
             update_fields.append("status = %(status)s::execution_status_enum")
             # Convert ExecutionStatus enum to string value
-            params["status"] = status.value if isinstance(status, ExecutionStatus) else status
+            params["status"] = (
+                status.value if isinstance(status, ExecutionStatus) else status
+            )
 
         if status_reason is not None:
             update_fields.append("status_reason = %(status_reason)s")

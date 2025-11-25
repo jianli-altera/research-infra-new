@@ -27,7 +27,7 @@ depends_on: Union[str, Sequence[str], None] = None
 def load_spreadsheetbench_dataset() -> dict[str, dict]:
     """
     Load SpreadsheetBench dataset from JSON file.
-    
+
     Returns:
         Dict mapping task IDs to task metadata
     """
@@ -43,13 +43,13 @@ def load_spreadsheetbench_dataset() -> dict[str, dict]:
         / "verifier_definitions"
         / "spreadsheetbench_dataset.json"
     )
-    
+
     if not dataset_path.exists():
         raise FileNotFoundError(
             f"SpreadsheetBench dataset not found at {dataset_path}. "
             f"Migration cannot proceed without the dataset file."
         )
-    
+
     with open(dataset_path) as f:
         dataset_list = json.load(f)
         # Create lookup dict by task ID
@@ -68,10 +68,10 @@ def upgrade() -> None:
         print(f"❌ {e}")
         print("⚠️  Skipping migration - no metadata will be updated")
         return
-    
+
     # Get database connection
     conn = op.get_bind()
-    
+
     # Query all spreadsheetbench tasks
     result = conn.execute(
         text("""
@@ -80,16 +80,16 @@ def upgrade() -> None:
             WHERE task_id LIKE 'spreadsheet_bench_%'
         """)
     )
-    
+
     tasks_to_update = []
     for row in result:
         task_id = row[0]
         current_metadata = row[1] if row[1] else {}
-        
+
         # Extract the dataset task ID from the full task ID
         # e.g., "spreadsheet_bench_13-1" -> "13-1"
         dataset_task_id = task_id.replace("spreadsheet_bench_", "")
-        
+
         # Get the task metadata from the dataset
         if dataset_task_id in dataset:
             task_metadata = dataset[dataset_task_id]
@@ -97,12 +97,16 @@ def upgrade() -> None:
             updated_metadata = {**current_metadata, **task_metadata}
             tasks_to_update.append((task_id, json.dumps(updated_metadata)))
         else:
-            print(f"⚠️  No metadata found for task {task_id} (looking for {dataset_task_id})")
-    
+            print(
+                f"⚠️  No metadata found for task {task_id} (looking for {dataset_task_id})"
+            )
+
     # Update tasks in batches
     if tasks_to_update:
-        print(f"📝 Updating metadata for {len(tasks_to_update)} spreadsheetbench tasks...")
-        
+        print(
+            f"📝 Updating metadata for {len(tasks_to_update)} spreadsheetbench tasks..."
+        )
+
         for task_id, metadata_json in tasks_to_update:
             conn.execute(
                 text("""
@@ -111,9 +115,9 @@ def upgrade() -> None:
                         updated_at = NOW()
                     WHERE task_id = :task_id
                 """),
-                {"task_id": task_id, "metadata": metadata_json}
+                {"task_id": task_id, "metadata": metadata_json},
             )
-        
+
         print(f"✅ Successfully updated metadata for {len(tasks_to_update)} tasks")
     else:
         print("ℹ️  No spreadsheetbench tasks found to update")
@@ -122,7 +126,7 @@ def upgrade() -> None:
 def downgrade() -> None:
     """
     Downgrade is intentionally a no-op.
-    
+
     We don't remove the metadata because:
     1. It's additive - we're adding/updating metadata, not destructive
     2. The metadata might have been manually updated
@@ -130,4 +134,3 @@ def downgrade() -> None:
     """
     print("ℹ️  Downgrade is a no-op - metadata will not be removed")
     pass
-

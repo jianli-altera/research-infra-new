@@ -106,11 +106,15 @@ class StatusManager:
 
                     if run_result and len(run_result) > 0:
                         # Merge execution status into status_by_execution_id
-                        current_statuses = run_result[0].get("status_by_execution_id") or {}
+                        current_statuses = (
+                            run_result[0].get("status_by_execution_id") or {}
+                        )
                         current_statuses[execution_id] = status.value
 
                         # Auto-calculate overall benchmark status
-                        overall_status = self._calculate_overall_status(current_statuses)
+                        overall_status = self._calculate_overall_status(
+                            current_statuses
+                        )
 
                         # Update ocean_benchmark_runs
                         update_run_query = """
@@ -125,7 +129,9 @@ class StatusManager:
                             update_run_query,
                             {
                                 "status_by_execution_id": json.dumps(current_statuses),
-                                "overall_status": overall_status.value if overall_status else None,
+                                "overall_status": overall_status.value
+                                if overall_status
+                                else None,
                                 "updated_at": datetime.now(),
                                 "benchmark_run_id": benchmark_run_id,
                             },
@@ -193,7 +199,9 @@ class StatusManager:
 
                     # Calculate overall status if not provided
                     if overall_status is None:
-                        overall_status = self._calculate_overall_status(current_statuses)
+                        overall_status = self._calculate_overall_status(
+                            current_statuses
+                        )
 
                     # Update ocean_benchmark_runs
                     update_run_query = """
@@ -208,7 +216,9 @@ class StatusManager:
                         update_run_query,
                         {
                             "status_by_execution_id": json.dumps(current_statuses),
-                            "overall_status": overall_status.value if overall_status else None,
+                            "overall_status": overall_status.value
+                            if overall_status
+                            else None,
                             "updated_at": datetime.now(),
                             "benchmark_run_id": benchmark_run_id,
                         },

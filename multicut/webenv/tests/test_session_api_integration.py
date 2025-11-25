@@ -84,7 +84,9 @@ def mock_sandbox(vm_id):
 @pytest.fixture
 def mock_create_vm_internal(vm_id):
     """Mock _create_vm_internal to return proper vm_data"""
-    with patch("multicut.webenv.server.session_api._create_vm_internal", new_callable=AsyncMock) as mock:
+    with patch(
+        "multicut.webenv.server.session_api._create_vm_internal", new_callable=AsyncMock
+    ) as mock:
         mock.return_value = {
             "vm_id": vm_id,
             "vm_name": f"spreadjs-session-{vm_id[:8]}",
@@ -99,7 +101,9 @@ def mock_create_vm_internal(vm_id):
 @pytest.fixture
 def mock_create_vm_internal_headless(vm_id):
     """Mock _create_vm_internal for headless-spreadjs type"""
-    with patch("multicut.webenv.server.session_api._create_vm_internal", new_callable=AsyncMock) as mock:
+    with patch(
+        "multicut.webenv.server.session_api._create_vm_internal", new_callable=AsyncMock
+    ) as mock:
         mock.return_value = {
             "vm_id": vm_id,
             "vm_name": f"headless-spreadjs-{vm_id[:8]}",
@@ -109,8 +113,6 @@ def mock_create_vm_internal_headless(vm_id):
             "is_healthy": True,
         }
         yield mock
-
-
 
 
 class TestSessionAPIMetadataIntegration:
@@ -437,7 +439,9 @@ class TestTunnelHealthCheck:
         mock_response = Mock(status_code=200)
         mock_http_client.get = AsyncMock(return_value=mock_response)
 
-        result = await check_tunnel_health(TEST_TUNNEL_URL, http_client=mock_http_client)
+        result = await check_tunnel_health(
+            TEST_TUNNEL_URL, http_client=mock_http_client
+        )
         assert result is True
         mock_http_client.get.assert_called_once_with(
             f"{TEST_TUNNEL_URL}/health", timeout=5.0
@@ -449,13 +453,19 @@ class TestTunnelHealthCheck:
         mock_response = Mock(status_code=503)
         mock_http_client.get = AsyncMock(return_value=mock_response)
 
-        result = await check_tunnel_health(TEST_TUNNEL_URL, http_client=mock_http_client)
+        result = await check_tunnel_health(
+            TEST_TUNNEL_URL, http_client=mock_http_client
+        )
         assert result is False
 
     @pytest.mark.asyncio
     async def test_tunnel_health_check_network_error(self, mock_http_client) -> None:
         """Verify health check returns False on network errors"""
-        mock_http_client.get = AsyncMock(side_effect=httpx.ConnectError("Connection refused"))
+        mock_http_client.get = AsyncMock(
+            side_effect=httpx.ConnectError("Connection refused")
+        )
 
-        result = await check_tunnel_health(TEST_TUNNEL_URL, http_client=mock_http_client)
+        result = await check_tunnel_health(
+            TEST_TUNNEL_URL, http_client=mock_http_client
+        )
         assert result is False

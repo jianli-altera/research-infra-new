@@ -36,7 +36,9 @@ def preprocess(input_dir: str, output_dir: str) -> dict:
             # Check if supplementary folder exists and has any files - skip if it does
             supplementary_dir = task_source_dir / "supplementary"
             if supplementary_dir.exists() and supplementary_dir.is_dir():
-                has_files = any(f.is_file() and not f.name.startswith(".") for f in supplementary_dir.iterdir())
+                has_files = any(
+                    f.is_file() and not f.name.startswith(".") for f in supplementary_dir.iterdir()
+                )
                 if has_files:
                     continue  # Skip tasks with supplementary files
 

@@ -63,6 +63,7 @@ def test_benchmark_runs_endpoint_e2e(base_url):
     }
 
     from conftest import get_auth_headers
+
     headers = get_auth_headers()
 
     response = requests.post(
@@ -100,10 +101,14 @@ def test_benchmark_runs_endpoint_e2e(base_url):
             with Ocean() as ocean:
                 # Debug: Print Ocean configuration on first iteration
                 if time.time() - start_time < poll_interval:
-                    print(f"   🔍 DEBUG: Ocean DSN: {ocean.profile_config.registry.dsn[:50]}...")
+                    print(
+                        f"   🔍 DEBUG: Ocean DSN: {ocean.profile_config.registry.dsn[:50]}..."
+                    )
                     print(f"   🔍 DEBUG: Ocean profile: {ocean.profile}")
                     print(f"   🔍 DEBUG: ENV var: {os.getenv('ENV')}")
-                    print(f"   🔍 DEBUG: DATABASE_URL set: {bool(os.getenv('DATABASE_URL'))}")
+                    print(
+                        f"   🔍 DEBUG: DATABASE_URL set: {bool(os.getenv('DATABASE_URL'))}"
+                    )
 
                 # Query for executions in this benchmark run
                 executions = ocean.executions.query(
@@ -131,9 +136,16 @@ def test_benchmark_runs_endpoint_e2e(base_url):
                         completed_count += 1
                     elif status == ExecutionStatus.VERIFYING:
                         verifying_count += 1
-                    elif status in [ExecutionStatus.AGENT_RUNNING, ExecutionStatus.NOT_STARTED]:
+                    elif status in [
+                        ExecutionStatus.AGENT_RUNNING,
+                        ExecutionStatus.NOT_STARTED,
+                    ]:
                         running_count += 1
-                    elif status in [ExecutionStatus.AGENT_FAILED, ExecutionStatus.VERIFICATION_FAILED, ExecutionStatus.ANALYSIS_FAILED]:
+                    elif status in [
+                        ExecutionStatus.AGENT_FAILED,
+                        ExecutionStatus.VERIFICATION_FAILED,
+                        ExecutionStatus.ANALYSIS_FAILED,
+                    ]:
                         failed_count += 1
 
                 total_executions = len(executions)
@@ -152,7 +164,14 @@ def test_benchmark_runs_endpoint_e2e(base_url):
                         if execution.verifications and len(execution.verifications) > 0:
                             has_verification = True
                             # Use id attribute instead of execution_id
-                            exec_id = execution.get("id") if isinstance(execution, dict) else (getattr(execution, "execution_id", None) or execution.id)
+                            exec_id = (
+                                execution.get("id")
+                                if isinstance(execution, dict)
+                                else (
+                                    getattr(execution, "execution_id", None)
+                                    or execution.id
+                                )
+                            )
                             print(
                                 f"   ✅ Found {len(execution.verifications)} verification(s) on execution {exec_id}"
                             )
@@ -163,9 +182,13 @@ def test_benchmark_runs_endpoint_e2e(base_url):
                     completed = True
                     ocean_data = executions
                     if has_verification:
-                        print(f"\n   ✅ Benchmark completed with verifications in {elapsed}s")
+                        print(
+                            f"\n   ✅ Benchmark completed with verifications in {elapsed}s"
+                        )
                     else:
-                        print(f"\n   ✅ Benchmark completed (no verifications yet) in {elapsed}s")
+                        print(
+                            f"\n   ✅ Benchmark completed (no verifications yet) in {elapsed}s"
+                        )
                     break
 
         except Exception as e:
@@ -193,10 +216,26 @@ def test_benchmark_runs_endpoint_e2e(base_url):
         benchmark_run = benchmark_runs[0]
 
         # Handle both dict and object formats
-        run_id = benchmark_run.get("benchmark_run_id") if isinstance(benchmark_run, dict) else benchmark_run.benchmark_run_id
-        task_count = benchmark_run.get("task_count") if isinstance(benchmark_run, dict) else benchmark_run.task_count
-        status = benchmark_run.get("status") if isinstance(benchmark_run, dict) else benchmark_run.status
-        metadata = benchmark_run.get("metadata") if isinstance(benchmark_run, dict) else benchmark_run.metadata
+        run_id = (
+            benchmark_run.get("benchmark_run_id")
+            if isinstance(benchmark_run, dict)
+            else benchmark_run.benchmark_run_id
+        )
+        task_count = (
+            benchmark_run.get("task_count")
+            if isinstance(benchmark_run, dict)
+            else benchmark_run.task_count
+        )
+        status = (
+            benchmark_run.get("status")
+            if isinstance(benchmark_run, dict)
+            else benchmark_run.status
+        )
+        metadata = (
+            benchmark_run.get("metadata")
+            if isinstance(benchmark_run, dict)
+            else benchmark_run.metadata
+        )
 
         print(f"   Run ID: {run_id}")
         print(f"   Task count: {task_count}")
@@ -217,7 +256,11 @@ def test_benchmark_runs_endpoint_e2e(base_url):
         execution = executions[0]
 
         # Handle both dict and object formats for execution_id
-        exec_id = execution.get("id") if isinstance(execution, dict) else (getattr(execution, "execution_id", None) or execution.id)
+        exec_id = (
+            execution.get("id")
+            if isinstance(execution, dict)
+            else (getattr(execution, "execution_id", None) or execution.id)
+        )
 
         print(f"   Execution ID: {exec_id or execution.id}")
         print(f"   Task ID: {execution.task_id}")
@@ -257,7 +300,9 @@ def test_benchmark_runs_endpoint_e2e(base_url):
                 break
 
         if programmatic_verification is None:
-            print(f"   ⚠️  No programmatic verification found. Types: {[v.type for v in verifications]}")
+            print(
+                f"   ⚠️  No programmatic verification found. Types: {[v.type for v in verifications]}"
+            )
             print("   ✅ Test passed: Execution completed successfully")
             return
 

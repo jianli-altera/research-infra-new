@@ -2,6 +2,7 @@
 Grading routes for benchmark UI.
 Handles saving and retrieving grading data for benchmark tasks.
 """
+
 from typing import Optional
 
 from fastapi import APIRouter, HTTPException, Header
@@ -65,7 +66,10 @@ async def get_grading(
 
     # Single grading fetch: all parameters required
     if not task_id or run_number is None or not tester_name:
-        raise HTTPException(status_code=400, detail="Missing required parameters for single grading fetch")
+        raise HTTPException(
+            status_code=400,
+            detail="Missing required parameters for single grading fetch",
+        )
 
     return await db.get_grading_single(benchmark_id, task_id, run_number, tester_name)
 

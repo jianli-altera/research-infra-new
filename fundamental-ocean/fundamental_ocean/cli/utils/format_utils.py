@@ -190,7 +190,7 @@ def _extract_data(
         # Model data - use configured columns
         columns = _get_columns_for_model(first_item)
         get_value = lambda row, col: getattr(row, col, "")
-        
+
     # Process rows
     processed_rows = []
     for row_data in data:
@@ -200,7 +200,7 @@ def _extract_data(
             formatted_value = _format_value(value, col)
             row.append(formatted_value)
         processed_rows.append(row)
-        
+
     return columns, processed_rows
 
 

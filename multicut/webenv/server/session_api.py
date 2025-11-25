@@ -14,7 +14,15 @@ from typing import Literal, Optional
 
 import httpx
 import modal
-from fastapi import APIRouter, FastAPI, File, HTTPException, Request, Response, UploadFile
+from fastapi import (
+    APIRouter,
+    FastAPI,
+    File,
+    HTTPException,
+    Request,
+    Response,
+    UploadFile,
+)
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
@@ -105,7 +113,7 @@ vm_router = APIRouter(prefix="/vms")
 async def check_tunnel_health(
     tunnel_url: str,
     timeout: float = 5.0,
-    http_client: Optional[httpx.AsyncClient] = None
+    http_client: Optional[httpx.AsyncClient] = None,
 ) -> bool:
     """
     Check if the tunnel URL is healthy by calling its /health endpoint.
@@ -145,7 +153,7 @@ async def wait_for_tunnel_ready(
     session_id: str,
     max_attempts: int = 30,
     delay: float = 2.0,
-    http_client: Optional[httpx.AsyncClient] = None
+    http_client: Optional[httpx.AsyncClient] = None,
 ) -> bool:
     """
     Wait for the tunnel to become ready by repeatedly checking its health.
@@ -264,7 +272,9 @@ async def _create_vm_internal(
     - created_at
     - is_healthy
     """
-    logger.info(f"Creating Modal VM for session {session_id} (type: {spreadsheet_type})...")
+    logger.info(
+        f"Creating Modal VM for session {session_id} (type: {spreadsheet_type})..."
+    )
 
     # Use session_id as VM name for easier identification
     vm_name = session_id
@@ -272,7 +282,10 @@ async def _create_vm_internal(
     # Create Modal sandbox (VM) based on spreadsheet_type
     if spreadsheet_type == "headless-spreadjs":
         # Create headless SpreadJS sandbox using pre-built Docker image
-        from multicut.webenv.server.modal_utils import build_headless_image, headless_app
+        from multicut.webenv.server.modal_utils import (
+            build_headless_image,
+            headless_app,
+        )
 
         headless_image = build_headless_image()
         # TODO: read BYPASS_TOKEN from the secret instead of hardcoding
@@ -316,7 +329,9 @@ async def _create_vm_internal(
 
     # Wait for tunnel to become ready
     logger.info("Waiting for VM tunnel to be healthy...")
-    tunnel_ready = await wait_for_tunnel_ready(tunnel_url, session_id, http_client=http_client)
+    tunnel_ready = await wait_for_tunnel_ready(
+        tunnel_url, session_id, http_client=http_client
+    )
 
     return {
         "vm_id": sandbox.object_id,
@@ -388,7 +403,9 @@ async def create_session(request: SessionCreateRequest):
     port = request.port
     if request.spreadsheet_type == "headless-spreadjs" and request.port == 8000:
         port = 3000
-        logger.info(f"Auto-adjusting port to 3000 for headless-spreadjs session {request.session_id}")
+        logger.info(
+            f"Auto-adjusting port to 3000 for headless-spreadjs session {request.session_id}"
+        )
 
     try:
         # Step 1: Get or create the Modal VM
@@ -521,47 +538,45 @@ async def create_session(request: SessionCreateRequest):
     except httpx.HTTPStatusError as e:
         # HTTP error from sandbox - propagate status code appropriately
         status_code = e.response.status_code
-        logger.error(f"HTTP {status_code} error starting session {request.session_id}: {e}")
+        logger.error(
+            f"HTTP {status_code} error starting session {request.session_id}: {e}"
+        )
 
         # Map sandbox status codes to appropriate client responses
         if status_code == 400:
             # Bad request from sandbox (e.g., invalid file URL)
             raise HTTPException(
-                status_code=400,
-                detail=f"Invalid session parameters: {e.response.text}"
+                status_code=400, detail=f"Invalid session parameters: {e.response.text}"
             )
         elif status_code == 404:
             # Resource not found (shouldn't happen, but handle it)
             raise HTTPException(
-                status_code=502,
-                detail=f"Sandbox endpoint not found: {str(e)}"
+                status_code=502, detail=f"Sandbox endpoint not found: {str(e)}"
             )
         elif 500 <= status_code < 600:
             # Server error from sandbox
             raise HTTPException(
-                status_code=502,
-                detail=f"Sandbox service error: {e.response.text}"
+                status_code=502, detail=f"Sandbox service error: {e.response.text}"
             )
         else:
             # Other HTTP errors
             raise HTTPException(
                 status_code=502,
-                detail=f"Failed to start session on sandbox (HTTP {status_code}): {str(e)}"
+                detail=f"Failed to start session on sandbox (HTTP {status_code}): {str(e)}",
             )
 
     except httpx.TimeoutException as e:
         logger.error(f"Timeout starting session {request.session_id}: {e}")
         raise HTTPException(
             status_code=504,
-            detail=f"Timeout waiting for sandbox to start session: {str(e)}"
+            detail=f"Timeout waiting for sandbox to start session: {str(e)}",
         )
 
     except httpx.HTTPError as e:
         # Other HTTP errors (connection errors, etc.)
         logger.error(f"HTTP error starting session {request.session_id}: {e}")
         raise HTTPException(
-            status_code=502,
-            detail=f"Failed to communicate with sandbox: {str(e)}"
+            status_code=502, detail=f"Failed to communicate with sandbox: {str(e)}"
         )
 
     except Exception as e:
@@ -626,7 +641,9 @@ async def list_sessions():
         # Check tunnel health (is the service responding?)
         tunnel_url = session_copy.get("tunnel_url")
         if tunnel_url and session_copy.get("is_running", False):
-            is_healthy = await check_tunnel_health(tunnel_url, timeout=3.0, http_client=http_client)
+            is_healthy = await check_tunnel_health(
+                tunnel_url, timeout=3.0, http_client=http_client
+            )
             session_copy["is_healthy"] = is_healthy
         else:
             session_copy["is_healthy"] = False
@@ -780,9 +797,7 @@ async def user_input(session_id: str, request: UserInputRequest):
     user_input_url = f"{tunnel_url}/sessions/{session_id}/user_input"
 
     try:
-        logger.info(
-            f"Forwarding user input to sandbox: {user_input_url}"
-        )
+        logger.info(f"Forwarding user input to sandbox: {user_input_url}")
         # Use the timeout from the request, plus some buffer for network overhead
         timeout = (request.timeout_ms / 1000) + 30.0
         response = await http_client.post(
@@ -843,7 +858,9 @@ async def _upload_file_internal(session_id: str, file: UploadFile):
         files = {"file": (file.filename, file_content, file.content_type)}
 
         response = await http_client.post(
-            upload_url, files=files, timeout=120.0  # 2 minutes for large files
+            upload_url,
+            files=files,
+            timeout=120.0,  # 2 minutes for large files
         )
         response.raise_for_status()
 
@@ -851,9 +868,7 @@ async def _upload_file_internal(session_id: str, file: UploadFile):
 
     except httpx.TimeoutException as e:
         logger.error(f"File upload timed out: {e}")
-        raise HTTPException(
-            status_code=504, detail=f"File upload timed out: {str(e)}"
-        )
+        raise HTTPException(status_code=504, detail=f"File upload timed out: {str(e)}")
     except httpx.HTTPStatusError as e:
         logger.error(f"HTTP error uploading file: {e}")
         raise HTTPException(
@@ -862,9 +877,7 @@ async def _upload_file_internal(session_id: str, file: UploadFile):
         )
     except httpx.HTTPError as e:
         logger.error(f"Failed to upload file: {e}")
-        raise HTTPException(
-            status_code=502, detail=f"Failed to upload file: {str(e)}"
-        )
+        raise HTTPException(status_code=502, detail=f"Failed to upload file: {str(e)}")
 
 
 @session_router.post("/{session_id}/upload_file", response_model=FileUploadResponse)
@@ -894,9 +907,7 @@ async def upload_file(session_id: str, file: UploadFile = File(...)):
 
 @session_router.post("/{session_id}/upload", response_model=FileUploadResponse)
 async def upload_file_alias(
-    session_id: str,
-    request: Request,
-    file: Optional[UploadFile] = File(None)
+    session_id: str, request: Request, file: Optional[UploadFile] = File(None)
 ):
     """
     Upload a file to the session's VM storage (proxy to sandbox).
@@ -937,7 +948,7 @@ async def upload_file_alias(
             if not file:
                 raise HTTPException(
                     status_code=400,
-                    detail="File required for multipart/form-data upload"
+                    detail="File required for multipart/form-data upload",
                 )
 
             file_content = await file.read()
@@ -947,7 +958,7 @@ async def upload_file_alias(
                 upload_url,
                 files=files,
                 headers={"content-type": "multipart/form-data"},
-                timeout=120.0
+                timeout=120.0,
             )
 
         elif "application/json" in content_type:
@@ -957,7 +968,7 @@ async def upload_file_alias(
                 upload_url,
                 json=body,
                 headers={"content-type": "application/json"},
-                timeout=120.0
+                timeout=120.0,
             )
 
         else:
@@ -966,7 +977,7 @@ async def upload_file_alias(
                 detail=(
                     "Unsupported content-type. Use 'multipart/form-data' (recommended) "
                     "or 'application/json' with base64-encoded content."
-                )
+                ),
             )
 
         response.raise_for_status()
@@ -974,9 +985,7 @@ async def upload_file_alias(
 
     except httpx.TimeoutException as e:
         logger.error(f"File upload timed out: {e}")
-        raise HTTPException(
-            status_code=504, detail=f"File upload timed out: {str(e)}"
-        )
+        raise HTTPException(status_code=504, detail=f"File upload timed out: {str(e)}")
     except httpx.HTTPStatusError as e:
         logger.error(f"HTTP error uploading file: {e}")
         raise HTTPException(
@@ -985,9 +994,7 @@ async def upload_file_alias(
         )
     except httpx.HTTPError as e:
         logger.error(f"Failed to upload file: {e}")
-        raise HTTPException(
-            status_code=502, detail=f"Failed to upload file: {str(e)}"
-        )
+        raise HTTPException(status_code=502, detail=f"Failed to upload file: {str(e)}")
 
 
 @session_router.post("/{session_id}/run_agent_query")
@@ -1056,7 +1063,9 @@ async def run_agent_query(session_id: str, request: AgentQueryRequest):
         )
 
 
-@session_router.get("/{session_id}/agent_queries/{query_id}", response_model=AgentQueryStatusResponse)
+@session_router.get(
+    "/{session_id}/agent_queries/{query_id}", response_model=AgentQueryStatusResponse
+)
 async def get_agent_query_status(session_id: str, query_id: str):
     """
     Get the status of an agent query (proxy to sandbox).
@@ -1093,8 +1102,7 @@ async def get_agent_query_status(session_id: str, query_id: str):
     except httpx.HTTPStatusError as e:
         if e.response.status_code == 404:
             return JSONResponse(
-                status_code=404,
-                content={"success": False, "error": "Query not found"}
+                status_code=404, content={"success": False, "error": "Query not found"}
             )
         raise HTTPException(
             status_code=e.response.status_code,
@@ -1107,7 +1115,9 @@ async def get_agent_query_status(session_id: str, query_id: str):
         )
 
 
-@session_router.get("/{session_id}/agent_queries/{query_id}/data", response_model=QueryDataResponse)
+@session_router.get(
+    "/{session_id}/agent_queries/{query_id}/data", response_model=QueryDataResponse
+)
 async def get_agent_query_data(session_id: str, query_id: str):
     """
     Get share link and conversation data for a query (proxy to sandbox).
@@ -1156,20 +1166,11 @@ async def get_agent_query_data(session_id: str, query_id: str):
 
         # Handle non-200 status codes explicitly
         if response.status_code == 404:
-            return JSONResponse(
-                status_code=404,
-                content=response.json()
-            )
+            return JSONResponse(status_code=404, content=response.json())
         elif response.status_code == 400:
-            return JSONResponse(
-                status_code=400,
-                content=response.json()
-            )
+            return JSONResponse(status_code=400, content=response.json())
         elif response.status_code == 503:
-            return JSONResponse(
-                status_code=503,
-                content=response.json()
-            )
+            return JSONResponse(status_code=503, content=response.json())
 
         response.raise_for_status()
         return response.json()

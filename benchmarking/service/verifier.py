@@ -68,21 +68,29 @@ async def run_verification_impl(
         with Ocean() as ocean:
             execution = ocean.executions.get(execution_id=execution_id)
             if not execution:
-                raise ValueError(f"Execution not found for execution_id: {execution_id}")
+                raise ValueError(
+                    f"Execution not found for execution_id: {execution_id}"
+                )
             benchmark_run_id = execution.benchmark_run_id
             if not benchmark_run_id:
-                error_message = f"Benchmark run not found for execution_id: {execution_id}"
+                error_message = (
+                    f"Benchmark run not found for execution_id: {execution_id}"
+                )
                 # Record VERIFICATION_FAILED in execution metadata since we can't update benchmark run status
                 try:
                     updated_metadata = execution.metadata or {}
                     updated_metadata["error"] = error_message
                     updated_metadata["status"] = ExecutionStatus.VERIFICATION_FAILED
-                    updated_metadata["error_timestamp"] = datetime.now(timezone.utc).isoformat()
+                    updated_metadata["error_timestamp"] = datetime.now(
+                        timezone.utc
+                    ).isoformat()
                     ocean.executions.update(
                         execution_id=execution_id,
                         metadata=updated_metadata,
                     )
-                    logger.info(f"Stored VERIFICATION_FAILED in execution metadata for {execution_id}")
+                    logger.info(
+                        f"Stored VERIFICATION_FAILED in execution metadata for {execution_id}"
+                    )
                 except Exception as e:
                     logger.warning(f"Failed to update execution metadata: {e}")
                 raise ValueError(error_message)
@@ -97,9 +105,10 @@ async def run_verification_impl(
 
     # Save to database if execution_id is provided
     if execution_id:
-
         print(f"🔵 Saving to database for execution ID: {execution_id}")
-        await save_programmatic_verification(result, task_definition, execution_id, fetch_trace)
+        await save_programmatic_verification(
+            result, task_definition, execution_id, fetch_trace
+        )
 
         # Track benchmark completion - returns True if benchmark is newly complete
         # Use try-catch to prevent verification failure if database tracking fails
@@ -125,7 +134,9 @@ async def run_verification_impl(
             try:
                 # Construct the benchmark API URL dynamically
                 benchmark_api_url = get_modal_url(BENCHMARK_SERVICE, "benchmark-api")
-                analyze_endpoint = f"{benchmark_api_url}/analyze_benchmark/{benchmark_run_id}"
+                analyze_endpoint = (
+                    f"{benchmark_api_url}/analyze_benchmark/{benchmark_run_id}"
+                )
 
                 # Call the analyze_benchmark endpoint asynchronously
                 # The endpoint will handle status updates and analysis execution
@@ -135,7 +146,9 @@ async def run_verification_impl(
                     analysis_result = response.json()
 
             except Exception as e:
-                logger.error(f"Failed to trigger Kraken analysis for {benchmark_run_id}: {e}")
+                logger.error(
+                    f"Failed to trigger Kraken analysis for {benchmark_run_id}: {e}"
+                )
                 # Analysis can still be triggered manually later via the endpoint
 
         # Mark verification as completed (analysis runs independently)
@@ -184,7 +197,9 @@ async def programmatic_verification(
     agent_output_files: list[str],
     task_definition: Task,
     verification_type: VerificationType,
-    benchmark_run_id: Optional[str] = None,  # Required when execution_id is provided (validated by caller)
+    benchmark_run_id: Optional[
+        str
+    ] = None,  # Required when execution_id is provided (validated by caller)
 ) -> VerificationResponse:
     if not task_definition.reference_data_files or not agent_output_files:
         error_message = (

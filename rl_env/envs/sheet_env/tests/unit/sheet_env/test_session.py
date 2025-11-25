@@ -43,9 +43,7 @@ class TestSessionMixin:
             config=test_config,
         )
 
-        env.session_client.create_session = AsyncMock(
-            return_value={"session_id": env.session_id}
-        )
+        env.session_client.create_session = AsyncMock(return_value={"session_id": env.session_id})
         env.session_client.wait_for_ready = AsyncMock(return_value=True)
 
         await env.start_session()
@@ -63,9 +61,7 @@ class TestSessionMixin:
         )
 
         env.benchmark_client.get_file_url = lambda path: f"https://files.example.com/{path}"
-        env.session_client.create_session = AsyncMock(
-            return_value={"session_id": env.session_id}
-        )
+        env.session_client.create_session = AsyncMock(return_value={"session_id": env.session_id})
         env.session_client.wait_for_ready = AsyncMock(return_value=True)
 
         await env.start_session()
@@ -112,9 +108,7 @@ class TestSessionMixin:
         """Should return False if session doesn't become ready."""
         env = SpreadsheetEnv(config=test_config)
 
-        env.session_client.create_session = AsyncMock(
-            return_value={"session_id": env.session_id}
-        )
+        env.session_client.create_session = AsyncMock(return_value={"session_id": env.session_id})
         env.session_client.wait_for_ready = AsyncMock(return_value=False)
 
         result = await env.start_session(timeout_seconds=10)
@@ -127,9 +121,7 @@ class TestSessionMixin:
         """Should skip waiting if timeout is 0."""
         env = SpreadsheetEnv(config=test_config)
 
-        env.session_client.create_session = AsyncMock(
-            return_value={"session_id": env.session_id}
-        )
+        env.session_client.create_session = AsyncMock(return_value={"session_id": env.session_id})
         env.session_client.wait_for_ready = AsyncMock()
 
         result = await env.start_session(timeout_seconds=0)
@@ -142,9 +134,7 @@ class TestSessionMixin:
         """Should raise SessionError on creation failure."""
         env = SpreadsheetEnv(config=test_config)
 
-        env.session_client.create_session = AsyncMock(
-            side_effect=Exception("Network error")
-        )
+        env.session_client.create_session = AsyncMock(side_effect=Exception("Network error"))
 
         with pytest.raises(SessionError, match="Failed to start session"):
             await env.start_session()
@@ -154,9 +144,7 @@ class TestSessionMixin:
         """Should pass vm_id to create_session."""
         env = SpreadsheetEnv(config=test_config)
 
-        env.session_client.create_session = AsyncMock(
-            return_value={"session_id": env.session_id}
-        )
+        env.session_client.create_session = AsyncMock(return_value={"session_id": env.session_id})
         env.session_client.wait_for_ready = AsyncMock(return_value=True)
 
         await env.start_session(vm_id="vm-123")
@@ -169,9 +157,7 @@ class TestSessionMixin:
         """Setup should delegate to start_session."""
         env = SpreadsheetEnv(config=test_config)
 
-        env.session_client.create_session = AsyncMock(
-            return_value={"session_id": env.session_id}
-        )
+        env.session_client.create_session = AsyncMock(return_value={"session_id": env.session_id})
         env.session_client.wait_for_ready = AsyncMock(return_value=True)
 
         result = await env.setup(timeout_seconds=60, poll_seconds=2.0)
@@ -213,9 +199,7 @@ class TestSessionMixin:
         """Should handle exceptions during stop."""
         env = SpreadsheetEnv(config=test_config)
 
-        env.session_client.delete_session = AsyncMock(
-            side_effect=Exception("Network error")
-        )
+        env.session_client.delete_session = AsyncMock(side_effect=Exception("Network error"))
 
         result = await env.stop_session()
 

@@ -63,7 +63,9 @@ class SheetSessionClient(BaseHTTPClient):
         Raises:
             SessionError: If session creation fails
         """
-        logger.info(f"Creating session {session_id} (type={spreadsheet_type}, use_proxy={use_proxy}, timeout={timeout}s)")
+        logger.info(
+            f"Creating session {session_id} (type={spreadsheet_type}, use_proxy={use_proxy}, timeout={timeout}s)"
+        )
 
         # Build request payload
         request = SessionCreateRequest(
@@ -92,9 +94,7 @@ class SheetSessionClient(BaseHTTPClient):
 
         except Exception as e:
             logger.error(f"Failed to create session {session_id}: {e}")
-            raise SessionError(
-                f"Failed to create session {session_id}: {str(e)}"
-            ) from e
+            raise SessionError(f"Failed to create session {session_id}: {str(e)}") from e
 
     async def get_session(self, session_id: str) -> Optional[SessionInfo]:
         """Get session details.
@@ -194,8 +194,7 @@ class SheetSessionClient(BaseHTTPClient):
 
                 if session.is_ready:
                     logger.info(
-                        f"✓ Session {session_id} is ready after {elapsed:.1f}s "
-                        f"({attempt} attempts)"
+                        f"✓ Session {session_id} is ready after {elapsed:.1f}s ({attempt} attempts)"
                     )
                     return True
 
@@ -219,8 +218,7 @@ class SheetSessionClient(BaseHTTPClient):
         # Timeout occurred
         elapsed = time.time() - start_time
         logger.error(
-            f"✗ Session {session_id} did not become ready after {elapsed:.1f}s "
-            f"({attempt} attempts)"
+            f"✗ Session {session_id} did not become ready after {elapsed:.1f}s ({attempt} attempts)"
         )
         return False
 
@@ -240,9 +238,7 @@ class SheetSessionClient(BaseHTTPClient):
         Returns:
             Checkpoint file bytes (Excel file), or None if download fails
         """
-        logger.info(
-            f"Downloading checkpoint for session {session_id} (use_proxy={use_proxy})"
-        )
+        logger.info(f"Downloading checkpoint for session {session_id} (use_proxy={use_proxy})")
 
         try:
             if use_proxy:

@@ -128,7 +128,9 @@ def backfill_benchmark_run(
                 if execution.status:
                     executions_already_set += 1
                 else:
-                    executions_to_update.append((execution_id, status_map[execution_id]))
+                    executions_to_update.append(
+                        (execution_id, status_map[execution_id])
+                    )
 
         logger.info(
             f"Found {len(executions)} executions: "
@@ -137,7 +139,9 @@ def backfill_benchmark_run(
         )
 
         if not executions_to_update:
-            logger.info(f"✓ All executions for {benchmark_run_id} already have status values")
+            logger.info(
+                f"✓ All executions for {benchmark_run_id} already have status values"
+            )
             return True
 
         if dry_run:
@@ -210,7 +214,9 @@ def get_benchmark_runs_to_backfill(
             # Filter by date if specified
             if cutoff_date and run.created_at:
                 # Parse ISO format string to datetime for comparison
-                run_created_at = datetime.fromisoformat(run.created_at.replace('Z', '+00:00'))
+                run_created_at = datetime.fromisoformat(
+                    run.created_at.replace("Z", "+00:00")
+                )
                 if run_created_at < cutoff_date:
                     continue
 
@@ -229,7 +235,11 @@ def get_benchmark_runs_to_backfill(
                     task_run.get("task_repeat_count", 0)
                     * (
                         1
-                        + sum(task_run.get("verifier_repeat_counts_per_task_repeat", {}).values())
+                        + sum(
+                            task_run.get(
+                                "verifier_repeat_counts_per_task_repeat", {}
+                            ).values()
+                        )
                     )
                     for task_run in run.task_runs.values()
                 )

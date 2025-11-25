@@ -8,7 +8,7 @@ from fundamental_ocean.models import BenchmarkRunStatus, ExecutionStatus
 def compute_missing_execution_status(
     run_status: Optional[BenchmarkRunStatus],
     missing_count: int,
-    existing_cancelled_count: int = 0
+    existing_cancelled_count: int = 0,
 ) -> Tuple[ExecutionStatus, Dict[str, int]]:
     """
     Determine status and summary for missing executions based on run status.
@@ -62,7 +62,9 @@ def extract_created_by(metadata: dict) -> Optional[str]:
     return metadata.get("username")
 
 
-def calculate_execution_statistics(executions: List, run, status_by_execution_id: Optional[Dict[str, str]]) -> Dict[str, Any]:
+def calculate_execution_statistics(
+    executions: List, run, status_by_execution_id: Optional[Dict[str, str]]
+) -> Dict[str, Any]:
     """Calculate aggregated statistics from executions.
 
     Args:
@@ -88,27 +90,36 @@ def calculate_execution_statistics(executions: List, run, status_by_execution_id
 
     for execution in executions:
         # Get execution status
-        exec_dict = execution.model_dump() if hasattr(execution, 'model_dump') else execution
+        exec_dict = (
+            execution.model_dump() if hasattr(execution, "model_dump") else execution
+        )
 
         # Count by status
-        if status_by_execution_id and exec_dict.get('id'):
-            status = status_by_execution_id.get(exec_dict['id'], 'unknown')
+        if status_by_execution_id and exec_dict.get("id"):
+            status = status_by_execution_id.get(exec_dict["id"], "unknown")
             execution_summary[status] = execution_summary.get(status, 0) + 1
 
         # Collect verification scores
-        if hasattr(execution, 'avg_verification_score') and execution.avg_verification_score is not None:
+        if (
+            hasattr(execution, "avg_verification_score")
+            and execution.avg_verification_score is not None
+        ):
             verification_scores.append(execution.avg_verification_score)
 
         # Collect timing information
-        if exec_dict.get('started_at'):
-            start_times.append(exec_dict['started_at'])
-        if exec_dict.get('ended_at'):
-            end_times.append(exec_dict['ended_at'])
-        if exec_dict.get('duration_ms') is not None:
-            total_duration += exec_dict['duration_ms']
+        if exec_dict.get("started_at"):
+            start_times.append(exec_dict["started_at"])
+        if exec_dict.get("ended_at"):
+            end_times.append(exec_dict["ended_at"])
+        if exec_dict.get("duration_ms") is not None:
+            total_duration += exec_dict["duration_ms"]
 
     # Calculate aggregate scores
-    avg_score = sum(verification_scores) / len(verification_scores) if verification_scores else None
+    avg_score = (
+        sum(verification_scores) / len(verification_scores)
+        if verification_scores
+        else None
+    )
     min_score = min(verification_scores) if verification_scores else None
     max_score = max(verification_scores) if verification_scores else None
 
@@ -123,5 +134,5 @@ def calculate_execution_statistics(executions: List, run, status_by_execution_id
         "max_score": max_score,
         "earliest_start": earliest_start,
         "latest_end": latest_end,
-        "total_duration": total_duration
+        "total_duration": total_duration,
     }

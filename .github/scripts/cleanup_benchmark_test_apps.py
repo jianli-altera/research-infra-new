@@ -12,7 +12,9 @@ import sys
 from typing import List, Dict, Optional
 
 
-def run_modal_command(command: List[str], env: str, profile: Optional[str] = None) -> str:
+def run_modal_command(
+    command: List[str], env: str, profile: Optional[str] = None
+) -> str:
     """Run a modal CLI command and return its output."""
     cmd = ["modal"]
     if profile:
@@ -21,7 +23,7 @@ def run_modal_command(command: List[str], env: str, profile: Optional[str] = Non
             ["modal", "profile", "activate", profile],
             capture_output=True,
             text=True,
-            check=False
+            check=False,
         )
         if activate_result.returncode != 0:
             print(f"⚠ Warning: Failed to activate profile {profile}", file=sys.stderr)
@@ -29,12 +31,7 @@ def run_modal_command(command: List[str], env: str, profile: Optional[str] = Non
 
     cmd = cmd + command + ["--env", env]
     try:
-        result = subprocess.run(
-            cmd,
-            capture_output=True,
-            text=True,
-            check=False
-        )
+        result = subprocess.run(cmd, capture_output=True, text=True, check=False)
         return result.stdout if result.returncode == 0 else ""
     except Exception as e:
         print(f"⚠ Warning: Failed to run command {' '.join(cmd)}: {e}", file=sys.stderr)
@@ -61,21 +58,25 @@ def stop_app(app_name: str, env: str, profile: Optional[str] = None) -> bool:
     if profile:
         # Activate profile before stopping
         subprocess.run(
-            ["modal", "profile", "activate", profile],
-            capture_output=True,
-            check=False
+            ["modal", "profile", "activate", profile], capture_output=True, check=False
         )
 
     result = subprocess.run(
         ["modal", "app", "stop", "--env", env, app_name],
         capture_output=True,
         text=True,
-        check=False
+        check=False,
     )
     return result.returncode == 0
 
 
-def cleanup_workspace(env: str, run_id: str, patterns: List[str], workspace_name: str, profile: Optional[str] = None) -> int:
+def cleanup_workspace(
+    env: str,
+    run_id: str,
+    patterns: List[str],
+    workspace_name: str,
+    profile: Optional[str] = None,
+) -> int:
     """Clean up apps in a specific workspace."""
     print(f"\n{'=' * 60}")
     print(f"🔍 Cleaning up {workspace_name} workspace")
@@ -98,7 +99,7 @@ def cleanup_workspace(env: str, run_id: str, patterns: List[str], workspace_name
 
     # Find all apps matching our patterns
     for app in apps:
-        app_name = app.get('Description', '')
+        app_name = app.get("Description", "")
         for pattern in patterns:
             if app_name.startswith(pattern):
                 apps_to_stop.append(app_name)
@@ -121,9 +122,13 @@ def cleanup_workspace(env: str, run_id: str, patterns: List[str], workspace_name
             print(f"✓ Successfully stopped {app_name}")
             stopped_apps += 1
         else:
-            print(f"⚠ Warning: Failed to stop {app_name} (may not exist or already stopped)")
+            print(
+                f"⚠ Warning: Failed to stop {app_name} (may not exist or already stopped)"
+            )
 
-    print(f"📊 {workspace_name} Summary: Stopped {stopped_apps} of {len(apps_to_stop)} apps")
+    print(
+        f"📊 {workspace_name} Summary: Stopped {stopped_apps} of {len(apps_to_stop)} apps"
+    )
     return stopped_apps
 
 
@@ -139,11 +144,10 @@ def main():
     total_stopped = 0
 
     # Clean up shortcut workspace (benchmark and verification apps)
-    shortcut_patterns = [
-        f"bench-test-{run_id}",
-        f"bench-test-api-{run_id}"
-    ]
-    total_stopped += cleanup_workspace(env, run_id, shortcut_patterns, "shortcut", "shortcut")
+    shortcut_patterns = [f"bench-test-{run_id}", f"bench-test-api-{run_id}"]
+    total_stopped += cleanup_workspace(
+        env, run_id, shortcut_patterns, "shortcut", "shortcut"
+    )
 
     # Clean up fairies workspace (session API apps)
     fairies_patterns = [f"bench-test-{run_id}-spreadsheet-session"]

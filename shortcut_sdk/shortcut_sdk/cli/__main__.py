@@ -11,9 +11,7 @@ app = typer.Typer(
 )
 
 # Register subcommands directly (without the "main" wrapper)
-app.command(name="load-test", help="Run concurrent query verification load tests")(
-    load_test.main
-)
+app.command(name="load-test", help="Run concurrent query verification load tests")(load_test.main)
 app.command(name="test-task", help="Test a single task by name")(test_task.main)
 app.command(name="run-agent", help="Upload local file, run query with agent, download result")(
     run_agent.main

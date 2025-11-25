@@ -90,11 +90,13 @@ class BaseHTTPClient:
                 min=self.retry_min_wait,
                 max=self.retry_max_wait,
             ),
-            retry=retry_if_exception_type((
-                httpx.TimeoutException,
-                httpx.ConnectError,
-                httpx.ReadTimeout,
-            )),
+            retry=retry_if_exception_type(
+                (
+                    httpx.TimeoutException,
+                    httpx.ConnectError,
+                    httpx.ReadTimeout,
+                )
+            ),
             reraise=True,
         )
 
@@ -138,11 +140,11 @@ class BaseHTTPClient:
             except httpx.HTTPStatusError as e:
                 # HTTP error (4xx, 5xx)
                 logger.error(
-                    f"{method} {endpoint} failed: {e.response.status_code} - {e.response.text[:constants.LOG_CHAR_LIMIT]}"
+                    f"{method} {endpoint} failed: {e.response.status_code} - {e.response.text[: constants.LOG_CHAR_LIMIT]}"
                 )
                 raise NetworkError(
                     f"{method} {endpoint} failed with status {e.response.status_code}: "
-                    f"{e.response.text[:constants.LOG_CHAR_LIMIT]}"
+                    f"{e.response.text[: constants.LOG_CHAR_LIMIT]}"
                 ) from e
 
             except (httpx.TimeoutException, httpx.ReadTimeout) as e:

@@ -9,12 +9,12 @@ scores_path = Path(__file__).parent / "scores.csv"
 df = pd.read_csv(scores_path)
 
 # Convert empty strings to NaN and then to numeric
-df['run_1'] = pd.to_numeric(df['run_1'], errors='coerce')
-df['run_2'] = pd.to_numeric(df['run_2'], errors='coerce')
-df['run_3'] = pd.to_numeric(df['run_3'], errors='coerce')
+df["run_1"] = pd.to_numeric(df["run_1"], errors="coerce")
+df["run_2"] = pd.to_numeric(df["run_2"], errors="coerce")
+df["run_3"] = pd.to_numeric(df["run_3"], errors="coerce")
 
 # Calculate success rate per task (average across all runs)
-df['task_success_rate'] = df[['run_1', 'run_2', 'run_3']].mean(axis=1)
+df["task_success_rate"] = df[["run_1", "run_2", "run_3"]].mean(axis=1)
 
 # Prepare output
 output = []
@@ -35,15 +35,17 @@ brackets = [
     (1.0, 1.0, "100% (3/3 - passed all runs)"),
 ]
 
-total_tasks_with_data = df['task_success_rate'].notna().sum()
+total_tasks_with_data = df["task_success_rate"].notna().sum()
 
 for low, high, label in brackets:
     if low == high:
-        count = ((df['task_success_rate'] == low) & df['task_success_rate'].notna()).sum()
+        count = ((df["task_success_rate"] == low) & df["task_success_rate"].notna()).sum()
     else:
-        count = ((df['task_success_rate'] >= low) &
-                 (df['task_success_rate'] <= high) &
-                 df['task_success_rate'].notna()).sum()
+        count = (
+            (df["task_success_rate"] >= low)
+            & (df["task_success_rate"] <= high)
+            & df["task_success_rate"].notna()
+        ).sum()
 
     pct = (count / total_tasks_with_data * 100) if total_tasks_with_data > 0 else 0
     output.append(f"{label:30s}: {count:4d} tasks ({pct:5.1f}%)")
@@ -57,7 +59,7 @@ output.append("\n" + "=" * 60)
 output.append("OVERALL SUCCESS RATE")
 output.append("=" * 60)
 
-all_runs = pd.concat([df['run_1'], df['run_2'], df['run_3']])
+all_runs = pd.concat([df["run_1"], df["run_2"], df["run_3"]])
 total_runs = all_runs.notna().sum()
 successful_runs = all_runs.sum()
 overall_success_rate = (successful_runs / total_runs * 100) if total_runs > 0 else 0
@@ -72,7 +74,7 @@ output.append("\n" + "=" * 60)
 output.append("TASK-LEVEL STATISTICS")
 output.append("=" * 60)
 
-task_stats = df['task_success_rate'].describe()
+task_stats = df["task_success_rate"].describe()
 output.append(f"Mean success rate per task: {task_stats['mean']:.2%}")
 output.append(f"Median success rate per task: {task_stats['50%']:.2%}")
 output.append(f"Std deviation: {task_stats['std']:.2%}")
@@ -84,8 +86,8 @@ output.append("\n" + "=" * 60)
 output.append("PARTIAL SUCCESS ANALYSIS")
 output.append("=" * 60)
 
-partial_1_of_3 = df[df['task_success_rate'].between(0.01, 0.39)]
-partial_2_of_3 = df[df['task_success_rate'].between(0.4, 0.8)]
+partial_1_of_3 = df[df["task_success_rate"].between(0.01, 0.39)]
+partial_2_of_3 = df[df["task_success_rate"].between(0.4, 0.8)]
 
 output.append(f"\nTasks with 1/3 success rate: {len(partial_1_of_3)}")
 if len(partial_1_of_3) > 0:
@@ -106,19 +108,19 @@ output.append("\n" + "=" * 60)
 output.append("CONSISTENCY ANALYSIS")
 output.append("=" * 60)
 
-variable_tasks = df[(df['task_success_rate'] > 0) & (df['task_success_rate'] < 1)]
+variable_tasks = df[(df["task_success_rate"] > 0) & (df["task_success_rate"] < 1)]
 output.append(f"\nTasks with variable results (not all pass, not all fail): {len(variable_tasks)}")
 
 if len(variable_tasks) > 0:
     output.append("\nBreakdown by success rate:")
-    for rate in sorted(variable_tasks['task_success_rate'].unique()):
-        count = (variable_tasks['task_success_rate'] == rate).sum()
+    for rate in sorted(variable_tasks["task_success_rate"].unique()):
+        count = (variable_tasks["task_success_rate"] == rate).sum()
         output.append(f"  {rate:.1%} success rate: {count} tasks")
 
 # Write output to file
 output_path = Path(__file__).parent / "analysis_results.txt"
-with open(output_path, 'w') as f:
-    f.write('\n'.join(output))
+with open(output_path, "w") as f:
+    f.write("\n".join(output))
 
 print(f"Analysis complete. Results written to: {output_path}")
-print('\n'.join(output))
+print("\n".join(output))

@@ -89,9 +89,7 @@ def main(
     \b
     Available tasks:
       {tasks}
-    """.format(
-        tasks=", ".join(AVAILABLE_TASK_IDS)
-    )
+    """.format(tasks=", ".join(AVAILABLE_TASK_IDS))
 
     # Get URLs from args or environment
     final_base_url = base_url or os.environ.get("BASE_URL", "http://localhost:3000/api")

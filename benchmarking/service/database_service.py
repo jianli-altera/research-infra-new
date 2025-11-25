@@ -23,6 +23,7 @@ logger = logging.getLogger(__name__)
 
 class AllowedIncrementField(str, Enum):
     """Allowed fields for increment operations to prevent SQL injection"""
+
     COMPLETED_STAGE1 = "completed_stage1"
     FAILED_STAGE1 = "failed_stage1"
     COMPLETED_VERIFICATIONS = "completed_verifications"
@@ -84,8 +85,8 @@ class DatabaseServiceImpl:
 
         # Convert UUID objects to strings for JSON serialization
         # asyncpg returns UUIDs as uuid.UUID objects which are not JSON serializable
-        if 'uuid' in result and result['uuid'] is not None:
-            result['uuid'] = str(result['uuid'])
+        if "uuid" in result and result["uuid"] is not None:
+            result["uuid"] = str(result["uuid"])
 
         # Parse JSONB fields
         for field in jsonb_fields:
@@ -218,7 +219,13 @@ class DatabaseServiceImpl:
             return None
         return self._parse_jsonb_fields(
             result,
-            ["tags", "extracted_ranges", "verifiers_dict", "supplementary_files", "metadata"],
+            [
+                "tags",
+                "extracted_ranges",
+                "verifiers_dict",
+                "supplementary_files",
+                "metadata",
+            ],
         )
 
     async def _get_all_tags(self, conn, params: Dict):
@@ -485,11 +492,12 @@ class DatabaseServiceImpl:
             "task_id": score_data_dict["original_task_id"],
             "score": score_data_dict["score"],
             "timestamp": timestamp.isoformat(),
-            "trial_number": score_data_dict["trial_number"]
+            "trial_number": score_data_dict["trial_number"],
         }
 
         # Use JSONB operations to atomically append to programmatic_scores array
-        await conn.execute("""
+        await conn.execute(
+            """
             UPDATE benchmark_runs
             SET metadata = COALESCE(metadata, '{}'::jsonb) ||
                 jsonb_build_object(
@@ -497,7 +505,10 @@ class DatabaseServiceImpl:
                     COALESCE(metadata->'programmatic_scores', '[]'::jsonb) || $1::jsonb
                 )
             WHERE run_id = $2
-        """, json.dumps(score_entry), run_id)
+        """,
+            json.dumps(score_entry),
+            run_id,
+        )
 
         return True
 
@@ -585,7 +596,9 @@ class DatabaseServiceImpl:
         # Field names cannot be parameterized in PostgreSQL, so we use validation
         allowed_fields = {e.value for e in AllowedIncrementField}
         if field not in allowed_fields:
-            raise ValueError(f"Invalid field name: {field}. Must be one of: {allowed_fields}")
+            raise ValueError(
+                f"Invalid field name: {field}. Must be one of: {allowed_fields}"
+            )
 
         # Use validated field name in query (safe because it's from allowlist)
         result = await conn.fetchrow(
@@ -752,7 +765,8 @@ class DatabaseServiceImpl:
         function_ids = params["function_ids"]
 
         # Use JSONB operations to append to array
-        await conn.execute("""
+        await conn.execute(
+            """
             UPDATE benchmark_runs
             SET metadata = COALESCE(metadata, '{}'::jsonb) ||
                 jsonb_build_object(
@@ -760,7 +774,10 @@ class DatabaseServiceImpl:
                     COALESCE(metadata->'cancelled_function_ids', '[]'::jsonb) || $1::jsonb
                 )
             WHERE run_id = $2
-        """, json.dumps(function_ids), run_id)
+        """,
+            json.dumps(function_ids),
+            run_id,
+        )
         return True
 
     async def _update_benchmark_metadata(self, conn, params: Dict):
@@ -769,11 +786,15 @@ class DatabaseServiceImpl:
         metadata = params["metadata"]
 
         # Replace the entire metadata field
-        await conn.execute("""
+        await conn.execute(
+            """
             UPDATE benchmark_runs
             SET metadata = $1::jsonb
             WHERE run_id = $2
-        """, json.dumps(metadata), run_id)
+        """,
+            json.dumps(metadata),
+            run_id,
+        )
         return True
 
     # Grading Operations

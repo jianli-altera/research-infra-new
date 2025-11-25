@@ -6,23 +6,38 @@ import modal
 import os
 
 from fundamental_ocean.analyze.kraken_agent import KrakenAgent
-from fundamental_ocean.analyze.models import KrakenAnalysisRequest, KrakenAnalysisResponse
+from fundamental_ocean.analyze.models import (
+    KrakenAnalysisRequest,
+    KrakenAnalysisResponse,
+)
 from fundamental_ocean.analyze.constants import KRAKEN_ERROR_PREFIX
 from fundamental_ocean.modal_utils.app_names import get_app_name, create_env_secret
 from fundamental_ocean.modal_utils.constants import OCEAN_KRAKEN
 from fundamental_ocean.utils.modal_utils import base_image
 
 # Secrets - environment_name omitted so Modal uses deployment environment
-ANTHROPIC_SECRET = modal.Secret.from_name("anthropic-secret", required_keys=["ANTHROPIC_API_KEY"])
-KRAKEN_LANGSMITH_SECRET = modal.Secret.from_name("kraken-langsmith-secret", required_keys=["LANGSMITH_API_KEY", "LANGSMITH_PROJECT"])
+ANTHROPIC_SECRET = modal.Secret.from_name(
+    "anthropic-secret", required_keys=["ANTHROPIC_API_KEY"]
+)
+KRAKEN_LANGSMITH_SECRET = modal.Secret.from_name(
+    "kraken-langsmith-secret", required_keys=["LANGSMITH_API_KEY", "LANGSMITH_PROJECT"]
+)
 GCS_KRAKEN_SECRET = modal.Secret.from_name("kraken-googlecloud-secret")
-POSTGRES_KRAKEN_SECRET = modal.Secret.from_name("googlecloud-secret", required_keys=["GOOGLE_ACCESS_KEY_ID", "GOOGLE_ACCESS_KEY_SECRET", "POSTGRES_PASSWORD"])
+POSTGRES_KRAKEN_SECRET = modal.Secret.from_name(
+    "googlecloud-secret",
+    required_keys=[
+        "GOOGLE_ACCESS_KEY_ID",
+        "GOOGLE_ACCESS_KEY_SECRET",
+        "POSTGRES_PASSWORD",
+    ],
+)
 
 # Modal app configuration
 app = modal.App(get_app_name(OCEAN_KRAKEN))
 
 # Modal volume for persistent storage
 vol = modal.Volume.from_name("kraken-data", create_if_missing=True)
+
 
 @app.function(
     image=base_image,
@@ -32,7 +47,7 @@ vol = modal.Volume.from_name("kraken-data", create_if_missing=True)
         ANTHROPIC_SECRET,
         KRAKEN_LANGSMITH_SECRET,
         GCS_KRAKEN_SECRET,
-        POSTGRES_KRAKEN_SECRET
+        POSTGRES_KRAKEN_SECRET,
     ),
 )
 @modal.fastapi_endpoint(method="POST")
@@ -54,7 +69,7 @@ def run_analysis(request: dict):
             return {
                 "success": False,
                 "result": "",
-                "error": f"Invalid request parameters: {str(validation_error)}"
+                "error": f"Invalid request parameters: {str(validation_error)}",
             }
 
         # Run the analysis logic
@@ -72,9 +87,13 @@ def run_analysis(request: dict):
             # Run the analysis with command routing
             if analysis_request.command == "trace" and analysis_request.trace_id:
                 print(f"Running trace analysis for trace: {analysis_request.trace_id}")
-                result = agent.analyze(f"Analyze trace {analysis_request.trace_id}. Get all trace data, golden file, output file, and diff file for trace_id '{analysis_request.trace_id}'. Then use query_excel to examine the Excel files and tell me what went wrong in this execution.")
+                result = agent.analyze(
+                    f"Analyze trace {analysis_request.trace_id}. Get all trace data, golden file, output file, and diff file for trace_id '{analysis_request.trace_id}'. Then use query_excel to examine the Excel files and tell me what went wrong in this execution."
+                )
             else:
-                raise ValueError(f"Invalid request: command={analysis_request.command}, trace_id={analysis_request.trace_id}")
+                raise ValueError(
+                    f"Invalid request: command={analysis_request.command}, trace_id={analysis_request.trace_id}"
+                )
 
             print("Kraken Agent analysis completed successfully on Modal")
 
@@ -89,7 +108,7 @@ def run_analysis(request: dict):
         return KrakenAnalysisResponse(
             success=not is_error,
             result=result if not is_error else "",
-            error=result if is_error else None
+            error=result if is_error else None,
         )
 
     except Exception as e:
@@ -97,8 +116,4 @@ def run_analysis(request: dict):
         print(f"ERROR in Kraken Agent endpoint: {error_msg}")
         print(f"Traceback: {traceback.format_exc()}")
 
-        return KrakenAnalysisResponse(
-            success=False,
-            result="",
-            error=error_msg
-        )
+        return KrakenAnalysisResponse(success=False, result="", error=error_msg)

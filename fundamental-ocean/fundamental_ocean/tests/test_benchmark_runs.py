@@ -6,11 +6,7 @@ from datetime import datetime
 import json
 
 from fundamental_ocean.db.benchmark_runs import BenchmarkRunQueries
-from fundamental_ocean.models import (
-    BenchmarkRun,
-    BenchmarkRunStatus,
-    ExecutionStatus
-)
+from fundamental_ocean.models import BenchmarkRun, BenchmarkRunStatus, ExecutionStatus
 
 
 class TestBenchmarkRunQueries:
@@ -22,7 +18,7 @@ class TestBenchmarkRunQueries:
         mock_db.execute.return_value = [
             {"created_by": "alice"},
             {"created_by": "bob"},
-            {"created_by": "charlie"}
+            {"created_by": "charlie"},
         ]
 
         queries = BenchmarkRunQueries(mock_db)
@@ -37,7 +33,7 @@ class TestBenchmarkRunQueries:
         mock_db.execute.return_value = [
             {"created_by": "alice"},
             {"created_by": None},
-            {"created_by": "bob"}
+            {"created_by": "bob"},
         ]
 
         queries = BenchmarkRunQueries(mock_db)
@@ -61,13 +57,17 @@ class TestBenchmarkRunQueries:
         mock_db.execute.return_value = [
             {"agent_server_url": "https://agent1.com"},
             {"agent_server_url": "https://agent2.com"},
-            {"agent_server_url": "https://agent3.com"}
+            {"agent_server_url": "https://agent3.com"},
         ]
 
         queries = BenchmarkRunQueries(mock_db)
         urls = queries.get_distinct_agent_server_urls()
 
-        assert urls == ["https://agent1.com", "https://agent2.com", "https://agent3.com"]
+        assert urls == [
+            "https://agent1.com",
+            "https://agent2.com",
+            "https://agent3.com",
+        ]
         mock_db.execute.assert_called_once()
 
     def test_get_distinct_agent_server_urls_with_nulls(self):
@@ -76,7 +76,7 @@ class TestBenchmarkRunQueries:
         mock_db.execute.return_value = [
             {"agent_server_url": "https://agent1.com"},
             {"agent_server_url": None},
-            {"agent_server_url": "https://agent2.com"}
+            {"agent_server_url": "https://agent2.com"},
         ]
 
         queries = BenchmarkRunQueries(mock_db)
@@ -99,7 +99,7 @@ class TestBenchmarkRunQueries:
         mock_db = Mock()
         mock_db.execute.return_value = []
 
-        with patch.object(BenchmarkRunQueries, 'list', return_value=[]) as mock_list:
+        with patch.object(BenchmarkRunQueries, "list", return_value=[]) as mock_list:
             queries = BenchmarkRunQueries(mock_db)
             queries.get_recent_runs(limit=5)
 
@@ -110,22 +110,26 @@ class TestBenchmarkRunQueries:
         mock_db = Mock()
         mock_db.execute.return_value = []
 
-        with patch.object(BenchmarkRunQueries, 'list', return_value=[]) as mock_list:
+        with patch.object(BenchmarkRunQueries, "list", return_value=[]) as mock_list:
             queries = BenchmarkRunQueries(mock_db)
             queries.get_running_runs()
 
-            mock_list.assert_called_once_with(status=BenchmarkRunStatus.RUNNING, limit=100)
+            mock_list.assert_called_once_with(
+                status=BenchmarkRunStatus.RUNNING, limit=100
+            )
 
     def test_get_completed_runs(self):
         """Test get_completed_runs calls list with COMPLETED status."""
         mock_db = Mock()
         mock_db.execute.return_value = []
 
-        with patch.object(BenchmarkRunQueries, 'list', return_value=[]) as mock_list:
+        with patch.object(BenchmarkRunQueries, "list", return_value=[]) as mock_list:
             queries = BenchmarkRunQueries(mock_db)
             queries.get_completed_runs(limit=15)
 
-            mock_list.assert_called_once_with(status=BenchmarkRunStatus.COMPLETED, limit=15)
+            mock_list.assert_called_once_with(
+                status=BenchmarkRunStatus.COMPLETED, limit=15
+            )
 
     def test_delete_success(self):
         """Test delete method successfully deletes a benchmark run."""
@@ -167,7 +171,9 @@ class TestBenchmarkRunQueries:
         mock_db = Mock()
 
         queries = BenchmarkRunQueries(mock_db)
-        result = queries.update_status("bench_123", overall_status=BenchmarkRunStatus.COMPLETED)
+        result = queries.update_status(
+            "bench_123", overall_status=BenchmarkRunStatus.COMPLETED
+        )
 
         assert result is True
         mock_db.execute.assert_called_once()
@@ -181,7 +187,9 @@ class TestBenchmarkRunQueries:
         mock_db.execute.side_effect = Exception("Database error")
 
         queries = BenchmarkRunQueries(mock_db)
-        result = queries.update_status("bench_123", overall_status=BenchmarkRunStatus.COMPLETED)
+        result = queries.update_status(
+            "bench_123", overall_status=BenchmarkRunStatus.COMPLETED
+        )
 
         assert result is False
 
@@ -198,11 +206,13 @@ class TestBenchmarkRunQueries:
                 "task1": TaskRun(
                     task_id="task1",
                     task_repeat_count=3,
-                    verifier_repeat_counts_per_task_repeat={VerificationType.ACCURACY: 1}
+                    verifier_repeat_counts_per_task_repeat={
+                        VerificationType.ACCURACY: 1
+                    },
                 )
             },
             agent_commit_id="abc123",
-            api_url="https://api.test.com"
+            api_url="https://api.test.com",
         )
 
         queries = BenchmarkRunQueries(mock_db)
@@ -234,11 +244,11 @@ class TestBenchmarkRunQueries:
         """Test update_status when benchmark run doesn't exist."""
         mock_db = Mock()
 
-        with patch.object(BenchmarkRunQueries, 'get_by_id', return_value=None):
+        with patch.object(BenchmarkRunQueries, "get_by_id", return_value=None):
             queries = BenchmarkRunQueries(mock_db)
             result = queries.update_status(
                 "nonexistent_123",
-                execution_statuses={"exec_1": ExecutionStatus.COMPLETED}
+                execution_statuses={"exec_1": ExecutionStatus.COMPLETED},
             )
 
             assert result is False
@@ -247,22 +257,21 @@ class TestBenchmarkRunQueries:
         """Test update_status auto-calculates COMPLETED when all executions terminal."""
         mock_db = Mock()
         mock_existing_run = Mock()
-        mock_existing_run.status_by_execution_id = {
-            "exec_1": ExecutionStatus.COMPLETED
-        }
+        mock_existing_run.status_by_execution_id = {"exec_1": ExecutionStatus.COMPLETED}
 
-        with patch.object(BenchmarkRunQueries, 'get_by_id', return_value=mock_existing_run):
+        with patch.object(
+            BenchmarkRunQueries, "get_by_id", return_value=mock_existing_run
+        ):
             queries = BenchmarkRunQueries(mock_db)
 
             # All new statuses are terminal
             execution_statuses = {
                 "exec_2": ExecutionStatus.COMPLETED,
-                "exec_3": ExecutionStatus.AGENT_FAILED  # Use AGENT_FAILED instead of FAILED
+                "exec_3": ExecutionStatus.AGENT_FAILED,  # Use AGENT_FAILED instead of FAILED
             }
 
             result = queries.update_status(
-                "bench_123",
-                execution_statuses=execution_statuses
+                "bench_123", execution_statuses=execution_statuses
             )
 
             assert result is True

@@ -30,7 +30,10 @@ class _StartBenchmarkRunRequest(BaseModel, ABC):
     @model_validator(mode="after")
     def validate_max_concurrent_sessions(self):
         """Ensure max_concurrent_sessions is None or a positive integer (>= 1)"""
-        if self.max_concurrent_sessions is not None and self.max_concurrent_sessions < 1:
+        if (
+            self.max_concurrent_sessions is not None
+            and self.max_concurrent_sessions < 1
+        ):
             raise ValueError(
                 f"max_concurrent_sessions must be None (unlimited) or a positive integer >= 1. "
                 f"Received: {self.max_concurrent_sessions}"
@@ -72,7 +75,9 @@ class StartBenchmarkRequest(BaseModel):
     trigger_analysis: bool = False  # If True, run Kraken analysis after verification
     created_at: datetime | None = None
     existing_run_id: Optional[str] = None  # For reverification
-    max_concurrent_sessions: Optional[int] = None  # Max concurrent sessions per benchmark run
+    max_concurrent_sessions: Optional[int] = (
+        None  # Max concurrent sessions per benchmark run
+    )
 
     @model_validator(mode="after")
     def validate_tests_or_tags(self):
@@ -102,7 +107,10 @@ class StartBenchmarkRequest(BaseModel):
     @model_validator(mode="after")
     def validate_max_concurrent_sessions(self):
         """Ensure max_concurrent_sessions is None or a positive integer (>= 1)"""
-        if self.max_concurrent_sessions is not None and self.max_concurrent_sessions < 1:
+        if (
+            self.max_concurrent_sessions is not None
+            and self.max_concurrent_sessions < 1
+        ):
             raise ValueError(
                 f"max_concurrent_sessions must be None (unlimited) or a positive integer >= 1. "
                 f"Received: {self.max_concurrent_sessions}"

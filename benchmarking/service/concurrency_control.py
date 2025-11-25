@@ -66,9 +66,13 @@ class BenchmarkRunSemaphore:
             with Ocean() as ocean:
                 benchmark_run = ocean.benchmark_runs.get_by_id(benchmark_run_id)
                 if benchmark_run and benchmark_run.metadata:
-                    max_concurrent = benchmark_run.metadata.get("max_concurrent_sessions")
+                    max_concurrent = benchmark_run.metadata.get(
+                        "max_concurrent_sessions"
+                    )
         except Exception as e:
-            print(f"Warning: Could not fetch max_concurrent_sessions for {benchmark_run_id}: {e}")
+            print(
+                f"Warning: Could not fetch max_concurrent_sessions for {benchmark_run_id}: {e}"
+            )
 
         return BenchmarkRunSemaphore(benchmark_run_id, max_concurrent)
 
@@ -76,9 +80,7 @@ class BenchmarkRunSemaphore:
         """Generate the dict key for a specific slot."""
         return f"slot:{self.benchmark_run_id}:{slot_id}"
 
-    async def _try_acquire_slot(
-        self, semaphore_dict: modal.Dict, slot_id: int
-    ) -> bool:
+    async def _try_acquire_slot(self, semaphore_dict: modal.Dict, slot_id: int) -> bool:
         """
         Try to acquire a specific slot atomically using skip_if_exists.
 
@@ -107,9 +109,7 @@ class BenchmarkRunSemaphore:
 
         try:
             # Use skip_if_exists for atomic test-and-set
-            was_inserted = semaphore_dict.put(
-                slot_key, slot_value, skip_if_exists=True
-            )
+            was_inserted = semaphore_dict.put(slot_key, slot_value, skip_if_exists=True)
             return was_inserted
         except Exception as e:
             print(f"Warning: Failed to acquire slot {slot_id}: {e}")
@@ -146,7 +146,9 @@ class BenchmarkRunSemaphore:
 
         except Exception as e:
             # Error checking status, assume not running to allow cleanup
-            print(f"Warning: Could not check function status for {function_call_id}: {e}")
+            print(
+                f"Warning: Could not check function status for {function_call_id}: {e}"
+            )
             return False
 
     async def _cleanup_expired_slots(self, semaphore_dict: modal.Dict) -> None:
@@ -190,7 +192,9 @@ class BenchmarkRunSemaphore:
 
                     if should_cleanup:
                         semaphore_dict.pop(slot_key, None)
-                        print(f"🧹 Cleaned up slot {slot_id} for {self.benchmark_run_id} ({cleanup_reason})")
+                        print(
+                            f"🧹 Cleaned up slot {slot_id} for {self.benchmark_run_id} ({cleanup_reason})"
+                        )
 
                 except KeyError:
                     # Slot doesn't exist, that's fine
@@ -222,9 +226,7 @@ class BenchmarkRunSemaphore:
 
         # Get Modal distributed dict
         semaphore_dict = modal.Dict.from_name(
-            "benchmark-semaphores",
-            create_if_missing=True,
-            environment_name="main"
+            "benchmark-semaphores", create_if_missing=True, environment_name="main"
         )
 
         # Try to acquire a slot
@@ -245,7 +247,9 @@ class BenchmarkRunSemaphore:
                                 semaphore_dict.pop(slot_key, None)
                             # Check function completion status
                             elif slot_value.get("function_call_id"):
-                                if not self._is_function_still_running(slot_value["function_call_id"]):
+                                if not self._is_function_still_running(
+                                    slot_value["function_call_id"]
+                                ):
                                     semaphore_dict.pop(slot_key, None)
                     except KeyError:
                         # Slot doesn't exist, we can try to acquire it
@@ -254,12 +258,16 @@ class BenchmarkRunSemaphore:
                     # Try to acquire this slot atomically
                     if await self._try_acquire_slot(semaphore_dict, slot_id):
                         self.acquired_slot_id = slot_id
-                        print(f"✓ Acquired slot {slot_id}/{self.max_concurrent - 1} for {self.benchmark_run_id} (task: {self.task_id})")
+                        print(
+                            f"✓ Acquired slot {slot_id}/{self.max_concurrent - 1} for {self.benchmark_run_id} (task: {self.task_id})"
+                        )
                         return True
 
                 # No slots available, check timeout
                 if time.time() - start_time > timeout:
-                    print(f"✗ Semaphore acquire timeout for {self.benchmark_run_id} (task: {self.task_id})")
+                    print(
+                        f"✗ Semaphore acquire timeout for {self.benchmark_run_id} (task: {self.task_id})"
+                    )
                     return False
 
                 # Wait before retrying
@@ -278,9 +286,7 @@ class BenchmarkRunSemaphore:
 
         try:
             semaphore_dict = modal.Dict.from_name(
-                "benchmark-semaphores",
-                create_if_missing=True,
-                environment_name="main"
+                "benchmark-semaphores", create_if_missing=True, environment_name="main"
             )
 
             slot_key = self._slot_key(self.acquired_slot_id)
@@ -289,7 +295,9 @@ class BenchmarkRunSemaphore:
             try:
                 slot_value = semaphore_dict.get(slot_key)
                 if slot_value and slot_value.get("task_id") != self.task_id:
-                    print(f"⚠️ Warning: Task {self.task_id} tried to release slot {self.acquired_slot_id} owned by {slot_value.get('task_id')}")
+                    print(
+                        f"⚠️ Warning: Task {self.task_id} tried to release slot {self.acquired_slot_id} owned by {slot_value.get('task_id')}"
+                    )
                     return
             except KeyError:
                 # Slot already released or expired, that's fine
@@ -297,7 +305,9 @@ class BenchmarkRunSemaphore:
 
             # Release the slot
             semaphore_dict.pop(slot_key, None)
-            print(f"✓ Released slot {self.acquired_slot_id}/{self.max_concurrent - 1} for {self.benchmark_run_id} (task: {self.task_id})")
+            print(
+                f"✓ Released slot {self.acquired_slot_id}/{self.max_concurrent - 1} for {self.benchmark_run_id} (task: {self.task_id})"
+            )
             self.acquired_slot_id = None
 
         except Exception as e:
@@ -307,7 +317,9 @@ class BenchmarkRunSemaphore:
         """Async context manager entry."""
         acquired = await self.acquire()
         if not acquired:
-            raise TimeoutError(f"Failed to acquire semaphore for {self.benchmark_run_id}")
+            raise TimeoutError(
+                f"Failed to acquire semaphore for {self.benchmark_run_id}"
+            )
         return self
 
     async def __aexit__(self, exc_type, exc_val, exc_tb):

@@ -58,9 +58,9 @@ print()
 
 # Process each common metric
 for metric in sorted(common_metrics):
-    print(f"{'='*60}")
+    print(f"{'=' * 60}")
     print(f"Processing metric: {metric}")
-    print(f"{'='*60}")
+    print(f"{'=' * 60}")
 
     # Group results by base task name for this metric
     staging_results = defaultdict(list)
@@ -132,7 +132,9 @@ for metric in sorted(common_metrics):
     # Add diagonal line (y=x) for reference
     max_val = max(staging_means.max(), short_prompts_means.max())
     min_val = min(staging_means.min(), short_prompts_means.min())
-    plt.plot([min_val, max_val], [min_val, max_val], "r--", alpha=0.5, label="y=x (equal performance)")
+    plt.plot(
+        [min_val, max_val], [min_val, max_val], "r--", alpha=0.5, label="y=x (equal performance)"
+    )
 
     metric_title = metric.replace("_", " ").title()
     plt.xlabel(f"Staging {metric_title} (mean)", fontsize=12)
@@ -168,7 +170,9 @@ for metric in sorted(common_metrics):
     print("\nSummary Statistics:")
     print(f"Correlation: {correlation:.3f}")
     print(f"Mean staging {metric}: {staging_means.mean():.3f} (std: {staging_means.std():.3f})")
-    print(f"Mean short_prompts {metric}: {short_prompts_means.mean():.3f} (std: {short_prompts_means.std():.3f})")
+    print(
+        f"Mean short_prompts {metric}: {short_prompts_means.mean():.3f} (std: {short_prompts_means.std():.3f})"
+    )
     print(f"Mean staging SEM: {staging_sems.mean():.3f}")
     print(f"Mean short_prompts SEM: {short_prompts_sems.mean():.3f}")
     print(f"Mean staging sample size: {np.mean(staging_counts):.1f}")
@@ -183,6 +187,6 @@ for metric in sorted(common_metrics):
 
     plt.close()
 
-print(f"{'='*60}")
+print(f"{'=' * 60}")
 print("All plots generated successfully!")
-print(f"{'='*60}")
+print(f"{'=' * 60}")

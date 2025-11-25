@@ -84,9 +84,9 @@ print()
 
 # Process each common metric
 for metric in sorted(common_metrics):
-    print(f"{'='*60}")
+    print(f"{'=' * 60}")
     print(f"Processing metric: {metric}")
-    print(f"{'='*60}")
+    print(f"{'=' * 60}")
 
     # Group results by base task name for this metric
     v2_results = defaultdict(list)
@@ -201,12 +201,21 @@ for metric in sorted(common_metrics):
     # Add diagonal line (y=x) for reference
     max_val = max(staging_means.max(), v2_means.max())
     min_val = min(staging_means.min(), v2_means.min())
-    ax.plot([min_val, max_val], [min_val, max_val], "k--", alpha=0.3, linewidth=1, label="y=x (equal performance)")
+    ax.plot(
+        [min_val, max_val],
+        [min_val, max_val],
+        "k--",
+        alpha=0.3,
+        linewidth=1,
+        label="y=x (equal performance)",
+    )
 
     metric_title = metric.replace("_", " ").title()
     ax.set_xlabel(f"Staging {metric_title} (mean)", fontsize=12)
     ax.set_ylabel(f"V2 {metric_title} (mean)", fontsize=12)
-    ax.set_title(f"V2 vs Staging: {metric_title}\n(error bars = 0.2 × SEM, colored by status)", fontsize=14)
+    ax.set_title(
+        f"V2 vs Staging: {metric_title}\n(error bars = 0.2 × SEM, colored by status)", fontsize=14
+    )
     ax.grid(True, alpha=0.3)
     ax.legend(loc="upper left", framealpha=0.9)
 
@@ -256,7 +265,9 @@ for metric in sorted(common_metrics):
 
     # Tasks where v2 performs better
     better_count = np.sum(v2_means > staging_means)
-    print(f"\nTasks where v2 > staging: {better_count}/{len(common_tasks)} ({100 * better_count / len(common_tasks):.1f}%)")
+    print(
+        f"\nTasks where v2 > staging: {better_count}/{len(common_tasks)} ({100 * better_count / len(common_tasks):.1f}%)"
+    )
 
     # Performance by status
     print("\nPerformance by status category:")
@@ -265,7 +276,9 @@ for metric in sorted(common_metrics):
         if mask.any():
             v2_better = np.sum((v2_means[mask] > staging_means[mask]))
             total = mask.sum()
-            print(f"  {category}: {v2_better}/{total} tasks where v2 > staging ({100*v2_better/total:.1f}%)")
+            print(
+                f"  {category}: {v2_better}/{total} tasks where v2 > staging ({100 * v2_better / total:.1f}%)"
+            )
 
     # Export to CSV
     csv_data = []
@@ -296,8 +309,17 @@ for metric in sorted(common_metrics):
     csv_df = csv_df.sort_values("task")
 
     # Reorder columns: task, has_pdf, status info, averages, then individual scores
-    base_cols = ["task", "has_pdf", "status", "status_category", f"avg_staging_{metric}", f"avg_v2_{metric}"]
-    staging_run_cols = sorted([col for col in csv_df.columns if col.startswith(f"staging_{metric}_run")])
+    base_cols = [
+        "task",
+        "has_pdf",
+        "status",
+        "status_category",
+        f"avg_staging_{metric}",
+        f"avg_v2_{metric}",
+    ]
+    staging_run_cols = sorted(
+        [col for col in csv_df.columns if col.startswith(f"staging_{metric}_run")]
+    )
     v2_run_cols = sorted([col for col in csv_df.columns if col.startswith(f"v2_{metric}_run")])
     ordered_cols = base_cols + staging_run_cols + v2_run_cols
     csv_df = csv_df[ordered_cols]
@@ -311,6 +333,6 @@ for metric in sorted(common_metrics):
 
     plt.close()
 
-print(f"{'='*60}")
+print(f"{'=' * 60}")
 print("All plots and CSVs generated successfully!")
-print(f"{'='*60}")
+print(f"{'=' * 60}")
