@@ -324,7 +324,9 @@ Examples:
     # Get API key from environment
     api_key = os.getenv("BENCHMARK_API_KEY")
     if not api_key:
-        print("⚠️  Warning: BENCHMARK_API_KEY environment variable not set. Authentication may fail.")
+        print(
+            "⚠️  Warning: BENCHMARK_API_KEY environment variable not set. Authentication may fail."
+        )
 
     # Create manager
     manager = TagCSVManager(api_key=api_key)

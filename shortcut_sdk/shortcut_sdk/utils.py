@@ -75,7 +75,9 @@ def verify_result(verification_api_url: str, task_id: str, output_file_path: str
         return response.json()
 
 
-def fetch_task_config(benchmark_api_url: str, task_id: str, api_key: str | None = None) -> dict[str, Any]:
+def fetch_task_config(
+    benchmark_api_url: str, task_id: str, api_key: str | None = None
+) -> dict[str, Any]:
     """
     Fetch task configuration from benchmark service API.
 

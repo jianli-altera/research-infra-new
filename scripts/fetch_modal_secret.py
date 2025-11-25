@@ -28,9 +28,11 @@ def get_auth_jwt_token(key: str):
 def get_googlecloud_secret(key: str):
     return os.environ.get(key)
 
+
 @app.function(secrets=[modal.Secret.from_name("benchmark-api-key")])
 def get_benchmark_api_key(key: str):
     return os.environ.get(key)
+
 
 @app.local_entrypoint()
 def main(secret_name: str, key: str):
