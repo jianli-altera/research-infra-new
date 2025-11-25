@@ -77,7 +77,7 @@ if __name__ == "__main__":
     TARGET_URL = "https://dev.tryshortcut.ai/?apiUrl=https://776.preview.fundamentalresearch.ai&useInterrupt=false"
     REPEAT_COUNT = 1
     TAGS = ["ssb_verified"]
-    MAX_CONCURRENT_SESSIONS = 200  # integer to limit concurrency, set to None for unlimited
+    MAX_CONCURRENT_SESSIONS = 100  # integer to limit concurrency, set to None for unlimited
 
     asyncio.run(
         main(

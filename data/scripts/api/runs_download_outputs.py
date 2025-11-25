@@ -4,7 +4,7 @@ import asyncio
 from pathlib import Path
 
 from data.src.core.benchmark_api.client import BenchmarkAPIClient
-from data.src.core.config import BENCHMARK_API_URL
+from data.src.core.config import BENCHMARK_API_URL, get_benchmark_api_key
 from data.src.core.download import download_batch_outputs
 from data.src.core.utils.logger import setup_logger
 
@@ -23,7 +23,9 @@ async def download_run_outputs(run_id: str, output_dir: str) -> None:
 
     logger.info(f"Downloading outputs for run: {run_id}")
     logger.info(f"Output directory: {output_path}")
-    async with BenchmarkAPIClient(base_url=BENCHMARK_API_URL, auth_token="peter") as client:
+    async with BenchmarkAPIClient(
+        base_url=BENCHMARK_API_URL, auth_token=get_benchmark_api_key()
+    ) as client:
         await download_batch_outputs(run_id=run_id, output_path=str(output_path), api_client=client)
 
     logger.info(f"Download complete. Outputs saved to: {output_path}")
@@ -35,7 +37,7 @@ if __name__ == "__main__":
         uv run -m data.scripts.api.runs_download_outputs
     """
     # Configuration
-    RUN_ID = "benchmark_20251116_053255_4cb2fc4b"
-    OUTPUT_DIR = "local_data/ssb_verified_1116"
+    RUN_ID = "benchmark_20251125_221217_da2524ea"
+    OUTPUT_DIR = "local_data/ssb_verified_1125"
 
     asyncio.run(download_run_outputs(RUN_ID, OUTPUT_DIR))

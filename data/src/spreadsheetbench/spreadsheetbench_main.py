@@ -2,12 +2,11 @@
 """Analyze agent vs golden: Run tasks multiple times, aggregate with golden, analyze differences.
 
 Configure parameters at the top of main(), then run:
-    uv run -m src.spreadsheetbench.main
+    uv run -m data.src.spreadsheetbench.spreadsheetbench_main
 """
 
 import asyncio
 import json
-import os
 import shutil
 from datetime import datetime
 from pathlib import Path
@@ -51,12 +50,12 @@ SSB_URL = "https://staging.tryshortcut.ai/?apiUrl=https://629.preview.fundamenta
 
 async def main():
     # ========== CONFIGURATION ==========
-    SOURCE_DIR = "data/sources/ssb_verified"
+    SOURCE_DIR = "/Users/pwang/Desktop/WORK/shortcut-data/data/sources/ssb/ssb_verified_final"
     STALL_TIMEOUT_SECONDS = SPREADSHEETBENCH_STALL_TIMEOUT  # From config
 
     # Use existing run output
-    OUTPUT_DIR = "data/generated/ssb_verified_1116"
-    run_id = "benchmark_20251116_195941_9385e1d7"
+    OUTPUT_DIR = "local_data/ssb_verified_1125"
+    run_id = "benchmark_20251125_221217_da2524ea"
 
     SKIP_STEP1 = True  # Multi-run (testing upload/cleanup)
     SKIP_STEP2 = False  # Aggregate
