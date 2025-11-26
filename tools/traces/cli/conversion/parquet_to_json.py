@@ -45,163 +45,158 @@ from pathlib import Path
 
 import modal
 
+# Create Modal app at module level
+app = modal.App("parquet-to-json")
 
-def create_extraction_function():
-    """Create the Modal function for extracting conversations from parquet."""
-    app = modal.App("parquet-to-json")
 
-    @app.function(
-        image=modal.Image.debian_slim(python_version="3.13").pip_install(
-            "duckdb", "pandas", "pyarrow"
-        ),
-        secrets=[
-            modal.Secret.from_name(
-                "googlecloud-secret",
-                required_keys=["GOOGLE_ACCESS_KEY_ID", "GOOGLE_ACCESS_KEY_SECRET"],
-            )
-        ],
-        timeout=300,
+@app.function(
+    image=modal.Image.debian_slim(python_version="3.13").pip_install(
+        "duckdb", "pandas", "pyarrow"
+    ),
+    secrets=[
+        modal.Secret.from_name(
+            "googlecloud-secret",
+            required_keys=["GOOGLE_ACCESS_KEY_ID", "GOOGLE_ACCESS_KEY_SECRET"],
+        )
+    ],
+    timeout=300,
+)
+def extract_conversation(
+    parquet_path: str,
+    conversation_id: str = None,
+    min_messages: int = 50,
+    require_tool_calls: bool = True,
+):
+    """
+    Extract a conversation from a parquet file.
+
+    Args:
+        parquet_path: GCS path to parquet file (e.g., gs://bucket/path/file.parquet)
+        conversation_id: Specific conversation ID to extract (optional)
+        min_messages: Minimum number of messages for auto-selection
+        require_tool_calls: Whether to require tool_calls in auto-selection
+
+    Returns:
+        Dictionary with conversation data
+    """
+    import json
+    import os
+
+    import duckdb
+
+    access_key = os.environ.get("GOOGLE_ACCESS_KEY_ID")
+    secret_key = os.environ.get("GOOGLE_ACCESS_KEY_SECRET")
+
+    # Convert gs:// to s3:// for DuckDB
+    s3_path = parquet_path.replace("gs://", "s3://")
+
+    # Connect and configure DuckDB for GCS
+    con = duckdb.connect(":memory:")
+    con.execute(
+        f"""
+        SET s3_endpoint='storage.googleapis.com';
+        SET s3_access_key_id='{access_key}';
+        SET s3_secret_access_key='{secret_key}';
+        SET s3_url_style='path';
+        SET s3_use_ssl=true;
+    """
     )
-    def extract_conversation(
-        parquet_path: str,
-        conversation_id: str = None,
-        min_messages: int = 50,
-        require_tool_calls: bool = True,
-    ):
-        """
-        Extract a conversation from a parquet file.
 
-        Args:
-            parquet_path: GCS path to parquet file (e.g., gs://bucket/path/file.parquet)
-            conversation_id: Specific conversation ID to extract (optional)
-            min_messages: Minimum number of messages for auto-selection
-            require_tool_calls: Whether to require tool_calls in auto-selection
+    # Read the parquet file
+    df = con.execute(
+        f"""
+        SELECT * FROM read_parquet('{s3_path}')
+    """
+    ).fetchdf()
+    con.close()
 
-        Returns:
-            Dictionary with conversation data
-        """
-        import json
-        import os
+    print(f"Loaded {len(df)} rows from parquet file")
 
-        import duckdb
+    # Select conversation
+    if conversation_id:
+        # Use specified conversation
+        if conversation_id not in df["conversation_id"].values:
+            raise ValueError(
+                f"Conversation ID {conversation_id} not found in parquet file"
+            )
+        selected_conv_id = conversation_id
+        print(f"Using specified conversation: {selected_conv_id}")
+    else:
+        # Auto-select based on criteria
+        conversation_sizes = df.groupby("conversation_id").size()
 
-        access_key = os.environ.get("GOOGLE_ACCESS_KEY_ID")
-        secret_key = os.environ.get("GOOGLE_ACCESS_KEY_SECRET")
+        # Filter by minimum size
+        large_convs = conversation_sizes[conversation_sizes >= min_messages]
 
-        # Convert gs:// to s3:// for DuckDB
-        s3_path = parquet_path.replace("gs://", "s3://")
-
-        # Connect and configure DuckDB for GCS
-        con = duckdb.connect(":memory:")
-        con.execute(
-            f"""
-            SET s3_endpoint='storage.googleapis.com';
-            SET s3_access_key_id='{access_key}';
-            SET s3_secret_access_key='{secret_key}';
-            SET s3_url_style='path';
-            SET s3_use_ssl=true;
-        """
-        )
-
-        # Read the parquet file
-        df = con.execute(
-            f"""
-            SELECT * FROM read_parquet('{s3_path}')
-        """
-        ).fetchdf()
-        con.close()
-
-        print(f"Loaded {len(df)} rows from parquet file")
-
-        # Select conversation
-        if conversation_id:
-            # Use specified conversation
-            if conversation_id not in df["conversation_id"].values:
-                raise ValueError(
-                    f"Conversation ID {conversation_id} not found in parquet file"
-                )
-            selected_conv_id = conversation_id
-            print(f"Using specified conversation: {selected_conv_id}")
-        else:
-            # Auto-select based on criteria
-            conversation_sizes = df.groupby("conversation_id").size()
-
-            # Filter by minimum size
-            large_convs = conversation_sizes[conversation_sizes >= min_messages]
-
-            if require_tool_calls and len(large_convs) > 0:
-                # Find conversations with tool calls
-                selected_conv_id = None
-                for conv_id in large_convs.index:
-                    conv_df = df[df["conversation_id"] == conv_id]
-                    if conv_df["tool_calls"].notna().any():
-                        selected_conv_id = conv_id
-                        print(
-                            f"Auto-selected conversation with {len(conv_df)} messages and tool calls: {selected_conv_id}"
-                        )
-                        break
-
-                if not selected_conv_id and len(large_convs) > 0:
-                    # Fallback to largest without tool calls
-                    selected_conv_id = large_convs.idxmax()
+        if require_tool_calls and len(large_convs) > 0:
+            # Find conversations with tool calls
+            selected_conv_id = None
+            for conv_id in large_convs.index:
+                conv_df = df[df["conversation_id"] == conv_id]
+                if conv_df["tool_calls"].notna().any():
+                    selected_conv_id = conv_id
                     print(
-                        f"Auto-selected largest conversation without tool calls: {selected_conv_id}"
+                        f"Auto-selected conversation with {len(conv_df)} messages and tool calls: {selected_conv_id}"
                     )
-            elif len(large_convs) > 0:
-                # Just take the largest
+                    break
+
+            if not selected_conv_id and len(large_convs) > 0:
+                # Fallback to largest without tool calls
                 selected_conv_id = large_convs.idxmax()
-                print(f"Auto-selected largest conversation: {selected_conv_id}")
-            else:
-                # Take any conversation
-                selected_conv_id = conversation_sizes.idxmax()
                 print(
-                    f"Auto-selected any conversation (none met criteria): {selected_conv_id}"
+                    f"Auto-selected largest conversation without tool calls: {selected_conv_id}"
                 )
+        elif len(large_convs) > 0:
+            # Just take the largest
+            selected_conv_id = large_convs.idxmax()
+            print(f"Auto-selected largest conversation: {selected_conv_id}")
+        else:
+            # Take any conversation
+            selected_conv_id = conversation_sizes.idxmax()
+            print(
+                f"Auto-selected any conversation (none met criteria): {selected_conv_id}"
+            )
 
-        # Extract the conversation
-        conv_df = df[df["conversation_id"] == selected_conv_id].sort_values(
-            "turn_index"
-        )
+    # Extract the conversation
+    conv_df = df[df["conversation_id"] == selected_conv_id].sort_values("turn_index")
 
-        # Build conversation object from flat rows
-        turns = []
-        for _, row in conv_df.iterrows():
-            turn = {
-                "type": row["type"],
-                "content": json.loads(row["content"]) if row["content"] else None,
-            }
-
-            # Add tool_calls if present
-            if row["tool_calls"] and row["tool_calls"] != "null":
-                turn["tool_calls"] = json.loads(row["tool_calls"])
-
-            # Add tool_call_id if present
-            if row["tool_call_id"]:
-                turn["tool_call_id"] = row["tool_call_id"]
-
-            turns.append(turn)
-
-        conversation = {
-            "conversation_id": selected_conv_id,
-            "trace_id": conv_df.iloc[0]["trace_id"],
-            "num_turns": int(conv_df.iloc[0]["num_turns"]),
-            "num_messages": len(turns),
-            "turns": turns,
-            "metadata": json.loads(conv_df.iloc[0]["metadata"])
-            if conv_df.iloc[0]["metadata"]
-            else {},
+    # Build conversation object from flat rows
+    turns = []
+    for _, row in conv_df.iterrows():
+        turn = {
+            "type": row["type"],
+            "content": json.loads(row["content"]) if row["content"] else None,
         }
 
-        # Print statistics
-        num_with_tool_calls = sum(1 for t in turns if "tool_calls" in t)
-        num_with_tool_call_id = sum(1 for t in turns if "tool_call_id" in t)
-        print(f"Extracted conversation with {len(turns)} messages")
-        print(f"  - Messages with tool_calls: {num_with_tool_calls}")
-        print(f"  - Messages with tool_call_id: {num_with_tool_call_id}")
+        # Add tool_calls if present
+        if row["tool_calls"] and row["tool_calls"] != "null":
+            turn["tool_calls"] = json.loads(row["tool_calls"])
 
-        return conversation
+        # Add tool_call_id if present
+        if row["tool_call_id"]:
+            turn["tool_call_id"] = row["tool_call_id"]
 
-    return app, extract_conversation
+        turns.append(turn)
+
+    conversation = {
+        "conversation_id": selected_conv_id,
+        "trace_id": conv_df.iloc[0]["trace_id"],
+        "num_turns": int(conv_df.iloc[0]["num_turns"]),
+        "num_messages": len(turns),
+        "turns": turns,
+        "metadata": json.loads(conv_df.iloc[0]["metadata"])
+        if conv_df.iloc[0]["metadata"]
+        else {},
+    }
+
+    # Print statistics
+    num_with_tool_calls = sum(1 for t in turns if "tool_calls" in t)
+    num_with_tool_call_id = sum(1 for t in turns if "tool_call_id" in t)
+    print(f"Extracted conversation with {len(turns)} messages")
+    print(f"  - Messages with tool_calls: {num_with_tool_calls}")
+    print(f"  - Messages with tool_call_id: {num_with_tool_call_id}")
+
+    return conversation
 
 
 def main():
@@ -257,9 +252,6 @@ Examples:
     )
 
     args = parser.parse_args()
-
-    # Create Modal function
-    app, extract_conversation = create_extraction_function()
 
     # Run extraction
     print(f"Extracting conversation from {args.parquet_path}...")

@@ -1,0 +1,9 @@
+# Load test results
+load_test_results/
+*.json
+*.csv
+!execute_code_traces.json
+
+# Python
+__pycache__/
+*.pyc
