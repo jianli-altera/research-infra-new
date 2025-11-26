@@ -127,6 +127,8 @@ def update_execution_in_ocean(
                 updated_metadata["modal_volume_url"] = result.modal_volume_url
             if hasattr(result, "conversation_parts") and result.conversation_parts:
                 updated_metadata["conversation_parts"] = result.conversation_parts
+            if hasattr(result, "session_id") and result.session_id:
+                updated_metadata["session_id"] = result.session_id
 
             # Update execution with results using proper API FIRST
             # This ensures the execution is updated even if trace linking fails or hangs

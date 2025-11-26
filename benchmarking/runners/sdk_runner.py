@@ -118,7 +118,7 @@ class SdkRunner:
                 client_id=client_id,
             ) as client:
                 logging.info(f"[SDK Runner] Created session: {client.session_id}")
-
+                result["session_id"] = client.session_id
                 # Generate Modal volume URL using environment variables
                 # TODO: get modal workspace, environment, and volume name from session api
                 modal_workspace = "fairies"
@@ -166,7 +166,7 @@ class SdkRunner:
                     query_id=query_id,
                     poll_interval=5.0,
                     max_wait_seconds=self.timeout_seconds,
-                    verbose=True,
+                    verbose=False,
                 )
                 logging.info(f"[SDK Runner] Final query data: {query_data}")
 

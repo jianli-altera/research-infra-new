@@ -162,6 +162,7 @@ class ShortcutRunnerResult(BaseModel):
     selected_tool_definitions: Optional[List[Dict[str, Any]]] = (
         None  # Tool definitions selected for this query
     )
+    session_id: Optional[str] = None
 
 
 # Abstract Base Classes
