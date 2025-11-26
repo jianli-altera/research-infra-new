@@ -318,11 +318,15 @@ async def _run_agent_and_verify(
     base_client_id = f"{benchmark_run_id}:{task.task_id}_run_{trial_number}"
 
     # Run the query and track execution timing
+    # Use task-specific output directory to avoid conflicts between tasks/trials
+    task_output_dir = (
+        f"/data/task/{benchmark_run_id}/task_{task.task_id}_run_{trial_number}/outputs"
+    )
     result = await runner.run(
         user_query=task.description,
         input_file=resolve_path(input_file),
         supplementary_file_urls=supplementary_file_urls,
-        output_dir=f"/data/task/{benchmark_run_id}/outputs",
+        output_dir=task_output_dir,
         task_name="simple_run",
         client_id=base_client_id,
     )
