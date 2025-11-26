@@ -152,8 +152,43 @@ def create_fastapi_app(title: str, routers: list):
 
     from fastapi import FastAPI
     from fastapi.middleware.cors import CORSMiddleware
+    from fastapi.openapi.utils import get_openapi
 
     web_app = FastAPI(title=title)
+
+    # Custom OpenAPI schema to add security schemes for Swagger UI "Authorize" button
+    def custom_openapi():
+        if web_app.openapi_schema:
+            return web_app.openapi_schema
+        openapi_schema = get_openapi(
+            title=title,
+            version="1.0.0",
+            routes=web_app.routes,
+        )
+        # Add security schemes
+        openapi_schema["components"]["securitySchemes"] = {
+            "ApiKeyAuth": {
+                "type": "apiKey",
+                "in": "header",
+                "name": "Authorization",
+                "description": "Enter: ApiKey YOUR_API_KEY (e.g., 'ApiKey abc123...')",
+            },
+            "BearerAuth": {
+                "type": "http",
+                "scheme": "bearer",
+                "bearerFormat": "JWT",
+                "description": "Enter your JWT token (without 'Bearer ' prefix)",
+            },
+        }
+        # Apply security globally to all endpoints
+        openapi_schema["security"] = [
+            {"ApiKeyAuth": []},
+            {"BearerAuth": []},
+        ]
+        web_app.openapi_schema = openapi_schema
+        return web_app.openapi_schema
+
+    web_app.openapi = custom_openapi
 
     web_app.add_middleware(
         CORSMiddleware,

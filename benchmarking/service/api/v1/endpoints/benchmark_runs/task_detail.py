@@ -80,22 +80,35 @@ async def get_benchmark_run_task(
                 )
 
             # 3. Get task metadata from benchmark_test_cases
-            task = ocean.tasks.get(task_id)
+            # Use task_uuid if available (for historical accuracy), fallback to task_id
+            task_run = run.task_runs[task_id]
+            task_uuid = (
+                task_run.get("task_uuid")
+                if isinstance(task_run, dict)
+                else getattr(task_run, "task_uuid", None)
+            )
+
+            if task_uuid:
+                # Fetch by UUID to get the exact task version used at benchmark time
+                task = ocean.tasks.get_by_uuid(task_uuid, include_inactive=True)
+            else:
+                # Fallback for old benchmark runs without UUID - include inactive tasks
+                task = ocean.tasks.get(task_id, include_inactive=True)
+
             task_description = task.description if task else None
             task_tags = task.tags if task else None
             task_source = task.source if task else None
 
-            # 4. Get task run configuration
-            task_run = run.task_runs[task_id]
+            # 4. Get task run configuration (task_run already fetched above)
             task_repeat_count = (
                 task_run.get("task_repeat_count", 0)
                 if isinstance(task_run, dict)
-                else 0
+                else getattr(task_run, "task_repeat_count", 0)
             )
             verifier_repeat_counts = (
                 task_run.get("verifier_repeat_counts_per_task_repeat", {})
                 if isinstance(task_run, dict)
-                else {}
+                else getattr(task_run, "verifier_repeat_counts_per_task_repeat", {})
             )
 
             # 5. Fetch all executions for this task

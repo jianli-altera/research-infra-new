@@ -79,13 +79,12 @@ class TestV1TasksAPI:
                 f"   ✅ Single tag filter works: '{test_tag}' ({len(filtered['tasks'])} tasks)"
             )
 
-        # 4. Test multiple tags with OR operator (if available)
+        # 4. Test multiple tags (OR logic - default and only behavior)
         if test_tags_multi:
             response = requests.get(
                 f"{base_url}/v1/tasks",
                 params={
                     "tags": test_tags_multi,
-                    "tag_operator": "OR",
                     "page": 1,
                     "page_size": 20,
                 },
@@ -96,50 +95,14 @@ class TestV1TasksAPI:
             assert response.status_code == 200
             or_filtered = response.json()
 
-            # Verify tasks have at least one of the tags
+            # Verify tasks have at least one of the tags (OR logic)
             for task in or_filtered["tasks"]:
                 task_tags = set(task.get("tags", []))
                 assert len(task_tags & set(test_tags_multi)) > 0
 
             print(
-                f"   ✅ OR filter works: {test_tags_multi} ({len(or_filtered['tasks'])} tasks)"
+                f"   ✅ Multiple tags filter works (OR logic): {test_tags_multi} ({len(or_filtered['tasks'])} tasks)"
             )
-
-            # 5. Test multiple tags with AND operator
-            response = requests.get(
-                f"{base_url}/v1/tasks",
-                params={
-                    "tags": test_tags_multi,
-                    "tag_operator": "AND",
-                    "page": 1,
-                    "page_size": 20,
-                },
-                headers=auth_headers,
-                timeout=90,
-            )
-
-            assert response.status_code == 200
-            and_filtered = response.json()
-
-            # Verify tasks have all tags
-            for task in and_filtered["tasks"]:
-                task_tags = set(task.get("tags", []))
-                assert set(test_tags_multi).issubset(task_tags)
-
-            print(
-                f"   ✅ AND filter works: {test_tags_multi} ({len(and_filtered['tasks'])} tasks)"
-            )
-
-        # 6. Test invalid operator validation
-        response = requests.get(
-            f"{base_url}/v1/tasks",
-            params={"tags": ["test"], "tag_operator": "INVALID"},
-            headers=auth_headers,
-            timeout=90,
-        )
-
-        assert response.status_code == 400
-        print("   ✅ Invalid operator rejected (400)")
 
     def test_tasks_get_by_id_with_ocean_consistency(self, base_url, auth_headers):
         """
@@ -186,7 +149,7 @@ class TestV1TasksAPI:
             "description",
             "tags",
             "initial_files",
-            "reference_data_files",
+            "golden_files",
         ]
         for field in required_fields:
             assert field in task

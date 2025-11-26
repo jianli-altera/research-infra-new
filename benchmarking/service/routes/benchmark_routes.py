@@ -135,6 +135,9 @@ async def fetch_test_data_by_id(task_ids: str | list[str]) -> dict | dict[str, d
     # Extract test data for each benchmark
     def extract_test_data(test_case: dict) -> dict:
         return {
+            "uuid": test_case.get(
+                "uuid"
+            ),  # Capture task version for historical lookups
             "user_query": test_case.get("user_query") or "",
             "initial_file": test_case.get("initial_file") or None,
             "supplementary_files": test_case.get("supplementary_files") or [],
@@ -1354,6 +1357,9 @@ async def start_longcut(
 
                     # Extract and store test data (avoid duplicate DB call!)
                     all_test_data[task_id] = {
+                        "uuid": test_case.get(
+                            "uuid"
+                        ),  # Capture task version for historical lookups
                         "user_query": test_case.get("user_query") or "",
                         "initial_file": test_case.get("initial_file") or None,
                         "supplementary_files": test_case.get("supplementary_files")
@@ -1540,6 +1546,13 @@ async def start_longcut(
     # Dual-write to ocean_benchmark_runs for migration to Ocean data lake
     from benchmarking.service.helpers.dual_write import write_to_ocean_benchmark_runs
 
+    # Extract task UUIDs from all_test_data to capture which task version was used
+    task_uuid_map = {
+        task_id: test_data.get("uuid")
+        for task_id, test_data in all_test_data.items()
+        if test_data.get("uuid")
+    }
+
     await write_to_ocean_benchmark_runs(
         run_id=benchmark_id,
         benchmark_type="longcut",
@@ -1550,6 +1563,7 @@ async def start_longcut(
         description=None,
         metadata=run_metadata,
         num_verification_runs=max_vals,
+        task_uuid_map=task_uuid_map,
     )
 
     # Build response
@@ -1960,6 +1974,13 @@ async def start_benchmark(
     # Run in background to avoid blocking the response
     from benchmarking.service.helpers.dual_write import write_to_ocean_benchmark_runs
 
+    # Extract task UUIDs from test_cases_map to capture which task version was used
+    task_uuid_map = {
+        task_id: test_data.get("uuid")
+        for task_id, test_data in test_cases_map.items()
+        if test_data.get("uuid")
+    }
+
     asyncio.create_task(
         write_to_ocean_benchmark_runs(
             run_id=request_id,
@@ -1971,6 +1992,7 @@ async def start_benchmark(
             description=request.pr_link if request.pr_link else None,
             metadata=run_metadata,
             num_verification_runs=request.num_verification_runs,
+            task_uuid_map=task_uuid_map,
         )
     )
 

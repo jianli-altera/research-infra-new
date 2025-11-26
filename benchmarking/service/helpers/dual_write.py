@@ -27,6 +27,9 @@ async def write_to_ocean_benchmark_runs(
     description: Optional[str] = None,
     metadata: Optional[Dict] = None,
     num_verification_runs: int = 1,
+    task_uuid_map: Optional[
+        Dict[str, str]
+    ] = None,  # task_id -> task_uuid (for historical lookups)
 ) -> bool:
     """
     Write benchmark run to ocean_benchmark_runs table.
@@ -45,6 +48,7 @@ async def write_to_ocean_benchmark_runs(
         description: Human-readable description of the run
         metadata: Additional metadata as dict
         num_verification_runs: Number of verification runs per task (for accuracy verification)
+        task_uuid_map: Dict mapping task_id to task_uuid (captures which task version was used)
 
     Returns:
         True if successfully written to Ocean, False otherwise.
@@ -63,9 +67,13 @@ async def write_to_ocean_benchmark_runs(
     try:
         # Convert legacy format (task_id -> repeat_count) to Ocean format (TaskRun objects)
         task_runs_dict = {}
+        task_uuid_map = task_uuid_map or {}
         for task_id, repeat_count in task_runs.items():
             task_runs_dict[task_id] = TaskRun(
                 task_id=task_id,
+                task_uuid=task_uuid_map.get(
+                    task_id
+                ),  # Capture task version at benchmark time
                 task_repeat_count=repeat_count,
                 verifier_repeat_counts_per_task_repeat={
                     VerificationType.ACCURACY: num_verification_runs

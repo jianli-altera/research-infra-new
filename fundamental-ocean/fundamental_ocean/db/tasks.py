@@ -4,7 +4,7 @@ from pathlib import Path
 from typing import List, Optional
 
 from fundamental_ocean.db.database import Database
-from fundamental_ocean.models import TaskResponse
+from fundamental_ocean.models import TaskResponse, TaskStatus
 from fundamental_ocean.utils.file_downloader import download_task_files
 
 
@@ -30,6 +30,7 @@ class TaskQueries:
         source: Optional[str] = None,
         split: Optional[str] = None,
         filter: Optional[str] = None,
+        include_inactive: bool = False,
         limit: Optional[int] = None,
         offset: Optional[int] = None,
         download_files: bool = False,
@@ -42,6 +43,7 @@ class TaskQueries:
             source: Filter by source (e.g., "longcut", "shortcut")
             split: Filter by data split ("train", "test", "val")
             filter: Raw SQL WHERE clause (escape hatch)
+            include_inactive: If False (default), only return ACTIVE tasks. If True, return both ACTIVE and INACTIVE tasks.
             limit: Maximum number of results
             offset: Number of results to skip (for pagination)
             download_files: If True, download initial and reference files
@@ -61,6 +63,12 @@ class TaskQueries:
                 filter="user_query ILIKE '%spreadsheet%'"
             )
 
+            # Include inactive tasks
+            tasks = ocean.tasks.query(
+                include_inactive=True,
+                limit=100
+            )
+
             # Download files for tasks
             tasks = ocean.tasks.query(
                 task_id="Task_35",
@@ -70,6 +78,11 @@ class TaskQueries:
         """
         where_clauses = []
         params = []
+
+        # Filter by status (default: only ACTIVE tasks)
+        if not include_inactive:
+            where_clauses.append("status = %s")
+            params.append(TaskStatus.ACTIVE.value)
 
         if task_id:
             where_clauses.append("task_id = %s")
@@ -158,19 +171,27 @@ class TaskQueries:
 
         return task_responses
 
-    def get(self, task_id: str) -> Optional[TaskResponse]:
+    def get(
+        self, task_id: str, include_inactive: bool = False
+    ) -> Optional[TaskResponse]:
         """Get a single task by ID.
 
         Args:
             task_id: The task ID to retrieve
+            include_inactive: If False (default), only return ACTIVE tasks. If True, return task regardless of status.
 
         Returns:
             TaskResponse model or None if not found
 
         Example:
             task = ocean.tasks.get("Task_35")
+
+            # Get task even if inactive
+            task = ocean.tasks.get("Task_35", include_inactive=True)
         """
-        results = self.query(task_id=task_id, limit=1)
+        results = self.query(
+            task_id=task_id, include_inactive=include_inactive, limit=1
+        )
         return results[0] if results else None
 
     def query_by_tags(
@@ -181,6 +202,7 @@ class TaskQueries:
         task_id: Optional[str] = None,
         source: Optional[str] = None,
         split: Optional[str] = None,
+        include_inactive: bool = False,
         limit: Optional[int] = None,
         offset: Optional[int] = None,
         download_files: bool = False,
@@ -195,6 +217,7 @@ class TaskQueries:
             task_id: Filter by specific task ID
             source: Filter by source (e.g., "longcut", "shortcut")
             split: Filter by data split ("train", "test", "val")
+            include_inactive: If False (default), only return ACTIVE tasks. If True, return both ACTIVE and INACTIVE tasks.
             limit: Maximum number of results
             offset: Number of results to skip (for pagination)
             download_files: If True, download initial and reference files
@@ -229,6 +252,11 @@ class TaskQueries:
 
         where_clauses = []
         params = []
+
+        # Filter by status (default: only ACTIVE tasks)
+        if not include_inactive:
+            where_clauses.append("status = %s")
+            params.append(TaskStatus.ACTIVE.value)
 
         # Build tag filter
         if require_all:
@@ -437,3 +465,330 @@ class TaskQueries:
 
         result = self.db.execute(query, tuple(params))
         return result[0]["count"] if result else 0
+
+    def get_by_uuid(
+        self,
+        uuid: str,
+        include_inactive: bool = False,
+    ) -> Optional[TaskResponse]:
+        """Get a single task by UUID.
+
+        Args:
+            uuid: The task UUID to retrieve
+            include_inactive: If False (default), only return ACTIVE tasks. If True, return task regardless of status.
+
+        Returns:
+            TaskResponse model or None if not found
+
+        Example:
+            task = ocean.tasks.get_by_uuid("123e4567-e89b-12d3-a456-426614174000")
+        """
+        where_clauses = ["uuid = %s"]
+        params = [uuid]
+
+        # Filter by status (default: only ACTIVE tasks)
+        if not include_inactive:
+            where_clauses.append("status = %s")
+            params.append(TaskStatus.ACTIVE.value)
+
+        query = (
+            """
+        SELECT *
+        FROM benchmark_test_cases
+        WHERE """
+            + " AND ".join(where_clauses)
+            + """
+        LIMIT 1
+        """
+        )
+
+        results = self.db.execute(query, tuple(params))
+
+        if not results:
+            return None
+
+        # Convert datetime objects to strings for Pydantic validation
+        result_dict = dict(results[0])
+        return TaskResponse.model_validate(result_dict)
+
+    def create(
+        self,
+        *,
+        task_id: str,
+        description: str,
+        tags: Optional[List[str]] = None,
+        source: Optional[str] = None,
+        split: Optional[str] = None,
+        initial_files: Optional[List[str]] = None,
+        reference_data_files: Optional[List[str]] = None,
+        golden_files: Optional[List[str]] = None,
+        extracted_ranges: Optional[List[str]] = None,
+        golden_query_hash: Optional[str] = None,
+        golden_query: Optional[str] = None,
+        golden_diff: Optional[str] = None,
+        metadata: Optional[dict] = None,
+        verifiers_dict: Optional[dict] = None,
+        supplementary_files: Optional[List[str]] = None,
+        verification_script_path: Optional[str] = None,
+    ) -> TaskResponse:
+        """Create a new benchmark task.
+
+        Args:
+            task_id: The task ID (e.g., "Task_35")
+            description: Task description/user query
+            tags: List of tags for categorization
+            source: Task source (e.g., "longcut", "shortcut")
+            split: Data split ("train", "test", "val")
+            initial_files: List of initial input file URLs
+            reference_data_files: List of reference/expected output file URLs
+            golden_files: List of golden files for verification
+            extracted_ranges: List of extracted ranges from files
+            golden_query_hash: Hash of golden query
+            golden_query: Golden query string
+            golden_diff: Golden diff string
+            metadata: Additional task metadata
+            verifiers_dict: Verifier configuration
+            supplementary_files: Additional supplementary files
+            verification_script_path: Path to verification script
+
+        Returns:
+            TaskResponse model of the created task
+
+        Example:
+            task = ocean.tasks.create(
+                task_id="Task_123",
+                description="Create a pivot table",
+                tags=["spreadsheet", "pivot"],
+                source="shortcut",
+                split="train"
+            )
+        """
+        import json
+
+        # Build INSERT query with all fields
+        # Note: Use actual database column names (initial_file, reference_file)
+        # golden_file column doesn't exist in database - skip it
+        query = """
+        INSERT INTO benchmark_test_cases (
+            task_id, user_query, tags, source, split,
+            initial_file, reference_file,
+            extracted_ranges, golden_query_hash, golden_query, golden_diff,
+            metadata, verifiers_dict, supplementary_files, verification_script_path,
+            status, created_at, updated_at
+        ) VALUES (
+            %s, %s, %s, %s, %s,
+            %s, %s,
+            %s, %s, %s, %s,
+            %s, %s, %s, %s,
+            %s, NOW(), NOW()
+        )
+        RETURNING *
+        """
+
+        # Prepare parameters (skip golden_files since column doesn't exist)
+        # Note: initial_file and reference_file are TEXT columns - store as JSON string
+        # tags, metadata, verifiers_dict are JSONB - also store as JSON
+        # supplementary_files is TEXT[] - pass as list
+        params = (
+            task_id,
+            description,
+            json.dumps(tags) if tags else None,
+            source,
+            split,
+            json.dumps(initial_files) if initial_files else None,
+            json.dumps(reference_data_files) if reference_data_files else None,
+            json.dumps(extracted_ranges) if extracted_ranges else None,
+            golden_query_hash,
+            golden_query,
+            golden_diff,
+            json.dumps(metadata) if metadata else None,
+            json.dumps(verifiers_dict) if verifiers_dict else None,
+            supplementary_files,  # TEXT[] - pass as list, psycopg2 will handle it
+            verification_script_path,
+            TaskStatus.ACTIVE.value,
+        )
+
+        result = self.db.execute(query, params)
+
+        if not result:
+            raise Exception("Failed to create task")
+
+        # Convert result to TaskResponse
+        result_dict = dict(result[0])
+        return TaskResponse.model_validate(result_dict)
+
+    def update(
+        self,
+        task_id: str,
+        *,
+        description: Optional[str] = None,
+        tags: Optional[List[str]] = None,
+        source: Optional[str] = None,
+        split: Optional[str] = None,
+        initial_files: Optional[List[str]] = None,
+        reference_data_files: Optional[List[str]] = None,
+        golden_files: Optional[List[str]] = None,
+        extracted_ranges: Optional[List[str]] = None,
+        golden_query_hash: Optional[str] = None,
+        golden_query: Optional[str] = None,
+        golden_diff: Optional[str] = None,
+        metadata: Optional[dict] = None,
+        verifiers_dict: Optional[dict] = None,
+        supplementary_files: Optional[List[str]] = None,
+        verification_script_path: Optional[str] = None,
+    ) -> Optional[TaskResponse]:
+        """Update an existing benchmark task.
+
+        Only updates fields that are explicitly provided (not None).
+        Always updates the most recent ACTIVE task with the given task_id.
+
+        Args:
+            task_id: The task ID to update
+            description: Task description/user query
+            tags: List of tags for categorization
+            source: Task source (e.g., "longcut", "shortcut")
+            split: Data split ("train", "test", "val")
+            initial_files: List of initial input file URLs
+            reference_data_files: List of reference/expected output file URLs
+            golden_files: List of golden files for verification
+            extracted_ranges: List of extracted ranges from files
+            golden_query_hash: Hash of golden query
+            golden_query: Golden query string
+            golden_diff: Golden diff string
+            metadata: Additional task metadata
+            verifiers_dict: Verifier configuration
+            supplementary_files: Additional supplementary files
+            verification_script_path: Path to verification script
+
+        Returns:
+            TaskResponse model of the updated task, or None if not found
+
+        Example:
+            # Update description and tags
+            task = ocean.tasks.update(
+                "Task_35",
+                description="Updated description",
+                tags=["spreadsheet", "advanced"]
+            )
+
+            # Update metadata only
+            task = ocean.tasks.update(
+                "Task_35",
+                metadata={"difficulty": "hard"}
+            )
+        """
+        import json
+
+        # Get the current ACTIVE task first
+        current_task = self.get(task_id, include_inactive=False)
+        if not current_task:
+            return None
+
+        # Build UPDATE query dynamically for provided fields
+        update_fields = []
+        params = []
+
+        if description is not None:
+            update_fields.append("user_query = %s")
+            params.append(description)
+        if tags is not None:
+            update_fields.append("tags = %s")
+            params.append(json.dumps(tags))
+        if source is not None:
+            update_fields.append("source = %s")
+            params.append(source)
+        if split is not None:
+            update_fields.append("split = %s")
+            params.append(split)
+        if initial_files is not None:
+            update_fields.append("initial_file = %s")
+            params.append(json.dumps(initial_files))
+        if reference_data_files is not None:
+            update_fields.append("reference_file = %s")
+            params.append(json.dumps(reference_data_files))
+        # Skip golden_files - column doesn't exist in database
+        if extracted_ranges is not None:
+            update_fields.append("extracted_ranges = %s")
+            params.append(json.dumps(extracted_ranges))
+        if golden_query_hash is not None:
+            update_fields.append("golden_query_hash = %s")
+            params.append(golden_query_hash)
+        if golden_query is not None:
+            update_fields.append("golden_query = %s")
+            params.append(golden_query)
+        if golden_diff is not None:
+            update_fields.append("golden_diff = %s")
+            params.append(golden_diff)
+        if metadata is not None:
+            update_fields.append("metadata = %s")
+            params.append(json.dumps(metadata))
+        if verifiers_dict is not None:
+            update_fields.append("verifiers_dict = %s")
+            params.append(json.dumps(verifiers_dict))
+        if supplementary_files is not None:
+            update_fields.append("supplementary_files = %s")
+            params.append(
+                supplementary_files
+            )  # TEXT[] - pass as list, psycopg2 will handle it
+        if verification_script_path is not None:
+            update_fields.append("verification_script_path = %s")
+            params.append(verification_script_path)
+
+        if not update_fields:
+            # No fields to update, return current task
+            return current_task
+
+        # Always update updated_at
+        update_fields.append("updated_at = NOW()")
+
+        # Build and execute query
+        query = f"""
+        UPDATE benchmark_test_cases
+        SET {", ".join(update_fields)}
+        WHERE uuid = %s
+        RETURNING *
+        """
+
+        params.append(current_task.uuid)
+
+        result = self.db.execute(query, tuple(params))
+
+        if not result:
+            return None
+
+        # Convert result to TaskResponse
+        result_dict = dict(result[0])
+        return TaskResponse.model_validate(result_dict)
+
+    def update_status(
+        self,
+        task_id: str,
+        status: TaskStatus,
+    ) -> bool:
+        """Update task status (soft delete/restore).
+
+        Args:
+            task_id: The task ID to update
+            status: New status (TaskStatus.ACTIVE or TaskStatus.INACTIVE)
+
+        Returns:
+            True if update succeeded, False otherwise
+
+        Example:
+            # Soft delete a task
+            ocean.tasks.update_status("Task_35", TaskStatus.INACTIVE)
+
+            # Restore a task
+            ocean.tasks.update_status("Task_35", TaskStatus.ACTIVE)
+        """
+        query = """
+        UPDATE benchmark_test_cases
+        SET status = %s, updated_at = NOW()
+        WHERE task_id = %s AND status = 'ACTIVE'
+        """
+
+        try:
+            self.db.execute(query, (status.value, task_id))
+            return True
+        except Exception:
+            return False

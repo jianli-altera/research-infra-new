@@ -63,6 +63,13 @@ class BenchmarkRunStatus(str, Enum):
     TIMEOUT = "timeout"  # Run timed out
 
 
+class TaskStatus(str, Enum):
+    """Status types for tasks (soft delete support)"""
+
+    ACTIVE = "ACTIVE"
+    INACTIVE = "INACTIVE"
+
+
 # ============================================================================
 # Message Models - Using LangChain Core Messages
 # ============================================================================
@@ -123,8 +130,10 @@ class VerificationResult(OceanModel):
 
 class Task(OceanModel):
     task_id: str | None = None
+    uuid: str | None = None
     description: str | None = Field(default=None, alias="user_query")
     tags: list[str] | None = None
+    status: TaskStatus | None = None
 
     # TODO: Update all code to expect plural initial_files and reference_data_files and remove the str option
     initial_files: str | list[str] | None = Field(default=None, alias="initial_file")
@@ -227,6 +236,9 @@ class ExecutionAnalysis(OceanModel):
 
 class TaskRun(OceanModel):
     task_id: str
+    task_uuid: str | None = (
+        None  # UUID of task at benchmark time (for historical lookups)
+    )
     task_repeat_count: int
     verifier_repeat_counts_per_task_repeat: dict[VerificationType, int]
 

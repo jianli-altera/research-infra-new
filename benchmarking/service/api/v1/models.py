@@ -159,10 +159,12 @@ class TaskBase(BaseModel):
     """Base task model with common fields shared between list and detail responses."""
 
     task_id: str = Field(..., description="Unique task ID")
+    uuid: Optional[str] = Field(None, description="Unique UUID for task")
     description: Optional[str] = Field(None, description="Task description/user query")
     tags: List[str] = Field(
         default_factory=list, description="Task tags for categorization"
     )
+    status: Optional[str] = Field(None, description="Task status (ACTIVE or INACTIVE)")
     created_at: Optional[str] = Field(
         None, description="Creation timestamp (ISO format)"
     )
@@ -185,34 +187,17 @@ class TaskDetail(TaskBase):
     source: Optional[str] = Field(
         None, description="Task source (e.g., longcut, shortcut)"
     )
-    split: Optional[str] = Field(None, description="Data split (train, test, val)")
     initial_files: List[str] = Field(
-        default_factory=list, description="Initial input files (GCS/S3 URLs)"
-    )
-    reference_data_files: List[str] = Field(
-        default_factory=list,
-        description="Reference/expected output files (GCS/S3 URLs)",
+        default_factory=list, description="Initial input files"
     )
     golden_files: List[str] = Field(
-        default_factory=list, description="Golden files for verification"
+        default_factory=list, description="Golden/expected output files"
     )
-    extracted_ranges: Optional[List[str]] = Field(
-        None, description="Extracted ranges from files"
-    )
-    golden_query_hash: Optional[str] = Field(None, description="Hash of golden query")
-    golden_query: Optional[str] = Field(None, description="Golden query string")
-    golden_diff: Optional[str] = Field(None, description="Golden diff string")
     metadata: Dict[str, Any] = Field(
         default_factory=dict, description="Additional task metadata"
     )
-    verifiers_dict: Optional[Dict[str, Any]] = Field(
-        None, description="Verifier configuration"
-    )
     supplementary_files: Optional[List[str]] = Field(
         None, description="Additional supplementary files"
-    )
-    verification_script_path: Optional[str] = Field(
-        None, description="Path to verification script"
     )
 
 
@@ -226,3 +211,6 @@ class TaskListResponse(BaseModel):
     page: int = Field(..., description="Current page number (1-indexed)")
     page_size: int = Field(..., description="Number of items per page")
     has_more: bool = Field(..., description="Whether there are more pages")
+
+
+# TaskCreate and TaskUpdate models removed - v1 endpoints use multipart/form-data with file uploads
