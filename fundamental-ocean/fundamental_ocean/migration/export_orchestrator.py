@@ -291,11 +291,7 @@ class ExportOrchestrator:
         return unprocessed
 
     def mark_export_processing(
-        self, 
-        export_id: str, 
-        start_time: datetime, 
-        end_time: datetime, 
-        file_count: int
+        self, export_id: str, start_time: datetime, end_time: datetime, file_count: int
     ) -> bool:
         """Mark an export as processing to prevent duplicate processors.
         Args:
@@ -314,7 +310,9 @@ class ExportOrchestrator:
                 ON CONFLICT (export_id) DO NOTHING
                 RETURNING export_id
             """
-            result = db.execute(query, (export_id, self.project, start_time, end_time, file_count))
+            result = db.execute(
+                query, (export_id, self.project, start_time, end_time, file_count)
+            )
             return len(result) > 0
 
     def mark_as_processed(

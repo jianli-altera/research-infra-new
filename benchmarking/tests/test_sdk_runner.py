@@ -1,5 +1,6 @@
 """Simple integration test for SdkRunner using type_1 task."""
 
+import os
 import tempfile
 from pathlib import Path
 
@@ -18,11 +19,14 @@ async def test_sdk_runner_type_1(auth_headers):
     verification API.
 
     Uses:
-    - Executor URL: https://fairies-dev--spreadsheet-session-api-session-api.modal.run
+    - Executor URL: $TEST_SESSION_API_URL env var (CI) or prod session API (local)
     - Test data file from benchmarking/tests/data/empty_file.xlsx
     """
-    # Use the dev executor endpoint
-    executor_url = "https://fairies-dev--spreadsheet-session-api-session-api.modal.run"
+    # Use deployed session API if available (for CI), otherwise default to prod
+    executor_url = os.environ.get(
+        "TEST_SESSION_API_URL",
+        "https://fairies-dev--prod-spreadsheet-session-api.modal.run",
+    )
 
     # Use default staging URLs
     environment_url = "https://staging.tryshortcut.ai"

@@ -11,7 +11,7 @@ from getpass import getuser
 # Default Service URLs
 # =============================================================================
 
-DEFAULT_SESSION_URL = "https://fairies-dev--spreadsheet-session-api-session-api.modal.run"
+DEFAULT_SESSION_URL = "https://fairies-dev--prod-spreadsheet-session-api.modal.run"
 """Default session service base URL for managing spreadsheet sessions."""
 
 DEFAULT_AGENT_URL = "https://fairies-training2--agent-proxy-agent-proxy-api.modal.run/agents"

@@ -13,10 +13,11 @@ import sys
 from benchmarking.programmatic_verification.verifier_definitions.verifier_accuracy import (
     verify,
 )
+
 from shortcut_sdk import WorkbookClientConfig
 
 # Configuration
-HEADLESS_SERVER = "https://fairies-dev--spreadsheet-session-api-session-api.modal.run/"
+HEADLESS_SERVER = "https://fairies-dev--prod-spreadsheet-session-api.modal.run/"
 TEST_INIT = "/Users/flint/Downloads/funky_dcf/init.xlsx"
 TEST_GOLDEN = "/Users/flint/Downloads/funky_dcf/golden.xlsx"  # this should be a corrupted (uncalculated) xlsx
 TEST_OUTPUT = "/Users/flint/Downloads/funky_dcf/output_20251114_173120.xlsx"

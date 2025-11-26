@@ -199,7 +199,7 @@ def poll_and_spawn_processors(
         # Spawn processor for each export
         for export in unprocessed_exports:
             export_id = export["export_id"]
-            
+
             print(f"   🚀 Spawning processor for {export_id}")
 
             # Spawn async processor (doesn't wait)
@@ -288,10 +288,7 @@ def process_export(
 
     # Mark export as processing + fail if already processing, atomically
     processing = orchestrator.mark_export_processing(
-        export_id, 
-        metadata["start_time"], 
-        metadata["end_time"], 
-        metadata["file_count"]
+        export_id, metadata["start_time"], metadata["end_time"], metadata["file_count"]
     )
     if not processing:
         print(f"   ⏭️  Skipping {export_id} (already claimed by another poller)")

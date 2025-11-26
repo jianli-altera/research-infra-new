@@ -16,7 +16,7 @@ from typing import Any, Dict
 
 import httpx
 
-BASE_URL = "https://fairies-dev--spreadsheet-session-api-session-api.modal.run"
+BASE_URL = "https://fairies-dev--prod-spreadsheet-session-api.modal.run"
 AGENT_URL = f"{BASE_URL}/agents"
 
 
