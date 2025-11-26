@@ -35,9 +35,10 @@ import os
 import sys
 import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
-from datetime import datetime, timezone, timedelta
-from typing import Dict, List, Optional, Tuple
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from typing import Dict, List, Optional, Tuple
+
 import pytz
 
 # Import from the single-hour export script
@@ -278,8 +279,8 @@ def export_hour_with_retry(
     Returns:
         Export result dictionary
     """
-    import sys
     import io
+    import sys
 
     for attempt in range(max_retries):
         try:

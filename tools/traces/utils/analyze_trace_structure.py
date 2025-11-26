@@ -4,6 +4,7 @@ Analyze the structure of exported LangSmith traces to understand the data format
 """
 
 import json
+
 import pandas as pd
 
 # Load sample trace

@@ -353,8 +353,8 @@ def load_and_convert_traces(
     print(f"Found {len(parquet_files)} parquet files")
 
     # Read all Parquet files using pyarrow to handle schema differences
-    import pyarrow.parquet as pq
     import pyarrow as pa
+    import pyarrow.parquet as pq
 
     tables = []
     for i, f in enumerate(parquet_files):

@@ -26,7 +26,7 @@ Examples:
 import argparse
 import json
 import sys
-from typing import Dict, Any, List
+from typing import Any, Dict, List
 
 
 # ANSI color codes

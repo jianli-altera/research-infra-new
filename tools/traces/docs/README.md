@@ -21,11 +21,16 @@ New to the tools? Start here:
 
 ### Data Analysis
 
-**[Parquet Structure](PARQUET_STRUCTURE.md)**
-- Data schema reference
+**[Conversation Parquet Structure](CONVERSATION_PARQUET_STRUCTURE.md)**
+- Conversation data schema reference
 - Field descriptions and types
-- Query examples
+- Query examples with conversation data
 - Working with DuckDB and pandas
+
+**[Trace Parquet Structure](TRACE_PARQUET_STRUCTURE.md)**
+- LangSmith trace data schema reference
+- Raw trace field descriptions
+- Query examples with trace data
 
 ### Training Data Preparation
 
@@ -88,7 +93,7 @@ print(f"Total runs: {summary['total_runs']}")
 errors = query_traces(df, status="error")
 ```
 
-See [PARQUET_STRUCTURE.md](PARQUET_STRUCTURE.md) for data schema details.
+See [TRACE_PARQUET_STRUCTURE.md](TRACE_PARQUET_STRUCTURE.md) for trace data schema details or [CONVERSATION_PARQUET_STRUCTURE.md](CONVERSATION_PARQUET_STRUCTURE.md) for conversation data schema.
 
 ### Extracting Conversations
 
@@ -149,7 +154,7 @@ The scripts extract conversations from LLM runs using maximal sequence detection
    - `num_turns`: Count of human+AI message pairs
    - `num_messages`: Total messages including system and tool
 
-See [PARQUET_STRUCTURE.md](PARQUET_STRUCTURE.md) for details on the underlying data structure.
+See [CONVERSATION_PARQUET_STRUCTURE.md](CONVERSATION_PARQUET_STRUCTURE.md) for details on the underlying data structure.
 
 ### Preparing Training Data
 
@@ -342,7 +347,8 @@ print(f"Unique traces: {results['unique_trace_ids']}")
 |----------|-------------|
 | [QUICKSTART_BATCH_EXPORT.md](QUICKSTART_BATCH_EXPORT.md) | Quick start guide |
 | [HOW_TO_EXPORT_GCS.md](HOW_TO_EXPORT_GCS.md) | Complete GCS setup |
-| [PARQUET_STRUCTURE.md](PARQUET_STRUCTURE.md) | Data schema reference |
+| [CONVERSATION_PARQUET_STRUCTURE.md](CONVERSATION_PARQUET_STRUCTURE.md) | Conversation data schema |
+| [TRACE_PARQUET_STRUCTURE.md](TRACE_PARQUET_STRUCTURE.md) | Trace data schema |
 | [FINETUNING_GUIDE.md](FINETUNING_GUIDE.md) | Training data preparation |
 | [CHEATSHEET.md](CHEATSHEET.md) | Quick command reference |
 
@@ -351,7 +357,7 @@ print(f"Unique traces: {results['unique_trace_ids']}")
 1. **Quick answers**: Check the [Cheatsheet](CHEATSHEET.md)
 2. **Step-by-step**: Follow the [Quick Start Guide](QUICKSTART_BATCH_EXPORT.md)
 3. **Setup issues**: See [HOW_TO_EXPORT_GCS.md](HOW_TO_EXPORT_GCS.md)
-4. **Data questions**: See [PARQUET_STRUCTURE.md](PARQUET_STRUCTURE.md)
+4. **Data questions**: See [CONVERSATION_PARQUET_STRUCTURE.md](CONVERSATION_PARQUET_STRUCTURE.md) or [TRACE_PARQUET_STRUCTURE.md](TRACE_PARQUET_STRUCTURE.md)
 
 ## Tips
 

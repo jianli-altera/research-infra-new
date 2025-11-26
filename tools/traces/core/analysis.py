@@ -5,7 +5,8 @@ This module provides reusable functions for analyzing trace data
 using DuckDB to query remote Parquet files efficiently.
 """
 
-from typing import Dict, Tuple, List, Optional
+from typing import Dict, List, Optional, Tuple
+
 import duckdb
 
 

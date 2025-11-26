@@ -17,7 +17,7 @@ import argparse
 import json
 import sys
 from collections import defaultdict
-from typing import List, Dict, Any, Tuple
+from typing import Any, Dict, List, Tuple
 
 
 class FinetuningDataValidator:

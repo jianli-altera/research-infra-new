@@ -11,13 +11,13 @@ Usage:
 """
 
 import argparse
+import html
 import json
 import os
+from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
-from typing import List, Dict, Any
-from http.server import HTTPServer, BaseHTTPRequestHandler
+from typing import Any, Dict, List
 from urllib.parse import parse_qs, urlparse
-import html
 
 
 class JSONLViewer:

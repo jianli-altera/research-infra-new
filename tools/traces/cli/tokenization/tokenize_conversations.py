@@ -12,16 +12,17 @@ This script:
 7. Saves to data_tokenized_* directory
 """
 
+import argparse
 import json
 import os
-import sys
-import argparse
-from pathlib import Path
-from typing import List, Dict, Any, Tuple, Optional
-from transformers import AutoTokenizer
-from multiprocessing import Pool, cpu_count
-from functools import partial
 import re
+import sys
+from functools import partial
+from multiprocessing import Pool, cpu_count
+from pathlib import Path
+from typing import Any, Dict, List, Optional, Tuple
+
+from transformers import AutoTokenizer
 
 
 def convert_turn_to_kimi_message(turn: Dict[str, Any]) -> Dict[str, Any]:

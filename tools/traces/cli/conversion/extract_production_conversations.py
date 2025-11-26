@@ -47,220 +47,12 @@ import duckdb
 import pandas as pd
 import pytz
 
-
-def get_messages_from_llm_run(run: pd.Series) -> List[Dict]:
-    """
-    Extract full conversation from an LLM run.
-
-    LLM runs contain the FULL conversation history passed to the LLM in LangChain format.
-
-    CRITICAL structure:
-    inputs.messages is [[msg1, msg2, msg3, ...]]  <- Note the double array!
-    Each message has structure:
-    {
-        "lc": 1,
-        "type": "constructor",
-        "id": ["langchain", "schema", "messages", "HumanMessage"],
-        "kwargs": {
-            "content": [{"type": "text", "text": "..."}, ...] or "string"
-        }
-    }
-
-    Returns list of message dicts with extracted kwargs.content.
-    """
-    messages = []
-
-    # Parse inputs
-    inputs = run.get("parsed_inputs")
-    if not inputs or not isinstance(inputs, dict):
-        return messages
-
-    # CRITICAL: messages is [[msg1, msg2, ...]], get the inner array
-    messages_array = inputs.get("messages", [[]])
-    if not messages_array or len(messages_array) == 0:
-        return messages
-
-    raw_messages = messages_array[0]  # Get the actual messages list
-    if not raw_messages:
-        return messages
-
-    # Extract kwargs.content from each LangChain message
-    for msg in raw_messages:
-        if isinstance(msg, dict) and "kwargs" in msg:
-            kwargs = msg.get("kwargs", {})
-            content = kwargs.get("content", "")
-
-            # Determine message type from id
-            msg_id = msg.get("id", [])
-            msg_type = (
-                msg_id[-1] if msg_id else "unknown"
-            )  # e.g., "HumanMessage", "AIMessage"
-
-            # Map LangChain types to simple types
-            type_map = {
-                "HumanMessage": "human",
-                "AIMessage": "ai",
-                "ToolMessage": "tool",
-                "SystemMessage": "system",
-            }
-            simple_type = type_map.get(msg_type, msg_type.lower())
-
-            message = {
-                "type": simple_type,
-                "content": content,  # Keep as-is (list or string)
-            }
-
-            # Add other kwargs fields if present
-            if "id" in kwargs:
-                message["id"] = kwargs["id"]
-            if "tool_calls" in kwargs:
-                message["tool_calls"] = kwargs["tool_calls"]
-            if "response_metadata" in kwargs:
-                message["response_metadata"] = kwargs["response_metadata"]
-            if "usage_metadata" in kwargs:
-                message["usage_metadata"] = kwargs["usage_metadata"]
-
-            messages.append(message)
-
-    return messages
-
-
-def is_prefix_of(smaller: List[Dict], larger: List[Dict]) -> bool:
-    """
-    Check if smaller message sequence is a prefix of larger.
-
-    Compares message types and content structure to determine if smaller
-    is contained at the beginning of larger.
-    """
-    if len(smaller) > len(larger):
-        return False
-
-    if len(smaller) == 0:
-        return True
-
-    try:
-        for i in range(len(smaller)):
-            # Compare message types
-            smaller_type = smaller[i].get("type", "")
-            larger_type = larger[i].get("type", "")
-
-            if smaller_type != larger_type:
-                return False
-
-            # Compare content structure
-            smaller_content = smaller[i].get("content", [])
-            larger_content = larger[i].get("content", [])
-
-            # Check content length for lists
-            if isinstance(smaller_content, list) and isinstance(larger_content, list):
-                if len(smaller_content) != len(larger_content):
-                    return False
-            # Check content equality for strings
-            elif isinstance(smaller_content, str) and isinstance(larger_content, str):
-                if smaller_content != larger_content:
-                    return False
-
-        return True
-    except (IndexError, KeyError, TypeError):
-        return False
-
-
-def find_maximal_sequences(message_sequences: List[List[Dict]]) -> List[List[Dict]]:
-    """
-    Find maximal message sequences that aren't prefixes of other sequences.
-
-    This filters out sub-conversations, keeping only the longest unique
-    conversation paths through the trace.
-    """
-    maximal = []
-
-    for messages in message_sequences:
-        if not messages:
-            continue
-
-        # Check if this sequence is a prefix of any maximal sequence
-        is_contained = False
-        for max_msgs in maximal:
-            if is_prefix_of(messages, max_msgs):
-                is_contained = True
-                break
-
-        if not is_contained:
-            # Check if any maximal sequence is a prefix of this sequence
-            to_remove = []
-            for j, max_msgs in enumerate(maximal):
-                if is_prefix_of(max_msgs, messages):
-                    to_remove.append(j)
-
-            # Remove sequences that are prefixes (in reverse to maintain indices)
-            for j in reversed(to_remove):
-                maximal.pop(j)
-
-            # Add this sequence to maximal
-            maximal.append(messages)
-
-    return maximal
-
-
-def extract_conversations_for_trace(llm_runs: pd.DataFrame) -> List[Dict]:
-    """
-    Extract conversations from LLM runs in a trace using maximal sequence detection.
-
-    LLM runs contain the full conversation history. We extract message sequences
-    from each LLM run, then find the maximal (longest) sequences to get the
-    complete conversation without duplicates.
-
-    Args:
-        llm_runs: DataFrame of LLM runs for this trace
-
-    Returns list of conversation dicts with turns and metadata.
-    """
-    # Sort by start time to get chronological order
-    llm_runs = llm_runs.sort_values("start_time")
-
-    # Extract message sequences from each LLM run
-    message_sequences = []
-
-    for _, run in llm_runs.iterrows():
-        messages = get_messages_from_llm_run(run)
-        if messages:
-            message_sequences.append(messages)
-
-    # Find maximal sequences (longest conversation paths)
-    maximal_sequences = find_maximal_sequences(message_sequences)
-
-    # Build conversation objects
-    conversations = []
-    for conv_idx, messages in enumerate(maximal_sequences):
-        # Count actual turns (human-ai pairs, excluding system and tool messages)
-        num_turns = sum(1 for msg in messages if msg.get("type") in ["human", "ai"])
-
-        # Calculate conversation-level stats
-        conversation = {
-            "conversation_id": conv_idx,
-            "num_turns": num_turns,
-            "num_messages": len(messages),
-            "turns": messages,
-            "metadata": {
-                "trace_id": llm_runs.iloc[0]["trace_id"],
-                "num_llm_calls": len(llm_runs),
-                "first_run_time": llm_runs.iloc[0]["start_time"].isoformat()
-                if pd.notna(llm_runs.iloc[0]["start_time"])
-                else None,
-                "last_run_time": llm_runs.iloc[-1]["end_time"].isoformat()
-                if pd.notna(llm_runs.iloc[-1]["end_time"])
-                else None,
-                "total_tokens": int(llm_runs["total_tokens"].sum())
-                if "total_tokens" in llm_runs.columns
-                else None,
-                "total_cost": float(llm_runs["total_cost"].sum())
-                if "total_cost" in llm_runs.columns
-                else None,
-            },
-        }
-        conversations.append(conversation)
-
-    return conversations
+# Import shared extraction logic from core module
+from tools.traces.core.conversation_extraction import (
+    calculate_statistics,
+    conversations_to_parquet_rows,
+    extract_conversations_from_dataframe,
+)
 
 
 def load_production_traces_duckdb(
@@ -375,24 +167,8 @@ def save_to_jsonl(conversations: List[Dict], output_path: Path, compress: bool =
 
 def save_to_parquet(conversations: List[Dict], output_path: Path):
     """Save conversations to Parquet format for efficient analysis."""
-    # Flatten conversations into rows (one row per turn)
-    rows = []
-    for conv in conversations:
-        trace_id = conv["metadata"]["trace_id"]
-        conv_id = conv["conversation_id"]
-
-        for turn_idx, turn in enumerate(conv["turns"]):
-            row = {
-                "trace_id": trace_id,
-                "conversation_id": f"{trace_id}_{conv_id}",
-                "turn_index": turn_idx,
-                "turn_type": turn.get("type", ""),
-                "turn_content": json.dumps(turn.get("content", [])),
-                "num_turns": conv["num_turns"],
-                "metadata": json.dumps(conv.get("metadata", {})),
-            }
-
-            rows.append(row)
+    # Use shared function to convert to rows
+    rows = conversations_to_parquet_rows(conversations)
 
     # Convert to DataFrame and save
     df = pd.DataFrame(rows)
@@ -475,74 +251,31 @@ def extract_production_conversations(
         limit_hours=limit_hours,
     )
 
-    # Filter to LLM runs (they contain full conversation history)
-    llm_runs = df[df["run_type"] == "llm"].copy()
-    print(
-        f"  ✓ Found {len(llm_runs)} LLM runs from {llm_runs['trace_id'].nunique()} traces"
+    # Extract conversations using shared extraction logic
+    print(f"\n🔍 Extracting conversations from {df['trace_id'].nunique()} traces...")
+    all_conversations = extract_conversations_from_dataframe(
+        df=df,
+        min_turns=min_turns,
+        only_successful=only_successful,
     )
-
-    if len(llm_runs) == 0:
-        print("\n⚠️  No LLM runs found in date range")
-        return
-
-    # Parse JSON fields for LLM runs
-    print("  📝 Parsing inputs and outputs...")
-    llm_runs["parsed_inputs"] = llm_runs["inputs"].apply(
-        lambda x: json.loads(x) if isinstance(x, str) else x
-    )
-    llm_runs["parsed_outputs"] = llm_runs["outputs"].apply(
-        lambda x: json.loads(x) if isinstance(x, str) else x
-    )
-
-    # Extract conversations by trace
-    print(
-        f"\n🔍 Extracting conversations from {llm_runs['trace_id'].nunique()} traces..."
-    )
-    all_conversations = []
-
-    for trace_id in llm_runs["trace_id"].unique():
-        trace_llm_runs = llm_runs[llm_runs["trace_id"] == trace_id]
-
-        # Filter by success if requested
-        if only_successful:
-            trace_llm_runs = trace_llm_runs[trace_llm_runs["status"] == "success"]
-            if len(trace_llm_runs) == 0:
-                continue
-
-        conversations = extract_conversations_for_trace(trace_llm_runs)
-        all_conversations.extend(conversations)
 
     print(f"  ✓ Extracted {len(all_conversations)} conversations")
-
-    # Apply filters
-    if min_turns:
-        all_conversations = [
-            c for c in all_conversations if c["num_turns"] >= min_turns
-        ]
-        print(f"  ✓ After min_turns filter: {len(all_conversations)} conversations")
 
     if len(all_conversations) == 0:
         print("\n⚠️  No conversations remain after filtering")
         return
 
-    # Calculate statistics
-    total_turns = sum(conv["num_turns"] for conv in all_conversations)
-    avg_turns = total_turns / len(all_conversations) if all_conversations else 0
-    total_tokens = sum(
-        conv["metadata"].get("total_tokens", 0) or 0 for conv in all_conversations
-    )
-    total_cost = sum(
-        conv["metadata"].get("total_cost", 0) or 0 for conv in all_conversations
-    )
+    # Calculate statistics using shared function
+    stats = calculate_statistics(all_conversations)
 
     print("\n📊 Statistics:")
-    print(f"  Total conversations: {len(all_conversations)}")
-    print(f"  Total turns: {total_turns}")
-    print(f"  Average turns per conversation: {avg_turns:.1f}")
-    if total_tokens > 0:
-        print(f"  Total tokens: {total_tokens:,}")
-    if total_cost > 0:
-        print(f"  Total cost: ${total_cost:.4f}")
+    print(f"  Total conversations: {stats['total_conversations']}")
+    print(f"  Total turns: {stats['total_turns']}")
+    print(f"  Average turns per conversation: {stats['avg_turns']:.1f}")
+    if stats["total_tokens"] > 0:
+        print(f"  Total tokens: {stats['total_tokens']:,}")
+    if stats["total_cost"] > 0:
+        print(f"  Total cost: ${stats['total_cost']:.4f}")
 
     # Save output
     print("\n💾 Saving output...")

@@ -104,7 +104,9 @@ tools/traces/
 | Tool | Purpose | Usage |
 |------|---------|-------|
 | **extract_benchmark_conversations.py** | Extract benchmark conversations | Maximal sequence detection + scores |
-| **extract_production_conversations.py** | Extract production conversations | Date-based filtering |
+| **extract_production_conversations.py** | Extract production conversations | Local extraction (DuckDB + GCS) |
+| **extract_conversations_modal.py** | Extract at scale with Modal | Distributed processing (1TB+) |
+| **parquet_to_json.py** | Convert parquet to JSON | Inspect extracted conversations |
 | **convert_to_finetuning_data.py** | Convert to training format | Prepare training data |
 | **validate_finetuning_data.py** | Validate training data | Check data quality |
 
@@ -120,13 +122,23 @@ export GCS_SECRET_ACCESS_KEY="your-secret-key"
   --add-scores \
   --compress
 
-# Extract production conversations (requires GCS credentials)
+# Extract production conversations (local, small-scale)
 ./cli/conversion/extract_production_conversations.py \
   --project-name longcut-web \
-  --days 30 \
+  --days 7 \
   --output conversations.jsonl \
   --min-turns 3 \
   --compress
+
+# Extract at scale with Modal (distributed, large-scale)
+./cli/conversion/extract_conversations_modal.py \
+  --project-name longcut-web \
+  --days 30
+
+# Convert conversation parquet to JSON for inspection
+./cli/conversion/parquet_to_json.py \
+  --parquet-path gs://conversation-traces-prod/production/longcut-web/conversations/2025-11-23/00-01.parquet \
+  --output example.json
 
 # Convert traces to fine-tuning format
 ./cli/conversion/convert_to_finetuning_data.py \
@@ -289,7 +301,8 @@ Comprehensive guides in [`docs/`](docs/):
 - **[Documentation Index](docs/README.md)** - All documentation organized by topic
 - **[Quick Start](docs/QUICKSTART_BATCH_EXPORT.md)** - Get started in 5 minutes
 - **[Export to GCS](docs/HOW_TO_EXPORT_GCS.md)** - Complete GCS setup
-- **[Parquet Structure](docs/PARQUET_STRUCTURE.md)** - Data schema reference
+- **[Conversation Parquet Structure](docs/CONVERSATION_PARQUET_STRUCTURE.md)** - Conversation data schema reference
+- **[Trace Parquet Structure](docs/TRACE_PARQUET_STRUCTURE.md)** - LangSmith trace data schema reference
 - **[Fine-tuning Guide](docs/FINETUNING_GUIDE.md)** - Training data preparation
 - **[Cheatsheet](docs/CHEATSHEET.md)** - Quick command reference
 

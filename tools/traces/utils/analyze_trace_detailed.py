@@ -4,6 +4,7 @@ Detailed analysis of LangSmith trace structure for LLM fine-tuning.
 """
 
 import json
+
 import pandas as pd
 
 # Load sample trace

@@ -3,11 +3,12 @@
 Analyze raw Parquet data to see what's in tool_use structures.
 """
 
+import glob
 import json
 import sys
-import pandas as pd
-import glob
 from pathlib import Path
+
+import pandas as pd
 
 # Check if we have local parquet files
 temp_dirs = list(Path("/tmp").glob("langsmith_traces_*"))
