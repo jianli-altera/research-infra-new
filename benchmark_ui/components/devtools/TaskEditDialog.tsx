@@ -4,6 +4,7 @@ import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { getAuthenticatedUrl } from '@/lib/api-client';
 import { Download, Plus, RefreshCw, Save, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import type { EditFormData, TestCase } from './benchmark-types';
@@ -163,13 +164,19 @@ export function TaskEditDialog({
                     <Button
                       variant="outline"
                       size="sm"
-                      onClick={() => {
-                        const url = `${MODAL_API_BASE_URL}/files/${task.initial_file.replace(/^\//, '')}`;
-                        window.open(url, '_blank');
-                      }}
+                      asChild
                       className="hover:border-excelgreen/30 hover:bg-excelgreen/5 h-5 border-slate-200 bg-slate-50 px-1 text-xs text-slate-700 transition-all duration-200"
                     >
-                      <Download className="h-2 w-2" />
+                      <a
+                        href={getAuthenticatedUrl(
+                          `${MODAL_API_BASE_URL}/files/${task.initial_file.replace(/^\//, '')}`
+                        )}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        download
+                      >
+                        <Download className="h-2 w-2" />
+                      </a>
                     </Button>
                   )}
                 </div>
@@ -198,15 +205,19 @@ export function TaskEditDialog({
                     <Button
                       variant="outline"
                       size="sm"
-                      onClick={() => {
-                        // Download the first supplementary file as an example
-                        const firstFile = task.supplementary_files![0];
-                        const url = `${MODAL_API_BASE_URL}/files/${firstFile.replace(/^\//, '')}`;
-                        window.open(url, '_blank');
-                      }}
+                      asChild
                       className="hover:border-excelgreen/30 hover:bg-excelgreen/5 h-5 border-slate-200 bg-slate-50 px-1 text-xs text-slate-700 transition-all duration-200"
                     >
-                      <Download className="h-2 w-2" />
+                      <a
+                        href={getAuthenticatedUrl(
+                          `${MODAL_API_BASE_URL}/files/${task.supplementary_files[0].replace(/^\//, '')}`
+                        )}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        download
+                      >
+                        <Download className="h-2 w-2" />
+                      </a>
                     </Button>
                   )}
                 </div>
@@ -236,13 +247,19 @@ export function TaskEditDialog({
                     <Button
                       variant="outline"
                       size="sm"
-                      onClick={() => {
-                        const url = `${MODAL_API_BASE_URL}/files/${task.reference_file!.replace(/^\//, '')}`;
-                        window.open(url, '_blank');
-                      }}
+                      asChild
                       className="hover:border-excelgreen/30 hover:bg-excelgreen/5 h-5 border-slate-200 bg-slate-50 px-1 text-xs text-slate-700 transition-all duration-200"
                     >
-                      <Download className="h-2 w-2" />
+                      <a
+                        href={getAuthenticatedUrl(
+                          `${MODAL_API_BASE_URL}/files/${task.reference_file.replace(/^\//, '')}`
+                        )}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        download
+                      >
+                        <Download className="h-2 w-2" />
+                      </a>
                     </Button>
                   )}
                 </div>

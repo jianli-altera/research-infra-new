@@ -5,6 +5,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Slider } from '@/components/ui/slider';
 import { Textarea } from '@/components/ui/textarea';
+import { getAuthenticatedUrl } from '@/lib/api-client';
 import { FileSpreadsheet } from 'lucide-react'; // Added import for FileSpreadsheet icon
 import { useState } from 'react';
 import ReactMarkdown from 'react-markdown';
@@ -187,8 +188,11 @@ export function SimpleGradingForm({
         {testCase?.initial_file && (
           <Button variant="outline" size="sm" asChild>
             <a
-              href={`${MODAL_API_BASE_URL}/files/${testCase.initial_file.replace(/^\//, '')}`}
+              href={getAuthenticatedUrl(
+                `${MODAL_API_BASE_URL}/files/${testCase.initial_file.replace(/^\//, '')}`
+              )}
               target="_blank"
+              rel="noopener noreferrer"
               download
             >
               <FileSpreadsheet className="mr-2 h-4 w-4" />
@@ -198,7 +202,12 @@ export function SimpleGradingForm({
         )}
         {outputFileUrl && (
           <Button variant="outline" size="sm" asChild>
-            <a href={outputFileUrl} target="_blank" download>
+            <a
+              href={getAuthenticatedUrl(outputFileUrl)}
+              target="_blank"
+              rel="noopener noreferrer"
+              download
+            >
               <FileSpreadsheet className="mr-2 h-4 w-4" />
               Download Agent Output
             </a>
@@ -207,8 +216,11 @@ export function SimpleGradingForm({
         {testCase?.reference_file && (
           <Button variant="outline" size="sm" asChild>
             <a
-              href={`${MODAL_API_BASE_URL}/files/${testCase.reference_file.replace(/^\//, '')}`}
+              href={getAuthenticatedUrl(
+                `${MODAL_API_BASE_URL}/files/${testCase.reference_file.replace(/^\//, '')}`
+              )}
               target="_blank"
+              rel="noopener noreferrer"
               download
             >
               <FileSpreadsheet className="mr-2 h-4 w-4" />

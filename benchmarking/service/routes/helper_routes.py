@@ -3,7 +3,7 @@ import os
 from pathlib import Path
 from typing import Optional
 
-from fastapi import APIRouter, Header
+from fastapi import APIRouter, Header, Query
 from fastapi.responses import FileResponse, JSONResponse
 
 from benchmarking.service.auth import require_auth, AuthenticationError
@@ -29,12 +29,21 @@ async def health():
 
 
 @helper_router.get("/files/{file_path:path}")
-async def serve_file(file_path: str, authorization: Optional[str] = Header(None)):
-    """Serve files from the GCP bucket through Modal"""
+async def serve_file(
+    file_path: str,
+    authorization: Optional[str] = Header(None),
+    token: Optional[str] = Query(None, description="JWT token for browser file access"),
+):
+    """Serve files from the GCP bucket through Modal
 
-    # Require authentication
+    Supports authentication via:
+    - Authorization header (Bearer token or ApiKey)
+    - Query parameter 'token' (for direct browser links)
+    """
+
+    # Require authentication (supports both header and query param)
     try:
-        require_auth(authorization)
+        require_auth(authorization, token)
     except AuthenticationError as e:
         return JSONResponse(status_code=401, content={"error": str(e)})
 

@@ -170,12 +170,13 @@ def extract_user_from_auth_header(authorization: Optional[str]) -> Optional[dict
     return None
 
 
-def require_auth(authorization: Optional[str]) -> dict:
+def require_auth(authorization: Optional[str], token: Optional[str] = None) -> dict:
     """
     Require authentication and return user info or raise AuthenticationError.
 
     Args:
         authorization: Authorization header value
+        token: Optional JWT token from query parameter (for browser file access)
 
     Returns:
         User information dictionary
@@ -192,9 +193,18 @@ def require_auth(authorization: Optional[str]) -> dict:
             return JSONResponse(status_code=401, content={"error": str(e)})
         ```
     """
+    # First try Authorization header
     user = extract_user_from_auth_header(authorization)
-    if not user:
-        raise AuthenticationError(
-            "Authentication required. Please provide a valid JWT token or API key."
-        )
-    return user
+    if user:
+        return user
+
+    # Fall back to query parameter token (for browser file access)
+    if token:
+        jwt_user = extract_user_from_jwt(token)
+        if jwt_user:
+            jwt_user["auth_method"] = "jwt_query"
+            return jwt_user
+
+    raise AuthenticationError(
+        "Authentication required. Please provide a valid JWT token or API key."
+    )

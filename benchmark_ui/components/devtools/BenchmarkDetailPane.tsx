@@ -13,6 +13,7 @@ import {
   useBenchmarkTaskDetail,
   useBenchmarkTaskInfo
 } from '@/hooks/useBenchmarkApi';
+import { getAuthenticatedUrl } from '@/lib/api-client';
 import { ChevronDown, ChevronRight, FileSpreadsheet, Folder, Link, Loader2 } from 'lucide-react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useMemo, useState } from 'react';
@@ -209,7 +210,7 @@ export function BenchmarkDetailPane({
               {outputFiles && outputFiles.length > 0 && (
                 <Button variant="outline" size="sm" asChild title="View output file">
                   <a
-                    href={`${MODAL_API_BASE_URL}/files${outputFiles[0]}`}
+                    href={getAuthenticatedUrl(`${MODAL_API_BASE_URL}/files${outputFiles[0]}`)}
                     target="_blank"
                     rel="noopener noreferrer"
                   >
@@ -223,7 +224,7 @@ export function BenchmarkDetailPane({
               {taskInfo?.initial_files && taskInfo.initial_files.length > 0 && (
                 <Button variant="outline" size="sm" asChild title="View init file">
                   <a
-                    href={getFileUrl(taskInfo.initial_files[0])}
+                    href={getAuthenticatedUrl(getFileUrl(taskInfo.initial_files[0]))}
                     target="_blank"
                     rel="noopener noreferrer"
                   >
@@ -238,8 +239,8 @@ export function BenchmarkDetailPane({
                 taskInfo?.reference_data_files?.length > 0) && (
                 <Button variant="outline" size="sm" asChild title="View golden file">
                   <a
-                    href={getFileUrl(
-                      taskInfo.golden_files?.[0] || taskInfo.reference_data_files?.[0]
+                    href={getAuthenticatedUrl(
+                      getFileUrl(taskInfo.golden_files?.[0] || taskInfo.reference_data_files?.[0])
                     )}
                     target="_blank"
                     rel="noopener noreferrer"
@@ -331,14 +332,19 @@ export function BenchmarkDetailPane({
                 {taskInfo.initial_files && taskInfo.initial_files.length > 0 && (
                   <Button variant="outline" size="sm" asChild>
                     <a
-                      href={`${MODAL_API_BASE_URL}/files/${(() => {
-                        const path = taskInfo.initial_files[0];
-                        const withoutLeadingSlash = path.replace(/^\//, '');
-                        return withoutLeadingSlash.startsWith('benchmarks/')
-                          ? withoutLeadingSlash
-                          : `benchmarks/${withoutLeadingSlash}`;
-                      })()}`}
+                      href={getAuthenticatedUrl(
+                        (() => {
+                          const path = taskInfo.initial_files[0];
+                          const withoutLeadingSlash = path.replace(/^\//, '');
+                          return `${MODAL_API_BASE_URL}/files/${
+                            withoutLeadingSlash.startsWith('benchmarks/')
+                              ? withoutLeadingSlash
+                              : `benchmarks/${withoutLeadingSlash}`
+                          }`;
+                        })()
+                      )}
                       target="_blank"
+                      rel="noopener noreferrer"
                       download
                     >
                       <FileSpreadsheet className="mr-1.5 h-3.5 w-3.5" />
@@ -350,15 +356,20 @@ export function BenchmarkDetailPane({
                 (taskInfo.reference_data_files && taskInfo.reference_data_files.length > 0) ? (
                   <Button variant="outline" size="sm" asChild>
                     <a
-                      href={`${MODAL_API_BASE_URL}/files/${(() => {
-                        const path =
-                          taskInfo.golden_files?.[0] || taskInfo.reference_data_files?.[0];
-                        const withoutLeadingSlash = path.replace(/^\//, '');
-                        return withoutLeadingSlash.startsWith('benchmarks/')
-                          ? withoutLeadingSlash
-                          : `benchmarks/${withoutLeadingSlash}`;
-                      })()}`}
+                      href={getAuthenticatedUrl(
+                        (() => {
+                          const path =
+                            taskInfo.golden_files?.[0] || taskInfo.reference_data_files?.[0];
+                          const withoutLeadingSlash = path.replace(/^\//, '');
+                          return `${MODAL_API_BASE_URL}/files/${
+                            withoutLeadingSlash.startsWith('benchmarks/')
+                              ? withoutLeadingSlash
+                              : `benchmarks/${withoutLeadingSlash}`
+                          }`;
+                        })()
+                      )}
                       target="_blank"
+                      rel="noopener noreferrer"
                       download
                     >
                       <FileSpreadsheet className="mr-1.5 h-3.5 w-3.5" />

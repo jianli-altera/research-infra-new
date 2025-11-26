@@ -5,7 +5,7 @@
 
 import type { TestCase } from '@/components/devtools/benchmark-types';
 import { MODAL_API_BASE_URL } from '@/components/devtools/benchmark-types';
-import { authenticatedFetch } from '@/lib/api-client';
+import { authenticatedFetch, getAuthenticatedUrl } from '@/lib/api-client';
 import * as api from '@/lib/api/tasksApi';
 import { useState } from 'react';
 import { useTaskManagement } from './useTaskManagement';
@@ -175,7 +175,9 @@ export function useTaskActions({
   };
 
   const handleDownloadTask = async (task: TestCase) => {
-    window.open(`${MODAL_API_BASE_URL}/export-test/${task.task_id}`, '_blank');
+    // Open the download URL directly - browser will download the zip file
+    const url = getAuthenticatedUrl(`${MODAL_API_BASE_URL}/export-test/${task.task_id}`);
+    window.open(url, '_blank');
   };
 
   const resetLoadingFlags = () => {

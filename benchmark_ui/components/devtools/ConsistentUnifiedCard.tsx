@@ -15,7 +15,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu';
-import { authenticatedFetch } from '@/lib/api-client';
+import { authenticatedFetch, getAuthenticatedUrl } from '@/lib/api-client';
 import type { UnifiedItem, UnifiedRun } from '@/lib/types/unified-types';
 import { computeAverageProgrammaticScore } from '@/lib/utils';
 import {
@@ -1322,7 +1322,9 @@ const ConsistentUnifiedCard = memo(function ConsistentUnifiedCard({
                               {run.kind === 'longcut' && (
                                 <>
                                   <a
-                                    href={`${MODAL_API_BASE_URL}/files/benchmark_runs/${run.id}/${taskGroup.id}/${item.id}/run.json`}
+                                    href={getAuthenticatedUrl(
+                                      `${MODAL_API_BASE_URL}/files/benchmark_runs/${run.id}/${taskGroup.id}/${item.id}/run.json`
+                                    )}
                                     target="_blank"
                                     rel="noopener noreferrer"
                                     className="flex items-center hover:text-blue-600"
@@ -1341,7 +1343,9 @@ const ConsistentUnifiedCard = memo(function ConsistentUnifiedCard({
                                   </a>
                                   {item.output_file && (
                                     <a
-                                      href={`${MODAL_API_BASE_URL}/files${item.output_file}`}
+                                      href={getAuthenticatedUrl(
+                                        `${MODAL_API_BASE_URL}/files${item.output_file}`
+                                      )}
                                       target="_blank"
                                       rel="noopener noreferrer"
                                       className="flex items-center hover:text-blue-600"
@@ -1401,7 +1405,9 @@ const ConsistentUnifiedCard = memo(function ConsistentUnifiedCard({
                                       {item.result_json_path && (
                                         <DropdownMenuItem asChild>
                                           <a
-                                            href={`${MODAL_API_BASE_URL}/files${item.result_json_path.replace('/data/', '/')}`}
+                                            href={getAuthenticatedUrl(
+                                              `${MODAL_API_BASE_URL}/files${item.result_json_path.replace('/data/', '/')}`
+                                            )}
                                             target="_blank"
                                             rel="noopener noreferrer"
                                           >
@@ -1413,7 +1419,9 @@ const ConsistentUnifiedCard = memo(function ConsistentUnifiedCard({
                                       {item.output_file && (
                                         <DropdownMenuItem asChild>
                                           <a
-                                            href={`${MODAL_API_BASE_URL}/files${item.output_file.replace('/data/', '/')}`}
+                                            href={getAuthenticatedUrl(
+                                              `${MODAL_API_BASE_URL}/files${item.output_file.replace('/data/', '/')}`
+                                            )}
                                             target="_blank"
                                             rel="noopener noreferrer"
                                           >
@@ -1425,7 +1433,9 @@ const ConsistentUnifiedCard = memo(function ConsistentUnifiedCard({
                                       {item.video_file && (
                                         <DropdownMenuItem asChild>
                                           <a
-                                            href={`${MODAL_API_BASE_URL}/files${item.video_file.replace('/data/', '/')}`}
+                                            href={getAuthenticatedUrl(
+                                              `${MODAL_API_BASE_URL}/files${item.video_file.replace('/data/', '/')}`
+                                            )}
                                             target="_blank"
                                             rel="noopener noreferrer"
                                           >

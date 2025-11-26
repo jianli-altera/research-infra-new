@@ -884,11 +884,20 @@ def add_test_to_zip(zip_file, test_case):
 
 
 @test_handler_router.get("/export-test/{task_id}")
-async def export_test_case(task_id: str, authorization: Optional[str] = Header(None)):
-    """Export a test case as a zip file with the proper folder structure"""
-    # Require authentication
+async def export_test_case(
+    task_id: str,
+    authorization: Optional[str] = Header(None),
+    token: Optional[str] = Query(None, description="JWT token for browser file access"),
+):
+    """Export a test case as a zip file with the proper folder structure
+
+    Supports authentication via:
+    - Authorization header (Bearer token or ApiKey)
+    - Query parameter 'token' (for direct browser links)
+    """
+    # Require authentication (supports both header and query param)
     try:
-        require_auth(authorization)
+        require_auth(authorization, token)
     except AuthenticationError as e:
         return JSONResponse(status_code=401, content={"error": str(e)})
 
