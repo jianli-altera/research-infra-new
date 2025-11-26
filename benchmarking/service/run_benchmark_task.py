@@ -10,6 +10,7 @@ import modal
 from fundamental_ocean import Ocean
 from fundamental_ocean.models import (
     BenchmarkExecution,
+    BenchmarkRunStatus,
     ExecutionStatus,
     Task,
     VerificationType,
@@ -183,6 +184,23 @@ def update_execution_in_ocean(
         logging.error(f"Ocean update failed: {traceback.format_exc()}", exc_info=True)
 
 
+def is_benchmark_run_cancelled(benchmark_run_id: str) -> bool:
+    """
+    Check if the benchmark run has been cancelled.
+
+    This is called before starting a task to allow early exit if the run
+    was cancelled while tasks were queued waiting for execution slots.
+    """
+    try:
+        with Ocean() as ocean:
+            benchmark_run = ocean.benchmark_runs.get_by_id(benchmark_run_id)
+            if benchmark_run and benchmark_run.status == BenchmarkRunStatus.CANCELLED:
+                return True
+    except Exception as e:
+        logging.warning(f"Failed to check benchmark run cancellation status: {e}")
+    return False
+
+
 async def run_benchmark_task_impl(
     benchmark_run_id: str,
     task: Task,
@@ -194,6 +212,15 @@ async def run_benchmark_task_impl(
 
     print(f"🔵 Starting benchmark task for {task.task_id}, trial {trial_number}")
     print(f"🔵 Environment URL: {environment_url}")
+
+    # Check if benchmark run was cancelled BEFORE doing any work
+    # This catches tasks that were queued and waiting for an execution slot
+    if is_benchmark_run_cancelled(benchmark_run_id):
+        print(
+            f"⚠️ Benchmark run {benchmark_run_id} has been cancelled, "
+            f"skipping task {task.task_id} trial {trial_number}"
+        )
+        return {"status": "cancelled", "message": "Benchmark run was cancelled"}
 
     # Step 1: Create execution entry in Ocean BEFORE running agent
     execution_start_time = datetime.now(timezone.utc)
@@ -223,6 +250,20 @@ async def run_benchmark_task_impl(
     try:
         async with semaphore:
             print("🔵 Acquired execution slot, starting agent...")
+
+            # Check again after acquiring semaphore - cancellation may have occurred while waiting
+            if is_benchmark_run_cancelled(benchmark_run_id):
+                print(
+                    f"⚠️ Benchmark run {benchmark_run_id} was cancelled while waiting for slot, "
+                    f"skipping task {task.task_id} trial {trial_number}"
+                )
+                # Mark the execution as cancelled since we already created it
+                update_benchmark_status(
+                    benchmark_run_id=benchmark_run_id,
+                    execution_id=ocean_execution_id,
+                    status=ExecutionStatus.CANCELLED,
+                )
+                return {"status": "cancelled", "message": "Benchmark run was cancelled"}
 
             # Step 3: Update status to AGENT_RUNNING
             update_benchmark_status(

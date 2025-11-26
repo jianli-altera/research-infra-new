@@ -9,14 +9,25 @@
 import { Button } from '@/components/ui/button';
 import { FastTooltip } from '@/components/ui/FastTooltip';
 import {
+  deleteBenchmarkRun,
   useBenchmarkRun,
   useBenchmarkTaskDetail,
   useBenchmarkTaskInfo
 } from '@/hooks/useBenchmarkApi';
 import { getAuthenticatedUrl } from '@/lib/api-client';
-import { ChevronDown, ChevronRight, FileSpreadsheet, Folder, Link, Loader2 } from 'lucide-react';
+import {
+  ChevronDown,
+  ChevronRight,
+  FileSpreadsheet,
+  Folder,
+  Link,
+  Loader2,
+  XCircle
+} from 'lucide-react';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { useMemo, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
+import { toast } from 'sonner';
+import { mutate } from 'swr';
 import { AnalysisDisplay } from './AnalysisDisplay';
 import { MODAL_API_BASE_URL } from './benchmark-types';
 import ExecutionSummary from './ExecutionSummary';
@@ -76,6 +87,7 @@ export function BenchmarkDetailPane({
   const [isRunMetadataExpanded, setIsRunMetadataExpanded] = useState(false);
   const [taskSortBy, setTaskSortBy] = useState<'taskId' | 'score' | 'status'>('taskId');
   const [taskSortOrder, setTaskSortOrder] = useState<'asc' | 'desc'>('asc');
+  const [isCancelling, setIsCancelling] = useState(false);
 
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -131,6 +143,45 @@ export function BenchmarkDetailPane({
       setTaskSortOrder(column === 'score' ? 'desc' : 'asc'); // Default desc for scores
     }
   };
+
+  // Handle cancelling a benchmark run
+  const handleCancelRun = useCallback(async () => {
+    if (!benchmarkRunId || isCancelling) return;
+
+    setIsCancelling(true);
+    try {
+      await deleteBenchmarkRun(apiUrl, benchmarkRunId);
+
+      // Invalidate the SWR cache to refresh the data
+      mutate(`${apiUrl}/v1/benchmark-runs/${benchmarkRunId}`);
+      // Also invalidate the list cache to update the status there
+      mutate((key) => typeof key === 'string' && key.includes('/v1/benchmark-runs'), undefined, {
+        revalidate: true
+      });
+
+      toast.success(`Cancelled benchmark run ${benchmarkRunId}`);
+    } catch (error) {
+      console.error('Failed to cancel benchmark run:', error);
+      toast.error(error instanceof Error ? error.message : 'Failed to cancel benchmark run');
+    } finally {
+      setIsCancelling(false);
+    }
+  }, [apiUrl, benchmarkRunId, isCancelling]);
+
+  // Check if the run has any running executions
+  const hasRunningExecutions = useMemo(() => {
+    if (!runDetail?.execution_summary) return false;
+    const runningCount = runDetail.execution_summary['running'] || 0;
+    const inProgressCount = runDetail.execution_summary['in_progress'] || 0;
+    return runningCount > 0 || inProgressCount > 0;
+  }, [runDetail?.execution_summary]);
+
+  // Check if run is in a cancellable state (not already cancelled or completed)
+  const isCancellable = useMemo(() => {
+    if (!runDetail?.status) return false;
+    const status = runDetail.status.toLowerCase();
+    return status !== 'cancelled' && status !== 'completed' && status !== 'failed';
+  }, [runDetail?.status]);
 
   if (!benchmarkRunId) {
     return (
@@ -562,33 +613,57 @@ export function BenchmarkDetailPane({
   return (
     <div className="space-y-6 p-6">
       {/* Header with benchmark run ID as title */}
-      <div className="flex items-center gap-3">
-        <h2 className="font-mono text-2xl font-bold text-gray-900">{benchmarkRunId}</h2>
-        {runDetail.avg_programmatic_score !== null &&
-          runDetail.avg_programmatic_score !== undefined && (
-            <ProgrammaticScoreBadge
-              avgScore={runDetail.avg_programmatic_score}
-              scoreStatsByType={runDetail.score_stats_by_type}
-              size="lg"
-              showLabel={true}
-            />
-          )}
-        {!isRunInLoadedList && (
-          <FastTooltip content="You're viewing a benchmark run from the URL that isn't in the left-side list">
-            <svg
-              className="h-5 w-5 flex-shrink-0 text-blue-600"
-              fill="none"
-              viewBox="0 0 24 24"
-              stroke="currentColor"
-            >
-              <path
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                strokeWidth={2}
-                d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"
+      <div className="flex items-center justify-between">
+        <div className="flex items-center gap-3">
+          <h2 className="font-mono text-2xl font-bold text-gray-900">{benchmarkRunId}</h2>
+          {runDetail.avg_programmatic_score !== null &&
+            runDetail.avg_programmatic_score !== undefined && (
+              <ProgrammaticScoreBadge
+                avgScore={runDetail.avg_programmatic_score}
+                scoreStatsByType={runDetail.score_stats_by_type}
+                size="lg"
+                showLabel={true}
               />
-            </svg>
-          </FastTooltip>
+            )}
+          {!isRunInLoadedList && (
+            <FastTooltip content="You're viewing a benchmark run from the URL that isn't in the left-side list">
+              <svg
+                className="h-5 w-5 flex-shrink-0 text-blue-600"
+                fill="none"
+                viewBox="0 0 24 24"
+                stroke="currentColor"
+              >
+                <path
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  strokeWidth={2}
+                  d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"
+                />
+              </svg>
+            </FastTooltip>
+          )}
+        </div>
+        {/* Cancel button - show when run is cancellable */}
+        {isCancellable && (
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={handleCancelRun}
+            disabled={isCancelling}
+            className="border-red-300 text-red-600 hover:bg-red-50 hover:text-red-700"
+          >
+            {isCancelling ? (
+              <>
+                <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
+                Cancelling...
+              </>
+            ) : (
+              <>
+                <XCircle className="mr-1.5 h-3.5 w-3.5" />
+                Cancel Run
+              </>
+            )}
+          </Button>
         )}
       </div>
 

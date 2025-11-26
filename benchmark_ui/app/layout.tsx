@@ -2,6 +2,7 @@ import { Navbar } from '@/components/Navbar';
 import { SWRProvider } from '@/components/providers/SWRProvider';
 import { AuthProvider } from '@/lib/auth/AuthProvider';
 import { Metadata } from 'next';
+import { Toaster } from 'sonner';
 import './globals.css';
 
 export const metadata: Metadata = {
@@ -19,6 +20,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
               <Navbar />
               <div className="flex-1 overflow-hidden">{children}</div>
             </div>
+            <Toaster position="bottom-right" richColors />
           </AuthProvider>
         </SWRProvider>
       </body>

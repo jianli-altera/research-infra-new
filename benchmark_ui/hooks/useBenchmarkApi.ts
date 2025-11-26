@@ -183,3 +183,40 @@ export function useBenchmarkTaskInfo(apiUrl: string, taskId: string | null) {
     refetch: mutate
   };
 }
+
+// Response type for delete benchmark run
+export interface DeleteBenchmarkRunResponse {
+  benchmark_run_id: string;
+  status: string;
+  cancelled_executions: number;
+  cancelled_functions: number;
+  message: string;
+}
+
+// Function to delete/cancel a benchmark run using v1 API
+export async function deleteBenchmarkRun(
+  apiUrl: string,
+  benchmarkRunId: string
+): Promise<DeleteBenchmarkRunResponse> {
+  const token = typeof window !== 'undefined' ? localStorage.getItem('benchmark_auth_token') : null;
+
+  const headers: Record<string, string> = {
+    'Content-Type': 'application/json'
+  };
+
+  if (token) {
+    headers['Authorization'] = `Bearer ${token}`;
+  }
+
+  const response = await fetch(`${apiUrl}/v1/benchmark-runs/${benchmarkRunId}`, {
+    method: 'DELETE',
+    headers
+  });
+
+  if (!response.ok) {
+    const errorData = await response.json().catch(() => ({ error: 'Unknown error' }));
+    throw new Error(errorData.error || `Failed to cancel benchmark run: ${response.status}`);
+  }
+
+  return response.json();
+}

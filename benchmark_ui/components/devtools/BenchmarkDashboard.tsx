@@ -8,6 +8,7 @@
 import { authenticatedFetch } from '@/lib/api-client';
 import { UnifiedRun } from '@/lib/types/unified-types';
 import { memo, useEffect, useState } from 'react';
+import { toast } from 'sonner';
 import { mutate } from 'swr';
 import type { BenchmarkRun, LongcutBenchmarkRunHttp, TestCase } from './benchmark-types';
 import { MODAL_API_BASE_URL } from './benchmark-types';
@@ -403,6 +404,12 @@ export const BenchmarkDashboard = memo(function BenchmarkDashboard({
         // Also invalidate SWR cache for tree view
         mutate((key) => typeof key === 'string' && key.includes('/v1/benchmark-runs'));
         setShowNewRunDialog(false);
+
+        // Show success toast for v1-sdk runs with benchmark run ID
+        if (runMode === 'v1-sdk' && result.benchmark_run_id) {
+          toast.success(`Started benchmark run ${result.benchmark_run_id}`);
+        }
+
         return result;
       } else {
         const error = await response.text();

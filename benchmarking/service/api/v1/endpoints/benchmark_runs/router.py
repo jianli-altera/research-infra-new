@@ -16,6 +16,7 @@ from fastapi import APIRouter
 
 from benchmarking.service.api.v1.endpoints.benchmark_runs import (
     create,
+    delete,
     detail,
     list,
     task_detail,
@@ -43,6 +44,10 @@ router.include_router(create.router, tags=["benchmark-runs"])
 #    Must be before single segment to avoid conflicts
 router.include_router(task_detail.router, tags=["benchmark-runs", "tasks"])
 
-# 4. Run detail (one-segment path - /{benchmark_run_id})
+# 4. Delete endpoint (DELETE /{benchmark_run_id})
+#    Must be after literal paths and two-segment paths, alongside detail
+router.include_router(delete.router, tags=["benchmark-runs"])
+
+# 5. Run detail (one-segment path - /{benchmark_run_id})
 #    Must be after literal paths and two-segment paths
 router.include_router(detail.router, tags=["benchmark-runs"])

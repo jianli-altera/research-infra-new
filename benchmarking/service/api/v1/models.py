@@ -214,3 +214,19 @@ class TaskListResponse(BaseModel):
 
 
 # TaskCreate and TaskUpdate models removed - v1 endpoints use multipart/form-data with file uploads
+
+
+class DeleteBenchmarkRunResponse(BaseModel):
+    """Response model for delete benchmark run endpoint."""
+
+    benchmark_run_id: str = Field(
+        ..., description="The benchmark run ID that was deleted"
+    )
+    status: str = Field(..., description="New status of the benchmark run")
+    cancelled_executions: int = Field(
+        0, description="Number of executions marked as cancelled"
+    )
+    cancelled_functions: int = Field(
+        0, description="Number of Modal functions cancelled"
+    )
+    message: str = Field(..., description="Human-readable result message")

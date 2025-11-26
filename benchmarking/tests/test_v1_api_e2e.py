@@ -664,6 +664,114 @@ def test_v1_404_handling(base_url, auth_headers):
     print(f"   ✅ Error message: {error_data.get('error')}")
 
 
+def test_v1_delete_benchmark_run_404(base_url, auth_headers):
+    """
+    Test that DELETE endpoint returns 404 for non-existent runs.
+
+    Verifies proper error handling for delete endpoint.
+    """
+    print("\n🧪 Testing DELETE 404 handling (DELETE /v1/benchmark-runs/nonexistent)")
+
+    fake_run_id = "nonexistent_run_delete_test"
+
+    response = requests.delete(
+        f"{base_url}/v1/benchmark-runs/{fake_run_id}",
+        headers=auth_headers,
+        timeout=90,
+    )
+
+    assert response.status_code == 404, (
+        f"Expected 404 for non-existent run, got {response.status_code}"
+    )
+
+    error_data = response.json()
+    assert "error" in error_data, "Error response should contain 'error' field"
+
+    print("   ✅ Returns 404 for non-existent run")
+    print(f"   ✅ Error message: {error_data.get('error')}")
+
+
+def test_v1_delete_benchmark_run(base_url, completed_type1_benchmark, auth_headers):
+    """
+    Test DELETE /v1/benchmark-runs/{id} endpoint.
+
+    Note: This test uses the shared completed benchmark, so it runs LAST
+    to avoid affecting other tests. The benchmark is already completed,
+    so delete will just update the status to CANCELLED.
+
+    Verifies:
+    - Endpoint is accessible
+    - Returns proper response structure
+    - Status is updated to CANCELLED
+    """
+    print("\n🧪 Testing DELETE /v1/benchmark-runs/{id} (delete/cancel endpoint)")
+
+    # First verify the run exists and check its current status
+    get_response = requests.get(
+        f"{base_url}/v1/benchmark-runs/{completed_type1_benchmark}",
+        headers=auth_headers,
+        timeout=90,
+    )
+
+    assert get_response.status_code == 200, (
+        f"Failed to get run before delete: {get_response.text}"
+    )
+
+    initial_status = get_response.json().get("status")
+    print(f"   Initial status: {initial_status}")
+
+    # Now delete/cancel the run
+    delete_response = requests.delete(
+        f"{base_url}/v1/benchmark-runs/{completed_type1_benchmark}",
+        headers=auth_headers,
+        timeout=90,
+    )
+
+    assert delete_response.status_code == 200, (
+        f"Failed to delete run: {delete_response.text}"
+    )
+
+    delete_data = delete_response.json()
+
+    # Verify response structure
+    assert "benchmark_run_id" in delete_data, "Missing benchmark_run_id in response"
+    assert "status" in delete_data, "Missing status in response"
+    assert "cancelled_executions" in delete_data, "Missing cancelled_executions"
+    assert "cancelled_functions" in delete_data, "Missing cancelled_functions"
+    assert "message" in delete_data, "Missing message in response"
+
+    print(f"   ✅ Response structure valid")
+    print(f"   benchmark_run_id: {delete_data['benchmark_run_id']}")
+    print(f"   status: {delete_data['status']}")
+    print(f"   cancelled_executions: {delete_data['cancelled_executions']}")
+    print(f"   cancelled_functions: {delete_data['cancelled_functions']}")
+    print(f"   message: {delete_data['message']}")
+
+    # Verify status is cancelled
+    assert delete_data["status"] == "cancelled", (
+        f"Expected status 'cancelled', got '{delete_data['status']}'"
+    )
+
+    # Verify the run's status is now cancelled via GET
+    verify_response = requests.get(
+        f"{base_url}/v1/benchmark-runs/{completed_type1_benchmark}",
+        headers=auth_headers,
+        timeout=90,
+    )
+
+    assert verify_response.status_code == 200, (
+        f"Failed to verify run after delete: {verify_response.text}"
+    )
+
+    verify_status = verify_response.json().get("status")
+    assert verify_status == "cancelled", (
+        f"Expected status 'cancelled' after delete, got '{verify_status}'"
+    )
+
+    print(f"   ✅ Run status verified as 'cancelled'")
+    print("   ✅ DELETE endpoint verified")
+
+
 if __name__ == "__main__":
     # Can run directly for manual testing
     import os
