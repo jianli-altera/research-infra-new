@@ -1,3 +1,4 @@
+import asyncio
 import logging
 import os
 from typing import List, Optional
@@ -816,6 +817,70 @@ async def delete_test_cases_by_tags(
     )
 
 
+async def read_file_async(file_path):
+    loop = asyncio.get_event_loop()
+    return await loop.run_in_executor(None, lambda: open(file_path, "rb").read())
+
+
+async def prepare_test_files(test_case):
+    task_id = test_case["task_id"]
+    folder_name = task_id.replace("_", " ")
+
+    files_to_add = []
+
+    files_to_add.append((f"{folder_name}/prompt.txt", test_case.get("user_query", "").encode()))
+
+    tags = test_case.get("tags", [])
+    tags_content = ", ".join(tags) if tags else ""
+    files_to_add.append((f"{folder_name}/tags.txt", tags_content.encode()))
+
+    if "golden_query" in test_case and test_case["golden_query"]:
+        files_to_add.append((f"{folder_name}/golden_query.txt", test_case["golden_query"].encode()))
+
+    read_tasks = []
+    file_paths_to_read = []
+
+    if test_case.get("initial_file"):
+        file_path = f"/data/benchmarks{test_case['initial_file']}"
+        if os.path.exists(file_path):
+            original_name = os.path.basename(file_path)
+            if not any(kw in original_name.lower() for kw in ["init", "blank", "empty"]):
+                name_parts = original_name.rsplit(".", 1)
+                if len(name_parts) == 2:
+                    original_name = f"{name_parts[0]}_init.{name_parts[1]}"
+                else:
+                    original_name = f"{original_name}_init"
+            file_paths_to_read.append((f"{folder_name}/{original_name}", file_path))
+            read_tasks.append(read_file_async(file_path))
+
+    if test_case.get("reference_file"):
+        file_path = f"/data/benchmarks{test_case['reference_file']}"
+        if os.path.exists(file_path):
+            original_name = os.path.basename(file_path)
+            if not any(kw in original_name.lower() for kw in ["golden", "complete"]):
+                name_parts = original_name.rsplit(".", 1)
+                if len(name_parts) == 2:
+                    original_name = f"golden_{name_parts[0]}.{name_parts[1]}"
+                else:
+                    original_name = f"golden_{original_name}"
+            file_paths_to_read.append((f"{folder_name}/{original_name}", file_path))
+            read_tasks.append(read_file_async(file_path))
+
+    for supp_file_path in test_case.get("supplementary_files", []):
+        file_path = f"/data/benchmarks{supp_file_path}"
+        if os.path.exists(file_path):
+            original_name = os.path.basename(file_path)
+            file_paths_to_read.append((f"{folder_name}/{original_name}", file_path))
+            read_tasks.append(read_file_async(file_path))
+
+    if read_tasks:
+        file_contents = await asyncio.gather(*read_tasks)
+        for (zip_path, _), content in zip(file_paths_to_read, file_contents):
+            files_to_add.append((zip_path, content))
+
+    return files_to_add
+
+
 def add_test_to_zip(zip_file, test_case):
     """
     Add a single test case to a zip file with proper folder structure.
@@ -1050,18 +1115,19 @@ async def export_tests_by_tags(
             content={"error": "No test cases found with the specified tags"},
         )
 
-    # Create a BytesIO object to hold the zip file in memory
+    file_prep_tasks = [prepare_test_files(test_case) for test_case in test_cases]
+    all_files = await asyncio.gather(*file_prep_tasks)
+
     zip_buffer = io.BytesIO()
 
     with zipfile.ZipFile(zip_buffer, "w", zipfile.ZIP_DEFLATED) as zip_file:
-        for test_case in test_cases:
-            add_test_to_zip(zip_file, test_case)
+        for files_to_add in all_files:
+            for zip_path, content in files_to_add:
+                zip_file.writestr(zip_path, content)
 
-    # Reset buffer position
     zip_buffer.seek(0)
 
-    # Create filename based on tags
-    tag_str = "_".join(tags[:3])  # Use first 3 tags for filename
+    tag_str = "_".join(tags[:3])
     if len(tags) > 3:
         tag_str += f"_and_{len(tags) - 3}_more"
 
