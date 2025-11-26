@@ -290,6 +290,33 @@ class ExportOrchestrator:
         )
         return unprocessed
 
+    def mark_export_processing(
+        self, 
+        export_id: str, 
+        start_time: datetime, 
+        end_time: datetime, 
+        file_count: int
+    ) -> bool:
+        """Mark an export as processing to prevent duplicate processors.
+        Args:
+            export_id: UUID of the export
+            start_time: Start of export time window
+            end_time: End of export time window
+            file_count: Number of Parquet files processed
+        Returns:
+            True if successfully marked as processing, False if already processing
+        """
+        with Database(self.db_connection_string) as db:
+            query = """
+                INSERT INTO processed_exports
+                    (export_id, project, start_time, end_time, file_count, thread_count, status)
+                VALUES (%s, %s, %s, %s, %s, 0, 'processing')
+                ON CONFLICT (export_id) DO NOTHING
+                RETURNING export_id
+            """
+            result = db.execute(query, (export_id, self.project, start_time, end_time, file_count))
+            return len(result) > 0
+
     def mark_as_processed(
         self,
         export_id: str,
@@ -299,7 +326,7 @@ class ExportOrchestrator:
         thread_count: int,
         status: str = "completed",
     ):
-        """Record export processing status in database.
+        """Record export processing status in database. (completed or failed)
 
         Args:
             export_id: UUID of the export

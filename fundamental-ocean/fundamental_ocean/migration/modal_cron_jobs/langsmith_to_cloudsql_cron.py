@@ -199,6 +199,7 @@ def poll_and_spawn_processors(
         # Spawn processor for each export
         for export in unprocessed_exports:
             export_id = export["export_id"]
+            
             print(f"   🚀 Spawning processor for {export_id}")
 
             # Spawn async processor (doesn't wait)
@@ -238,10 +239,11 @@ def process_export(
 
     This function wraps all existing processing and linking logic:
     1. Get export metadata from LangSmith API
-    2. Process Parquet files (existing LangsmithBulkExportToOcean)
-    3. Link traces incrementally (existing link_threads_to_executions)
-    4. Mark export as processed in DB
-    5. Cleanup GCS files
+    2. Mark export as processing + fail if already processing, atomically
+    3. Process Parquet files (existing LangsmithBulkExportToOcean)
+    4. Link traces incrementally (existing link_threads_to_executions)
+    5. Mark export as processed in DB
+    6. Cleanup GCS files
 
     Preserves all existing processing and linking logic - just adds orchestration.
 
@@ -268,10 +270,10 @@ def process_export(
     print(f"   GCS path: {metadata['gcs_path']}")
     print(f"   Files: {metadata['file_count']}, Rows: {metadata['row_count']}")
 
+    # Determine whether processing is necessary
     if metadata["status"] != "Completed":
         print(f"⚠️  Export not completed (status: {metadata['status']}). Skipping.")
         return
-
     if metadata["file_count"] == 0:
         print("📭 No files to process. Marking as completed.")
         orchestrator.mark_as_processed(
@@ -284,16 +286,17 @@ def process_export(
         )
         return
 
-    # Mark as processing to prevent duplicate spawns
-    print("📝 Marking export as 'processing' to prevent duplicates...")
-    orchestrator.mark_as_processed(
-        export_id=export_id,
-        start_time=metadata["start_time"],
-        end_time=metadata["end_time"],
-        file_count=metadata["file_count"],
-        thread_count=0,
-        status="processing",
+    # Mark export as processing + fail if already processing, atomically
+    processing = orchestrator.mark_export_processing(
+        export_id, 
+        metadata["start_time"], 
+        metadata["end_time"], 
+        metadata["file_count"]
     )
+    if not processing:
+        print(f"   ⏭️  Skipping {export_id} (already claimed by another poller)")
+        return
+    print(f"   ✅ Marked {export_id} as processing")
 
     # Track linking statistics
     linked_count = 0
