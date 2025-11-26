@@ -828,14 +828,18 @@ async def prepare_test_files(test_case):
 
     files_to_add = []
 
-    files_to_add.append((f"{folder_name}/prompt.txt", test_case.get("user_query", "").encode()))
+    files_to_add.append(
+        (f"{folder_name}/prompt.txt", test_case.get("user_query", "").encode())
+    )
 
     tags = test_case.get("tags", [])
     tags_content = ", ".join(tags) if tags else ""
     files_to_add.append((f"{folder_name}/tags.txt", tags_content.encode()))
 
     if "golden_query" in test_case and test_case["golden_query"]:
-        files_to_add.append((f"{folder_name}/golden_query.txt", test_case["golden_query"].encode()))
+        files_to_add.append(
+            (f"{folder_name}/golden_query.txt", test_case["golden_query"].encode())
+        )
 
     read_tasks = []
     file_paths_to_read = []
@@ -844,7 +848,9 @@ async def prepare_test_files(test_case):
         file_path = f"/data/benchmarks{test_case['initial_file']}"
         if os.path.exists(file_path):
             original_name = os.path.basename(file_path)
-            if not any(kw in original_name.lower() for kw in ["init", "blank", "empty"]):
+            if not any(
+                kw in original_name.lower() for kw in ["init", "blank", "empty"]
+            ):
                 name_parts = original_name.rsplit(".", 1)
                 if len(name_parts) == 2:
                     original_name = f"{name_parts[0]}_init.{name_parts[1]}"
