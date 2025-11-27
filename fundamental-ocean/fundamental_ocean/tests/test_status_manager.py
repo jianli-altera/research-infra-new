@@ -25,9 +25,9 @@ Run tests:
     uv run pytest fundamental_ocean/tests/test_status_manager.py -v -s
 """
 
+import json
 import pytest
-from unittest.mock import Mock, patch, MagicMock
-from datetime import datetime
+from unittest.mock import Mock
 
 from fundamental_ocean.db.status_manager import StatusManager
 from fundamental_ocean.models import (
@@ -49,9 +49,12 @@ class TestStatusManagerUnit:
     def test_update_execution_status_success(self):
         """Test basic execution status update with dual-write."""
         mock_db = Mock()
-        # Mock execution update returning execution data
-        mock_db.execute.return_value = [
-            {"id": "exec-123", "benchmark_run_id": "run-abc"}
+        # Mock execution update returning execution data, then fresh statuses, then benchmark run data
+        mock_db.execute.side_effect = [
+            [{"id": "exec-123", "benchmark_run_id": "run-abc"}],  # UPDATE executions
+            [{"id": "exec-123", "status": "completed"}],  # SELECT from executions
+            [{"run_id": "run-abc"}],  # SELECT from benchmark_runs
+            None,  # UPDATE benchmark_runs
         ]
         mock_db.transaction.return_value.__enter__ = Mock()
         mock_db.transaction.return_value.__exit__ = Mock(return_value=None)
@@ -68,14 +71,30 @@ class TestStatusManagerUnit:
 
         # Verify
         assert result is True
-        # Should have called execute at least twice (executions update + benchmark_runs fetch + update)
-        assert mock_db.execute.call_count >= 2
+        # Should have called execute 4 times (execution update + fresh statuses query + benchmark run fetch + update)
+        assert mock_db.execute.call_count == 4
+
+        # Verify the status was written to executions table (call 0)
+        execution_update_params = mock_db.execute.call_args_list[0][0][1]
+        assert execution_update_params["status"] == "completed"
+        assert execution_update_params["execution_id"] == "exec-123"
+
+        # Verify the final benchmark_runs update includes fresh status (call 3)
+        final_update_params = mock_db.execute.call_args_list[3][0][1]
+        status_by_execution_id = json.loads(
+            final_update_params["status_by_execution_id"]
+        )
+        assert status_by_execution_id == {"exec-123": "completed"}
+        assert final_update_params["overall_status"] == "completed"
 
     def test_update_execution_status_with_reason(self):
         """Test status update includes status_reason."""
         mock_db = Mock()
-        mock_db.execute.return_value = [
-            {"id": "exec-123", "benchmark_run_id": "run-abc"}
+        mock_db.execute.side_effect = [
+            [{"id": "exec-123", "benchmark_run_id": "run-abc"}],  # UPDATE executions
+            [{"id": "exec-123", "status": "agent_failed"}],  # SELECT from executions
+            [{"run_id": "run-abc"}],  # SELECT from benchmark_runs
+            None,  # UPDATE benchmark_runs
         ]
         mock_db.transaction.return_value.__enter__ = Mock()
         mock_db.transaction.return_value.__exit__ = Mock(return_value=None)
@@ -91,9 +110,19 @@ class TestStatusManagerUnit:
 
         assert result is True
 
-        # Check that status_reason was passed in the first execute call (execution update)
-        first_call_kwargs = mock_db.execute.call_args_list[0][0][1]
-        assert first_call_kwargs["status_reason"] == "Timeout after 300 seconds"
+        # Check that status and status_reason were passed to executions table (call 0)
+        execution_update_params = mock_db.execute.call_args_list[0][0][1]
+        assert execution_update_params["status"] == "agent_failed"
+        assert execution_update_params["status_reason"] == "Timeout after 300 seconds"
+
+        # Verify the final benchmark_runs update includes fresh status (call 3)
+        final_update_params = mock_db.execute.call_args_list[3][0][1]
+        status_by_execution_id = json.loads(
+            final_update_params["status_by_execution_id"]
+        )
+        assert status_by_execution_id == {"exec-123": "agent_failed"}
+        # Overall status should be COMPLETED since all executions are terminal
+        assert final_update_params["overall_status"] == "completed"
 
     def test_update_execution_status_missing_execution(self):
         """Test graceful failure when execution doesn't exist."""
@@ -116,7 +145,19 @@ class TestStatusManagerUnit:
     def test_bulk_update_multiple_executions(self):
         """Test bulk update of multiple execution statuses."""
         mock_db = Mock()
-        mock_db.execute.return_value = [{"status_by_execution_id": {}}]
+        # Mock the sequence: 3 execution updates, 1 fresh status query, 1 benchmark run fetch, 1 update
+        mock_db.execute.side_effect = [
+            None,  # UPDATE executions (exec-1)
+            None,  # UPDATE executions (exec-2)
+            None,  # UPDATE executions (exec-3)
+            [  # SELECT from executions (fresh statuses)
+                {"id": "exec-1", "status": "completed"},
+                {"id": "exec-2", "status": "agent_failed"},
+                {"id": "exec-3", "status": "cancelled"},
+            ],
+            [{"run_id": "run-abc"}],  # SELECT from benchmark_runs
+            None,  # UPDATE benchmark_runs
+        ]
         mock_db.transaction.return_value.__enter__ = Mock()
         mock_db.transaction.return_value.__exit__ = Mock(return_value=None)
 
@@ -135,8 +176,28 @@ class TestStatusManagerUnit:
         )
 
         assert result is True
-        # Should have updated each execution + fetched + updated benchmark_runs
-        assert mock_db.execute.call_count >= len(execution_statuses) + 2
+        # Should have updated each execution (3) + fresh status query (1) + benchmark run fetch (1) + update (1) = 6
+        assert mock_db.execute.call_count == 6
+
+        # Verify the statuses written to executions table (calls 0, 1, 2)
+        for i, (exec_id, status) in enumerate(execution_statuses.items()):
+            call_params = mock_db.execute.call_args_list[i][0][1]
+            assert call_params["execution_id"] == exec_id
+            assert call_params["status"] == status.value
+
+        # Verify the final benchmark_runs update includes fresh statuses (call 5)
+        final_update_params = mock_db.execute.call_args_list[5][0][1]
+        status_by_execution_id = json.loads(
+            final_update_params["status_by_execution_id"]
+        )
+        assert status_by_execution_id == {
+            "exec-1": "completed",
+            "exec-2": "agent_failed",
+            "exec-3": "cancelled",
+        }
+        assert (
+            final_update_params["overall_status"] == BenchmarkRunStatus.COMPLETED.value
+        )
 
     def test_update_benchmark_run_status_only(self):
         """Test updating only benchmark run status without executions."""

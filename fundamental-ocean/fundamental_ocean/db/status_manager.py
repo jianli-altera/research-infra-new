@@ -2,9 +2,13 @@
 
 This module provides a centralized interface for updating execution status
 with automatic dual-writes to ensure consistency across:
-1. executions.status + executions.status_reason (source of truth)
-2. ocean_benchmark_runs.status_by_execution_id (for fast aggregation)
+1. executions.status + executions.status_reason (PRIMARY SOURCE OF TRUTH)
+2. ocean_benchmark_runs.status_by_execution_id (denormalized cache for UI)
 3. ocean_benchmark_runs.status (overall benchmark run status)
+
+IMPORTANT: As of Phase 1 (Option 2), all status calculations query the
+executions table directly to prevent sync issues. The status_by_execution_id
+map is written for backward compatibility but never trusted for logic.
 
 All updates are performed atomically within transactions to ensure consistency.
 """
@@ -27,6 +31,36 @@ class StatusManager:
             db: Database instance for executing queries
         """
         self.db = db
+
+    def _get_execution_statuses_from_db(self, benchmark_run_id: str) -> Dict[str, str]:
+        """Query execution statuses from executions table (source of truth).
+
+        This method queries the executions table directly to get the current
+        status of all executions for a benchmark run. This is the PRIMARY
+        source of truth for status calculations.
+
+        Args:
+            benchmark_run_id: The benchmark run ID
+
+        Returns:
+            Dict mapping execution_id -> status string
+
+        Example:
+            >>> mgr._get_execution_statuses_from_db("benchmark_123")
+            {"exec-1": "completed", "exec-2": "agent_running"}
+        """
+        query = """
+            SELECT id, status
+            FROM executions
+            WHERE benchmark_run_id = %(benchmark_run_id)s
+        """
+
+        result = self.db.execute(query, {"benchmark_run_id": benchmark_run_id})
+
+        if not result:
+            return {}
+
+        return {row["id"]: row["status"] for row in result}
 
     def update_execution_status(
         self,
@@ -90,11 +124,19 @@ class StatusManager:
                 if benchmark_run_id is None:
                     benchmark_run_id = result[0].get("benchmark_run_id")
 
-                # Step 2: Update ocean_benchmark_runs.status_by_execution_id if benchmark_run_id exists
+                # Step 2: Update ocean_benchmark_runs if benchmark_run_id exists
                 if benchmark_run_id:
-                    # Fetch current status_by_execution_id
+                    # Query fresh statuses from executions table (source of truth)
+                    fresh_statuses = self._get_execution_statuses_from_db(
+                        benchmark_run_id
+                    )
+
+                    # Calculate overall status using fresh statuses
+                    overall_status = self._calculate_overall_status(fresh_statuses)
+
+                    # Verify benchmark run exists
                     fetch_query = """
-                        SELECT status_by_execution_id, status
+                        SELECT run_id
                         FROM ocean_benchmark_runs
                         WHERE run_id = %(benchmark_run_id)s
                     """
@@ -105,18 +147,7 @@ class StatusManager:
                     )
 
                     if run_result and len(run_result) > 0:
-                        # Merge execution status into status_by_execution_id
-                        current_statuses = (
-                            run_result[0].get("status_by_execution_id") or {}
-                        )
-                        current_statuses[execution_id] = status.value
-
-                        # Auto-calculate overall benchmark status
-                        overall_status = self._calculate_overall_status(
-                            current_statuses
-                        )
-
-                        # Update ocean_benchmark_runs
+                        # Update ocean_benchmark_runs with computed status and map
                         update_run_query = """
                             UPDATE ocean_benchmark_runs
                             SET status_by_execution_id = %(status_by_execution_id)s,
@@ -128,7 +159,7 @@ class StatusManager:
                         self.db.execute(
                             update_run_query,
                             {
-                                "status_by_execution_id": json.dumps(current_statuses),
+                                "status_by_execution_id": json.dumps(fresh_statuses),
                                 "overall_status": overall_status.value
                                 if overall_status
                                 else None,
@@ -163,7 +194,7 @@ class StatusManager:
         """
         try:
             with self.db.transaction():
-                # Step 1: Update all execution records
+                # Step 1: Update all execution records in executions table
                 for execution_id, status in execution_statuses.items():
                     update_query = """
                         UPDATE executions
@@ -179,9 +210,16 @@ class StatusManager:
                         },
                     )
 
-                # Step 2: Update ocean_benchmark_runs
+                # Step 2: Query fresh statuses from executions table (source of truth)
+                fresh_statuses = self._get_execution_statuses_from_db(benchmark_run_id)
+
+                # Step 3: Calculate overall status from fresh data if not provided
+                if overall_status is None:
+                    overall_status = self._calculate_overall_status(fresh_statuses)
+
+                # Step 4: Verify benchmark run exists
                 fetch_query = """
-                    SELECT status_by_execution_id
+                    SELECT run_id
                     FROM ocean_benchmark_runs
                     WHERE run_id = %(benchmark_run_id)s
                 """
@@ -192,18 +230,7 @@ class StatusManager:
                 )
 
                 if run_result and len(run_result) > 0:
-                    # Merge execution statuses
-                    current_statuses = run_result[0].get("status_by_execution_id") or {}
-                    for execution_id, status in execution_statuses.items():
-                        current_statuses[execution_id] = status.value
-
-                    # Calculate overall status if not provided
-                    if overall_status is None:
-                        overall_status = self._calculate_overall_status(
-                            current_statuses
-                        )
-
-                    # Update ocean_benchmark_runs
+                    # Update ocean_benchmark_runs with computed status and map
                     update_run_query = """
                         UPDATE ocean_benchmark_runs
                         SET status_by_execution_id = %(status_by_execution_id)s,
@@ -215,7 +242,7 @@ class StatusManager:
                     self.db.execute(
                         update_run_query,
                         {
-                            "status_by_execution_id": json.dumps(current_statuses),
+                            "status_by_execution_id": json.dumps(fresh_statuses),
                             "overall_status": overall_status.value
                             if overall_status
                             else None,
