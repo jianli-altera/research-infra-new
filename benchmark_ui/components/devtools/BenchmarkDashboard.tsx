@@ -356,12 +356,12 @@ export const BenchmarkDashboard = memo(function BenchmarkDashboard({
           };
         });
 
-        // Agent server URL must be explicitly provided (defaults to staging-agent)
+        // For v1-sdk, customAgentUrl contains the resolved agent server URL
         const agentServerUrl = customAgentUrl || 'https://staging-agent.fundamentalresearch.ai';
 
         const requestBody = {
           task_runs: taskRuns,
-          agent_server_url: agentServerUrl, // Agent backend API URL
+          agent_server_url: agentServerUrl, // Full agent backend URL
           api_url: targetUrl, // Browser/frontend URL
           model: model,
           bypass_rate_limit: false,

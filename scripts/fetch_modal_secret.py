@@ -34,6 +34,11 @@ def get_benchmark_api_key(key: str):
     return os.environ.get(key)
 
 
+@app.function(secrets=[modal.Secret.from_name("github-token")])
+def get_github_token(key: str):
+    return os.environ.get(key)
+
+
 @app.local_entrypoint()
 def main(secret_name: str, key: str):
     """Fetch a secret from Modal by spawning a container."""
@@ -42,6 +47,7 @@ def main(secret_name: str, key: str):
         "auth-jwt-token": get_auth_jwt_token,
         "googlecloud-secret": get_googlecloud_secret,
         "benchmark-api-key": get_benchmark_api_key,
+        "github-token": get_github_token,
     }
 
     if secret_name not in secret_functions:

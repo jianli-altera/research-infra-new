@@ -51,6 +51,9 @@ executor_secret = modal.Secret.from_name(
 benchmark_auth_secret = modal.Secret.from_name(
     "benchmark-api-key", required_keys=["BENCHMARK_API_KEY", "JWT_SECRET_BACKEND_AUTH"]
 )
+github_token_secret = modal.Secret.from_name(
+    "github-token", required_keys=["GITHUB_TOKEN"]
+)
 
 # TODO: add the following when we use gmail service
 # gmail_secret = modal.Secret.from_name(

@@ -4,11 +4,13 @@ import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { useRepositoryBranches } from '@/hooks/useRepositoryBranches';
 import { AGENT_NAMES } from '@/lib/constants/agent-names';
 import { MODEL_NAMES } from '@/lib/constants/models';
 import { ChevronLeft, ChevronRight, Play, RefreshCw, Search, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import type { TestCase } from './benchmark-types';
+import { MODAL_API_BASE_URL } from './benchmark-types';
 
 interface NewRunDialogProps {
   open: boolean;
@@ -45,7 +47,7 @@ interface NewRunDialogProps {
 interface NewRunForm {
   targetUrl: string;
   agentUrl: string;
-  customAgentUrl: string; // Custom agent URL for v1-sdk mode
+  selectedBranch: string; // Selected branch from lyfegame/longcut for v1-sdk mode
   selectedTests: Set<string>;
   selectedModel: string;
   selectedAgentMode: string;
@@ -90,7 +92,7 @@ export function NewRunDialog({
   const [newRun, setNewRun] = useState<NewRunForm>({
     targetUrl: 'https://staging.tryshortcut.ai/?useInterrupt=false',
     agentUrl: 'https://automation.shortcut.ai',
-    customAgentUrl: '', // Empty means use default derived from targetUrl
+    selectedBranch: '', // Will be set to first PR when loaded
     selectedTests: new Set<string>(),
     selectedModel: MODEL_NAMES.SONNET45,
     selectedAgentMode: AGENT_NAMES.MEDIUM_ACTION,
@@ -100,6 +102,78 @@ export function NewRunDialog({
     triggerAnalysis: false,
     maxConcurrentSessions: undefined
   });
+
+  // Fetch PRs when in v1-sdk mode
+  const {
+    pullRequests,
+    loading: prsLoading,
+    error: prsError
+  } = useRepositoryBranches(MODAL_API_BASE_URL, newRun.runMode === 'v1-sdk');
+
+  // Auto-select first PR when PRs are loaded
+  useEffect(() => {
+    if (pullRequests.length > 0 && !newRun.selectedBranch && newRun.runMode === 'v1-sdk') {
+      setNewRun((prev) => ({ ...prev, selectedBranch: pullRequests[0].branch }));
+    }
+  }, [pullRequests, newRun.selectedBranch, newRun.runMode]);
+
+  // Backend health check state
+  const [backendStatus, setBackendStatus] = useState<'checking' | 'active' | 'inactive' | null>(
+    null
+  );
+  const [agentServerUrl, setAgentServerUrl] = useState<string>('');
+
+  // Function to construct agent URL from PR/branch selection
+  const constructAgentUrl = (branch: string): string => {
+    const selectedPr = pullRequests.find((pr) => pr.branch === branch);
+
+    if (!selectedPr) return '';
+
+    // If it's the default branch, use staging-agent
+    if (selectedPr.is_default_branch) {
+      return 'https://staging-agent.fundamentalresearch.ai';
+    }
+
+    // For PRs, use preview URL pattern: https://{pr_number}.preview.fundamentalresearch.ai
+    if (selectedPr.number) {
+      return `https://${selectedPr.number}.preview.fundamentalresearch.ai`;
+    }
+
+    return '';
+  };
+
+  // Check backend health when branch selection changes
+  useEffect(() => {
+    if (!newRun.selectedBranch || newRun.runMode !== 'v1-sdk') {
+      setBackendStatus(null);
+      setAgentServerUrl('');
+      return;
+    }
+
+    const url = constructAgentUrl(newRun.selectedBranch);
+    setAgentServerUrl(url);
+
+    if (!url) {
+      setBackendStatus(null);
+      return;
+    }
+
+    // Check if backend is active
+    const checkBackendHealth = async () => {
+      setBackendStatus('checking');
+      try {
+        const response = await fetch(url, {
+          method: 'GET',
+          signal: AbortSignal.timeout(5000) // 5 second timeout
+        });
+        setBackendStatus(response.ok ? 'active' : 'inactive');
+      } catch (error) {
+        setBackendStatus('inactive');
+      }
+    };
+
+    checkBackendHealth();
+  }, [newRun.selectedBranch, newRun.runMode, pullRequests]);
 
   const [urlError, setUrlError] = useState('');
   const [selectedTagFilters, setSelectedTagFilters] = useState<Set<string>>(new Set());
@@ -179,7 +253,7 @@ export function NewRunDialog({
         newRun.selectedAgentMode,
         newRun.triggerAnalysis,
         newRun.runMode === 'v1-sdk' ? 'v1-sdk' : 'shortcut',
-        newRun.customAgentUrl || undefined,
+        agentServerUrl || undefined, // Pass the resolved URL instead of branch name
         newRun.maxConcurrentSessions
       );
     } else {
@@ -202,7 +276,7 @@ export function NewRunDialog({
     setNewRun({
       targetUrl: 'https://staging.tryshortcut.ai/?useInterrupt=false',
       agentUrl: 'https://automation.shortcut.ai',
-      customAgentUrl: '',
+      selectedBranch: '',
       selectedTests: new Set<string>(),
       selectedModel: MODEL_NAMES.SONNET45,
       selectedAgentMode: AGENT_NAMES.MEDIUM_ACTION,
@@ -296,22 +370,85 @@ export function NewRunDialog({
                 {urlError && <p className="mt-0.5 text-xs text-red-500">{urlError}</p>}
               </div>
 
-              {/* Custom Agent URL - visible only for v1-sdk mode */}
+              {/* PR Selector - visible only for v1-sdk mode */}
               {newRun.runMode === 'v1-sdk' && (
                 <div>
-                  <Label htmlFor="customAgentUrl" className="text-xs">
-                    Agent URL (optional)
+                  <Label htmlFor="selectedBranch" className="text-xs">
+                    Branch / Pull Request
                   </Label>
-                  <Input
-                    id="customAgentUrl"
-                    value={newRun.customAgentUrl}
-                    onChange={(e) => setNewRun({ ...newRun, customAgentUrl: e.target.value })}
-                    placeholder="Default: staging-agent.fundamentalresearch.ai"
-                    className="h-8 text-xs"
-                  />
-                  <p className="mt-0.5 text-xs text-gray-500">
-                    Leave empty to use default based on environment
-                  </p>
+                  {prsLoading ? (
+                    <div className="flex h-8 items-center gap-2 rounded border px-2 text-xs text-gray-500">
+                      <RefreshCw className="h-3 w-3 animate-spin" />
+                      Loading PRs...
+                    </div>
+                  ) : prsError ? (
+                    <div className="text-xs text-red-500">Error loading PRs: {prsError}</div>
+                  ) : pullRequests.length === 0 ? (
+                    <div className="text-xs text-gray-500">No open pull requests found</div>
+                  ) : (
+                    <>
+                      <select
+                        id="selectedBranch"
+                        value={newRun.selectedBranch}
+                        onChange={(e) => setNewRun({ ...newRun, selectedBranch: e.target.value })}
+                        className="h-8 w-full rounded-md border border-gray-300 px-2 text-xs"
+                      >
+                        {pullRequests.map((pr, index) => (
+                          <option key={pr.number || `default-${index}`} value={pr.branch}>
+                            {pr.is_default_branch
+                              ? pr.title
+                              : `PR #${pr.number}: ${pr.title}${pr.draft ? ' (draft)' : ''}`}
+                          </option>
+                        ))}
+                      </select>
+                      {/* Backend status indicator */}
+                      {agentServerUrl && (
+                        <div className="mt-1 flex items-center gap-2 text-xs">
+                          <div className="flex items-center gap-1">
+                            {backendStatus === 'checking' ? (
+                              <RefreshCw className="h-3 w-3 animate-spin text-gray-400" />
+                            ) : backendStatus === 'active' ? (
+                              <span
+                                className="h-2 w-2 rounded-full bg-green-500"
+                                title="Backend is active"
+                              ></span>
+                            ) : backendStatus === 'inactive' ? (
+                              <span
+                                className="h-2 w-2 rounded-full bg-red-500"
+                                title="Backend is not responding"
+                              ></span>
+                            ) : null}
+                            <span
+                              className={
+                                backendStatus === 'active'
+                                  ? 'text-green-600'
+                                  : backendStatus === 'inactive'
+                                    ? 'text-red-600'
+                                    : 'text-gray-500'
+                              }
+                            >
+                              {backendStatus === 'checking'
+                                ? 'Checking...'
+                                : backendStatus === 'active'
+                                  ? 'Active'
+                                  : backendStatus === 'inactive'
+                                    ? 'Inactive'
+                                    : ''}
+                            </span>
+                          </div>
+                          <span className="text-gray-400">•</span>
+                          <a
+                            href={agentServerUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="truncate text-blue-600 hover:underline"
+                          >
+                            {agentServerUrl}
+                          </a>
+                        </div>
+                      )}
+                    </>
+                  )}
                 </div>
               )}
 

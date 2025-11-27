@@ -11,6 +11,7 @@ from benchmarking.deployment.secret import (
     better_auth_secret,
     executor_secret,
     gcs_secret,
+    github_token_secret,
     langsmith_secret,
     shortcut_secret,
     vercel_secret,
@@ -111,6 +112,7 @@ def initialize_playwright_queue():
         anthropic_secret,  # Required for Kraken analysis combining step
         langsmith_secret,  # Required for Kraken analysis tracing
         benchmark_auth_secret,  # Required for JWT and API key authentication
+        github_token_secret,  # Required for fetching branches from lyfegame/longcut
         SHORTCUT_RUNNER_APP_NAME=SHORTCUT_RUNNER_APP_NAME,
         VERIFICATION_APP_NAME=VERIFICATION_APP_NAME,
     ),
