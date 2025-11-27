@@ -863,3 +863,62 @@ class ExecutionQueries:
 
         # Convert to list of dictionaries for easier consumption
         return results
+
+    def get_batch_execution_summaries(
+        self,
+        benchmark_run_ids: List[str],
+    ) -> Dict[str, Dict[str, int]]:
+        """Get execution status counts for multiple benchmark runs in a single query.
+
+        This is an optimized batch query for fetching execution summaries for multiple
+        benchmark runs at once. It returns a dictionary mapping benchmark_run_id to
+        a status count dictionary.
+
+        This method is designed for the list endpoint where we need execution summaries
+        for multiple runs but don't want to make N separate queries.
+
+        Args:
+            benchmark_run_ids: List of benchmark run IDs to fetch summaries for
+
+        Returns:
+            Dictionary mapping benchmark_run_id to execution summary dict.
+            Example: {
+                "run_123": {"completed": 50, "agent_running": 5, "verifying": 10},
+                "run_456": {"completed": 100, "cancelled": 20}
+            }
+
+        Example:
+            summaries = ocean.executions.get_batch_execution_summaries(
+                ["benchmark_run_1", "benchmark_run_2", "benchmark_run_3"]
+            )
+            for run_id, summary in summaries.items():
+                print(f"{run_id}: {summary.get('completed', 0)} completed")
+        """
+        if not benchmark_run_ids:
+            return {}
+
+        # Single aggregation query for all requested benchmark runs
+        query = """
+            SELECT benchmark_run_id, status, COUNT(*) as count
+            FROM executions
+            WHERE benchmark_run_id = ANY(%(run_ids)s)
+              AND status IS NOT NULL
+            GROUP BY benchmark_run_id, status
+        """
+
+        results = self.db.execute(query, {"run_ids": benchmark_run_ids})
+
+        # Build the nested dictionary structure
+        # Only include runs that have actual results - don't pre-populate with empty dicts
+        # so callers can distinguish "no data" from "queried but empty"
+        summaries: Dict[str, Dict[str, int]] = {}
+
+        for row in results:
+            run_id = row["benchmark_run_id"]
+            status = row["status"]
+            count = row["count"]
+            if run_id not in summaries:
+                summaries[run_id] = {}
+            summaries[run_id][status] = count
+
+        return summaries

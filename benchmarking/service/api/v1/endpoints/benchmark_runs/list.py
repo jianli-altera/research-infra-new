@@ -1,7 +1,7 @@
 """List and collection endpoints for benchmark runs."""
 
 import logging
-from typing import Optional
+from typing import Dict, List, Optional
 
 from fastapi import APIRouter, Header, Query
 from fastapi.responses import JSONResponse
@@ -19,6 +19,14 @@ from benchmarking.service.legacy_benchmark_queries import LegacyBenchmarkRunQuer
 from .helpers import extract_created_by, compute_missing_execution_status
 
 logger = logging.getLogger(__name__)
+
+# Terminal statuses where execution_summary won't change anymore
+TERMINAL_RUN_STATUSES = {
+    BenchmarkRunStatus.COMPLETED,
+    BenchmarkRunStatus.CANCELLED,
+    BenchmarkRunStatus.FAILED,
+    BenchmarkRunStatus.TIMEOUT,
+}
 
 router = APIRouter()
 
@@ -86,11 +94,36 @@ async def list_benchmark_runs(
             if has_more:
                 runs = runs[:page_size]  # Remove the extra item
 
+            # Hybrid approach: fetch fresh execution summaries for in-progress runs only
+            # Terminal runs use cached data (it won't change), in-progress runs need real-time data
+            in_progress_run_ids = [
+                run.benchmark_run_id
+                for run in runs
+                if run.status not in TERMINAL_RUN_STATUSES
+            ]
+
+            # Batch fetch fresh execution summaries for in-progress runs (single query)
+            fresh_summaries: Dict[str, Dict[str, int]] = {}
+            if in_progress_run_ids:
+                fresh_summaries = ocean.executions.get_batch_execution_summaries(
+                    in_progress_run_ids
+                )
+                logger.debug(
+                    f"Fetched fresh execution summaries for {len(in_progress_run_ids)} in-progress runs"
+                )
+
             # Transform to response model
             run_items = []
             for run in runs:
-                # Compute execution summary with not_started counts
-                execution_summary = dict(run.execution_summary or {})
+                # Use fresh summary for in-progress runs, cached summary for terminal runs.
+                # Note: fresh_summaries only contains runs that have executions with status set.
+                # If an in-progress run has no executions (or all have NULL status), it won't
+                # be in fresh_summaries, and we correctly fall back to cached data - which will
+                # either be empty (accurate) or contain the last known state (best available).
+                if run.benchmark_run_id in fresh_summaries:
+                    execution_summary = fresh_summaries[run.benchmark_run_id]
+                else:
+                    execution_summary = dict(run.execution_summary or {})
 
                 # Calculate not_started executions if applicable
                 if run.total_executions and run.total_executions > 0:
