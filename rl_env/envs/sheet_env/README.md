@@ -18,12 +18,12 @@ If you need to access the historical implementation, you can:
 
 1. Restore the sheet_env files:
    ```bash
-   git checkout 135c9694 -- rl_env/envs/sheet_env
+   git checkout a567a00f -- rl_env/envs/sheet_env
    ```
 
 2. View the files at the last commit before removal:
    ```bash
-   git show 135c9694:rl_env/envs/sheet_env/
+   git show a567a00f:rl_env/envs/sheet_env/
    ```
 
 3. Check the full git history:
