@@ -17,7 +17,6 @@ members = [
     "agent",
     "sft",
     "rl_env",
-    "rl_env/envs/sheet_env",
     "eval",
     "tools",
     "longcut_proxy",
@@ -32,7 +31,6 @@ fundamental-ocean = { workspace = true }
 training-infra-agent = { workspace = true }
 training-infra-sft = { workspace = true }
 training-infra-rl-env = { workspace = true }
-sheet-env-sdk = { workspace = true }
 training-infra-rl-data = { workspace = true }
 training-infra-eval = { workspace = true }
 training-infra-tools = { workspace = true }

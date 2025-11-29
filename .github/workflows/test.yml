@@ -157,21 +157,6 @@ jobs:
           BENCHMARK_API_KEY: ${{ secrets.BENCHMARK_API_KEY }}
         run: uv run --directory benchmarking pytest tests/ -v --tb=short -m "not unit and not skip_ci"
 
-  # Check if sheet_env files changed
-  check-sheet-env-changes:
-    runs-on: ubuntu-latest
-    outputs:
-      sheet_env_changed: ${{ steps.filter.outputs.sheet_env }}
-      is_main_push: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
-    steps:
-      - uses: actions/checkout@v4
-      - uses: dorny/paths-filter@v3
-        id: filter
-        with:
-          filters: |
-            sheet_env:
-              - 'rl_env/envs/sheet_env/**'
-
   cleanup-benchmark-apps:
     name: Cleanup Benchmark Test Apps
     needs: [check-fundamental-ocean-changes, deploy-dev, test, test-benchmark-integration]
@@ -206,44 +191,3 @@ jobs:
       - name: Cleanup benchmark test apps
         run: |
           python3 .github/scripts/cleanup_benchmark_test_apps.py "$MODAL_ENV" "${{ github.run_id }}"
-
-  test-sheet-env:
-    needs: check-sheet-env-changes
-    # Run if sheet_env files changed OR if pushing to main (for coverage)
-    if: needs.check-sheet-env-changes.outputs.sheet_env_changed == 'true' || needs.check-sheet-env-changes.outputs.is_main_push == 'true'
-    runs-on: ubuntu-latest
-
-    steps:
-    - uses: actions/checkout@v4
-
-    - name: Set up Python
-      uses: actions/setup-python@v5
-      with:
-        python-version: '3.11'
-
-    - name: Install uv
-      uses: astral-sh/setup-uv@v5
-      with:
-        enable-cache: true
-
-    - name: Install sheet_env dependencies
-      working-directory: rl_env/envs/sheet_env
-      run: |
-        uv venv
-        source .venv/bin/activate
-        uv pip install -e ".[dev]"
-
-    - name: Run sheet_env unit tests
-      working-directory: rl_env/envs/sheet_env
-      run: |
-        source .venv/bin/activate
-        # Run only unit tests (skip integration tests marked with @pytest.mark.integration)
-        pytest tests/unit -v --cov=sheet_env_sdk --cov-report=xml --cov-report=term-missing
-
-    - name: Upload sheet_env coverage
-      uses: codecov/codecov-action@v4
-      with:
-        token: ${{ secrets.CODECOV_TOKEN }}
-        file: rl_env/envs/sheet_env/coverage.xml
-        flags: sheet_env_sdk
-      continue-on-error: true
