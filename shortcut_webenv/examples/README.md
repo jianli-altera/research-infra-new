@@ -23,7 +23,7 @@ python examples/file_upload_example.py
 ```python
 # Upload file
 result = httpx.post(
-    "https://api/sessions/{session_id}/upload_file",
+    "https://api/sessions/{session_id}/upload",
     files={"file": open("data.xlsx", "rb")}
 )
 file_url = result.json()["file_url"]  # file:///data/{session_id}/uuid.xlsx
@@ -47,7 +47,7 @@ See the [integration tests README](../../../rl_env/envs/sheet_env/tests/integrat
 **Features:**
 - Complete benchmark task workflow
 - File download from benchmark service
-- File upload using new `/upload_file` endpoint
+- File upload using new `/upload` endpoint
 - Query execution with uploaded files
 - Checkpoint download
 
@@ -98,7 +98,7 @@ DELETE /sessions/{session_id}
 
 **Upload File**
 ```http
-POST /sessions/{session_id}/upload_file
+POST /sessions/{session_id}/upload
 Content-Type: multipart/form-data
 
 file: <binary data>
@@ -106,14 +106,14 @@ file: <binary data>
 
 **Download Checkpoint**
 ```http
-POST /sessions/{session_id}/download_checkpoint
+POST /sessions/{session_id}/download
 ```
 
 ### Query Execution
 
 **Submit User Input**
 ```http
-POST /sessions/{session_id}/user_input
+POST /sessions/{session_id}/run_agent_query
 Content-Type: application/json
 
 {
@@ -157,7 +157,7 @@ while True:
 # 3. Upload file
 with open("data.xlsx", "rb") as f:
     result = httpx.post(
-        "https://api/sessions/my-session/upload_file",
+        "https://api/sessions/my-session/upload",
         files={"file": f}
     )
     file_url = result.json()["file_url"]
@@ -174,7 +174,7 @@ httpx.post("https://api/sessions/my-session/user_input", json={
 try:
     # Upload file
     response = httpx.post(
-        "https://api/sessions/my-session/upload_file",
+        "https://api/sessions/my-session/upload",
         files={"file": open("data.xlsx", "rb")},
         timeout=120.0
     )
@@ -202,7 +202,7 @@ print(f"Status: {session['status']}, Alive: {session['is_alive']}")
 ```python
 # Increase timeout for large files
 httpx.post(
-    "https://api/sessions/{id}/upload_file",
+    "https://api/sessions/{id}/upload",
     files={"file": large_file},
     timeout=300.0  # 5 minutes
 )

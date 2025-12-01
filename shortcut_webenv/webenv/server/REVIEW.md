@@ -88,7 +88,7 @@ The API has:
 - Add POST /sessions/{id}/stop and /sessions/{id}/resume
 
 ### 7. **Endpoint Inconsistency**
-- `POST /sessions/{session_id}/download_checkpoint` - Action is part of URL
+- `GET /sessions/{session_id}/download` - Action is part of URL
 - Should be `POST /sessions/{session_id}/checkpoint/download` or `GET /sessions/{session_id}/checkpoint` for RESTful consistency
 
 ### 8. **Response Model Mismatch**

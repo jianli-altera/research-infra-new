@@ -30,7 +30,7 @@ User's Local Machine          Session API                 Sandbox VM
 
 ### Upload File
 
-**Endpoint:** `POST /sessions/{session_id}/upload_file`
+**Endpoint:** `POST /sessions/{session_id}/upload`
 
 **Description:** Upload a file to the session's VM storage and receive a `file://` URL.
 
@@ -40,7 +40,7 @@ User's Local Machine          Session API                 Sandbox VM
 
 **Request:**
 ```http
-POST /sessions/my-session-123/upload_file HTTP/1.1
+POST /sessions/my-session-123/upload HTTP/1.1
 Content-Type: multipart/form-data
 
 ------WebKitFormBoundary
@@ -86,7 +86,7 @@ import httpx
 # Upload file
 with open("/Users/john/documents/data.xlsx", "rb") as f:
     response = httpx.post(
-        "https://api.example.com/sessions/my-session-123/upload_file",
+        "https://api.example.com/sessions/my-session-123/upload",
         files={"file": f}
     )
     response.raise_for_status()
@@ -112,7 +112,7 @@ import requests
 # Upload file
 with open("./my-local-file.xlsx", "rb") as f:
     response = requests.post(
-        "https://api.example.com/sessions/my-session-123/upload_file",
+        "https://api.example.com/sessions/my-session-123/upload",
         files={"file": ("my-local-file.xlsx", f, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")}
     )
     response.raise_for_status()
@@ -125,7 +125,7 @@ print(f"Uploaded as: {result['file_url']}")
 
 ```bash
 # Upload file
-curl -X POST "https://api.example.com/sessions/my-session-123/upload_file" \
+curl -X POST "https://api.example.com/sessions/my-session-123/upload" \
   -F "file=@/Users/john/documents/data.xlsx"
 
 # Response:
@@ -136,7 +136,7 @@ curl -X POST "https://api.example.com/sessions/my-session-123/upload_file" \
 # }
 
 # Use the file URL
-curl -X POST "https://api.example.com/sessions/my-session-123/user_input" \
+curl -X POST /sessions/{session_id}/run_agent_query
   -H "Content-Type: application/json" \
   -d '{
     "user_query": "Analyze the data",
@@ -152,7 +152,7 @@ const formData = new FormData();
 formData.append('file', fileInput.files[0]);
 
 const uploadResponse = await fetch(
-  'https://api.example.com/sessions/my-session-123/upload_file',
+  'https://api.example.com/sessions/my-session-123/upload',
   {
     method: 'POST',
     body: formData
@@ -212,7 +212,7 @@ For example:
 httpx.post("https://api/sessions", json={"session_id": "abc", "api_url": "..."})
 
 # 2. Upload file
-result = httpx.post("https://api/sessions/abc/upload_file", files={"file": open("data.xlsx", "rb")})
+result = httpx.post("https://api/sessions/abc/upload", files={"file": open("data.xlsx", "rb")})
 file_url = result.json()["file_url"]
 
 # 3. Query with uploaded file
@@ -229,7 +229,7 @@ file_urls = []
 
 for file_path in ["sales_2023.xlsx", "sales_2024.xlsx"]:
     with open(file_path, "rb") as f:
-        result = httpx.post(f"https://api/sessions/abc/upload_file", files={"file": f})
+        result = httpx.post(f"https://api/sessions/abc/upload", files={"file": f})
         file_urls.append(result.json()["file_url"])
 
 # Use all files in query
@@ -243,7 +243,7 @@ httpx.post("https://api/sessions/abc/user_input", json={
 
 ```python
 # Upload once
-result = httpx.post("https://api/sessions/abc/upload_file", files={"file": open("data.xlsx", "rb")})
+result = httpx.post("https://api/sessions/abc/upload", files={"file": open("data.xlsx", "rb")})
 file_url = result.json()["file_url"]
 
 # Use multiple times
@@ -271,7 +271,7 @@ httpx.post("https://api/sessions/abc/user_input", json={
 ### Session Not Found
 ```python
 try:
-    response = httpx.post("https://api/sessions/invalid/upload_file", ...)
+    response = httpx.post("https://api/sessions/invalid/upload", ...)
 except httpx.HTTPStatusError as e:
     if e.response.status_code == 404:
         print("Session not found - create session first")
@@ -281,7 +281,7 @@ except httpx.HTTPStatusError as e:
 ```python
 try:
     response = httpx.post(
-        "https://api/sessions/abc/upload_file",
+        "https://api/sessions/abc/upload",
         files={"file": large_file},
         timeout=120.0  # Increase timeout for large files
     )
@@ -292,7 +292,7 @@ except httpx.TimeoutException:
 ### Tunnel Unavailable
 ```python
 try:
-    response = httpx.post("https://api/sessions/abc/upload_file", ...)
+    response = httpx.post("https://api/sessions/abc/upload", ...)
 except httpx.HTTPStatusError as e:
     if e.response.status_code == 503:
         print("VM tunnel not available - session might be starting up")

@@ -37,7 +37,6 @@ from webenv.server.models import (
     FileUploadResponse,
     QueryDataResponse,
     SheetEnvType,
-    UserInputRequest,
     WriteMetadataRequest,
 )
 from webenv.server.modal_utils import app as sandbox_app
@@ -749,19 +748,6 @@ async def _download_checkpoint_internal(session_id: str):
         )
 
 
-@session_router.post("/{session_id}/download_checkpoint")
-async def download_checkpoint(session_id: str):
-    """
-    Download SpreadJS checkpoint (proxy to sandbox).
-
-    Downloads the current state of the SpreadJS spreadsheet as an Excel file.
-    This endpoint proxies the request to the sandbox.
-
-    Note: POST is kept for backward compatibility. Use GET /sessions/{session_id}/download instead.
-    """
-    return await _download_checkpoint_internal(session_id)
-
-
 @session_router.get("/{session_id}/download")
 async def download_checkpoint_alias(session_id: str):
     """
@@ -771,64 +757,6 @@ async def download_checkpoint_alias(session_id: str):
     This is the recommended endpoint for downloading files.
     """
     return await _download_checkpoint_internal(session_id)
-
-
-@session_router.post("/{session_id}/user_input")
-async def user_input(session_id: str, request: UserInputRequest):
-    """
-    Submit user input to SpreadJS session (proxy to sandbox).
-
-    Submits a user query to the SpreadJS environment and waits for completion.
-    This endpoint proxies the request to the sandbox's user_input endpoint.
-    """
-    if not await sessions.contains.aio(session_id):
-        raise HTTPException(status_code=404, detail=f"Session {session_id} not found")
-
-    session_data = await sessions.get.aio(session_id)
-    tunnel_url = session_data.get("tunnel_url")
-
-    if not tunnel_url:
-        raise HTTPException(
-            status_code=503, detail="Tunnel URL not available for session"
-        )
-
-    user_input_url = f"{tunnel_url}/sessions/{session_id}/user_input"
-
-    try:
-        logger.info(f"Forwarding user input to sandbox: {user_input_url}")
-        # Use the timeout from the request, plus some buffer for network overhead
-        timeout = (request.timeout_ms / 1000) + 30.0
-        response = await http_client.post(
-            user_input_url,
-            json={
-                "user_query": request.user_query,
-                "file_uploads": request.file_uploads,
-                "timeout_ms": request.timeout_ms,
-            },
-            timeout=timeout,
-        )
-        response.raise_for_status()
-
-        return response.json()
-
-    except httpx.TimeoutException as e:
-        logger.error(f"User input request timed out: {e}")
-        raise HTTPException(
-            status_code=504,
-            detail=f"Request timed out while processing user input: {str(e)}",
-        )
-    except httpx.HTTPStatusError as e:
-        logger.error(f"HTTP error forwarding user input: {e}")
-        # Propagate the status code and error message from sandbox
-        raise HTTPException(
-            status_code=e.response.status_code,
-            detail=f"Sandbox error: {e.response.text}",
-        )
-    except httpx.HTTPError as e:
-        logger.error(f"Failed to forward user input: {e}")
-        raise HTTPException(
-            status_code=502, detail=f"Failed to forward user input: {str(e)}"
-        )
 
 
 async def _upload_file_internal(session_id: str, file: UploadFile):
@@ -844,7 +772,7 @@ async def _upload_file_internal(session_id: str, file: UploadFile):
             status_code=503, detail="Tunnel URL not available for session"
         )
 
-    upload_url = f"{tunnel_url}/sessions/{session_id}/upload_file"
+    upload_url = f"{tunnel_url}/sessions/{session_id}/upload"
 
     try:
         logger.info(f"Uploading file to sandbox: {upload_url}")
@@ -876,31 +804,6 @@ async def _upload_file_internal(session_id: str, file: UploadFile):
     except httpx.HTTPError as e:
         logger.error(f"Failed to upload file: {e}")
         raise HTTPException(status_code=502, detail=f"Failed to upload file: {str(e)}")
-
-
-@session_router.post("/{session_id}/upload_file", response_model=FileUploadResponse)
-async def upload_file(session_id: str, file: UploadFile = File(...)):
-    """
-    Upload a file to the session's VM storage (proxy to sandbox).
-
-    The file is saved to the VM's volume and a file:// URL is returned
-    that can be used in init_file_url or file_uploads parameters.
-
-    This enables users with local files to upload them to the VM and then
-    use the returned file:// URL in subsequent operations.
-
-    Args:
-        session_id: The session ID
-        file: The file to upload (multipart/form-data)
-
-    Returns:
-        FileUploadResponse with file:// URL and metadata
-
-    Raises:
-        HTTPException: 404 if session not found, 503 if tunnel unavailable,
-                      504 on timeout, 502 on other HTTP errors
-    """
-    return await _upload_file_internal(session_id, file)
 
 
 @session_router.post("/{session_id}/upload", response_model=FileUploadResponse)

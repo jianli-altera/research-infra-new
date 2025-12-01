@@ -172,7 +172,7 @@ Delete a session and terminate the VM.
 
 ---
 
-#### POST /sessions/{session_id}/download_checkpoint
+#### POST /sessions/{session_id}/download
 
 Download the current state of the SpreadJS spreadsheet as an Excel file.
 

@@ -32,16 +32,33 @@ async def main():
         )
         print(f"Start session response: {response.json()}")
 
-        # 2. Submit a user query
-        print("\nSubmitting user query...")
+        # 2. Submit an agent query (async)
+        print("\nSubmitting agent query...")
         response = await client.post(
-            f"{base_url}/sessions/{session_id}/user_input",
+            f"{base_url}/sessions/{session_id}/run_agent_query",
             json={
-                "user_query": "Calculate the sum of column A",
+                "query": "Calculate the sum of column A",
                 "timeout_ms": 60000,
             },
         )
-        print(f"User input response: {response.json()}")
+        query_result = response.json()
+        print(f"Query submitted: {query_result}")
+        query_id = query_result["queryId"]
+
+        # Poll for query completion
+        print("\nWaiting for query completion...")
+        while True:
+            response = await client.get(
+                f"{base_url}/sessions/{session_id}/agent_queries/{query_id}"
+            )
+            status_data = response.json()
+            status = status_data["query"]["status"]
+            print(f"Query status: {status}")
+
+            if status in ["completed", "failed", "error"]:
+                break
+
+            await asyncio.sleep(2)
 
         # 3. Stop the session and save video
         print("\nStopping session and saving video...")

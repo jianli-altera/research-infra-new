@@ -78,9 +78,7 @@ async def main():
         # 3. Download the checkpoint (works with both modern and legacy frontends)
         print("\nDownloading checkpoint...")
         try:
-            response = await client.post(
-                f"{base_url}/sessions/{session_id}/download_checkpoint"
-            )
+            response = await client.post(f"{base_url}/sessions/{session_id}/download")
 
             if response.status_code == 200:
                 # Save the downloaded file

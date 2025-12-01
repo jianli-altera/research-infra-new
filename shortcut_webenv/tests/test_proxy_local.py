@@ -169,9 +169,7 @@ async def test_checkpoint_download(session_id: str) -> None:
     async with httpx.AsyncClient(timeout=30.0) as client:
         print(f"Downloading checkpoint for session: {session_id}")
 
-        response = await client.post(
-            f"{BASE_URL}/sessions/{session_id}/download_checkpoint"
-        )
+        response = await client.post(f"{BASE_URL}/sessions/{session_id}/download")
 
         print(f"Status: {response.status_code}")
 

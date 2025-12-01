@@ -253,8 +253,12 @@ Error messages include diagnostic information when available (screenshots, video
 
 - `POST /sessions` - Initialize browser session with spreadsheet
 - `DELETE /sessions/{session_id}` - Stop browser session
-- `POST /sessions/{session_id}/user_input` - Submit user query for execution
-- `POST /sessions/{session_id}/download_checkpoint` - Download current spreadsheet state
+- `POST /sessions/{session_id}/run_agent_query` - Submit agent query asynchronously (returns query_id)
+- `GET /sessions/{session_id}/agent_queries/{query_id}` - Poll for query status
+- `GET /sessions/{session_id}/agent_queries/{query_id}/data` - Get share link and conversation data
+- `POST /sessions/{session_id}/execute_code` - Execute code directly in workbook context
+- `GET /sessions/{session_id}/download` - Download current spreadsheet state
+- `POST /sessions/{session_id}/upload` - Upload file (supports multipart and base64)
 - `GET /sessions` - List active sessions in this sandbox
 - `GET /health` - Health check
 

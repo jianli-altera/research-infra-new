@@ -706,19 +706,6 @@ async def _download_checkpoint_handler(session_id: str):
         raise HTTPException(status_code=500, detail=error_detail)
 
 
-@app.post("/sessions/{session_id}/download_checkpoint")
-async def download_checkpoint(session_id: str):
-    """
-    Download the current Excel file as bytes.
-
-    Automatically uses either the window.shortcutAutomation API or legacy button-click
-    method based on the session's frontend capabilities.
-
-    Note: POST is kept for backward compatibility. Use GET /sessions/{session_id}/download instead.
-    """
-    return await _download_checkpoint_handler(session_id)
-
-
 @app.get("/sessions/{session_id}/download")
 async def download_checkpoint_alias(session_id: str):
     """
@@ -863,125 +850,6 @@ async def _execute_agent_query(
         agent_queries[query_id]["status"] = "failed"
         agent_queries[query_id]["completed_at"] = time.time()
         agent_queries[query_id]["error"] = str(e)
-
-
-@app.post("/sessions/{session_id}/user_input")
-async def user_input(session_id: str, request: UserInputRequest):
-    """Submit a user query and execute it (synchronous - waits for completion)"""
-    if session_id not in sessions:
-        raise HTTPException(status_code=404, detail="Session not found")
-
-    session = sessions[session_id]
-    page: Page = session["page"]
-
-    try:
-        # Enter user query
-        await enter_user_query(page, request.user_query)
-        await asyncio.sleep(1)
-        logging.info(f"User query entered for {session_id}")
-
-        # Click run query button
-        @page_retry
-        async def click_run_query_button():
-            await page.click('button:has-text("Run Query")')
-
-        await click_run_query_button()
-        await asyncio.sleep(1)
-
-        # Check that the query is running
-        @page_retry
-        async def check_for_running_query():
-            await page.wait_for_selector(
-                'text="Running query..."',
-                state="visible",
-                timeout=5000,
-            )
-
-        await check_for_running_query()
-
-        logging.info(f"Query started for {session_id}, waiting for completion...")
-
-        # Wait for query completion
-        polling_start_time = time.time()
-        max_completion_attempts = 10
-        completion_timeout = request.timeout_ms // max_completion_attempts
-
-        for attempt in range(max_completion_attempts):
-            if time.time() - polling_start_time > request.timeout_ms / 1000:
-                logging.error(f"Query completion timed out for {session_id}")
-                return {
-                    "status": "timeout",
-                    "session_id": session_id,
-                    "message": "Query timed out",
-                }
-
-            logging.info(
-                f"Query completion detection attempt {attempt + 1}/{max_completion_attempts} for {session_id}..."
-            )
-
-            # Create named tasks
-            success_text_task = asyncio.create_task(
-                page.wait_for_selector(
-                    'text="Query completed successfully!"',
-                    timeout=completion_timeout,
-                ),
-                name="success text",
-            )
-
-            download_button_task = asyncio.create_task(
-                page.wait_for_selector(
-                    'button:has-text("Download Result"):not([disabled])',
-                    timeout=completion_timeout,
-                ),
-                name="download button",
-            )
-
-            try:
-                # Wait for either condition to complete
-                done, pending = await asyncio.wait(
-                    [success_text_task, download_button_task],
-                    return_when=asyncio.FIRST_COMPLETED,
-                    timeout=completion_timeout / 1000,
-                )
-
-                # Cancel any pending tasks
-                for task in pending:
-                    task.cancel()
-
-                # Log which condition was met
-                if done:
-                    completed_task = done.pop()
-                    logging.info(
-                        f"Query completion detected via {completed_task.get_name()} for {session_id}"
-                    )
-                    return {
-                        "status": "success",
-                        "session_id": session_id,
-                        "message": "Query completed successfully",
-                    }
-
-            except asyncio.TimeoutError:
-                logging.warning(
-                    f"Query completion attempt {attempt + 1} timed out for {session_id}"
-                )
-                # Cancel both tasks on timeout
-                success_text_task.cancel()
-                download_button_task.cancel()
-
-                if attempt < max_completion_attempts - 1:
-                    await asyncio.sleep(2)
-
-        # If we've exhausted all attempts
-        logging.error(f"All query completion attempts failed for {session_id}")
-        return {
-            "status": "failed",
-            "session_id": session_id,
-            "message": "Query failed to complete",
-        }
-
-    except Exception as e:
-        logging.error(f"Error processing user input for {session_id}: {e}")
-        raise HTTPException(status_code=500, detail=str(e))
 
 
 @app.post("/sessions/{session_id}/run_agent_query")
@@ -1364,27 +1232,6 @@ async def _upload_file_base64_handler(
     except Exception as e:
         logging.error(f"Error uploading base64 file for session {session_id}: {e}")
         raise HTTPException(status_code=500, detail=str(e))
-
-
-@app.post("/sessions/{session_id}/upload_file", response_model=FileUploadResponse)
-async def upload_file_to_session(session_id: str, file: UploadFile = File(...)):
-    """
-    Upload a file to the session's volume storage.
-
-    The file is saved to the session's directory in the volume and a file:// URL
-    is returned that can be used in init_file_url or file_uploads parameters.
-
-    Args:
-        session_id: The session ID
-        file: The file to upload (multipart/form-data)
-
-    Returns:
-        FileUploadResponse with file:// URL and metadata
-
-    Raises:
-        HTTPException: 404 if session not found, 500 on upload errors
-    """
-    return await _upload_file_handler(session_id, file)
 
 
 @app.post("/sessions/{session_id}/upload", response_model=FileUploadResponse)
