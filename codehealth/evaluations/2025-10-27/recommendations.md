@@ -427,7 +427,7 @@ Currently only tests fundamental-ocean/. Expand:
   run: |
     uv run pytest fundamental-ocean/ -v --cov=fundamental_ocean
     uv run pytest benchmarking/tests/ -v --cov=benchmarking
-    uv run pytest multicut/webenv/tests/ -v --cov=multicut
+    uv run pytest shortcut_webenv/tests/ -v --cov=multicut
 ```
 
 **Validation:**

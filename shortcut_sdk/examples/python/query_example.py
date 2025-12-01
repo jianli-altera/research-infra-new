@@ -14,7 +14,7 @@ Usage:
     # python -m multicut.webenv.cli.main
 
     # Or deploy test Modal app:
-    # modal deploy multicut/webenv/cli/modal_session_deployment_test.py
+    # modal deploy shortcut_webenv/webenv/cli/modal_session_deployment_test.py
 
     # Then run this example:
     # uv run python examples/python/query_example.py

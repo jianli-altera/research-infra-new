@@ -6,7 +6,7 @@ on:
       - main
     paths:
       - "benchmarking/**"
-      - "multicut/webenv/**"
+      - "shortcut_webenv/webenv/**"
       - "multicut/agent_proxy/**"
 
 jobs:
@@ -21,4 +21,3 @@ jobs:
       MODAL_TOKEN_SECRET: ${{ secrets.MODAL_TOKEN_SECRET }}
       MODAL_TOKEN_ID_FAIRIES: ${{ secrets.MODAL_TOKEN_ID_FAIRIES }}
       MODAL_TOKEN_SECRET_FAIRIES: ${{ secrets.MODAL_TOKEN_SECRET_FAIRIES }}
-

@@ -150,7 +150,7 @@ if [ -n "$CI" ]; then
     unset MODAL_TOKEN_ID MODAL_TOKEN_SECRET
 fi
 
-deploy_service "fairies" "$SESSION_API_ENV" "multicut/webenv/cli/modal_session_deployment.py" "Session API"
+deploy_service "fairies" "$SESSION_API_ENV" "shortcut_webenv/webenv/cli/modal_session_deployment.py" "Session API"
 
 # In CI, restore shortcut credentials for potential future use
 if [ -n "$CI" ]; then

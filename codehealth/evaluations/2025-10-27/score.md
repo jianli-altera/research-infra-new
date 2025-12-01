@@ -310,7 +310,7 @@ Calculation: `((2.0 × 0.5) + (2.0 × 0.5)) × 0.10 = 0.20`
 
 **Examples Found:**
 - ✅ [rl_env/envs/sheet_env/examples/](rl_env/envs/sheet_env/examples/): 6 example files
-- ✅ [multicut/webenv/examples/](multicut/webenv/examples/): 5 example files
+- ✅ [shortcut_webenv/examples/](shortcut_webenv/examples/): 5 example files
 - ✅ [fundamental-ocean/fundamental_ocean/examples.py](fundamental-ocean/fundamental_ocean/examples.py): CLI examples
 - ✅ [benchmarking/cli/](benchmarking/cli/): Multiple example scripts
 
@@ -448,7 +448,7 @@ Calculation: `((3.0 × 0.5) + (3.0 × 0.5)) × 0.10 = 0.30`
 ```
 benchmarking/tests/          - 7 test files
 fundamental-ocean/.../tests/ - Multiple test dirs
-multicut/webenv/tests/       - 1 test file
+shortcut_webenv/tests/       - 1 test file
 rl_env/tests/               - Test files present
 ```
 - Tests organized by package: ✅
