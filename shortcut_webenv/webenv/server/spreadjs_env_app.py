@@ -19,7 +19,6 @@ from fastapi.middleware.cors import CORSMiddleware
 from playwright.async_api import Browser, Page, async_playwright
 from pydantic import BaseModel
 
-# Import lightweight agent routes for sandbox
 from webenv.constants import (
     BETTER_AUTH_TOKEN,
     VERCEL_BYPASS_HEADER,
@@ -54,7 +53,6 @@ from webenv.server.models import (
     UserInputRequest,
     WriteMetadataRequest,
 )
-from webenv.server.sandbox_agent_routes import agent_router
 
 load_dotenv()
 
@@ -238,9 +236,6 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-# Include agent router
-app.include_router(agent_router, tags=["agents"])
-
 
 class StartSessionRequest(BaseModel):
     # Optional session_id - if not provided, will be auto-generated (OpenAPI spec compliant)
@@ -255,8 +250,8 @@ class StartSessionRequest(BaseModel):
 
     # Spreadsheet frontend URL (e.g., https://staging.tryshortcut.ai/)
     api_url: str = "https://staging.tryshortcut.ai"
-    # Default to localhost /agents endpoint since agent routes are in the same container
-    agent_url: str = "http://localhost:8000/agents"
+    # Agent server URL for code execution
+    agent_url: str = "https://staging-agent.fundamentalresearch.ai"
 
     record_video: bool = True
     video_dir: str = "session_videos"
@@ -1079,8 +1074,7 @@ async def execute_code(session_id: str, request: ExecuteCodeRequest):
     Execute code directly in the workbook context using automation API.
 
     This endpoint requires the session to be using a frontend version that supports
-    window.shortcutAutomation.executeCode(). For older frontend versions, use the
-    agent proxy API (/agents/{session_id}/events) instead.
+    window.shortcutAutomation.executeCode().
     """
     if session_id not in sessions:
         raise HTTPException(status_code=404, detail="Session not found")
@@ -1094,8 +1088,7 @@ async def execute_code(session_id: str, request: ExecuteCodeRequest):
             detail=(
                 "Direct code execution not supported. This session uses an older frontend "
                 "version that doesn't support window.shortcutAutomation API. "
-                "Please use the agent proxy API (/agents/{session_id}/events) instead, "
-                "or upgrade to a newer frontend version."
+                "Please upgrade to a newer frontend version."
             ),
         )
 

@@ -258,14 +258,6 @@ Error messages include diagnostic information when available (screenshots, video
 - `GET /sessions` - List active sessions in this sandbox
 - `GET /health` - Health check
 
-### Agent API (Code Execution)
-
-**Base URL**: `{agent_url}` (typically `{tunnel_url}/agents`)
-
-- `POST /agents/{client_id}/events` - Post execute-code events
-- `GET /agents/{tool_call_id}/exec` - Poll for execution results
-- `GET /agents/{client_id}/events` - SSE stream for events
-
 ## Package Info
 
 - **Package**: `spreadjs-webenv-sandbox`

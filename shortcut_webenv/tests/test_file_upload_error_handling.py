@@ -21,17 +21,6 @@ from webenv.server.browser_utils import (
     file_upload,
 )
 
-# Mock agent_proxy module before any imports that depend on it
-# Create a proper mock router that FastAPI can include
-mock_agent_router = Mock()
-mock_agent_router.routes = []
-mock_agent_router.on_startup = []
-mock_agent_router.on_shutdown = []
-mock_agent_router.redirect_slashes = True
-mock_agent_router.default = None
-sys.modules["multicut.agent_proxy"] = Mock()
-sys.modules["multicut.agent_proxy.agent_routes"] = Mock(agent_router=mock_agent_router)
-
 
 # ============================================================================
 # Unit Tests: Error Classification Logic

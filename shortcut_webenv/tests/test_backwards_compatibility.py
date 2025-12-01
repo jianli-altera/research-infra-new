@@ -323,13 +323,11 @@ class TestErrorMessages:
         expected_error = (
             "Direct code execution not supported. This session uses an older frontend "
             "version that doesn't support window.shortcutAutomation API. "
-            "Please use the agent proxy API (/agents/{session_id}/events) instead, "
-            "or upgrade to a newer frontend version."
+            "Please upgrade to a newer frontend version."
         )
 
         # The actual endpoint should return this error message
         assert "Direct code execution not supported" in expected_error
-        assert "agent proxy API" in expected_error
         assert "upgrade to a newer frontend" in expected_error
 
 

@@ -7,8 +7,7 @@ Demonstrates:
 - Stopping the session
 
 Note: This example uses the modern /execute_code endpoint. If your frontend doesn't
-support window.shortcutAutomation, you'll get a 400 error with a helpful message
-directing you to use the agent proxy API instead.
+support window.shortcutAutomation, you'll get a 400 error.
 """
 
 import asyncio
@@ -41,7 +40,6 @@ async def main():
                 "session_id": session_id,
                 "init_file_url": "https://shortcut-longdev--prod-benchmark-service-benchmark-api.modal.run/files/task/benchmark_20251012_030817_50f17180/task_102-20_20251011_012353_run_1/outputs/output_20251012_032808.xlsx",
                 "api_url": "https://staging.shortcut.ai",
-                "agent_url": "http://localhost:8000/agents",
                 "record_video": False,
             },
         )
@@ -70,9 +68,6 @@ async def main():
                 if "Direct code execution not supported" in error_detail:
                     print("\n⚠️  Frontend doesn't support automation API.")
                     print(f"Error: {error_detail}")
-                    print(
-                        "\nNote: Use agent proxy API (/agents/{{session_id}}/events) instead"
-                    )
                 else:
                     print(f"Code execution failed: {error_detail}")
             else:

@@ -27,7 +27,6 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
-from webenv.agent_proxy.agent_routes import agent_router
 from webenv.constants import VOLUME_MOUNT_PATH
 from webenv.server.models import (
     AgentQueryRequest,
@@ -199,8 +198,8 @@ class SessionCreateRequest(BaseModel):
     init_file_url: Optional[str] = None  # Optional - initial file to load
     # the spreadsheet api url
     api_url: str = "https://staging.tryshortcut.ai"
-    # the agent server/proxy api url (defaults to localhost /agents in unified sandbox)
-    agent_url: str = "http://localhost:8000/agents"
+    # the agent server URL for code execution
+    agent_url: str = "https://staging-agent.fundamentalresearch.ai"
     # Whether to use proxy URLs (True) or direct tunnel URLs (False)
     use_proxy: bool = True
     # Session recording and authentication (passed to sandbox)
@@ -442,11 +441,10 @@ async def create_session(request: SessionCreateRequest):
         # Determine agent_url based on use_proxy flag
         if request.use_proxy:
             # When using proxy, use the agent_url directly
-            # The agent_router is mounted at /agents/, so clients hit /agents/* directly
             agent_url_for_clients = request.agent_url
         else:
             # When not using proxy, use direct tunnel URL
-            agent_url_for_clients = f"{vm_data['tunnel_url']}/agents"
+            agent_url_for_clients = vm_data["tunnel_url"]
 
         # Store session data
         session_data = {
@@ -1200,8 +1198,7 @@ async def execute_code(session_id: str, request: ExecuteCodeRequest):
     Execute code directly in the workbook context (proxy to sandbox).
 
     This endpoint requires the session to be using a frontend version that supports
-    window.shortcutAutomation.executeCode(). For older frontend versions, use the
-    agent proxy API (/agents/{session_id}/events) instead.
+    window.shortcutAutomation.executeCode().
 
     Request body:
     - code: The code to execute
@@ -1268,4 +1265,3 @@ async def health():
 # Mount routers
 app.include_router(session_router, tags=["session"])
 app.include_router(vm_router, tags=["vm"])
-app.include_router(agent_router, tags=["agent"])
