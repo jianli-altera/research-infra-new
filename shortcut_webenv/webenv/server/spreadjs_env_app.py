@@ -27,10 +27,8 @@ from webenv.constants import (
 from webenv.server.browser_utils import (
     FileDownloadError,
     build_browser_context,
-    enter_user_query,
     file_upload,
     get_domain,
-    page_retry,
     upload_file_with_automation_api,
     wait_for_loading,
 )
@@ -50,7 +48,6 @@ from webenv.server.models import (
     FileUploadResponse,
     QueryDataResponse,
     QueryDetail,
-    UserInputRequest,
     WriteMetadataRequest,
 )
 
@@ -827,7 +824,7 @@ async def _execute_agent_query(
 
             # TODO: Get conversation data and share link if needed
             # conversation_data = await page.evaluate(
-            #     "async () => await window.shortcutAutomation.getConversationData()"
+            #     "async () => await window.shortcutAutomation.getThreadData()"
             # )
             # share_link = await page.evaluate(
             #     "async () => await window.shortcutAutomation.generateShareLink()"
@@ -1351,7 +1348,7 @@ async def get_agent_query_data(session_id: str, query_id: str):
     Get share link and conversation data for a completed query.
 
     Calls window.shortcutAutomation.generateShareLink() and
-    window.shortcutAutomation.getConversationData() to retrieve:
+    window.shortcutAutomation.getThreadData() to retrieve:
     - Public share link for the workbook state after query
     - Full conversation/message history
     - Any console errors captured during execution
@@ -1437,7 +1434,7 @@ async def get_agent_query_data(session_id: str, query_id: str):
                 try {
                     const [shareResult, convResult] = await Promise.all([
                         window.shortcutAutomation.generateShareLink(),
-                        window.shortcutAutomation.getConversationData()
+                        window.shortcutAutomation.getThreadData()
                     ]);
                     return {
                         success: true,

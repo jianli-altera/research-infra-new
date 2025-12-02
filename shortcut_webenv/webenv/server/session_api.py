@@ -28,23 +28,20 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
 from webenv.constants import VOLUME_MOUNT_PATH
-from webenv.server.models import (
-    AgentQueryRequest,
-    AgentQueryResponse,
-    AgentQueryStatusResponse,
-    ExecuteCodeRequest,
-    FileUploadBase64Request,
-    FileUploadResponse,
-    QueryDataResponse,
-    SheetEnvType,
-    WriteMetadataRequest,
-)
 from webenv.server.modal_utils import app as sandbox_app
 from webenv.server.modal_utils import (
     better_auth_secret,
     build_sandbox_image,
     vercel_secret,
     webenv_volume,
+)
+from webenv.server.models import (
+    AgentQueryRequest,
+    AgentQueryStatusResponse,
+    ExecuteCodeRequest,
+    FileUploadResponse,
+    QueryDataResponse,
+    SheetEnvType,
 )
 
 logging.basicConfig(level=logging.INFO)
@@ -1028,7 +1025,7 @@ async def get_agent_query_data(session_id: str, query_id: str):
 
     The sandbox calls:
     - window.shortcutAutomation.generateShareLink() - to create a public share URL
-    - window.shortcutAutomation.getConversationData() - to get message history
+    - window.shortcutAutomation.getThreadData() - to get message history
 
     Returns:
     - 200: Success with share link and conversation data
