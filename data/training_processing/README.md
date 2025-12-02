@@ -9,8 +9,9 @@ This document provides detailed specifications for recreating the training data 
 1. [Training Data Pipeline](#1-training-data-pipeline)
 2. [Conversation Tokenization](#2-conversation-tokenization)
 3. [Excel Workbook Taxonomy System](#3-excel-workbook-taxonomy-system)
-4. [Rediff Feedback System](#4-rediff-feedback-system)
-5. [Key Design Patterns](#5-key-design-patterns)
+4. [User Query Taxonomy System](#4-user-query-taxonomy-system)
+5. [Rediff Feedback System](#5-rediff-feedback-system)
+6. [Key Design Patterns](#6-key-design-patterns)
 
 ---
 
@@ -788,7 +789,378 @@ def create_batch(workbooks, token_budget=120000):
 
 ---
 
-## 4. Rediff Feedback System
+## 4. User Query Taxonomy System
+
+**Goal:** Build a multi-axis granular taxonomy for 200K+ user query conversations through a two-phase process.
+
+### Two-Phase Design Philosophy
+
+| Phase | Input | Output | Example |
+|-------|-------|--------|---------|
+| **Phase 1** | Raw conversation | **Natural descriptions** | "Add percentage columns for vertical analysis in financial projections" |
+| **Phase 2** | All descriptions | **Granular taxonomy tags** | `proforma_financial_projections_vertical_analysis_formatting` |
+
+### 5 Analysis Dimensions
+
+| Dimension | Purpose | Example Values |
+|-----------|---------|----------------|
+| **user_intent** | What the user wants to accomplish | "Add percentage columns for vertical analysis" |
+| **task_domain** | Business area / domain | "Financial projection formatting and vertical analysis" |
+| **required_knowledge** | Concepts needed to complete task | ["Vertical analysis methodology", "Common size statements"] |
+| **required_tools** | High-level tools used | ["excel_formatting", "formulas", "pivot_table"] |
+| **complexity** | Difficulty level | simple \| moderate \| complex \| expert \| trash |
+
+### Phase 1: Per-Conversation Analysis
+
+**Purpose:** Extract natural language descriptions from each conversation.
+
+#### Conversation Parsing (v2.0 - No Truncation)
+
+```python
+def parse_conversation(conversation_file):
+    """
+    Extract components from conversation JSON.
+    v2.0: NO TRUNCATION - use full context for better accuracy.
+    """
+    data = json.load(conversation_file)
+    turns = data.get("turns", [])
+
+    # Extract first user message (skip system messages)
+    user_query = None
+    for turn in turns:
+        if turn.get("type") == "human":
+            content = turn.get("content", "")
+            if not content.startswith("Your name is Shortcut"):  # Skip system
+                user_query = content
+                break
+
+    # Build conversation context from ALL turns (v2.0: no limit)
+    snippets = []
+    for turn in turns:
+        turn_type = turn.get("type")
+        content = extract_text_content(turn.get("content", ""))
+
+        if turn_type == "human":
+            snippets.append(f"USER: {content}")
+        elif turn_type == "ai":
+            snippets.append(f"ASSISTANT: {content}")
+            # Also capture tool calls
+            for tc in turn.get("tool_calls", []):
+                snippets.append(f"[Tool: {tc.get('name')}]")
+        elif turn_type == "tool":
+            snippets.append(f"[Tool Result: {content[:200]}...]")
+
+    conversation_context = "\n".join(snippets)  # v2.0: no truncation
+
+    # Extract final assistant message
+    final_message = None
+    for turn in reversed(turns):
+        if turn.get("type") == "ai":
+            final_message = extract_text_content(turn.get("content", ""))
+            break
+
+    return {
+        "user_query": user_query,
+        "conversation_context": conversation_context,
+        "final_message": final_message
+    }
+```
+
+#### LLM Analysis (Phase 1)
+
+```python
+def analyze_conversation(parsed_conv):
+    """
+    Use LLM to extract natural language descriptions across 5 dimensions.
+    """
+    prompt = TASK_SUMMARY_PROMPT_V3.format(
+        user_query=parsed_conv["user_query"],
+        conversation_context=parsed_conv["conversation_context"],
+        final_message=parsed_conv["final_message"]
+    )
+
+    response = llm_call(
+        model="claude-sonnet-4-5-20250929",
+        prompt=prompt,
+        max_tokens=32000,
+        thinking_tokens=10000
+    )
+
+    # Parse JSON from response
+    return parse_json_response(response)
+```
+
+**Phase 1 Output Format:**
+```json
+{
+  "user_intent": {
+    "description": "Add percentage columns for vertical analysis in financial projections"
+  },
+  "task_domain": {
+    "description": "Financial projection formatting and vertical analysis"
+  },
+  "required_knowledge": [
+    "Vertical analysis methodology",
+    "Common size statements",
+    "Revenue percentage calculations"
+  ],
+  "required_tools": ["excel_formatting", "formulas", "column_manipulation"],
+  "complexity": "moderate"
+}
+```
+
+#### Database Schema (v2.0 - Separate Columns)
+
+```sql
+CREATE TABLE conversations (
+    id INTEGER PRIMARY KEY,
+    file_path TEXT UNIQUE,
+    trace_id TEXT,
+    conversation_name TEXT,
+    first_user_message TEXT,
+    final_assistant_message TEXT,
+
+    -- Phase 1 outputs (natural descriptions)
+    user_intent_step1 TEXT,      -- JSON: {"description": "..."}
+    task_domain_step1 TEXT,      -- JSON: {"description": "..."}
+    required_knowledge_step1 TEXT, -- JSON array
+    required_tools_step1 TEXT,   -- JSON array
+    complexity TEXT,
+
+    -- Phase 2 outputs (granular taxonomy)
+    user_intent_step2 TEXT,      -- JSON: {"category": "...", "pattern": "..."}
+    task_domain_step2 TEXT,      -- JSON: {"category": "...", "subtask": "..."}
+    required_knowledge_step2 TEXT, -- JSON array with categories
+    required_tools_step2 TEXT,   -- JSON array with categories
+
+    -- Status
+    analyzed_timestamp TEXT,
+    classified INTEGER DEFAULT 0,
+    classified_timestamp TEXT
+);
+```
+
+**Key v2.0 Improvement:** Separate `_step1` and `_step2` columns prevent overwriting. This allows re-running Phase 2 without re-running Phase 1 (saves 20+ hours).
+
+### Phase 2: Batch Taxonomy Building
+
+**Purpose:** Process Phase 1 descriptions in batches to create granular taxonomy tags.
+
+#### Adaptive Batching
+
+```python
+def create_batch(conversations, token_budget=120000):
+    """
+    Add conversations until token budget is reached.
+    Include FULL Phase 1 descriptions (no truncation).
+    """
+    batch = []
+    base_tokens = 5000  # Prompt template
+    taxonomy_tokens = estimate_tokens(current_taxonomy)
+    available = token_budget - base_tokens - taxonomy_tokens
+
+    current_tokens = 0
+    for conv in conversations:
+        # Each conversation summary: 600-1200 tokens (v2.0 full descriptions)
+        conv_tokens = estimate_tokens(format_summary(conv))
+        if current_tokens + conv_tokens > available:
+            break
+        batch.append(conv)
+        current_tokens += conv_tokens
+
+    return batch  # Typically 15-30 conversations
+```
+
+#### Taxonomy Building Algorithm
+
+```python
+def build_user_query_taxonomy(db_path, output_path, batch_size=30):
+    """
+    Two-stage taxonomy building:
+    1. Bootstrap: Discover initial patterns from first batch
+    2. Iterate: Classify new batches, expand taxonomy as needed
+    """
+    taxonomy = {
+        "task_domain": {},      # category -> [subtasks]
+        "user_intent": {},      # category -> [patterns]
+        "knowledge_categories": {},  # area -> [items]
+        "tool_categories": {}   # category -> [tools]
+    }
+    all_classifications = []
+
+    # Get unclassified conversations
+    pending = query_db("SELECT * FROM conversations WHERE classified=0 AND complexity != 'trash'")
+
+    # Bootstrap with first batch
+    first_batch = pending[:batch_size]
+    taxonomy = llm_discover_taxonomy(first_batch)
+
+    # Classify first batch
+    classifications = llm_classify_batch(first_batch, taxonomy)
+    all_classifications.extend(classifications)
+
+    # Iterate through remaining batches
+    for batch in chunks(pending[batch_size:], batch_size):
+        # Classify using existing taxonomy OR create new tags
+        classifications, new_patterns = llm_classify_and_expand(batch, taxonomy)
+
+        # Merge new patterns into taxonomy
+        taxonomy = merge_taxonomy(taxonomy, new_patterns)
+        all_classifications.extend(classifications)
+
+    # Save to database
+    save_classifications_to_db(db_path, all_classifications)
+
+    # Export taxonomy
+    with open(output_path, 'w') as f:
+        json.dump(taxonomy, f, indent=2)
+
+    return taxonomy
+```
+
+#### Classification Logic
+
+```python
+def llm_classify_batch(conversations, taxonomy):
+    """
+    For each conversation, map Phase 1 descriptions to granular tags.
+    """
+    summaries = [format_summary(c) for c in conversations]
+
+    prompt = TAXONOMY_CLASSIFY_PROMPT.format(
+        taxonomy=format_taxonomy(taxonomy),
+        summaries="\n\n".join(summaries)
+    )
+
+    response = llm_call(
+        model="claude-sonnet-4-5-20250929",
+        prompt=prompt,
+        max_tokens=64000
+    )
+
+    return parse_classifications(response)
+```
+
+**Phase 2 Output Format:**
+```json
+{
+  "conversation_id": 123,
+  "task_domain": {
+    "category": "financial_modeling",
+    "subtask": "proforma_financial_projections_vertical_analysis_formatting"
+  },
+  "user_intent": {
+    "category": "financial_formatting",
+    "pattern": "add_vertical_analysis_percentage_columns"
+  },
+  "required_knowledge": [
+    {"item": "vertical_analysis_percentage_of_revenue_calculation", "category": "financial_analysis"},
+    {"item": "common_size_statement_methodology", "category": "financial_analysis"}
+  ],
+  "required_tools": [
+    {"item": "excel_formatting", "category": "spreadsheet_tools"},
+    {"item": "formulas", "category": "calculations"}
+  ]
+}
+```
+
+### Tool Categories (Allowed Values)
+
+Phase 1 should use HIGH-LEVEL tool categories only:
+
+| Category | Description |
+|----------|-------------|
+| `pivot_table` | Pivot table creation/manipulation |
+| `conditional_formatting` | CF rules application |
+| `plots_charts_graphs` | Data visualization |
+| `filtering_and_sorting` | Data filtering/sorting |
+| `data_validation` | Dropdown/validation rules |
+| `macros` | VBA macro operations |
+| `formulas` | Formula creation/editing |
+| `excel_extraction` | Reading Excel data |
+| `pdf_extraction` | Reading PDF content |
+| `web_extraction` | Web scraping/fetching |
+
+**Forbidden:** Low-level tool names like `column_insertion_between_data_columns` or `cell_value_modification`.
+
+### Async Processing Architecture
+
+```python
+async def process_conversations_async(files, db_path, concurrency=5):
+    """
+    Process conversations in parallel with controlled concurrency.
+    """
+    semaphore = asyncio.Semaphore(concurrency)
+
+    async def process_one(file_path):
+        async with semaphore:
+            # Parse conversation
+            parsed = parse_conversation(file_path)
+
+            # LLM analysis
+            result = await analyze_conversation_async(parsed)
+
+            # Save to database (immediate commit for resumability)
+            save_to_db(db_path, file_path, result)
+
+            return file_path, True
+
+    # Process all files
+    tasks = [process_one(f) for f in files]
+    results = await asyncio.gather(*tasks, return_exceptions=True)
+
+    return results
+```
+
+### Performance Characteristics
+
+| Metric | Phase 1 | Phase 2 |
+|--------|---------|---------|
+| **Concurrency** | 5 workers | Sequential batches |
+| **Per-item time** | ~15-30 sec | ~3-5 min per batch |
+| **Token input** | 20-80K per conv | 120K budget |
+| **Token output** | 2-8K per conv | 64K budget |
+| **Throughput** | ~20 conv/min | 15-30 conv/batch |
+
+### Expected Results
+
+- **Input:** 5,000+ conversations
+- **Phase 1:** ~5 hours for full corpus
+- **Phase 2:** ~3-5 hours for taxonomy building
+- **Taxonomy size:** 50-200 categories, 500-2000 specific tags
+- **Coverage:** 100% of non-trash conversations
+
+### v2.0 Migration
+
+If upgrading from v1.0, run migration to add new columns:
+
+```python
+def migrate_v1_to_v2(db_path):
+    """
+    Add separate _step1 and _step2 columns.
+    """
+    conn = sqlite3.connect(db_path)
+
+    # Add new columns
+    conn.execute("ALTER TABLE conversations ADD COLUMN user_intent_step1 TEXT")
+    conn.execute("ALTER TABLE conversations ADD COLUMN user_intent_step2 TEXT")
+    conn.execute("ALTER TABLE conversations ADD COLUMN task_domain_step1 TEXT")
+    conn.execute("ALTER TABLE conversations ADD COLUMN task_domain_step2 TEXT")
+    # ... etc
+
+    # Copy existing data to _step1 columns
+    conn.execute("UPDATE conversations SET user_intent_step1 = user_intent")
+    conn.execute("UPDATE conversations SET task_domain_step1 = task_domain")
+
+    # Reset classified flag to re-run Phase 2
+    conn.execute("UPDATE conversations SET classified = 0")
+
+    conn.commit()
+```
+
+---
+
+## 5. Rediff Feedback System
 
 **Goal:** Automated error analysis for Excel benchmark runs.
 
@@ -921,7 +1293,7 @@ def discover_difficulty_patterns(all_analyses):
 
 ---
 
-## 5. Key Design Patterns
+## 6. Key Design Patterns
 
 ### Token Budget Management
 
@@ -1021,6 +1393,7 @@ data/training_processing/
 - Original branch: `tianhang/training_processing` in research-infra repo
 - Paths in original:
   - `data/scripts/api/traces/excel_taxonomy_system/`
+  - `data/scripts/api/traces/user_query_taxonomy_system/`
   - `data/scripts/api/traces/reddiff_feedback_system/`
   - `data/scripts/api/traces/training_data_processing_scripts/`
 

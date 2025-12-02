@@ -9,8 +9,11 @@ This document contains all the LLM prompts used in the training data processing 
 1. [Excel Workbook 6-Dimension Description Prompt](#1-excel-workbook-6-dimension-description-prompt)
 2. [Taxonomy Bootstrap Prompt](#2-taxonomy-bootstrap-prompt)
 3. [Taxonomy Expansion Prompt](#3-taxonomy-expansion-prompt)
-4. [Error Analysis Prompt](#4-error-analysis-prompt)
-5. [Difficulty Pattern Discovery Prompt](#5-difficulty-pattern-discovery-prompt)
+4. [User Query Task Summary Prompt](#4-user-query-task-summary-prompt)
+5. [User Query Taxonomy Bootstrap Prompt](#5-user-query-taxonomy-bootstrap-prompt)
+6. [User Query Taxonomy Classification Prompt](#6-user-query-taxonomy-classification-prompt)
+7. [Error Analysis Prompt](#7-error-analysis-prompt)
+8. [Difficulty Pattern Discovery Prompt](#8-difficulty-pattern-discovery-prompt)
 
 ---
 
@@ -400,7 +403,318 @@ CRITICAL:
 
 ---
 
-## 4. Error Analysis Prompt
+## 4. User Query Task Summary Prompt
+
+**Used by:** `preprocess_conversations_async.py` in User Query Taxonomy System (Phase 1)
+**Purpose:** Extract natural language descriptions from conversations across 5 dimensions
+**Input:** User query + conversation context + final message (v2.0: NO TRUNCATION)
+**Output:** Structured JSON with natural descriptions
+
+```
+You are analyzing a user conversation with an Excel automation assistant. Your task is to summarize what the user wanted and how the task was completed.
+
+## INPUT DATA
+
+### User's Initial Query:
+{user_query}
+
+### Conversation Context:
+{conversation_context}
+
+### Final Assistant Message:
+{final_message}
+
+## YOUR TASK
+
+Analyze this conversation and extract information across 5 dimensions. Focus on NATURAL LANGUAGE DESCRIPTIONS, not taxonomy tags.
+
+### DIMENSION 1: USER INTENT
+Describe what the user wanted to accomplish in 1-3 sentences.
+- Be specific about the goal, not the method
+- Example: "Add percentage columns for vertical analysis in financial projections"
+- NOT: "Modify Excel spreadsheet"
+
+### DIMENSION 2: TASK DOMAIN
+Describe the business area or domain in 1-2 sentences.
+- Include specific context clues from the conversation
+- Example: "Financial projection formatting and vertical analysis for budget planning"
+- NOT: "Excel task"
+
+### DIMENSION 3: REQUIRED KNOWLEDGE
+List 5-15 concepts or skills needed to complete this task.
+- Use natural language descriptions
+- Be specific: "Vertical analysis percentage of revenue calculation" not "math"
+- Include both domain knowledge and technical skills
+
+### DIMENSION 4: REQUIRED TOOLS
+List the HIGH-LEVEL tool categories used. Choose ONLY from:
+- pivot_table
+- conditional_formatting
+- plots_charts_graphs
+- filtering_and_sorting
+- data_validation
+- macros
+- formulas
+- excel_extraction
+- pdf_extraction
+- web_extraction
+
+IMPORTANT: Do NOT use low-level tool names like "column_insertion" or "cell_modification".
+These are HIGH-LEVEL categories that describe the type of Excel functionality used.
+
+### DIMENSION 5: COMPLEXITY
+Rate the task complexity as one of:
+- **simple**: Single straightforward operation (e.g., sum a column)
+- **moderate**: Multiple related operations (e.g., create pivot table with formatting)
+- **complex**: Multi-step workflow with dependencies (e.g., build financial model)
+- **expert**: Requires deep domain expertise or advanced techniques
+- **trash**: Invalid, spam, or incomprehensible request
+
+## OUTPUT FORMAT
+
+Return ONLY valid JSON:
+
+```json
+{
+  "user_intent": {
+    "description": "Natural language description of what user wanted (1-3 sentences)"
+  },
+  "task_domain": {
+    "description": "Natural language description of business area/domain (1-2 sentences)"
+  },
+  "required_knowledge": [
+    "Specific concept or skill 1",
+    "Specific concept or skill 2",
+    "..."
+  ],
+  "required_tools": ["tool_category_1", "tool_category_2"],
+  "complexity": "simple|moderate|complex|expert|trash"
+}
+```
+
+## CRITICAL RULES
+
+1. **Be SPECIFIC** - "Calculate CAGR for revenue projections" not "do calculations"
+2. **Use NATURAL LANGUAGE** - This output feeds a taxonomy discovery system
+3. **HIGH-LEVEL TOOLS ONLY** - Use the allowed tool categories, not low-level actions
+4. **NO INVENTED CATEGORIES** - Only use tool categories from the allowed list
+5. **COMPLETE ANALYSIS** - Fill in ALL fields, don't skip any dimension
+```
+
+---
+
+## 5. User Query Taxonomy Bootstrap Prompt
+
+**Used by:** `build_multi_axis_taxonomy_adaptive.py` (first batch)
+**Purpose:** Discover initial taxonomy patterns from first batch of conversation summaries
+**Input:** ~30 conversation summaries (Phase 1 output, FULL descriptions)
+**Output:** Initial taxonomy with granular tags
+
+```
+You are building a granular taxonomy for user query conversations.
+
+## CONVERSATION SUMMARIES (Phase 1 Natural Descriptions):
+
+{conversation_summaries}
+
+## YOUR TASK
+
+Create a GRANULAR taxonomy by discovering patterns across 4 axes:
+
+### AXIS 1: TASK DOMAIN
+Group conversations by business domain and specific subtasks.
+- Create GRANULAR subtask tags, not generic categories
+- Example: "proforma_financial_projections_vertical_analysis_formatting"
+- NOT: "financial_task"
+
+### AXIS 2: USER INTENT
+Group by what users are trying to accomplish.
+- Create SPECIFIC pattern tags
+- Example: "add_vertical_analysis_percentage_columns"
+- NOT: "add_columns"
+
+### AXIS 3: KNOWLEDGE CATEGORIES
+Organize required knowledge into meaningful areas.
+- Group specific items by knowledge area
+- Example: {"financial_analysis": ["vertical_analysis_percentage_calculation", "common_size_statements"]}
+
+### AXIS 4: TOOL CATEGORIES
+Organize the high-level tools by functional category.
+- Example: {"spreadsheet_tools": ["excel_formatting", "formulas"], "data_extraction": ["pdf_extraction"]}
+
+## OUTPUT FORMAT
+
+Return ONLY valid JSON:
+
+```json
+{
+  "task_domain": {
+    "category_name": {
+      "subtasks": [
+        {
+          "tag": "granular_snake_case_subtask_name",
+          "description": "What this subtask involves",
+          "conversation_ids": [1, 5, 12]
+        }
+      ]
+    }
+  },
+  "user_intent": {
+    "category_name": {
+      "patterns": [
+        {
+          "tag": "specific_user_intent_pattern",
+          "description": "What users want to do",
+          "conversation_ids": [1, 5]
+        }
+      ]
+    }
+  },
+  "knowledge_categories": {
+    "area_name": {
+      "items": [
+        {
+          "tag": "specific_knowledge_item",
+          "description": "What this knowledge entails",
+          "conversation_ids": [1, 3, 7]
+        }
+      ]
+    }
+  },
+  "tool_categories": {
+    "category_name": {
+      "tools": ["tool1", "tool2"]
+    }
+  },
+  "statistics": {
+    "conversations_analyzed": 30,
+    "domain_categories": 5,
+    "intent_patterns": 12,
+    "knowledge_areas": 8
+  }
+}
+```
+
+## CRITICAL RULES
+
+1. **GRANULAR TAGS** - Create specific tags like "three_statement_financial_model_linking" not "financial"
+2. **PATTERNS IN ≥2** - Only create tags if pattern appears in at least 2 conversations
+3. **SNAKE_CASE** - All tags must be snake_case
+4. **NO NULL/NONE** - Every conversation must be classifiable
+5. **COMPLETE COVERAGE** - Cover all 4 axes for each conversation
+```
+
+---
+
+## 6. User Query Taxonomy Classification Prompt
+
+**Used by:** `build_multi_axis_taxonomy_adaptive.py` (subsequent batches)
+**Purpose:** Classify new conversations using existing taxonomy, create new tags as needed
+**Input:** Current taxonomy + ~30 new conversation summaries
+**Output:** Classifications + new patterns
+
+```
+You are classifying conversations and expanding the taxonomy.
+
+## CURRENT TAXONOMY:
+
+{current_taxonomy}
+
+## NEW CONVERSATION SUMMARIES:
+
+{conversation_summaries}
+
+## YOUR TASK
+
+For EACH conversation:
+1. Map Phase 1 natural descriptions to GRANULAR taxonomy tags
+2. Use existing tags if they fit well
+3. CREATE NEW TAGS if no existing tag captures the specificity
+
+### MAPPING RULES
+
+**Task Domain:**
+- GIVEN natural description: "Financial projection formatting and vertical analysis"
+- MAP TO granular tag: "proforma_financial_projections_vertical_analysis_formatting"
+
+**User Intent:**
+- GIVEN natural description: "Add percentage columns for vertical analysis"
+- MAP TO granular tag: "add_vertical_analysis_percentage_columns"
+
+**Knowledge:**
+- GIVEN: ["Vertical analysis methodology", "Common size statements"]
+- MAP TO: [{"item": "vertical_analysis_percentage_of_revenue", "category": "financial_analysis"}]
+
+**Tools:**
+- GIVEN: ["excel_formatting", "formulas"]
+- MAP TO: [{"item": "excel_formatting", "category": "spreadsheet_tools"}]
+
+## OUTPUT FORMAT
+
+Return ONLY valid JSON:
+
+```json
+{
+  "classifications": [
+    {
+      "conversation_id": 123,
+      "task_domain": {
+        "category": "financial_modeling",
+        "subtask": "proforma_projections_vertical_analysis_formatting",
+        "is_new": false
+      },
+      "user_intent": {
+        "category": "financial_formatting",
+        "pattern": "add_vertical_analysis_percentage_columns",
+        "is_new": true
+      },
+      "required_knowledge": [
+        {
+          "item": "vertical_analysis_percentage_of_revenue_calculation",
+          "category": "financial_analysis",
+          "is_new": false
+        }
+      ],
+      "required_tools": [
+        {
+          "item": "excel_formatting",
+          "category": "spreadsheet_tools"
+        }
+      ]
+    }
+  ],
+  "new_patterns": {
+    "user_intent": {
+      "financial_formatting": [
+        {
+          "tag": "add_vertical_analysis_percentage_columns",
+          "description": "Add percentage columns showing each item as percent of revenue",
+          "conversation_ids": [123, 145]
+        }
+      ]
+    }
+  },
+  "statistics": {
+    "conversations_classified": 30,
+    "new_tags_created": 5,
+    "existing_tags_used": 87
+  }
+}
+```
+
+## CRITICAL RULES
+
+1. **GRANULAR MAPPING** - Map natural descriptions to SPECIFIC tags
+2. **CREATE WHEN NEEDED** - If no existing tag fits, create a new granular tag
+3. **MARK is_new** - Indicate which tags are newly created
+4. **FULL COVERAGE** - Every conversation needs all 4 axes classified
+5. **SNAKE_CASE** - All new tags must be snake_case
+6. **NO GENERIC TAGS** - "financial_task" is TOO GENERIC; use "budget_variance_analysis_with_conditional_formatting"
+```
+
+---
+
+## 7. Error Analysis Prompt
 
 **Used by:** `analyze_benchmark_errors.py` in Rediff Feedback System
 **Purpose:** Analyze benchmark run errors with comprehensive context
@@ -579,7 +893,7 @@ BE EVIDENCE-BASED: Link claims to conversation or graph data.
 
 ---
 
-## 5. Difficulty Pattern Discovery Prompt
+## 8. Difficulty Pattern Discovery Prompt
 
 **Used by:** `discover_difficulty_patterns.py` in Rediff Feedback System
 **Purpose:** Synthesize difficulty patterns from error analyses
@@ -716,8 +1030,10 @@ Return JSON:
 
 | System | Input Budget | Output Budget | Thinking Budget |
 |--------|-------------|---------------|-----------------|
-| Step 1: Description | ~17K | ~30K | N/A |
-| Step 2: Taxonomy | ~120K | ~64K | N/A |
+| Excel Step 1: Description | ~17K | ~30K | N/A |
+| Excel Step 2: Taxonomy | ~120K | ~64K | N/A |
+| User Query Phase 1: Summary | ~20-80K | ~2-8K | ~10K |
+| User Query Phase 2: Taxonomy | ~120K | ~64K | N/A |
 | Error Analysis | ~50-70K | ~32K | ~10K |
 | Difficulty Discovery | ~120K | ~64K | ~10K |
 
