@@ -5,8 +5,10 @@
  * Split pane layout with tree view on left and detail pane on right
  */
 
+import { Button } from '@/components/ui/button';
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from '@/components/ui/resizable';
 import { useBenchmarkAgentServerUrls, useBenchmarkCreators } from '@/hooks/useBenchmarkApi';
+import { List, Plus } from 'lucide-react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { BenchmarkDetailPane } from './BenchmarkDetailPane';
@@ -14,9 +16,11 @@ import { BenchmarkTree } from './BenchmarkTree';
 
 interface TreeViewLayoutProps {
   apiUrl: string;
+  onSwitchToListView?: () => void;
+  onNewRun?: () => void;
 }
 
-export function TreeViewLayout({ apiUrl }: TreeViewLayoutProps) {
+export function TreeViewLayout({ apiUrl, onSwitchToListView, onNewRun }: TreeViewLayoutProps) {
   const router = useRouter();
   const searchParams = useSearchParams();
   const [selectedBenchmarkRunId, setSelectedBenchmarkRunId] = useState<string | null>(null);
@@ -131,8 +135,8 @@ export function TreeViewLayout({ apiUrl }: TreeViewLayoutProps) {
         <ResizablePanel defaultSize={30} minSize={20} maxSize={50}>
           <div className="flex h-full flex-col">
             {/* Filter bar */}
-            <div className="border-b bg-white p-2">
-              <div className="flex items-center gap-2">
+            <div className="flex items-center border-b bg-white px-4 py-2">
+              <div className="flex flex-1 items-center gap-2">
                 {/* Creator Filter */}
                 <div className="flex-1">
                   <div className="relative">
@@ -142,7 +146,7 @@ export function TreeViewLayout({ apiUrl }: TreeViewLayoutProps) {
                       onChange={(e) => setSearchTerm(e.target.value)}
                       onFocus={() => setIsDropdownOpen(true)}
                       placeholder={selectedCreator || 'Creator: All'}
-                      className={`w-full rounded border border-gray-300 px-2 py-1 text-xs focus:border-blue-500 focus:ring-1 focus:ring-blue-500 focus:outline-none ${
+                      className={`h-8 w-full rounded border border-gray-300 px-2 text-xs focus:border-blue-500 focus:ring-1 focus:ring-blue-500 focus:outline-none ${
                         selectedCreator
                           ? 'text-gray-900 placeholder:text-gray-900'
                           : 'placeholder:text-gray-500'
@@ -199,7 +203,7 @@ export function TreeViewLayout({ apiUrl }: TreeViewLayoutProps) {
                       onChange={(e) => setAgentServerUrlSearchTerm(e.target.value)}
                       onFocus={() => setIsAgentServerUrlDropdownOpen(true)}
                       placeholder={selectedAgentServerUrl || 'Agent Server: All'}
-                      className={`w-full rounded border border-gray-300 px-2 py-1 text-xs focus:border-blue-500 focus:ring-1 focus:ring-blue-500 focus:outline-none ${
+                      className={`h-8 w-full rounded border border-gray-300 px-2 text-xs focus:border-blue-500 focus:ring-1 focus:ring-blue-500 focus:outline-none ${
                         selectedAgentServerUrl
                           ? 'text-gray-900 placeholder:text-gray-900'
                           : 'placeholder:text-gray-500'
@@ -288,14 +292,32 @@ export function TreeViewLayout({ apiUrl }: TreeViewLayoutProps) {
 
         {/* Right Panel - Detail Pane */}
         <ResizablePanel defaultSize={70}>
-          <div className="h-full overflow-y-auto bg-gray-50">
-            <BenchmarkDetailPane
-              apiUrl={apiUrl}
-              benchmarkRunId={selectedBenchmarkRunId}
-              taskId={selectedTaskId}
-              executionId={selectedExecutionId}
-              isRunInLoadedList={isRunInLoadedList}
-            />
+          <div className="flex h-full flex-col bg-gray-50">
+            {/* Header with view controls */}
+            <div className="flex items-center justify-end gap-2 border-b bg-white px-4 py-2">
+              {onSwitchToListView && (
+                <Button variant="outline" size="sm" onClick={onSwitchToListView}>
+                  <List className="mr-2 h-4 w-4" />
+                  List View
+                </Button>
+              )}
+              {onNewRun && (
+                <Button onClick={onNewRun} size="sm" className="flex items-center gap-2">
+                  <Plus className="h-4 w-4" />
+                  New Run
+                </Button>
+              )}
+            </div>
+            {/* Detail content */}
+            <div className="flex-1 overflow-y-auto">
+              <BenchmarkDetailPane
+                apiUrl={apiUrl}
+                benchmarkRunId={selectedBenchmarkRunId}
+                taskId={selectedTaskId}
+                executionId={selectedExecutionId}
+                isRunInLoadedList={isRunInLoadedList}
+              />
+            </div>
           </div>
         </ResizablePanel>
       </ResizablePanelGroup>

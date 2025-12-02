@@ -10,8 +10,8 @@ export const useBenchmarkRouting = () => {
   const router = useRouter();
   const pathname = usePathname();
 
-  // Get view mode from URL params (default to list view)
-  const viewMode = searchParams.get('view') || 'list';
+  // Get view mode from URL params (default to tree view)
+  const viewMode = searchParams.get('view') || 'tree';
 
   // Get search filter from URL params
   const searchFilter = searchParams.get('search') || '';
@@ -34,8 +34,8 @@ export const useBenchmarkRouting = () => {
    */
   const switchViewMode = (mode: 'list' | 'tree') => {
     const params = new URLSearchParams(searchParams.toString());
-    if (mode === 'tree') {
-      params.set('view', 'tree');
+    if (mode === 'list') {
+      params.set('view', 'list');
     } else {
       params.delete('view');
     }
