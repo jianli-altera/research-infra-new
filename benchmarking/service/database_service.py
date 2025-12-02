@@ -61,6 +61,9 @@ class DatabaseServiceImpl:
                 max_size=20,
                 command_timeout=60,
                 server_settings={"search_path": f"{schema},public"},
+                # Close connections idle for >5 minutes to prevent stale connections
+                # after periods of inactivity (PostgreSQL/firewalls may drop idle connections)
+                max_inactive_connection_lifetime=300.0,
             )
             logger.info(
                 f"✅ Async database connection pool created successfully (schema: {schema})"
