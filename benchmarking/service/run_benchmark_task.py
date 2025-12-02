@@ -352,7 +352,7 @@ async def _run_agent_and_verify(
         executor_url=executor_url,
         environment_url=environment_url,
         agent_url=request.agent_server_url,
-        timeout_seconds=2700,  # 45 minutes
+        timeout_seconds=1800,  # 30 minutes
     )
 
     # Construct client_id for this run (format: benchmark_run_id:task_id:session_id)
