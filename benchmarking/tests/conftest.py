@@ -87,12 +87,11 @@ def completed_type1_benchmark(base_url, tmp_path_factory):
     Start a type_1 benchmark ONCE and share across ALL test files.
 
     This fixture:
-    1. Starts a type_1 benchmark (1 task, programmatic verification)
-    2. Waits for completion (max 5 minutes)
+    1. Starts a type_1 benchmark via v1 API (1 task, programmatic verification)
+    2. Waits for completion using Ocean SDK
     3. Returns the run_id for all tests to use
 
     Used by:
-    - test_benchmark_e2e.py (programmatic score verification)
     - test_v1_api_e2e.py (v1 API consistency tests)
     - Any future tests needing a simple completed benchmark
 
@@ -105,6 +104,9 @@ def completed_type1_benchmark(base_url, tmp_path_factory):
     Returns:
         str: The benchmark_run_id of the completed run
     """
+    from fundamental_ocean import Ocean
+    from fundamental_ocean.models import BenchmarkRunStatus
+
     # Use file-based locking to ensure only one worker creates the benchmark
     root_tmp_dir = tmp_path_factory.getbasetemp().parent
     lock_file = root_tmp_dir / "benchmark_fixture.lock"
@@ -120,39 +122,48 @@ def completed_type1_benchmark(base_url, tmp_path_factory):
             return benchmark_run_id
 
         print("\n" + "=" * 80)
-        print("🚀 [SESSION FIXTURE] Starting shared type_1 benchmark")
+        print("🚀 [SESSION FIXTURE] Starting shared type_1 benchmark via v1 API")
         print("   This benchmark will be shared across ALL test files and workers")
         print("=" * 80)
 
-        # Start benchmark with type_1 task
+        # Start benchmark with type_1 task using v1 API
+        task_id = "type_1"
         payload = {
-            "tests": {"type_1": 1},  # Single type_1 task
-            "target_url": "https://staging.tryshortcut.ai",
-            "num_verification_runs": 1,  # Enable programmatic verification
-            "programmatic_only": True,  # Skip AI verification for speed
-            "repeat_count": 1,
+            "task_runs": {
+                task_id: {
+                    "task_id": task_id,
+                    "task_repeat_count": 1,
+                    "verifier_repeat_counts_per_task_repeat": {
+                        "accuracy_verification": 1
+                    },
+                }
+            },
+            "model": "claude-sonnet-4-5-20250929",
+            "agent_server_url": "https://staging-agent.fundamentalresearch.ai",
+            "api_url": "https://staging.tryshortcut.ai",
+            "bypass_rate_limit": False,
         }
 
         headers = get_auth_headers()
 
         response = requests.post(
-            f"{base_url}/start-benchmark",
+            f"{base_url}/v1/benchmark-runs",
             json=payload,
             headers=headers,
             timeout=120,  # 2 minutes for starting benchmark
         )
 
-        assert response.status_code == 200, (
+        assert response.status_code == 201, (
             f"Failed to start benchmark: {response.text}"
         )
 
         result = response.json()
-        benchmark_run_id = result["request_id"]
+        benchmark_run_id = result["benchmark_run_id"]
 
         print(f"\n   ✅ Started benchmark: {benchmark_run_id}")
-        print("   ⏳ Waiting for completion (max 15 minutes)...")
+        print("   ⏳ Waiting for completion via Ocean SDK (max 15 minutes)...")
 
-        # Wait for completion
+        # Wait for completion using Ocean SDK
         start_time = time.time()
         timeout = 15 * 60  # 15 minutes
         poll_interval = 10  # Poll every 10 seconds
@@ -160,26 +171,29 @@ def completed_type1_benchmark(base_url, tmp_path_factory):
 
         while time.time() - start_time < timeout:
             try:
-                status_response = requests.get(
-                    f"{base_url}/runs/{benchmark_run_id}/status",
-                    headers=headers,
-                    timeout=60,  # 1 minute for status checks
-                )
+                with Ocean() as ocean:
+                    benchmark_run = ocean.benchmark_runs.get_by_id(benchmark_run_id)
 
-                if status_response.status_code == 200:
-                    status = status_response.json()
-                    completed_stage1 = status.get("completed_stage1", 0)
-                    completed_programmatic = status.get("completed_programmatic", 0)
+                    if benchmark_run:
+                        status = benchmark_run.status
+                        elapsed = int(time.time() - start_time)
 
-                    elapsed = int(time.time() - start_time)
+                        # Check if benchmark is completed
+                        if status == BenchmarkRunStatus.COMPLETED:
+                            completed = True
+                            print(f"\n   ✅ Benchmark completed in {elapsed}s")
+                            break
+                        elif status in [
+                            BenchmarkRunStatus.CANCELLED,
+                            BenchmarkRunStatus.FAILED,
+                        ]:
+                            raise AssertionError(
+                                f"Benchmark ended with status: {status}"
+                            )
 
-                    # Check if everything is done
-                    if completed_stage1 >= 1 and completed_programmatic >= 1:
-                        completed = True
-                        print(f"\n   ✅ Benchmark completed in {elapsed}s")
-                        break
-
-            except requests.exceptions.RequestException as e:
+            except AssertionError:
+                raise
+            except Exception as e:
                 print(f"   ⚠️  Status check failed: {e}")
 
             time.sleep(poll_interval)

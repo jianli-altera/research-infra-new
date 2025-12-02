@@ -3,9 +3,8 @@ End-to-end tests for v1 REST API endpoints.
 
 This test suite verifies:
 1. v1 API endpoints return correct data
-2. v1 API data matches legacy API responses
-3. v1 API data matches Ocean SDK queries
-4. CSV export functionality works correctly
+2. v1 API data matches Ocean SDK queries
+3. CSV export functionality works correctly
 
 Optimization: Uses session-scoped fixture from conftest.py to share
 benchmark run with test_benchmark_e2e.py, saving ~3 minutes per test run.
@@ -73,42 +72,25 @@ def test_v1_benchmark_runs_list_endpoint(
     print("   ✅ List endpoint structure verified")
 
 
-def test_v1_api_consistency_with_legacy_and_ocean(
+def test_v1_api_consistency_with_ocean(
     base_url, completed_type1_benchmark, auth_headers
 ):
     """
-    Test that v1 API returns consistent data with legacy API and Ocean SDK.
+    Test that v1 API returns consistent data with Ocean SDK.
 
     Uses the shared benchmark run fixture to test data consistency across:
-    - Legacy API (/runs/{id})
     - v1 API (/v1/benchmark-runs/{id})
     - Ocean SDK
 
-    This ensures v1 API is production-ready and backward compatible.
+    This ensures v1 API is production-ready.
     """
-    print("\n🧪 Testing v1 API consistency with legacy API and Ocean SDK")
+    print("\n🧪 Testing v1 API consistency with Ocean SDK")
 
     benchmark_run_id = completed_type1_benchmark
     print(f"   Using benchmark run: {benchmark_run_id}")
 
-    # Query legacy API
-    print("\n📊 Step 1: Querying legacy API (/runs/{id})...")
-
-    legacy_response = requests.get(
-        f"{base_url}/runs/{benchmark_run_id}",
-        headers=auth_headers,
-        timeout=90,
-    )
-
-    assert legacy_response.status_code == 200, (
-        f"Legacy API failed: {legacy_response.text}"
-    )
-
-    legacy_data = legacy_response.json()
-    print(f"   ✅ Legacy API returned run ID: {legacy_data.get('run_id')}")
-
     # Query v1 API
-    print("\n🆕 Step 2: Querying v1 API (/v1/benchmark-runs/{id})...")
+    print("\n🆕 Step 1: Querying v1 API (/v1/benchmark-runs/{id})...")
 
     v1_response = requests.get(
         f"{base_url}/v1/benchmark-runs/{benchmark_run_id}",
@@ -122,7 +104,7 @@ def test_v1_api_consistency_with_legacy_and_ocean(
     print(f"   ✅ v1 API returned run ID: {v1_data.get('benchmark_run_id')}")
 
     # Query Ocean SDK
-    print("\n🌊 Step 3: Querying Ocean SDK...")
+    print("\n🌊 Step 2: Querying Ocean SDK...")
 
     with Ocean() as ocean:
         ocean_run = ocean.benchmark_runs.get_by_id(benchmark_run_id)
@@ -131,13 +113,12 @@ def test_v1_api_consistency_with_legacy_and_ocean(
     print(f"   ✅ Ocean SDK returned run ID: {ocean_run.benchmark_run_id}")
 
     # Verify consistency
-    print("\n🔍 Step 4: Verifying data consistency across all sources...")
+    print("\n🔍 Step 3: Verifying data consistency...")
 
     # Verify run IDs match
-    assert legacy_data.get("run_id") == benchmark_run_id
     assert v1_data.get("benchmark_run_id") == benchmark_run_id
     assert ocean_run.benchmark_run_id == benchmark_run_id
-    print("   ✅ Run IDs match across all sources")
+    print("   ✅ Run IDs match")
 
     # Verify status matches
     v1_status = v1_data.get("status")
@@ -153,13 +134,10 @@ def test_v1_api_consistency_with_legacy_and_ocean(
     print("   ✅ Status matches between v1 and Ocean")
 
     # Verify task counts (execution summary)
-    legacy_total = legacy_data.get("total_tasks")
-
     # v1 API stores task_runs as dict, count keys
     v1_task_runs = v1_data.get("task_runs", {})
     v1_total = len(v1_task_runs) if v1_task_runs else 0
 
-    print(f"   Legacy total tasks: {legacy_total}")
     print(f"   v1 total executions: {v1_total}")
 
     # Ocean SDK stores task_runs as dict, count keys
@@ -167,11 +145,10 @@ def test_v1_api_consistency_with_legacy_and_ocean(
     print(f"   Ocean total tasks: {ocean_total}")
 
     # Verify totals match
-    assert legacy_total == v1_total == ocean_total == 1, (
-        f"Task counts don't match: legacy={legacy_total}, "
-        f"v1={v1_total}, ocean={ocean_total}"
+    assert v1_total == ocean_total == 1, (
+        f"Task counts don't match: v1={v1_total}, ocean={ocean_total}"
     )
-    print("   ✅ Task counts match across all sources")
+    print("   ✅ Task counts match")
 
     # Verify agent commit ID (if present)
     v1_commit = v1_data.get("agent_commit_id")
@@ -183,8 +160,8 @@ def test_v1_api_consistency_with_legacy_and_ocean(
         )
         print(f"   ✅ Agent commit IDs match: {v1_commit}")
 
-    # NEW: Verify score fields are present and consistent
-    print("\n🔍 Step 5: Verifying score fields...")
+    # Verify score fields are present and consistent
+    print("\n🔍 Step 4: Verifying score fields...")
 
     v1_avg = v1_data.get("avg_programmatic_score")
     ocean_avg = ocean_run.avg_programmatic_score
@@ -231,7 +208,6 @@ def test_v1_api_consistency_with_legacy_and_ocean(
     print(f"   ✅ Verification types match: {v1_types}")
 
     print("\n🎉 All consistency checks passed!")
-    print("   ✅ v1 API returns same data as legacy API")
     print("   ✅ v1 API returns same data as Ocean SDK")
     print("   ✅ Score fields are consistent")
 
@@ -790,7 +766,7 @@ if __name__ == "__main__":
 
     # Run tests
     test_v1_benchmark_runs_list_endpoint(base_url, run_id)
-    test_v1_api_consistency_with_legacy_and_ocean(base_url, run_id)
+    test_v1_api_consistency_with_ocean(base_url, run_id)
     # test_v1_csv_export(base_url, run_id)  # Skipped - needs fixing
     test_v1_pagination(base_url, run_id)
     test_v1_created_by_filtering(base_url, run_id)
