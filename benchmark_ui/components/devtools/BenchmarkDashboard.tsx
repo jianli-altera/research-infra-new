@@ -323,7 +323,7 @@ export const BenchmarkDashboard = memo(function BenchmarkDashboard({
     model: string,
     agentMode?: string,
     triggerAnalysis?: boolean,
-    runMode?: 'shortcut' | 'v1-sdk',
+    runMode?: 'v1-sdk',
     customAgentUrl?: string,
     maxConcurrentSessions?: number
   ) => {
@@ -377,24 +377,8 @@ export const BenchmarkDashboard = memo(function BenchmarkDashboard({
           body: JSON.stringify(requestBody)
         });
       } else {
-        // Use legacy /start-benchmark route with Playwright
-        const requestBody = {
-          tests: tests,
-          target_url: targetUrl,
-          pr_link: prLink,
-          model: model,
-          num_verification_runs: 0, // Always 0 for programmatic only
-          programmatic_only: true, // Always true
-          agent_mode: agentMode,
-          trigger_analysis: triggerAnalysis ?? false,
-          max_concurrent_sessions: maxConcurrentSessions ?? undefined
-        };
-
-        response = await authenticatedFetch(`${apiUrl}/start-benchmark`, {
-          method: 'POST',
-          headers,
-          body: JSON.stringify(requestBody)
-        });
+        // Legacy /start-benchmark route with Playwright (no longer reachable from UI)
+        throw new Error('Shortcut/Playwright mode is no longer supported');
       }
 
       if (response.ok) {

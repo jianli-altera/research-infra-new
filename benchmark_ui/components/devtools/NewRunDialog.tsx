@@ -30,7 +30,7 @@ interface NewRunDialogProps {
     model: string,
     agentMode?: string,
     triggerAnalysis?: boolean,
-    runMode?: 'shortcut' | 'v1-sdk',
+    runMode?: 'v1-sdk',
     customAgentUrl?: string,
     maxConcurrentSessions?: number
   ) => Promise<void>;
@@ -52,7 +52,7 @@ interface NewRunForm {
   selectedModel: string;
   selectedAgentMode: string;
   trialsPerTest: number;
-  runMode: 'shortcut' | 'longcut' | 'v1-sdk'; // Which mode to use
+  runMode: 'longcut' | 'v1-sdk'; // Which mode to use
   runsPerTask?: { [key: string]: number };
   triggerAnalysis: boolean;
   maxConcurrentSessions?: number; // Max concurrent sessions for v1-sdk mode
@@ -97,7 +97,7 @@ export function NewRunDialog({
     selectedModel: MODEL_NAMES.SONNET45,
     selectedAgentMode: AGENT_NAMES.MEDIUM_ACTION,
     trialsPerTest: 1,
-    runMode: 'shortcut',
+    runMode: 'v1-sdk',
     runsPerTask: {},
     triggerAnalysis: false,
     maxConcurrentSessions: undefined
@@ -234,7 +234,7 @@ export function NewRunDialog({
       return;
     }
 
-    if (newRun.runMode === 'shortcut' || newRun.runMode === 'v1-sdk') {
+    if (newRun.runMode === 'v1-sdk') {
       if (!isValidUrl(newRun.targetUrl)) {
         alert('Please enter a valid URL starting with http:// or https://');
         return;
@@ -252,7 +252,7 @@ export function NewRunDialog({
         newRun.selectedModel,
         newRun.selectedAgentMode,
         newRun.triggerAnalysis,
-        newRun.runMode === 'v1-sdk' ? 'v1-sdk' : 'shortcut',
+        'v1-sdk',
         agentServerUrl || undefined, // Pass the resolved URL instead of branch name
         newRun.maxConcurrentSessions
       );
@@ -281,7 +281,7 @@ export function NewRunDialog({
       selectedModel: MODEL_NAMES.SONNET45,
       selectedAgentMode: AGENT_NAMES.MEDIUM_ACTION,
       trialsPerTest: 1,
-      runMode: 'shortcut',
+      runMode: 'v1-sdk',
       runsPerTask: {},
       triggerAnalysis: false,
       maxConcurrentSessions: undefined
@@ -308,16 +308,6 @@ export function NewRunDialog({
               {/* Mode Selection */}
               <div className="flex items-center gap-2">
                 <button
-                  onClick={() => setNewRun({ ...newRun, runMode: 'shortcut' })}
-                  className={`rounded px-3 py-1 text-xs ${
-                    newRun.runMode === 'shortcut'
-                      ? 'bg-blue-500 text-white'
-                      : 'border bg-white hover:bg-gray-50'
-                  }`}
-                >
-                  Shortcut (Playwright)
-                </button>
-                <button
                   onClick={() => setNewRun({ ...newRun, runMode: 'v1-sdk' })}
                   className={`flex items-center gap-1 rounded px-3 py-1 text-xs ${
                     newRun.runMode === 'v1-sdk'
@@ -329,20 +319,17 @@ export function NewRunDialog({
                   <span className="rounded bg-white/20 px-1 text-xs">EXP</span>
                 </button>
                 <button
-                  onClick={() => setNewRun({ ...newRun, runMode: 'longcut' })}
-                  className={`rounded px-3 py-1 text-xs ${
-                    newRun.runMode === 'longcut'
-                      ? 'bg-blue-500 text-white'
-                      : 'border bg-white hover:bg-gray-50'
-                  }`}
+                  disabled
+                  className="flex cursor-not-allowed items-center gap-1 rounded border bg-gray-100 px-3 py-1 text-xs text-gray-400"
                 >
                   Longcut
+                  <span className="rounded bg-gray-200 px-1 text-xs">Unsupported</span>
                 </button>
               </div>
             </div>
 
             <div className="grid grid-cols-4 gap-2">
-              {/* Environment URL - visible for shortcut and v1-sdk */}
+              {/* Environment URL - visible for v1-sdk */}
               <div
                 style={{
                   visibility: newRun.runMode !== 'longcut' ? 'visible' : 'hidden'
@@ -487,29 +474,6 @@ export function NewRunDialog({
                     className="h-8 text-xs"
                   />
                 )}
-              </div>
-
-              {/* Agent Mode - only visible for shortcut (not v1-sdk or longcut) */}
-              <div
-                style={{
-                  visibility: newRun.runMode === 'shortcut' ? 'visible' : 'hidden'
-                }}
-              >
-                <Label htmlFor="agentMode" className="text-xs">
-                  Agent Mode
-                </Label>
-                <div className="space-y-1">
-                  <select
-                    id="agentMode"
-                    value={newRun.selectedAgentMode}
-                    disabled
-                    className="h-8 w-full cursor-not-allowed rounded-md border border-gray-300 bg-gray-50 px-2 text-xs"
-                  >
-                    <option value={AGENT_NAMES.MEDIUM_ACTION}>action</option>
-                    <option value={AGENT_NAMES.ASK}>ask</option>
-                  </select>
-                  <p className="text-xs text-gray-500 italic">Agent mode is locked to action</p>
-                </div>
               </div>
 
               {/* Trials per Test */}
@@ -933,7 +897,7 @@ export function NewRunDialog({
                 {(() => {
                   let totalRuns = 0;
 
-                  if (newRun.runMode === 'shortcut') {
+                  if (newRun.runMode === 'v1-sdk') {
                     const numTests = newRun.selectedTests.size;
                     totalRuns = numTests * newRun.trialsPerTest;
                   } else {

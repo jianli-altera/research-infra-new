@@ -39,7 +39,7 @@ interface BenchmarkDialogsProps {
     model: string,
     agentMode?: string,
     triggerAnalysis?: boolean,
-    runMode?: 'shortcut' | 'v1-sdk',
+    runMode?: 'v1-sdk',
     customAgentUrl?: string,
     maxConcurrentSessions?: number
   ) => Promise<any>;
