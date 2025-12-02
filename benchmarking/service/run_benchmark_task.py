@@ -375,9 +375,12 @@ async def _run_agent_and_verify(
     )
     execution_end_time = datetime.now(timezone.utc)
 
-    # Validate output file
+    # Validate output file - use actual error from SDK if available
     if not result.output_file:
-        error_msg = f"🔵 No agent output file found for task {task.task_id}"
+        if result.error:
+            error_msg = result.error
+        else:
+            error_msg = f"No agent output file found for task {task.task_id}"
         update_benchmark_status(
             benchmark_run_id=benchmark_run_id,
             execution_id=ocean_execution_id,
