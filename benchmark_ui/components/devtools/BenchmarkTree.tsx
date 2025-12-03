@@ -584,7 +584,7 @@ function TaskItem({
                 {score !== undefined && score !== null && (
                   <div className="flex-shrink-0 rounded bg-green-100 px-1.5 py-0.5">
                     <span className="text-xs font-semibold text-green-800">
-                      {typeof score === 'number' ? score.toFixed(1) : score}
+                      {typeof score === 'number' ? score.toFixed(2) : score}
                     </span>
                   </div>
                 )}

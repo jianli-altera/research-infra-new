@@ -566,7 +566,7 @@ export function BenchmarkDetailPane({
                           {score !== undefined && score !== null && (
                             <div className="rounded bg-green-100 px-2 py-1">
                               <span className="text-xs font-semibold text-green-800">
-                                {typeof score === 'number' ? score.toFixed(1) : score}
+                                {typeof score === 'number' ? score.toFixed(2) : score}
                               </span>
                             </div>
                           )}

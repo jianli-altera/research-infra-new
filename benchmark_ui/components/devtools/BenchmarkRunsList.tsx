@@ -96,9 +96,9 @@ function VerificationBadge({
   const getBadgeText = () => {
     if (verification.state === 'SUCCESS' && score !== null && score !== undefined) {
       if (isLongcut) {
-        return score.toFixed(1);
+        return score.toFixed(2);
       } else {
-        return (score * 10).toFixed(1);
+        return (score * 10).toFixed(2);
       }
     }
     if (verification.state === 'SUCCESS') return 'SUCCESS';
@@ -492,7 +492,7 @@ function OldUnifiedCard({
                                             : 'bg-purple-100 text-purple-800'
                                       }`}
                                     >
-                                      Details: {itemAvgScore ? itemAvgScore.toFixed(1) : '0.0'}/10
+                                      Details: {itemAvgScore ? itemAvgScore.toFixed(2) : '0.00'}/10
                                       {expandedProgrammaticScores.has(item.id) ? (
                                         <ChevronUp className="h-3 w-3" />
                                       ) : (

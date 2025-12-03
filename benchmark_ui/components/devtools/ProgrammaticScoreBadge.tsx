@@ -35,10 +35,10 @@ function getScoreColor(score: number): string {
 }
 
 /**
- * Format score to 1 decimal place
+ * Format score to 2 decimal places
  */
 function formatScore(score: number): string {
-  return score.toFixed(1);
+  return score.toFixed(2);
 }
 
 /**
