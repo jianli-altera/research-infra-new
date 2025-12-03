@@ -32,7 +32,8 @@ interface NewRunDialogProps {
     triggerAnalysis?: boolean,
     runMode?: 'v1-sdk',
     customAgentUrl?: string,
-    maxConcurrentSessions?: number
+    maxConcurrentSessions?: number,
+    timeoutMinutes?: number
   ) => Promise<void>;
   loading?: boolean;
   // Pagination props
@@ -56,6 +57,7 @@ interface NewRunForm {
   runsPerTask?: { [key: string]: number };
   triggerAnalysis: boolean;
   maxConcurrentSessions?: number; // Max concurrent sessions for v1-sdk mode
+  timeoutMinutes: number; // Timeout in minutes for each task (1-120)
 }
 
 // Helper function to validate URL
@@ -100,7 +102,8 @@ export function NewRunDialog({
     runMode: 'v1-sdk',
     runsPerTask: {},
     triggerAnalysis: false,
-    maxConcurrentSessions: undefined
+    maxConcurrentSessions: undefined,
+    timeoutMinutes: 30
   });
 
   // Fetch PRs when in v1-sdk mode
@@ -254,7 +257,8 @@ export function NewRunDialog({
         newRun.triggerAnalysis,
         'v1-sdk',
         agentServerUrl || undefined, // Pass the resolved URL instead of branch name
-        newRun.maxConcurrentSessions
+        newRun.maxConcurrentSessions,
+        newRun.timeoutMinutes
       );
     } else {
       // Longcut mode
@@ -284,7 +288,8 @@ export function NewRunDialog({
       runMode: 'v1-sdk',
       runsPerTask: {},
       triggerAnalysis: false,
-      maxConcurrentSessions: undefined
+      maxConcurrentSessions: undefined,
+      timeoutMinutes: 30
     });
     setSelectedTagFilters(new Set());
     setTagSearchText('');
@@ -516,6 +521,27 @@ export function NewRunDialog({
                 <p className="mt-0.5 text-xs text-gray-500">
                   Limit parallel task execution (e.g., 10)
                 </p>
+              </div>
+
+              {/* Timeout Minutes */}
+              <div>
+                <Label htmlFor="timeoutMinutes" className="text-xs">
+                  Timeout (minutes)
+                </Label>
+                <select
+                  id="timeoutMinutes"
+                  value={newRun.timeoutMinutes}
+                  onChange={(e) =>
+                    setNewRun({ ...newRun, timeoutMinutes: parseInt(e.target.value) })
+                  }
+                  className="h-8 w-full rounded-md border border-gray-300 px-2 text-xs"
+                >
+                  {[1, 5, 15, 30, 45, 60, 90, 120].map((minutes) => (
+                    <option key={minutes} value={minutes}>
+                      {minutes} min
+                    </option>
+                  ))}
+                </select>
               </div>
             </div>
           </div>

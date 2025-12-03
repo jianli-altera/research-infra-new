@@ -149,7 +149,8 @@ class SdkRunner:
                     file_uploads=supplementary_file_urls
                     if supplementary_file_urls
                     else None,
-                    timeout_sec=self.timeout_seconds,
+                    # add 5 mins buffer to timeout so that polling will always complete first
+                    timeout_sec=self.timeout_seconds + 300,
                 )
                 if supplementary_file_urls:
                     logging.info(

@@ -348,11 +348,12 @@ async def _run_agent_and_verify(
         print(f"🔵 Using executor URL from secret: {executor_url}")
 
     # Initialize SDK runner
+    timeout_seconds = request.timeout_minutes * 60
     runner = SdkRunner(
         executor_url=executor_url,
         environment_url=environment_url,
         agent_url=request.agent_server_url,
-        timeout_seconds=1800,  # 30 minutes
+        timeout_seconds=timeout_seconds,
     )
 
     # Construct client_id for this run (format: benchmark_run_id:task_id:session_id)

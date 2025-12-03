@@ -182,7 +182,7 @@ class WorkbookClient:
             # TODO: Consider adding multipart/form-data support in the future
             # (see docs/TODO_MULTIPART_UPLOAD.md)
 
-            response = self._session.post(url, json=payload, headers=headers, timeout=60)
+            response = self._session.post(url, json=payload, headers=headers, timeout=120)
             response.raise_for_status()
             data = response.json()
 

@@ -320,7 +320,7 @@ async def run_shortcut_batch(
         SESSION_API_URL=get_session_api_url(),  # Computed at deployment time
     ),
     volumes={"/data": gcp_test_bucket},
-    timeout=6000,
+    timeout=8000,  # > 120 mins (max custom timeout)
     min_containers=1,
     max_containers=500,
     proxy=proxy,

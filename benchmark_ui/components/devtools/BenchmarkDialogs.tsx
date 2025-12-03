@@ -41,7 +41,8 @@ interface BenchmarkDialogsProps {
     triggerAnalysis?: boolean,
     runMode?: 'v1-sdk',
     customAgentUrl?: string,
-    maxConcurrentSessions?: number
+    maxConcurrentSessions?: number,
+    timeoutMinutes?: number
   ) => Promise<any>;
   onLongcutTest: (
     tasks: Record<string, number>,

@@ -16,6 +16,7 @@ class _StartBenchmarkRunRequest(BaseModel, ABC):
     agent_commit_id: str = ""
     trigger_analysis: bool = False
     max_concurrent_sessions: Optional[int] = None
+    timeout_minutes: int = 30
 
     @model_validator(mode="after")
     def validate_model(self):
@@ -37,6 +38,16 @@ class _StartBenchmarkRunRequest(BaseModel, ABC):
             raise ValueError(
                 f"max_concurrent_sessions must be None (unlimited) or a positive integer >= 1. "
                 f"Received: {self.max_concurrent_sessions}"
+            )
+        return self
+
+    @model_validator(mode="after")
+    def validate_timeout_minutes(self):
+        """Ensure timeout_minutes is between 1 and 120"""
+        if self.timeout_minutes < 1 or self.timeout_minutes > 120:
+            raise ValueError(
+                f"timeout_minutes must be between 1 and 120. "
+                f"Received: {self.timeout_minutes}"
             )
         return self
 
