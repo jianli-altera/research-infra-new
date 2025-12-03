@@ -454,6 +454,9 @@ async def start_session(request: StartSessionRequest):
         await wait_for_loading(page)
         await asyncio.sleep(5)
 
+        # Set is-benchmark flag in local storage to enable benchmark mode
+        await page.evaluate("() => localStorage.setItem('is-benchmark', 'true')")
+
         # Detect if window.shortcutAutomation API is available
         has_automation_api = await page.evaluate("""
             () => typeof window.shortcutAutomation !== 'undefined' &&
