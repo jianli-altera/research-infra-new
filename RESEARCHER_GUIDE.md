@@ -41,6 +41,23 @@ uv run -m data.scripts.api.tasks_upload --dir local_data/DIR
 uv run -m data.scripts.api.tasks_upload --dir local_data/DIR --tag TAG --execute
 ```
 
+**Add tags to existing tasks:**
+```python
+import asyncio
+from data.src.core.benchmark_api.client import BenchmarkAPIClient
+from data.src.core.config import BENCHMARK_API_URL, get_benchmark_api_key
+
+async def add_tag(task_id: str, new_tag: str):
+    async with BenchmarkAPIClient(base_url=BENCHMARK_API_URL, auth_token=get_benchmark_api_key()) as client:
+        task = await client.get_task(task_id)
+        existing_tags = task.get("tags", [])
+        if new_tag not in existing_tags:
+            return await client.set_task_tags(task_id, existing_tags + [new_tag])
+        return task
+
+asyncio.run(add_tag("task_001", "new_tag"))
+```
+
 📖 **Details**: [docs/researcher_guide/task_management.md](./docs/researcher_guide/task_management.md)
 
 ---

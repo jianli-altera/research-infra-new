@@ -233,3 +233,115 @@ curl -X DELETE "https://shortcut-longdev--prod-benchmark-service-benchmark-api.m
 # Or uncomment deletion in upload script (line 177):
 # await client.delete_tasks_batch([task_data["task_id"] for task_data in tasks_to_upload])
 ```
+
+---
+
+## Add Tags to Existing Tasks
+
+Add tags to tasks that already exist in the benchmark API.
+
+**File**: `data/src/core/benchmark_api/client.py`
+
+### Single Task
+
+```python
+import asyncio
+from data.src.core.benchmark_api.client import BenchmarkAPIClient
+from data.src.core.config import BENCHMARK_API_URL, get_benchmark_api_key
+
+async def add_tag(task_id: str, new_tag: str):
+    async with BenchmarkAPIClient(base_url=BENCHMARK_API_URL, auth_token=get_benchmark_api_key()) as client:
+        # Get current task to retrieve existing tags
+        task = await client.get_task(task_id)
+        existing_tags = task.get("tags", [])
+
+        # Add new tag if not already present
+        if new_tag not in existing_tags:
+            return await client.set_task_tags(task_id, existing_tags + [new_tag])
+        return task
+
+# Add a tag to a single task
+result = asyncio.run(add_tag("task_001", "new_category"))
+```
+
+### Multiple Tasks (Batch)
+
+```python
+import asyncio
+from data.src.core.benchmark_api.client import BenchmarkAPIClient
+from data.src.core.config import BENCHMARK_API_URL, get_benchmark_api_key
+
+async def add_tag_batch(task_ids: list[str], new_tag: str):
+    async with BenchmarkAPIClient(base_url=BENCHMARK_API_URL, auth_token=get_benchmark_api_key()) as client:
+        # Fetch all tasks to get existing tags
+        tasks = await asyncio.gather(*[client.get_task(tid) for tid in task_ids])
+
+        # Build pairs with new tag added to existing tags
+        pairs = []
+        for task in tasks:
+            task_id = task["task_id"]
+            existing_tags = task.get("tags", [])
+            if new_tag not in existing_tags:
+                pairs.append((task_id, existing_tags + [new_tag]))
+
+        if pairs:
+            return await client.set_task_tags_batch(pairs)
+        return {"updated": 0, "failed": 0, "updated_ids": [], "failed_ids": []}
+
+# Add a tag to multiple tasks
+result = asyncio.run(add_tag_batch(["task_001", "task_002", "task_003"], "new_category"))
+print(result)
+# {"updated": 3, "failed": 0, "updated_ids": ["task_001", "task_002", "task_003"], "failed_ids": []}
+```
+
+### Parameters
+
+| Parameter | Type | Description |
+|-----------|------|-------------|
+| `task_id` | str | Task identifier |
+| `new_tag` | str | Tag to add to the task |
+
+### Important Notes
+
+- The underlying API (`set_task_tags`) replaces ALL tags, so the examples above fetch existing tags first and merge them.
+- The batch method runs requests concurrently for better performance.
+- The API uses "test" terminology internally, but the codebase refers to them as "tasks".
+
+### Replace All Tags
+
+If you need to replace all tags instead of adding:
+
+```python
+import asyncio
+from data.src.core.benchmark_api.client import BenchmarkAPIClient
+from data.src.core.config import BENCHMARK_API_URL, get_benchmark_api_key
+
+async def replace_tags(task_id: str, tags: list[str]):
+    async with BenchmarkAPIClient(base_url=BENCHMARK_API_URL, auth_token=get_benchmark_api_key()) as client:
+        return await client.set_task_tags(task_id, tags)
+
+# Replace all tags on a task
+result = asyncio.run(replace_tags("task_001", ["tag1", "tag2"]))
+```
+
+**API Endpoint**: `PUT /set-test-tags/{task_id}`
+
+**Request Body**:
+```json
+{"tags": ["tag1", "tag2"]}
+```
+
+### Common Issues
+
+**Problem**: "Task not found"
+
+**Solution**: Verify the task exists:
+```python
+async def check_task(task_id: str):
+    async with BenchmarkAPIClient(base_url=BENCHMARK_API_URL, auth_token=get_benchmark_api_key()) as client:
+        return await client.get_task(task_id)
+```
+
+**Problem**: Tags disappeared after update
+
+**Solution**: Use the `add_tag` function above instead of `set_task_tags` directly. The `add_tag` function fetches existing tags and preserves them.
