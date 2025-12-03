@@ -11,7 +11,7 @@ from contextlib import asynccontextmanager
 from datetime import datetime
 from pathlib import Path
 from typing import Dict, Optional
-from urllib.parse import urlencode
+from urllib.parse import parse_qs, urlencode, urlparse
 
 from dotenv import load_dotenv
 from fastapi import FastAPI, File, HTTPException, Request, Response, UploadFile
@@ -420,22 +420,35 @@ async def start_session(request: StartSessionRequest):
             # Fallback to session_id only (legacy behavior)
             full_client_id = request.session_id
 
-        query_params = {
+        # Parse the api_url to extract any existing query params
+        parsed_api_url = urlparse(request.api_url)
+        existing_params = parse_qs(parsed_api_url.query)
+        # parse_qs returns lists, flatten to single values
+        existing_params_flat = {k: v[0] for k, v in existing_params.items()}
+
+        # Our params to add (these take precedence over existing params)
+        new_params = {
             "apiUrl": request.agent_url,
             "clientId": full_client_id,
             "bypassToken": request.bypass_token,
             "skipOnboarding": "true",
         }
 
-        # Try root path first to detect if automation API is available
-        initial_url = f"{request.api_url}"
-        if query_params:
-            initial_url += f"?{urlencode(query_params)}"
+        # Merge: existing params first, then override with new params
+        merged_params = {**existing_params_flat, **new_params}
+
+        # Rebuild URL with merged params
+        base_url = (
+            f"{parsed_api_url.scheme}://{parsed_api_url.netloc}{parsed_api_url.path}"
+        )
+        initial_url = f"{base_url}?{urlencode(merged_params)}"
 
         # Navigate to page
         await page.goto(initial_url, timeout=300000)
         await asyncio.sleep(3)
-        logging.info(f"Successfully loaded page for {request.session_id}")
+        logging.info(
+            f"Successfully loaded page for {request.session_id} at url: {initial_url}"
+        )
 
         # Wait for page to load
         await wait_for_loading(page)
@@ -459,9 +472,10 @@ async def start_session(request: StartSessionRequest):
             logging.info(
                 f"Automation API not detected, navigating to /benchmark path for {request.session_id}"
             )
-            benchmark_url = f"{request.api_url}/benchmark"
-            if query_params:
-                benchmark_url += f"?{urlencode(query_params)}"
+            # Use base_url (without query params) and add /benchmark path
+            benchmark_url = (
+                f"{base_url.rstrip('/')}/benchmark?{urlencode(merged_params)}"
+            )
 
             await page.goto(benchmark_url, timeout=300000)
             await asyncio.sleep(3)
@@ -715,6 +729,33 @@ async def download_checkpoint_alias(session_id: str):
     return await _download_checkpoint_handler(session_id)
 
 
+def _save_console_messages_to_file(
+    query_id: str, session_id: str, console_messages: list, data_dir: str
+) -> Optional[str]:
+    """
+    Save console messages to a file in the session's data directory.
+
+    This is a synchronous function that can be called from finally blocks
+    to ensure console messages are persisted even if the session is terminated.
+
+    Returns the path to the saved file, or None if saving failed.
+    """
+    if not console_messages:
+        return None
+
+    console_log_path = f"{data_dir}/console_messages_{query_id}.txt"
+    try:
+        with open(console_log_path, "w") as f:
+            f.write("\n".join(console_messages))
+        logging.info(
+            f"Saved {len(console_messages)} console messages to {console_log_path}"
+        )
+        return console_log_path
+    except Exception as e:
+        logging.error(f"Failed to save console messages to file: {e}")
+        return None
+
+
 async def _execute_agent_query(
     query_id: str, session_id: str, user_query: str, timeout_ms: int
 ):
@@ -722,6 +763,8 @@ async def _execute_agent_query(
     Background task to execute agent query using automation API.
 
     Uses window.shortcutAutomation.runQuery() for reliable query execution.
+    Console messages are saved to file in a finally block to ensure they're
+    persisted even if the session is terminated unexpectedly.
     """
     global agent_queries
 
@@ -1486,30 +1529,8 @@ async def get_agent_query_data(session_id: str, query_id: str):
                 lastUpdatedAt=conversation_data.get("lastUpdatedAt", 0),
             )
 
-        # Get console messages captured by Playwright for this query
-        console_messages = query_data.get("console_messages", [])
-
-        # Save console messages to file in session volume
-        console_messages_file = None
-        if console_messages:
-            data_dir = session.get("data_dir", f"{VOLUME_MOUNT_PATH}/{session_id}")
-            console_log_path = f"{data_dir}/console_messages_{query_id}.txt"
-            try:
-                with open(console_log_path, "w") as f:
-                    f.write("\n".join(console_messages))
-                console_messages_file = console_log_path
-                logging.info(
-                    f"Saved {len(console_messages)} console messages to {console_log_path}"
-                )
-            except Exception as e:
-                logging.error(f"Failed to save console messages to file: {e}")
-
-        # Store console messages file path in query data for later retrieval
-        if console_messages_file:
-            query_data["console_messages_file"] = console_messages_file
-
         logging.info(
-            f"✓ Query data retrieved successfully for {query_id} (share_id: {share_id}, messages: {len(conversation.messages) if conversation else 0}, console_messages: {len(console_messages)})"
+            f"✓ Query data retrieved successfully for {query_id} (share_id: {share_id}, messages: {len(conversation.messages) if conversation else 0})"
         )
 
         return QueryDataResponse(
@@ -1534,6 +1555,25 @@ async def get_agent_query_data(session_id: str, query_id: str):
             status_code=500,
             media_type="application/json",
         )
+
+    finally:
+        # ALWAYS save console messages to file, even if the function fails or session is terminating
+        # This captures all console output including from generateShareLink() and getThreadData()
+        try:
+            # Get the latest console messages from the session (includes messages from API calls above)
+            all_console_messages = session.get("console_messages", [])
+
+            if all_console_messages:
+                data_dir = session.get("data_dir", f"{VOLUME_MOUNT_PATH}/{session_id}")
+                console_file = _save_console_messages_to_file(
+                    query_id, session_id, all_console_messages, data_dir
+                )
+                if console_file:
+                    query_data["console_messages_file"] = console_file
+        except Exception as save_error:
+            logging.error(
+                f"Failed to save console messages in finally block for query {query_id}: {save_error}"
+            )
 
 
 @app.get("/health")
