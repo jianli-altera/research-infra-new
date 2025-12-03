@@ -658,12 +658,11 @@ async def delete_session(session_id: str):
     try:
         # Get session data
         session_data = await sessions.get.aio(session_id)
+        tunnel_url = session_data.get("tunnel_url")
+        session_data["status"] = "deleted"
 
         # Write metadata before cleanup
         try:
-            session_data["status"] = "deleted"
-            tunnel_url = session_data.get("tunnel_url")
-
             if tunnel_url:
                 response = await http_client.post(
                     f"{tunnel_url}/write_metadata",
@@ -674,6 +673,19 @@ async def delete_session(session_id: str):
                 logger.info(f"Metadata written for {session_id}")
         except Exception as e:
             logger.warning(f"Failed to write metadata for {session_id}: {e}")
+
+        try:
+            if tunnel_url:
+                response = await http_client.delete(
+                    f"{tunnel_url}/sessions/{session_id}",
+                    timeout=30.0,
+                )
+                response.raise_for_status()
+                logger.info(f"Deleted session {session_id}")
+        except Exception as e:
+            logger.warning(
+                f"Failed to delete session {session_id} via HTTP DELETE: {e}"
+            )
 
         # Try to terminate VM
         vm_id = session_data.get("vm_id")
