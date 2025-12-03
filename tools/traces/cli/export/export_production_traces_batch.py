@@ -345,7 +345,7 @@ def batch_export_production_traces(
     project_name: str,
     start_date: datetime,
     end_date: datetime,
-    bucket_name: str = "langsmith-traces-prod",
+    bucket_name: str = "shortcut-training-data",
     concurrency: int = 3,
     timezone_str: str = "America/Los_Angeles",
     api_key: Optional[str] = None,
@@ -374,7 +374,7 @@ def batch_export_production_traces(
     print(f"Project: {project_name} (ID: {project_id})")
     print(f"Date range: {start_date.date()} to {end_date.date()} ({timezone_str})")
     print(f"Concurrency: {concurrency} concurrent exports")
-    print(f"GCS Bucket: gs://{bucket_name}/production/{project_name}/")
+    print(f"GCS Bucket: gs://{bucket_name}/langsmith-traces/production/{project_name}/")
     print()
 
     # Initialize coverage tracker
@@ -643,8 +643,8 @@ Environment variables:
     )
     parser.add_argument(
         "--bucket",
-        default="langsmith-traces-prod",
-        help="GCS bucket name (default: langsmith-traces-prod)",
+        default="shortcut-training-data",
+        help="GCS bucket name (default: shortcut-training-data)",
     )
     parser.add_argument(
         "--concurrency",

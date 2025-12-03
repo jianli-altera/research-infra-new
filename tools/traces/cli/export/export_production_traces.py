@@ -230,7 +230,7 @@ def export_production_hour(
     project_name: str,
     start_time: datetime,
     end_time: datetime,
-    bucket_name: str = "langsmith-traces-prod",
+    bucket_name: str = "shortcut-training-data",
     gcs_access_key: Optional[str] = None,
     gcs_secret_key: Optional[str] = None,
     wait_for_completion: bool = True,
@@ -267,7 +267,9 @@ def export_production_hour(
     print(
         f"Time range (UTC): {start_time.strftime('%Y-%m-%d %H:%M:%S')} to {end_time.strftime('%Y-%m-%d %H:%M:%S')}"
     )
-    print(f"GCS Bucket: gs://{bucket_name}/production/{project_name}/{time_range_str}")
+    print(
+        f"GCS Bucket: gs://{bucket_name}/langsmith-traces/production/{project_name}/{time_range_str}"
+    )
     print()
 
     # Initialize exporter
@@ -275,7 +277,7 @@ def export_production_hour(
     exporter = LangSmithProductionExporter()
 
     # Create prefix with time range
-    prefix = f"production/{project_name}/{time_range_str}"
+    prefix = f"langsmith-traces/production/{project_name}/{time_range_str}"
 
     # Get credentials
     access_key = gcs_access_key or os.getenv("GCS_ACCESS_KEY_ID")
@@ -482,8 +484,8 @@ Environment variables:
 
     parser.add_argument(
         "--bucket",
-        default="langsmith-traces-prod",
-        help="GCS bucket name (default: langsmith-traces-prod)",
+        default="shortcut-training-data",
+        help="GCS bucket name (default: shortcut-training-data)",
     )
     parser.add_argument(
         "--no-wait",
