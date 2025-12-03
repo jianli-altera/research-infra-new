@@ -9,4 +9,3 @@ Use these constants instead of hardcoding service names throughout the codebase.
 OCEAN_KRAKEN = "ocean-kraken"
 OCEAN_PROCESSING = "ocean-processing"
 OCEAN_VALIDATION_CRON = "fundamental-ocean-validation-cron"
-OCEAN_MIGRATION_CRON = "fundamental-ocean-cron"

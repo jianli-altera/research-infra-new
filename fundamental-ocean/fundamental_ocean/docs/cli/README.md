@@ -9,7 +9,7 @@ The CLI module provides a user-friendly command-line interface built with [Typer
 **Core Purpose**: Interactive terminal interface for data scientists and ML engineers to query benchmarks, create datasets, and manage processing jobs.
 
 **Key Features**:
-- 🎯 7 command groups for different operations
+- 🎯 6 command groups for different operations
 - 🎨 Rich terminal output (tables, colors, progress bars)
 - 📊 Multiple output formats (table, JSON, CSV, detailed)
 - ⚙️ Profile/config management integration
@@ -23,7 +23,6 @@ The CLI module provides a user-friendly command-line interface built with [Typer
 - **[commands-select.md](./commands-select.md)** - Data selection and manifests (`ocean select`)
 - **[commands-list.md](./commands-list.md)** - List datasets and manifests (`ocean list`)
 - **[commands-process.md](./commands-process.md)** - Processing jobs (`ocean process`)
-- **[commands-migrate.md](./commands-migrate.md)** - Data migration (`ocean migrate`)
 - **[commands-analyze.md](./commands-analyze.md)** - Kraken analysis (`ocean analyze`)
 - **[commands-benchmark.md](./commands-benchmark.md)** - Benchmark runs (`ocean benchmark`)
 
@@ -167,29 +166,7 @@ ocean process retrieve proc_20241021_120000 \
 
 **See Also**: [Complete Process Commands Reference](./commands-process.md)
 
-### 5. Data Migration (`ocean migrate`)
-
-**Purpose**: Run data migration jobs from various sources to CloudSQL
-**Docs**: [commands-migrate.md](./commands-migrate.md)
-**Implementation**: [commands_migrate.py](../../cli/commands_migrate.py)
-
-```bash
-# Migrate from LangSmith
-ocean migrate langsmith --hours 24 --project my-project
-
-# Migrate from Longcut GCS
-ocean migrate longcut --hours 24 --max-workers 30
-
-# Migrate from Shortcut GCS
-ocean migrate shortcut --hours 24
-
-# Migrate programmatic verifications
-ocean migrate programmatic --hours 24
-```
-
-**See Also**: [Complete Migrate Commands Reference](./commands-migrate.md)
-
-### 6. Analysis (`ocean analyze`)
+### 5. Analysis (`ocean analyze`)
 
 **Purpose**: Run Kraken Agent analysis workflows
 **Docs**: [commands-analyze.md](./commands-analyze.md)
@@ -205,7 +182,7 @@ ocean analyze summary benchmark_abc123 --model claude-sonnet-4-5
 
 **See Also**: [Complete Analyze Commands Reference](./commands-analyze.md)
 
-### 7. Benchmark Runs (`ocean benchmark`)
+### 6. Benchmark Runs (`ocean benchmark`)
 
 **Purpose**: Query and monitor benchmark run progress
 **Docs**: [commands-benchmark.md](./commands-benchmark.md)
@@ -236,7 +213,6 @@ ocean CLI
 │   ├── commands_select.py     # Data selection
 │   ├── commands_list.py       # List resources
 │   ├── commands_process.py    # Processing jobs
-│   ├── commands_migrate.py    # Data migration
 │   ├── commands_analyze.py    # Kraken analysis
 │   └── commands_benchmark.py  # Benchmark runs
 ├── Utilities
@@ -589,7 +565,6 @@ cli/
 ├── commands_select.py             # Data selection commands
 ├── commands_list.py               # List resource commands
 ├── commands_process.py            # Processing job commands
-├── commands_migrate.py            # Migration commands
 ├── commands_analyze.py            # Analysis commands
 ├── commands_benchmark.py          # Benchmark run commands
 └── utils/
@@ -602,7 +577,6 @@ cli/
 - 📦 **Data Selection**: Read [commands-select.md](./commands-select.md) for manifest creation
 - 📊 **List Resources**: Read [commands-list.md](./commands-list.md) for dataset management
 - ⚙️ **Processing**: Read [commands-process.md](./commands-process.md) for distributed jobs
-- 🔄 **Migration**: Read [commands-migrate.md](./commands-migrate.md) for data import
 - 🔬 **Analysis**: Read [commands-analyze.md](./commands-analyze.md) for Kraken workflows
 - 📈 **Benchmarks**: Read [commands-benchmark.md](./commands-benchmark.md) for monitoring
 

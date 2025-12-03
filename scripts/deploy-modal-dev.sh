@@ -4,7 +4,6 @@
 # This script deploys:
 # - Benchmarking services (shortcut workspace, longdev environment)
 # - Ocean Kraken (shortcut workspace, longdev environment)
-# - Cron jobs (shortcut workspace, longdev environment)
 #
 # All apps get username prefix automatically (e.g., roshni-benchmark-service)
 # unless overridden by environment variables (for CI/testing)
@@ -129,10 +128,6 @@ echo ""
 # Deploy Kraken (shortcut workspace)
 echo -e "${BLUE}▸ Ocean Kraken (shortcut/$MODAL_ENV)${NC}"
 deploy_service "shortcut" "$MODAL_ENV" "fundamental-ocean/fundamental_ocean/analyze/modal_app.py" "Ocean Kraken"
-
-# Deploy cron jobs (shortcut workspace)
-echo -e "${BLUE}▸ Cron Jobs (shortcut/$MODAL_ENV)${NC}"
-deploy_service "shortcut" "$MODAL_ENV" "fundamental-ocean/fundamental_ocean/migration/modal_cron_jobs/modal_app.py" "Ocean Migration Crons" "true"
 
 # Deploy session API (fairies workspace)
 # always deploy session api to dev

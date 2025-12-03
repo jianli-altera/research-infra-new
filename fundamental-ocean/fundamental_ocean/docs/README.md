@@ -94,7 +94,6 @@ ocean db executions --min-score 9.0 --limit 10
 ocean select executions --dataset training --min-score 9.5
 ocean list datasets
 ocean process submit --manifest ocean://... --script processor.py
-ocean migrate longcut --hours 24
 ocean analyze summary benchmark_abc123
 ocean benchmark status benchmark_abc123
 ```
@@ -104,7 +103,6 @@ ocean benchmark status benchmark_abc123
 - [Select Commands](./cli/commands-select.md) - Create manifests from queries
 - [List Commands](./cli/commands-list.md) - List datasets and manifests
 - [Process Commands](./cli/commands-process.md) - Submit and manage processing jobs
-- [Migrate Commands](./cli/commands-migrate.md) - Run data migrations
 - [Analyze Commands](./cli/commands-analyze.md) - Kraken analysis workflows
 - [Benchmark Commands](./cli/commands-benchmark.md) - Monitor benchmark runs
 

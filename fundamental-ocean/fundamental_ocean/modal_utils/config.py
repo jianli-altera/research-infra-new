@@ -25,5 +25,4 @@ WORKSPACE_CONFIG: Dict[str, WorkspaceConfig] = {
         "workspace": "shortcut",
         "environment": "longdev",
     },
-    "fundamental-ocean-cron": {"workspace": "shortcut", "environment": "longdev"},
 }

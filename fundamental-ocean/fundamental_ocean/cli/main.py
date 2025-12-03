@@ -9,7 +9,6 @@ from fundamental_ocean.cli import (
     commands_benchmark,
     commands_db,
     commands_list,
-    commands_migrate,
     commands_process,
     commands_select,
 )
@@ -26,7 +25,6 @@ app.add_typer(commands_db.app, name="db")
 app.add_typer(commands_select.app, name="select")
 app.add_typer(commands_list.app, name="list")
 app.add_typer(commands_process.app, name="process")
-app.add_typer(commands_migrate.app, name="migrate")
 app.add_typer(commands_analyze.app, name="analyze")
 app.add_typer(commands_benchmark.app, name="benchmark")
 

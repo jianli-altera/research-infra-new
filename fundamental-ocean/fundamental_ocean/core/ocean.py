@@ -13,7 +13,6 @@ from fundamental_ocean.db.repodata import RepoDataQueries
 from fundamental_ocean.db.status_manager import StatusManager
 from fundamental_ocean.db.tasks import TaskQueries
 from fundamental_ocean.db.verifications import VerificationQueries
-from fundamental_ocean.migration.migration_interface import MigrationInterface
 from fundamental_ocean.processing.manifests import ManifestInterface
 from fundamental_ocean.processing.process import ProcessInterface
 
@@ -49,7 +48,6 @@ class Ocean:
         self._process = None
         self._manifests = None
         self._repodata = None
-        self._migrate = None
         self._status_manager = None
 
     @property
@@ -221,22 +219,6 @@ class Ocean:
         if self._process is None:
             self._process = ProcessInterface(self.config, self.profile)
         return self._process
-
-    @property
-    def migrate(self) -> MigrationInterface:
-        """Get migration interface for backfilling LangSmith traces.
-
-        Returns:
-            MigrationInterface instance for trace backfilling
-
-        Example:
-            result = ocean.migrate.backfill(
-                benchmark_runs=["benchmark_20251030_070159_93de0a27"]
-            )
-        """
-        if self._migrate is None:
-            self._migrate = MigrationInterface()
-        return self._migrate
 
     @property
     def status(self) -> StatusManager:

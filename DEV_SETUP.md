@@ -239,8 +239,7 @@ ENV=prod modal deploy --env longdev benchmarking/spreadsheet_bench_proxy.py
 modal profile activate shortcut
 ENV=prod modal deploy --env longdev fundamental-ocean/fundamental_ocean/analyze/modal_app.py
 
-# Cron jobs (shortcut workspace)
-ENV=prod modal deploy --env longdev fundamental-ocean/fundamental_ocean/migration/modal_cron_jobs/modal_app.py
+# Validation cron (shortcut workspace)
 ENV=prod modal deploy --env longdev fundamental-ocean/fundamental_ocean/validation/modal_app.py
 
 # 4. Verify deployment
@@ -254,7 +253,6 @@ modal app list --env longdev | grep benchmark-service
 Production deployments via GitHub Actions automatically set `ENV=prod`:
 
 - `.github/workflows/deploy-main-bench.yml` - Benchmarking production deployment
-- `.github/workflows/deploy-modal-cron-jobs.yml` - Cron jobs production deployment
 
 These workflows ensure `ENV=prod` is set, so deployments use:
 - Clean app names (no username prefix)
