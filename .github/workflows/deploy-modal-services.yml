@@ -70,13 +70,12 @@ jobs:
 
       - name: Run database migrations
         if: inputs.run_migrations == true
-        working-directory: fundamental-ocean/fundamental_ocean
-        run: uv run alembic upgrade head
+        run: |
+          # Run migrations via Modal function which has proper network access through proxy
+          uv run modal run --env longdev benchmarking/service/migrate.py --environment ${{ inputs.environment }}
         env:
-          ENV: ${{ inputs.environment }}
           MODAL_TOKEN_ID: ${{ secrets.MODAL_TOKEN_ID }}
           MODAL_TOKEN_SECRET: ${{ secrets.MODAL_TOKEN_SECRET }}
-          MODAL_ENVIRONMENT: longdev
 
       - name: Deploy Modal services
         run: scripts/deploy-modal-dev.sh
