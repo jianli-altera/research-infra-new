@@ -1,205 +1,140 @@
-# Benchmark Run REST APIs (v1)
+# Benchmark REST APIs (v1)
 
-RESTful API endpoints for managing benchmark runs. Data sourced from Ocean SDK.
+RESTful API endpoints for managing benchmark runs, tasks, and repository data. Data sourced from Ocean SDK.
 
-## Quick Reference
+## Benchmark Runs Endpoints
 
-### Endpoints
+| Endpoint | Method | Description |
+|----------|--------|-------------|
+| `/v1/benchmark-runs/` | GET | List runs with pagination, filtering by status/creator/agent_server_url |
+| `/v1/benchmark-runs/creators` | GET | List unique run creators |
+| `/v1/benchmark-runs/agent-server-urls` | GET | List unique agent server URLs |
+| `/v1/benchmark-runs/` | POST | Create run (by tags or task IDs) |
+| `/v1/benchmark-runs/{id}` | GET | Get detailed run info (JSON or CSV) |
+| `/v1/benchmark-runs/{id}/{task_id}` | GET | Get task execution detail |
+| `/v1/benchmark-runs/{id}` | DELETE | Cancel/soft-delete run |
 
-**GET /v1/benchmark-runs**
-- List benchmark runs with pagination
-- Query params: `page`, `page_size`, `status`
-- Returns: Paginated list with completion stats
+## Tasks Endpoints
 
-**GET /v1/benchmark-runs/{benchmarkRunId}**
-- Get detailed run information
-- Query param: `format` (json or csv)
-- Returns: Full run details or CSV download with execution status per execution_id
+| Endpoint | Method | Description |
+|----------|--------|-------------|
+| `/v1/tasks` | GET | List tasks with pagination/filtering |
+| `/v1/tasks/tags` | GET | List all unique tags |
+| `/v1/tasks/by-uuid/{uuid}` | GET | Get task by UUID |
+| `/v1/tasks/{task_id}/all` | GET | Get all versions (active + inactive) |
+| `/v1/tasks/{task_id}` | GET | Get active task |
+| `/v1/tasks` | POST | Create task (multipart/form-data) |
+| `/v1/tasks/{task_id}` | PATCH | Update task (multipart/form-data) |
+| `/v1/tasks/{task_id}` | DELETE | Soft-delete task |
+
+## Repository Endpoints
+
+| Endpoint | Method | Description |
+|----------|--------|-------------|
+| `/v1/repository/pull-requests` | GET | Fetch open PRs from GitHub |
 
 ## REST Conventions
 
-**HTTP Methods**
-- `GET` - Read/retrieve resources
-- `POST` - Create new resources (future)
-- `DELETE` - Remove resources (future)
+**Methods**: GET (read), POST (create), PATCH (update), DELETE (remove)
 
-**URL Naming**
-- Plural nouns for collections (`/benchmark-runs`)
-- Lowercase with hyphens (`/benchmark-runs`, not `/benchmarkRuns`)
-- Path parameters for IDs (`/benchmark-runs/{benchmarkRunId}`)
+**Naming**: Plural nouns, lowercase-with-hyphens (`/benchmark-runs`)
 
-**Pagination**
-- Use `page` and `page_size` query parameters
-- Page numbers are 1-indexed
-- Check `has_more` flag for additional pages
+**Pagination**: `page` and `page_size` params, 1-indexed, check `has_more` flag
 
-**Status Codes**
-- `200 OK` - Success
-- `404 Not Found` - Resource doesn't exist
-- `500 Internal Server Error` - Server error
+**Status Codes**: 200 (OK), 201 (created), 204 (deleted), 400 (bad request), 401 (unauthorized), 404 (not found), 409 (conflict), 500 (error)
 
 ## Examples
 
 ### List Benchmark Runs
-
 ```bash
-# Get first page
-curl http://localhost:8000/v1/benchmark-runs
-
-# Get second page with 50 items
-curl http://localhost:8000/v1/benchmark-runs?page=2&page_size=50
-
-# Filter by status
-curl http://localhost:8000/v1/benchmark-runs?status=running
+curl -H "Authorization: Bearer <token>" \
+  "http://localhost:8000/v1/benchmark-runs/?page=1&page_size=50&status=running&created_by=john"
 ```
 
-**Response:**
-```json
-{
-  "runs": [
-    {
-      "benchmark_run_id": "benchmark_20250905_173344_986a1a5c",
-      "status": "completed",
-      "created_at": "2025-09-05T17:33:44.000Z",
-      "updated_at": "2025-09-05T18:15:22.000Z",
-      "agent_commit_id": "abc123def456",
-      "description": "Weekly benchmark run",
-      "completion_percentage": 95.5,
-      "execution_summary": {
-        "total_tasks": 100,
-        "completed_tasks": 95,
-        "failed_tasks": 5
-      }
-    }
-  ],
-  "total": 150,
-  "page": 1,
-  "page_size": 20,
-  "has_more": true
-}
-```
-
-### Get Benchmark Run Details
-
+### Create Benchmark Run
 ```bash
-# Get JSON details
-curl http://localhost:8000/v1/benchmark-runs/benchmark_20250905_173344_986a1a5c
+# By tags
+curl -X POST -H "Authorization: Bearer <token>" -H "Content-Type: application/json" \
+  -d '{"agent_server_url": "https://agent.example.com", "tags": ["regression"], "task_repeat_count": 1}' \
+  http://localhost:8000/v1/benchmark-runs/
 
-# Download as CSV (includes execution-level status data)
-curl http://localhost:8000/v1/benchmark-runs/benchmark_20250905_173344_986a1a5c?format=csv -o benchmark.csv
+# By task IDs
+curl -X POST -H "Authorization: Bearer <token>" -H "Content-Type: application/json" \
+  -d '{"agent_server_url": "https://agent.example.com", "task_runs": {"task_1": {"repeat_count": 2}}}' \
+  http://localhost:8000/v1/benchmark-runs/
 ```
 
-**CSV Format:**
-The CSV contains execution-level data with these columns:
-- `benchmark_run_id` - The benchmark run identifier
-- `task_id` - Task identifier (extracted from execution_id when possible)
-- `task_repeat_count` - Number of times task is repeated (empty for execution rows)
-- `execution_id` - Unique execution identifier
-- `status` - Execution status (e.g., "completed", "agent_running", "failed")
-- `created_at` - Benchmark run creation timestamp
-- `updated_at` - Benchmark run last update timestamp
-- `agent_commit_id` - Git commit ID of the agent used
+### Get Run Details
+```bash
+# JSON
+curl -H "Authorization: Bearer <token>" \
+  http://localhost:8000/v1/benchmark-runs/benchmark_20250905_173344_986a1a5c
 
-**Response (JSON):**
-```json
-{
-  "benchmark_run_id": "benchmark_20250905_173344_986a1a5c",
-  "status": "completed",
-  "created_at": "2025-09-05T17:33:44.000Z",
-  "updated_at": "2025-09-05T18:15:22.000Z",
-  "agent_commit_id": "abc123def456",
-  "task_runs": {
-    "Task_35_run_1": {
-      "status": "completed",
-      "execution_id": "exec_123",
-      "trial_number": 1
-    }
-  },
-  "completion_percentage": 95.5,
-  "execution_summary": {
-    "total_tasks": 100,
-    "completed_tasks": 95,
-    "failed_tasks": 5
-  }
-}
+# CSV
+curl -H "Authorization: Bearer <token>" \
+  "http://localhost:8000/v1/benchmark-runs/benchmark_20250905_173344_986a1a5c?format=csv" -o benchmark.csv
+```
+
+### Get Task Execution
+```bash
+curl -H "Authorization: Bearer <token>" \
+  "http://localhost:8000/v1/benchmark-runs/benchmark_20250905_173344_986a1a5c/task_1?include_verifications=true"
+```
+
+### Cancel Run
+```bash
+curl -X DELETE -H "Authorization: Bearer <token>" \
+  http://localhost:8000/v1/benchmark-runs/benchmark_20250905_173344_986a1a5c
+```
+
+### List Tasks
+```bash
+curl -H "Authorization: Bearer <token>" \
+  "http://localhost:8000/v1/tasks?page=1&page_size=20&tags=regression"
+```
+
+### Create Task
+```bash
+curl -X POST -H "Authorization: Bearer <token>" \
+  -F "task_id=new_task" -F "description=Test" -F "tags=regression" \
+  -F "initial_file=@initial.xlsx" -F "golden_file=@golden.xlsx" \
+  http://localhost:8000/v1/tasks
 ```
 
 ## Data Source
 
-All endpoints read from Ocean data lake via Ocean SDK:
+Ocean SDK provides type-safe access to benchmark data:
 
 ```python
 from fundamental_ocean import Ocean
 
 with Ocean() as ocean:
-    # List runs
-    runs = ocean.benchmark_runs.list(
-        status="running",
-        limit=20,
-        offset=0
-    )
-
-    # Get specific run
+    runs = ocean.benchmark_runs.list(status="running", limit=20)
     run = ocean.benchmark_runs.get_by_id("benchmark_20250905_173344_986a1a5c")
 ```
-
-Benefits:
-- Type-safe Pydantic models
-- Connection pooling
-- Consistent data models across training/benchmarking/APIs
 
 ## Project Structure
 
 ```
 benchmarking/service/api/v1/
-├── models.py                # Shared Pydantic models
-├── router.py                # Route aggregation
+├── models.py           # Pydantic models
+├── router.py           # Route aggregation
 └── endpoints/
-    └── benchmark_runs.py    # Benchmark run operations
+    ├── benchmark_runs/ # Run operations (list, create, detail, delete)
+    ├── tasks.py        # Task CRUD
+    └── repository.py   # GitHub integration
 ```
 
-See [ARCHITECTURE.md](ARCHITECTURE.md) for implementation details.
+## Authentication
 
-## Adding New Endpoints
+All v1 endpoints require authentication:
 
-1. Create endpoint file in `endpoints/`
-2. Add Pydantic models to `models.py` (if needed)
-3. Register in `router.py`
-
-Example:
-```python
-# endpoints/tasks.py
-from fastapi import APIRouter
-from benchmarking.service.api.v1.models import TaskListResponse
-
-router = APIRouter()
-
-@router.get("", response_model=TaskListResponse)
-async def list_tasks():
-    """List all tasks."""
-    pass
 ```
-
-```python
-# router.py
-from benchmarking.service.api.v1.endpoints import benchmark_runs, tasks
-
-v1_router.include_router(tasks.router, prefix="/tasks", tags=["tasks"])
+Authorization: Bearer <jwt_token>
+Authorization: ApiKey <api_key>
 ```
-
-Route available at `/v1/tasks`
-
-## Future Enhancements
-
-Potential additions:
-- Additional filters (date ranges, agent commit ID, tags)
-- Sorting by different fields
-- Aggregate statistics endpoints
-- WebSocket support for live updates
-- Bulk operations
 
 ## Related Documentation
 
-- **Architecture**: [ARCHITECTURE.md](ARCHITECTURE.md) - Design principles and patterns
-- **Main Docs**: [../../README.md](../../README.md) - Benchmarking system overview
-- **Frontend Integration**: [../frontend/api_reference.md](../frontend/api_reference.md) - Legacy API endpoints
+- [ARCHITECTURE.md](ARCHITECTURE.md) - Design and implementation details
+- [../../README.md](../../README.md) - Benchmarking system overview

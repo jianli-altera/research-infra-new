@@ -9,19 +9,23 @@ api/v1/
 ├── models.py                    # Shared Pydantic models
 ├── router.py                    # Route aggregation
 └── endpoints/
-    ├── benchmark_runs.py        # Benchmark run operations
-    ├── tasks.py                 # Task management (future)
-    ├── executions.py            # Execution queries (future)
-    └── verifications.py         # Verification operations (future)
+    ├── benchmark_runs/          # Benchmark run operations
+    │   ├── list.py              # List runs with filters
+    │   ├── create.py            # Create new benchmark runs
+    │   ├── detail.py            # Get run details
+    │   ├── task_detail.py       # Get task execution details
+    │   └── delete.py            # Cancel/delete runs
+    ├── tasks.py                 # Task CRUD operations
+    └── repository.py            # GitHub repository endpoints
 ```
 
 ## Design Principles
 
 ### Single Responsibility
-One file per resource:
-- `benchmark_runs.py` → All benchmark run operations
-- `tasks.py` → All task operations
-- `executions.py` → All execution operations
+One file/module per resource:
+- `benchmark_runs/` → All benchmark run operations (split into focused files)
+- `tasks.py` → All task CRUD operations
+- `repository.py` → GitHub repository operations
 
 ### Clear Separation
 
@@ -50,23 +54,19 @@ Standard HTTP methods:
 
 ## Adding New Endpoints
 
-**Step 1**: Create endpoint file
+**Step 1**: Create endpoint file in the appropriate location
 
 ```python
-# endpoints/tasks.py
-from fastapi import APIRouter
-from benchmarking.service.api.v1.models import TaskListResponse, TaskDetail
+# endpoints/new_resource.py
+from fastapi import APIRouter, Depends
+from benchmarking.service.api.v1.models import NewResourceResponse
+from benchmarking.service.utils.authorization import authorize
 
 router = APIRouter()
 
-@router.get("", response_model=TaskListResponse)
-async def list_tasks():
-    """List all tasks."""
-    pass
-
-@router.get("/{task_id}", response_model=TaskDetail)
-async def get_task(task_id: str):
-    """Get task details."""
+@router.get("", response_model=NewResourceResponse)
+async def list_resources(username: str = Depends(authorize)):
+    """List all resources."""
     pass
 ```
 
@@ -74,22 +74,23 @@ async def get_task(task_id: str):
 
 ```python
 # models.py
-class TaskListResponse(BaseModel):
-    tasks: List[TaskDetail]
-    total: int
+class NewResourceResponse(BaseModel):
+    resources: List[ResourceDetail]
     page: int
+    page_size: int
+    has_more: bool
 ```
 
 **Step 3**: Register in router
 
 ```python
 # router.py
-from benchmarking.service.api.v1.endpoints import benchmark_runs, tasks
+from benchmarking.service.api.v1.endpoints import new_resource
 
-v1_router.include_router(tasks.router, prefix="/tasks", tags=["tasks"])
+v1_router.include_router(new_resource.router, prefix="/new-resources", tags=["new-resources"])
 ```
 
-Endpoint now available at `/v1/tasks`
+Endpoint now available at `/v1/new-resources`
 
 ## Benefits
 
@@ -118,48 +119,24 @@ Endpoint now available at `/v1/tasks`
 - Minimal merge conflicts
 - Clear resource ownership
 
-## Example: Adding POST Endpoint
+## Current Structure
 
-```python
-# endpoints/benchmark_runs.py
-
-@router.post("", status_code=201, response_model=BenchmarkRunDetail)
-async def create_benchmark_run(request: CreateBenchmarkRunRequest):
-    """
-    Create a new benchmark run.
-
-    Returns 201 Created with Location header.
-    """
-    with Ocean() as ocean:
-        run_id = generate_benchmark_run_id()
-        run = ocean.benchmark_runs.create(...)
-        return run
-```
-
-No changes needed in `router.py` or `main.py` - route automatically available.
-
-## Scaling Example
-
-**Current (1 resource)**:
 ```
 api/v1/
-├── router.py               # 25 lines
+├── router.py                    # Route aggregation
+├── models.py                    # Shared Pydantic models
 └── endpoints/
-    └── benchmark_runs.py   # 300 lines - 5 endpoints
+    ├── benchmark_runs/          # 7 endpoints across 5 files
+    │   ├── list.py              # GET / and /creators and /agent-server-urls
+    │   ├── create.py            # POST /
+    │   ├── detail.py            # GET /{id}
+    │   ├── task_detail.py       # GET /{id}/{task_id}
+    │   └── delete.py            # DELETE /{id}
+    ├── tasks.py                 # 8 endpoints (CRUD + tags + versions)
+    └── repository.py            # 1 endpoint (pull-requests)
 ```
 
-**Future (4 resources)**:
-```
-api/v1/
-├── router.py               # 35 lines
-└── endpoints/
-    ├── benchmark_runs.py   # 300 lines - 5 endpoints
-    ├── tasks.py            # 200 lines - 3 endpoints
-    ├── executions.py       # 250 lines - 4 endpoints
-    └── verifications.py    # 180 lines - 3 endpoints
-```
-
-Total: 965 lines in 4 focused files (vs 1 massive 965-line file)
+Total: 16 v1 endpoints across focused, maintainable files
 
 ## Best Practices
 
@@ -179,10 +156,24 @@ Total: 965 lines in 4 focused files (vs 1 massive 965-line file)
 
 ## Implementation Status
 
-Supported endpoints:
-- ✅ GET /v1/benchmark-runs (implemented)
-- ✅ GET /v1/benchmark-runs/{id} (implemented)
-- ⏳ POST /v1/benchmark-runs (ready to add)
-- ⏳ DELETE /v1/benchmark-runs/{id} (ready to add)
+### Benchmark Runs
+- ✅ GET /v1/benchmark-runs/ (list with filters)
+- ✅ GET /v1/benchmark-runs/creators (list creators)
+- ✅ GET /v1/benchmark-runs/agent-server-urls (list agent URLs)
+- ✅ POST /v1/benchmark-runs/ (create by tags or task IDs)
+- ✅ GET /v1/benchmark-runs/{id} (detail with CSV export)
+- ✅ GET /v1/benchmark-runs/{id}/{task_id} (task execution detail)
+- ✅ DELETE /v1/benchmark-runs/{id} (cancel/soft-delete)
 
-Add implementations to `endpoints/benchmark_runs.py` - structure is ready.
+### Tasks
+- ✅ GET /v1/tasks (list with pagination and tag filter)
+- ✅ GET /v1/tasks/tags (list all tags)
+- ✅ GET /v1/tasks/by-uuid/{uuid} (get by UUID)
+- ✅ GET /v1/tasks/{id}/all (get all versions)
+- ✅ GET /v1/tasks/{id} (get active task)
+- ✅ POST /v1/tasks (create with file upload)
+- ✅ PATCH /v1/tasks/{id} (update)
+- ✅ DELETE /v1/tasks/{id} (soft-delete)
+
+### Repository
+- ✅ GET /v1/repository/pull-requests (list open PRs)

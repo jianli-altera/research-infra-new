@@ -2,29 +2,27 @@
 
 ## Purpose
 
-Automatically scores spreadsheet AI agent outputs by comparing them against golden reference files. Returns scores (0-10) and generates color-coded visual feedback.
+Automatically scores spreadsheet AI agent outputs by comparing against golden reference files. Returns scores (0-10) and generates color-coded visual feedback.
 
 ## Core Concept
 
-The system compares three files:
+Compare three files:
 - **Input** (`initial.xlsx`): Starting state
 - **Golden** (`golden.xlsx`): Expected correct output
 - **Agent Output** (`output.xlsx`): Actual agent output
 
-It identifies "diff cells" (cells that differ between input and golden), then checks if the agent's output matches the golden file for those cells.
+Identify "diff cells" (input ≠ golden), then check if agent matches golden for those cells.
 
 ## Architecture
 
 ```
-API Entry (learning_routes.py)
+API Entry (service/routes/learning_routes.py)
     ↓
-Orchestration (verifier.py::run_verification_impl)
+Orchestration (service/verifier.py::run_verification_impl)
     ↓
-Type Determination (verification_core.py)
+Type Determination + Verifier Selection (service/type/verification_models.py)
     ↓
-Verifier Selection (verifier_models.py)
-    ↓
-Verification Execution (verifier_definitions/*.py)
+Verification Execution (data/src/core/verification/verifier_*.py)
     ↓
 Database Persistence + Visual Coloring
     ↓
@@ -36,15 +34,16 @@ Optional AI Summary
 ```
 POST /learning/verify
 {
-  "output_path": "/path/to/output.xlsx",
+  "output_file": "/path/to/output.xlsx",
   "task_id": "task_123",
-  "verification_type": "accuracy",  # optional, inferred from task tags if not provided
-  "summarize": true                  # optional, generates AI summary
+  "verification_type": "accuracy",  # optional, inferred from tags
+  "summarize": false,               # optional, AI summary
+  "benchmark_id": null              # optional, tracking
 }
 ```
 
 **Returns:**
-```
+```json
 {
   "score": 8.5,                     # 0-10 scale
   "verification_type": "accuracy",
@@ -57,79 +56,51 @@ POST /learning/verify
 
 ## Verification Flow
 
-### 1. File Resolution
-- Normalize paths (GCS or local)
-- Ensure OOXML format (.xlsx)
-- Copy files to work directory
-
-### 2. Type Determination
-If not explicitly provided, infers from task tags:
-- `spreadsheetbench` → SPREADSHEET_BENCHMARK
-- `root-cause` → ROOT_CAUSE
-- `placement` → PLACEMENT
-- `hardcoding` → HARDCODING
-- Default → ACCURACY
-
-### 3. Workbook Loading
-- **Modern verifiers** (accuracy, spreadsheetbench): pandas + calamine (fast)
-- **Legacy verifiers** (fallback, root_cause): WorkbookProxy with dual loading (formulas + values)
-
-### 4. Verification Logic
-1. Identify diff cells: `diff_mask = (input != golden)`
-2. Compare agent vs golden for diff cells
-3. Calculate score based on matches
-4. Generate mistake mask for coloring
-
-### 5. Visual Annotation
-Creates colored output file:
-- **Green borders**: Diff cells (cells that should change)
-- **Red/yellow fill**: Mistakes (cells agent got wrong)
-- Saved as: `output_colored_{verification_type}.xlsx`
-
-### 6. Result Persistence
-Saves to PostgreSQL:
-- Score, verification type, file paths
-- Links to benchmark run record
-
-### 7. AI Summary (Optional)
-Calls Kraken Agent for semantic analysis of results.
+1. **File Resolution**: Normalize paths, ensure OOXML format, copy to work directory
+2. **Type Determination**: Infer from task tags (spreadsheetbench, root-cause, placement, hardcoding, or default accuracy)
+3. **Workbook Loading**: Modern verifiers (pandas + calamine, fast) or legacy (WorkbookProxy, slow)
+4. **Verification Logic**:
+   - Identify diff cells: `diff_mask = (input != golden)`
+   - Compare agent vs golden for diff cells
+   - Calculate score based on matches
+   - Generate mistake mask for coloring
+5. **Visual Annotation**: Create colored output (green borders=diff cells, red/yellow fill=mistakes)
+6. **Result Persistence**: Save to PostgreSQL
+7. **AI Summary** (optional): Call Kraken Agent for semantic analysis
 
 ## Key Components
 
 ### Core Files
 - `service/verifier.py`: Main orchestrator (`run_verification_impl`)
-- `programmatic_verification/verification_core.py`: Type determination, data models
-- `programmatic_verification/verifier_models.py`: Verifier registry (maps types to functions)
-- `programmatic_verification/verifier_definitions/`: Individual verifier implementations
-- `programmatic_verification/verifier_utils/`: Shared utilities
+- `service/type/verification_models.py`: Type determination, verifier registry
+- `data/src/core/verification/verifier_accuracy.py`: Accuracy verifier (default)
+- `data/src/core/verification/verifier_hardcodes.py`: Hardcoding verifier
+- `data/src/core/verification/verifier_placement.py`: Placement verifier
+- `data/src/core/verification/verifier_overwriting.py`: Overwriting verifier
+- `data/src/spreadsheetbench/verifier_spreadsheetbench.py`: SpreadsheetBench verifier
 
 ### Utilities
-- `dataframe_utils.py`: Fast loading, alignment, numeric comparison with tolerance
-- `openpyxl_utils.py`: Color application to output files
-- `workbook_proxy.py`: Dual-version wrapper (formulas + values)
-- `compare_cell_utils.py`: Cell comparison helpers
+- `data/src/core/verification/verifier_utils/`: dataframe_utils.py (fast loading, alignment, comparison), openpyxl_utils.py (color application)
+- `data/src/core/verification/workbook_proxy.py`: Dual-version wrapper (formulas + values)
 
 ## Scoring
 
 - **Internal**: Verifiers return 0.0-1.0
 - **External**: API returns 0-10 (multiplied by 10.0)
-- **Special values**:
-  - `-1.0`: Error occurred
-  - `None`: No differences detected (cannot verify)
+- **Special values**: -1.0 (error), None (no differences)
 
 ## Numeric Tolerance
 
-When comparing numeric values:
-- **Relative tolerance**: 1% for normal values
-- **Absolute tolerance**: 0.001 for near-zero values
+- **Relative**: 1% for normal values
+- **Absolute**: 0.001 for near-zero values
 
 ## Integration Points
 
 - **PostgreSQL**: Stores verification results via `BenchmarkDatabase`
 - **Modal**: Async execution and queue management
-- **Kraken Agent**: AI-driven summaries (requires `ANTHROPIC_API_KEY`)
+- **Kraken Agent**: AI summaries (requires `ANTHROPIC_API_KEY`)
 - **GCS**: File storage via Modal volumes
-- **Ocean SDK**: Execution tracking and metadata
+- **Ocean SDK**: Execution tracking
 
 ## File Organization
 
@@ -146,14 +117,13 @@ When comparing numeric values:
 
 ## Error Handling
 
-### Common Issues
-- **File not found**: Returns score=-1.0 with error message
-- **Corrupt Excel file**: Returns score=-1.0 with error message
-- **No diff detected**: Returns score=None (input == golden)
-- **Type mismatch**: Attempts conversion, falls back to string comparison
+**Common Issues**:
+- File not found: Returns score=-1.0 with error
+- Corrupt Excel: Returns score=-1.0 with error
+- No diff detected: Returns score=None (input == golden)
+- Type mismatch: Attempts conversion, falls back to string
 
-### Recovery
-All errors are caught and returned in response. Database persistence failures don't fail verification.
+**Recovery**: All errors caught and returned. Database failures don't fail verification.
 
 ## Performance
 
@@ -162,36 +132,28 @@ Typical verification (100 diff cells):
 - With AI summary: ~5-7s
 - Openpyxl-based: ~3-4s
 
-Optimization:
-- Use pandas + calamine for large files
-- Vectorized NumPy operations
-- Async AI summary generation
-- Lazy sheet loading
+**Optimization**: Use pandas + calamine for large files, vectorized NumPy ops, async AI summary, lazy sheet loading
 
 ## Testing
 
-Integration tests in `tests/test_verification.py` cover:
-- Full workflow end-to-end
-- Individual verifier logic
-- Error handling
-- Database persistence
+Integration tests in `tests/test_verification.py` cover full workflow, individual verifiers, error handling, database persistence.
 
 ## Environment Variables
 
 ```bash
-SHORTCUT_RUNNER_APP_NAME=benchmark-service
-VERIFICATION_APP_NAME=verification-api
-MODAL_ENV=longdev
-ANTHROPIC_API_KEY=<key>          # For AI summaries
-GCP_CREDENTIALS_JSON=<creds>     # For GCS
-DATABASE_URL=postgresql://...
+SHORTCUT_RUNNER_APP_NAME=<override>   # Defaults to benchmark-service-{env}
+VERIFICATION_APP_NAME=<override>      # Defaults to verification-api-{env}
+MODAL_ENV=longdev                     # Modal environment
+ANTHROPIC_API_KEY=<key>               # For AI summaries
+DATABASE_URL=postgresql://...         # PostgreSQL connection
 ```
 
 ## Adding New Verifiers
 
-1. Create `verifier_definitions/verifier_<name>.py` with `verify()` function
-2. Add to `VerificationType` enum in `verifier_models.py`
-3. Register in `VERIFICATION_TYPE_TO_VERIFIER` dict
-4. Add tests
+1. Create `data/src/core/verification/verifier_<name>.py` with `verify()` function
+2. Add to `VerificationType` enum in `fundamental-ocean/fundamental_ocean/models.py`
+3. Register in `VERIFICATION_TYPE_TO_VERIFIER` dict in `service/type/verification_models.py`
+4. Add tag mapping in `determine_verification_type()` if needed
+5. Add tests
 
-See [verifiers.md](verifiers.md) for details on existing verifier types.
+See [verifiers.md](verifiers.md) for existing verifier types.

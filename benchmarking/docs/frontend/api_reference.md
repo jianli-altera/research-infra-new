@@ -8,156 +8,114 @@ Quick reference for all API endpoints between frontend and backend.
 
 Example: `https://shortcut-longdev--benchmark-service-prod-benchmark-api.modal.run`
 
-## Benchmark Operations
+---
 
-### GET /runs-light
-**Purpose**: List recent benchmark runs (lightweight, DB-only)
-**Params**: `hours` (query, default: 48)
-**Response**: Array of run metadata
-**Frontend**: `app/page.tsx:fetchRuns()`
+## V1 REST API
 
-### GET /runs/{run_id}
-**Purpose**: Get full run details including files
-**Response**: Complete run data with outputs, logs, screenshots
-**Frontend**: `components/devtools/BenchmarkRunsList.tsx`
+The modern, versioned REST API. See [../api/README.md](../api/README.md) for full documentation.
 
-### GET /runs/{run_id}/status
-**Purpose**: Check completion status
-**Response**: `{ status, progress, completed_steps, total_steps }`
+### Benchmark Runs (`/v1/benchmark-runs`)
 
-### GET /runs/{run_id}/programmatic-scores
-**Purpose**: Get verification scores
-**Response**: Array of score objects with averages
-**Frontend**: `app/page.tsx`
+| Method | Endpoint | Purpose |
+|--------|----------|---------|
+| GET | `/v1/benchmark-runs/` | List runs with pagination and filters |
+| GET | `/v1/benchmark-runs/creators` | List unique creators |
+| GET | `/v1/benchmark-runs/agent-server-urls` | List unique agent server URLs |
+| POST | `/v1/benchmark-runs/` | Create new benchmark run |
+| GET | `/v1/benchmark-runs/{id}` | Get run details (supports CSV export) |
+| GET | `/v1/benchmark-runs/{id}/{task_id}` | Get task execution details |
+| DELETE | `/v1/benchmark-runs/{id}` | Cancel/soft-delete run |
 
-### GET /runs/{benchmark_id}/longcut-details
-**Purpose**: Get Longcut multi-task sequence data
-**Response**: Task sequence with timings and results
-**Frontend**: `app/page.tsx`
+### Tasks (`/v1/tasks`)
 
-### POST /start-benchmark
-**Purpose**: Start new benchmark run
-**Auth**: Required (Bearer token)
-**Body**: `{ tests, tags, target_url, model, num_verification_runs, ... }`
-**Response**: `{ request_id, spawned, failed, total_runs }`
-**Frontend**: `BenchmarkDashboard.tsx:startBenchmark()`
-**Backend**: `benchmark_routes.py:1448-1703`
+| Method | Endpoint | Purpose |
+|--------|----------|---------|
+| GET | `/v1/tasks` | List tasks with pagination |
+| GET | `/v1/tasks/tags` | List all unique tags |
+| GET | `/v1/tasks/by-uuid/{uuid}` | Get task by UUID |
+| GET | `/v1/tasks/{id}/all` | Get all versions of a task |
+| GET | `/v1/tasks/{id}` | Get active task by ID |
+| POST | `/v1/tasks` | Create task (multipart form) |
+| PATCH | `/v1/tasks/{id}` | Update task |
+| DELETE | `/v1/tasks/{id}` | Soft-delete task |
 
-### POST /start-longcut
-**Purpose**: Start Longcut benchmark
-**Auth**: Required
-**Body**: `{ longcut_name, target_url, model, ... }`
-**Frontend**: `BenchmarkDashboard.tsx:startLongcut()`
+### Repository (`/v1/repository`)
 
-### POST /cancel_benchmark/{run_id}
-**Purpose**: Cancel running benchmark
-**Auth**: Required
-**Response**: `{ status: "cancelled" }`
+| Method | Endpoint | Purpose |
+|--------|----------|---------|
+| GET | `/v1/repository/pull-requests` | List open PRs from GitHub |
 
-## Test Management
+---
 
-### GET /benchmark/tasks
-**Purpose**: Fetch test cases with pagination
-**Params**: `offset`, `limit`, `search`, `tags` (all optional)
-**Response**: `{ tasks: [...], total, offset, limit }`
-**Frontend**: `app/page.tsx`
-**Backend**: `test_handler_routes.py`
+## Legacy API
 
-### GET /tags
-**Purpose**: Get all available test tags
-**Response**: `{ tags: [...] }`
-**Frontend**: `app/page.tsx`
+Historical endpoints maintained for backward compatibility.
 
-### POST /create-test
-**Purpose**: Create new test case
-**Auth**: Required
-**Body**: `{ name, description, instructions, tags, verification_criteria }`
+### Test Management (Legacy)
 
-### PUT /update-test/{task_id}
-**Purpose**: Update test case
-**Auth**: Required
-**Body**: Same as create-test
+| Method | Endpoint | Purpose |
+|--------|----------|---------|
+| GET | `/benchmark/tasks` | Fetch test cases with pagination |
+| GET | `/tests` | Get all test cases |
+| GET | `/tests/{task_id}` | Get test case by ID |
+| GET | `/tags` | Get all available tags |
+| POST | `/create-test` | Create new test case (multipart) |
+| PUT | `/update-test/{task_id}` | Update test case |
+| DELETE | `/delete-test/{task_id}` | Delete test case |
+| POST | `/delete-tests-batch` | Batch delete test cases |
+| PUT | `/set-test-tags/{task_id}` | Set tags on test case |
+| POST | `/tests-by-tags` | Get test cases by tags |
+| DELETE | `/delete-tests-by-tags` | Delete tests by tags |
+| GET | `/export-test/{task_id}` | Export test as ZIP |
+| POST | `/export-tests-by-tags` | Export tests by tags as ZIP |
 
-### DELETE /delete-test/{task_id}
-**Purpose**: Delete test case
-**Auth**: Required
+### Visualization (Legacy)
 
-## Visualization
+| Method | Endpoint | Purpose |
+|--------|----------|---------|
+| GET | `/modal-function-details` | Get Modal function statistics |
+| GET | `/modal-function-details/stream` | SSE stream of Modal stats |
+| GET | `/modal-url` | Get Modal app URL |
 
-### GET /runs/{benchmark_id}/task-details-csv
-**Purpose**: Download CSV report
-**Response**: CSV file with task details
-**Frontend**: `app/page.tsx` (export button)
-**Backend**: `visualization_routes.py`
+### Verification (Separate API)
 
-## Verification (Separate API)
+| Method | Endpoint | Purpose |
+|--------|----------|---------|
+| POST | `/learning/register-benchmark` | Register external benchmark |
+| POST | `/learning/verify` | Run verification on output |
+| POST | `/learning/verify-with-file` | Verification with file upload |
 
-### POST /learning/verify
-**Purpose**: Run verification on output
-**Body**: `{ output_file, task_id, benchmark_id, summarize, verification_type }`
-**Response**: `{ verification_id, score, passed, details }`
-**Backend**: `learning_routes.py`
+### Helper Endpoints
 
-### POST /learning/verify-with-file
-**Purpose**: Verification with file upload
-**Body**: multipart/form-data
-**Response**: Same as /learning/verify
+| Method | Endpoint | Purpose |
+|--------|----------|---------|
+| GET | `/health` | Health check with DB stats |
+| GET | `/files/{file_path:path}` | Serve files (webm, json, xlsx, pdf) |
 
-## Helper Endpoints
-
-### GET /health
-**Purpose**: Health check with DB stats
-**Response**: `{ status, database: { pool_size, available_connections }, uptime_seconds }`
-
-### GET /files/{file_path:path}
-**Purpose**: Serve files (webm, json, xlsx, pdf, logs)
-**Response**: File content with appropriate Content-Type
-**Frontend**: `BenchmarkRunsList.tsx` (file downloads)
-
-## Grading
-
-### GET /grading
-**Purpose**: Fetch grading data (bulk or single)
-**Params**: `benchmark_id` (required), `task_id`, `run_number`, `tester_name` (optional - if all provided, returns single grading)
-**Response**: `{ exists, grading }` or `{ benchmark_id, gradings: {...} }`
-**Frontend**: `ConsistentUnifiedCard.tsx`
-**Backend**: `grading_routes.py`
-
-### POST /grading
-**Purpose**: Save human grading (UPSERT)
-**Body**: `{ environment, tester_name, benchmark_id, task_id, run_number, tabs_graded, accuracy_*, format_*, tags }`
-**Response**: `{ success, item_id, wasUpdate }`
-**Backend**: `grading_routes.py`
-
-## Frontend Internal APIs
-
-These run in Next.js (not Modal):
-
-### POST /api/auth/verify-token
-**Purpose**: Verify JWT token
-**Body**: `{ token }`
-**Response**: `{ valid, user }` or 401
-**File**: `benchmark_ui/app/api/auth/verify-token/route.ts`
+---
 
 ## Authentication
 
 All protected endpoints expect:
 ```
-Authorization: Bearer {username}
+Authorization: Bearer <jwt_token>
+# or
+Authorization: ApiKey <api_key>
 ```
-
-Where username is extracted from email on frontend:
-- Frontend: `userEmail.split('@')[0]`
-- Backend: Validates and logs for audit
 
 ## Response Codes
 
-- **200**: Success
-- **400**: Bad request (invalid params)
-- **401**: Unauthorized (missing/invalid token)
-- **404**: Resource not found
-- **422**: Validation error (Pydantic)
-- **500**: Server error
+| Code | Meaning |
+|------|---------|
+| 200 | Success |
+| 201 | Resource created |
+| 204 | Successful deletion |
+| 400 | Bad request (invalid params) |
+| 401 | Unauthorized (missing/invalid token) |
+| 404 | Resource not found |
+| 409 | Resource already exists |
+| 422 | Validation error (Pydantic) |
+| 500 | Server error |
 
 ## Error Format
 
@@ -180,62 +138,24 @@ Validation errors include field details:
 }
 ```
 
-## Request Flow Examples
-
-### Start Benchmark → Check Status → View Results
-
-1. `POST /start-benchmark` with test config
-2. Poll `GET /runs-light` for status updates
-3. When complete, `GET /runs/{run_id}` for full details
-4. `GET /runs/{run_id}/programmatic-scores` for verification
-
-### Browse Tests → Run Selection → Execute
-
-1. `GET /benchmark/tasks?limit=50` for test list
-2. `GET /tags` for filtering options
-3. User selects tests in UI
-4. `POST /start-benchmark` with selected test IDs
-
-### Grade Results → Save to DB
-
-1. User views run in UI
-2. Assigns grade with accuracy/format scores
-3. `POST /grading` saves to PostgreSQL via benchmark service
-
 ## File Access Pattern
 
 Backend serves files from GCS mount at `/data`:
+- Task files: `/data/tasks/{task_id}/`
 - Agent outputs: `/data/outputs/{run_id}/`
-- Logs: `/data/logs/{run_id}/`
-- Screenshots: `/data/screenshots/{run_id}/`
-- Recordings: `/data/recordings/{run_id}/`
 
 Frontend accesses via `/files/{relative_path}` endpoint.
 
 ## Key Implementation Files
 
-| Component | File | Lines |
-|-----------|------|-------|
-| Benchmark Routes | `benchmarking/service/routes/benchmark_routes.py` | 74KB |
-| Test Handler Routes | `benchmarking/service/routes/test_handler_routes.py` | 31KB |
-| Verification Routes | `benchmarking/service/routes/learning_routes.py` | 13KB |
-| Visualization Routes | `benchmarking/service/routes/visualization_routes.py` | 10KB |
-| Frontend Dashboard | `benchmark_ui/components/devtools/BenchmarkDashboard.tsx` | - |
-| Frontend Data Loading | `benchmark_ui/app/page.tsx` | - |
-| Grading Routes | `benchmarking/service/routes/grading_routes.py` | - |
-
-## Finding Endpoint Implementation
-
-To locate backend implementation:
-```bash
-cd benchmarking/service/routes
-grep -r "def start_benchmark" .
-grep -r "@router.post" benchmark_routes.py
-```
-
-To find frontend usage:
-```bash
-cd benchmark_ui
-grep -r "start-benchmark" .
-grep -r "MODAL_API_BASE_URL" .
-```
+| Component | File |
+|-----------|------|
+| V1 API Router | `benchmarking/service/api/v1/router.py` |
+| V1 Models | `benchmarking/service/api/v1/models.py` |
+| Benchmark Run Endpoints | `benchmarking/service/api/v1/endpoints/benchmark_runs/` |
+| Task Endpoints | `benchmarking/service/api/v1/endpoints/tasks.py` |
+| Repository Endpoints | `benchmarking/service/api/v1/endpoints/repository.py` |
+| Test Handler Routes (Legacy) | `benchmarking/service/routes/test_handler_routes.py` |
+| Verification Routes (Legacy) | `benchmarking/service/routes/learning_routes.py` |
+| Visualization Routes (Legacy) | `benchmarking/service/routes/visualization_routes.py` |
+| Helper Routes (Legacy) | `benchmarking/service/routes/helper_routes.py` |

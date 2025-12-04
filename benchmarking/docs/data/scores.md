@@ -12,16 +12,16 @@ How benchmark outputs are verified and scored.
 
 ## Verification Types
 
-Defined in `programmatic_verification/verifier_models.py`:
+Defined in `service/type/verification_models.py` (uses `VerificationType` enum from `fundamental_ocean.models`):
 
 - `ACCURACY` - Cell-by-cell comparison (most common)
 - `SPREADSHEET_BENCHMARK` - SpreadsheetBench protocol
-- `ROOT_CAUSE` - Root cause analysis tasks
+- `ROOT_CAUSE` - Root cause analysis tasks (falls back to accuracy verifier)
 - `PLACEMENT` - Cell placement verification
 - `OVERWRITING` - Detect overwriting issues
 - `HARDCODING` - Detect hardcoded values
 
-**Type selection**: Automatically determined from task tags (see `determine_verification_type()`)
+**Type selection**: Automatically determined from task tags (see `determine_verification_type()` in `service/type/verification_models.py`)
 
 ## Programmatic Verification
 
@@ -36,9 +36,13 @@ Defined in `programmatic_verification/verifier_models.py`:
 
 **Argument order convention**: Always `input → golden → agent`
 
-**Verifier implementations**: `programmatic_verification/verifier_definitions/`
-- Each verifier is a Python module with a `verify()` function
-- Returns tuple: `(score: float, details: dict)`
+**Verifier implementations**: `data/src/core/verification/`
+- `verifier_accuracy.py` - Cell-by-cell accuracy verification
+- `verifier_placement.py` - Cell placement verification
+- `verifier_hardcodes.py` - Hardcoded values detection
+- `verifier_overwriting.py` - Overwriting detection
+- `data/src/spreadsheetbench/verifier_spreadsheetbench.py` - SpreadsheetBench protocol
+- Each verifier has a `verify()` function that returns a score (0.0-1.0, scaled to 0-10 by caller)
 
 ## Score Storage
 
@@ -47,8 +51,8 @@ See [schemas.md](schemas.md#benchmark_programmatic_scores) for the complete tabl
 
 **Key fields**: score, original_task_id, run_id, trial_number, verification_type, timestamp, model, execution_time_ms, annotated_output_file, metadata
 
-**Write**: `database.py::save_programmatic_score()`
-**Read**: `database.py::get_programmatic_scores(run_id=...)`
+**Write**: `service/db/database.py::save_programmatic_score()`
+**Read**: `service/db/database.py::get_programmatic_scores(run_id=...)`
 
 ### Ocean (`VerificationResult`)
 ```
@@ -56,7 +60,7 @@ verification_id, task_id, benchmark_run_id, type, score, reason,
 ended_at, duration_ms, metadata
 ```
 
-**Write**: `utils.py::write_programmatic_verification_to_ocean()`
+**Write**: `service/utils.py::write_programmatic_verification_to_ocean()`
 **Attached to**: Parent `BenchmarkExecution` via `executions.add_verifications()`
 
 ## Verification Modes
@@ -103,7 +107,7 @@ ended_at, duration_ms, metadata
 - Cell comments showing expected vs actual values
 - Summary sheet with statistics
 
-**Generation**: `programmatic_verification/verification_core.py::create_annotated_output()`
+**Generation**: Created by verifier functions in `data/src/core/verification/` when `color_output=True`
 
 ## Multiple Verification Runs
 
@@ -144,16 +148,16 @@ is_complete = (
 )
 ```
 
-**Updates**: Via `database.py::increment_*()` methods (thread-safe)
+**Updates**: Via `service/db/database.py::increment_*()` methods (thread-safe)
 
 ## Custom Verifiers
 
 To add a new verification type:
 
-1. Create verifier in `verifier_definitions/verifier_{name}.py`
-2. Implement: `def verify(input_wb, golden_wb, agent_wb) -> tuple[float, dict]`
-3. Register in `verifier_models.py::VERIFICATION_TYPE_TO_VERIFIER`
-4. Add corresponding `VerificationType` enum value
+1. Create verifier in `data/src/core/verification/verifier_{name}.py`
+2. Implement: `def verify(input_path, golden_path, agent_path, task_metadata, color_output) -> float`
+3. Register in `service/type/verification_models.py::VERIFICATION_TYPE_TO_VERIFIER`
+4. Add corresponding `VerificationType` enum value to `fundamental_ocean.models`
 5. Tag tasks with appropriate tag for auto-selection
 
 ## Querying Scores
@@ -180,7 +184,8 @@ with Ocean() as ocean:
 
 ## Related Files
 
-- `service/verifier.py` - Verification orchestration
-- `service/utils.py` - Score persistence helpers
-- `programmatic_verification/` - Verification logic
-- `type/event.py` - `ScoreDataPoint` model
+- `service/verifier.py` - Verification orchestration (`run_verification_impl()`)
+- `service/utils.py` - Score persistence helpers (`save_programmatic_verification()`, `write_programmatic_verification_to_ocean()`)
+- `service/type/verification_models.py` - `VerificationResponse` model and verifier registry
+- `service/type/event.py` - `ScoreDataPoint` model
+- `data/src/core/verification/` - Verifier implementations

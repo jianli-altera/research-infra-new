@@ -72,6 +72,7 @@ benchmark_test_cases
 -- Table Definition
 CREATE TABLE "public"."benchmark_test_cases" (
     "task_id" varchar(255) NOT NULL,
+    "uuid" uuid DEFAULT gen_random_uuid(),
     "user_query" text NOT NULL,
     "golden_query" text,
     "verifiers_dict" jsonb DEFAULT '{"check_content": true, "check_formatting": true}'::jsonb,
@@ -88,6 +89,14 @@ CREATE TABLE "public"."benchmark_test_cases" (
     "reference_file" text,
     PRIMARY KEY ("task_id")
 );
+
+-- Column descriptions:
+-- uuid: Auto-generated unique identifier for the test case
+-- verifiers_dict: Configuration for verification behavior
+--   - "check_content": Whether to verify cell content accuracy (default: true)
+--   - "check_formatting": Whether to verify cell formatting (default: true)
+-- initial_file: Path to the input spreadsheet template file
+-- reference_file: Path to the golden/expected output file for verification
 
 -- Metadata field structure:
 -- The metadata JSONB column stores additional task information including:

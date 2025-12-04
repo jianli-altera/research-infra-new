@@ -4,7 +4,7 @@ The benchmarking system uses a **three-tier storage architecture** for different
 
 ## Storage Layers
 
-### 1. PostgreSQL (`service/database.py`)
+### 1. PostgreSQL (`service/db/database.py`)
 **Purpose**: Operational data, fast queries, task management
 
 **Tables** (see [schemas.md](schemas.md) for full definitions):
@@ -145,8 +145,10 @@ is_complete = os.path.exists(f"/data/task/{request_id}/task_{task_id}/done")
 ## Important Files
 
 **Database schemas**: [schemas.md](schemas.md) - PostgreSQL table definitions
-**Core models**: `type/event.py` - `TaskDefinition`, `ScoreDataPoint`, `ShortcutRunnerResult`
-**Database client**: `service/database.py` - `BenchmarkDatabase` class
-**Execution**: `service/main.py` - `run_shortcut_impl()`, `run_verification_impl()`
-**Verification**: `service/verifier.py`, `programmatic_verification/`
+**Database internals**: [database_internals.md](database_internals.md) - Connection pooling, Modal RPC, error handling
+**Core models**: `service/type/event.py` - `TaskDefinition`, `ScoreDataPoint`, `ShortcutRunnerResult`
+**Database client**: `service/db/database.py` - `BenchmarkDatabase` class
+**Database service**: `service/db/database_service.py` - `DatabaseServiceImpl` class (Modal RPC handler)
+**Verification**: `service/verifier.py` - `run_verification_impl()`
+**Verifier implementations**: `data/src/core/verification/` - Accuracy, placement, hardcodes verifiers
 **File storage**: `deployment/volume.py` - GCS mount configuration

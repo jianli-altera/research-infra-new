@@ -2,171 +2,110 @@
 
 ## Overview
 
-The benchmark system connects a Next.js frontend (`benchmark_ui/`) to a FastAPI backend (`benchmarking/`) deployed on Modal.
-
-**Connection Method**: REST API using native `fetch()` calls with JSON payloads.
-
-## Architecture Flow
+Next.js frontend (`benchmark_ui/`) connects to FastAPI backend (`benchmarking/`) on Modal via REST API using native `fetch()`.
 
 ```
-Next.js Frontend (benchmark_ui)
-    │
-    ├─→ fetch() + Bearer token
-    │   └─→ Modal FastAPI (benchmarking)
-    │       ├─→ Benchmark API (main operations)
-    │       └─→ Verification API (scoring)
-    │
+Next.js Frontend → fetch() + Bearer token → Modal FastAPI
 ```
 
 ## Key Components
 
 ### Frontend (benchmark_ui)
-- **Framework**: Next.js 14+ with TypeScript
-- **HTTP Client**: Native `fetch()` API (no axios)
-- **Main Files**:
-  - `lib/env.ts` - Environment variable configuration
-  - `app/page.tsx` - Dashboard data fetching
-  - `components/devtools/BenchmarkDashboard.tsx` - User actions
+- Next.js 14+, TypeScript
+- Native `fetch()` (no axios)
+- Files: `lib/env.ts`, `app/page.tsx`, `components/devtools/BenchmarkDashboard.tsx`
 
 ### Backend (benchmarking)
-- **Framework**: FastAPI (Python 3.10+)
-- **Deployment**: Modal serverless
-- **Two Separate Apps**:
-  1. **Benchmark API** - Main operations (10-20 containers)
-  2. **Verification API** - Scoring (5-50 containers)
-- **Main Files**:
-  - `service/app.py` - Modal deployment config
-  - `service/main.py` - FastAPI app factory + CORS
-  - `service/routes/benchmark_routes.py` - Main API endpoints
-  - `service/routes/test_handler_routes.py` - Test CRUD
-  - `service/routes/learning_routes.py` - Verification
-  - `service/routes/grading_routes.py` - Grading (via database service)
+- FastAPI, Python 3.10+, Modal serverless
+- Two apps: Benchmark API (10-20 containers), Verification API (5-50 containers)
+- Files: `service/app.py`, `service/main.py`, `service/routes/`
 
 ## Configuration
 
-### Environment Variables (Frontend)
+### Environment (Frontend)
+`benchmark_ui/lib/env.ts`:
+- `NEXT_PUBLIC_MODAL_API_BASE_URL` - Modal backend URL
+- `GCP_DB_HOST` - PostgreSQL host
+- `JWT_SECRET_BACKEND_AUTH` - JWT verification
 
-**File**: `benchmark_ui/lib/env.ts`
+### CORS (Backend)
+`benchmarking/service/main.py:136-173` allows: localhost:3000/3001, *.shortcut.ai, *.vercel.app
 
-```
-NEXT_PUBLIC_MODAL_API_BASE_URL  // Modal backend URL
-GCP_DB_HOST                      // PostgreSQL host
-JWT_SECRET_BACKEND_AUTH          // JWT verification
-```
+## Authentication
 
-### CORS Setup (Backend)
-
-**File**: `benchmarking/service/main.py:136-173`
-
-Allows requests from:
-- localhost:3000, localhost:3001 (dev)
-- *.shortcut.ai domains
-- *.vercel.app domains
-
-## Authentication Flow
-
-1. User logs in via Shortcut Auth URL
+1. User logs in via Shortcut Auth
 2. Frontend receives JWT token
 3. Username extracted from email: `user@example.com` → `user`
-4. Bearer token sent in header: `Authorization: Bearer user`
-5. Backend logs username for audit trail
-
-**Implementation**: `benchmark_ui/components/devtools/BenchmarkDashboard.tsx`
+4. Header: `Authorization: Bearer user`
+5. Backend logs username for audit
 
 ## Request Patterns
 
-### Starting a Benchmark
-
-**Flow**:
-1. User clicks "Start Benchmark" in dashboard
-2. Frontend sends POST to `/start-benchmark` with:
-   - `tests`: Map of task_id → repeat count
-   - `target_url`: Agent URL to test
-   - `model`: Claude model name
-   - Authorization header with username
-3. Backend validates request
-4. Spawns Modal functions for each test (parallel execution)
-5. Returns `request_id` and list of spawned runs
-6. Frontend polls `/runs-light` for status updates
-
-**Frontend**: `BenchmarkDashboard.tsx:startBenchmark()`
-**Backend**: `benchmark_routes.py:1448-1703`
+### Starting Benchmark
+1. User clicks "Start Benchmark"
+2. Frontend: POST to `/start-benchmark` with tests, target_url, model, auth header
+3. Backend validates, spawns Modal functions
+4. Returns request_id and spawned runs
+5. Frontend polls `/runs-light` for status
 
 ### Fetching Run Data
-
-**Flow**:
-1. Dashboard loads, calls `/runs-light?hours=48`
-2. Backend queries database (no file reads)
-3. Returns lightweight run metadata
-4. User clicks on run → calls `/runs/{run_id}`
-5. Backend reads files from GCS and enriches data
-6. Frontend displays full run details
-
-**Frontend**: `app/page.tsx:fetchRuns()`
-**Backend**: `benchmark_routes.py`
+1. Dashboard calls `/runs-light?hours=48` (lightweight)
+2. User clicks run → calls `/runs/{run_id}` (full details with GCS files)
+3. Frontend displays
 
 ### Grading Storage
+1. User grades run
+2. Frontend: POST to `/grading` (Modal backend)
+3. Backend: Database service → asyncpg → PostgreSQL
+4. UPSERT grading data
 
-**Flow**:
-1. User grades a benchmark run
-2. Frontend sends POST to `/grading` (Modal backend)
-3. Backend uses database service (3-layer: Routes → Client → Implementation)
-4. UPSERT grading data to PostgreSQL via asyncpg pool
-5. Returns success response
-
-**Frontend**: `ConsistentUnifiedCard.tsx`
-**Backend**: `grading_routes.py` → `database.py` → `database_service.py`
-
-## Concurrency Model
+## Concurrency
 
 ### Backend
-- **Max Concurrent Playwright**: 300 sessions (token-based queue)
-- **Per-container limit**: 100 concurrent requests
-- **Auto-scaling**: 10-20 containers for benchmark API, 5-50 for verification
-- **Timeout**: 30 minutes per request
+- Max 300 Playwright sessions (token queue)
+- 100 concurrent requests per container
+- Auto-scaling: 10-20 benchmark, 5-50 verification
+- 30 min timeout per request
 
 ### Frontend
-- **Parallel fetches**: Multiple independent fetch calls in single render
-- **No caching**: `cache: 'no-store'` for dynamic data
-- **Polling**: Dashboard polls `/runs-light` every few seconds during active runs
+- Parallel fetches
+- No caching (`cache: 'no-store'`)
+- Polling for active runs
 
 ## Error Handling
 
-### Backend Errors
-- Returns standard HTTP status codes (200, 400, 401, 404, 500)
-- JSON response with `detail` field for error messages
-- Validation errors include field-level details
+### Backend
+- HTTP status codes (200, 400, 401, 404, 500)
+- JSON response with `detail` field
 
-### Frontend Handling
+### Frontend
 - Catches network errors
 - Logs to console
-- Returns null/empty array on failure
-- No user-facing error messages (currently)
+- Returns null/empty on failure
 
 ## Data Storage
 
-### GCS (Google Cloud Storage)
-- **Mount point**: `/data` on Modal containers
-- **Stores**: Agent outputs, logs, screenshots, recordings
-- **Access**: Backend serves files via `/files/{path}` endpoint
+### GCS
+- Mount: `/data` on Modal containers
+- Stores: outputs, logs, recordings
+- Access: `/files/{path}` endpoint
 
-### Database (via Backend)
-- **Purpose**: Benchmark run metadata, task definitions, tags, grading data
-- **Connection**: Centralized Modal database service with asyncpg connection pool
-- **Architecture**: 3-layer pattern (Routes → Client → Implementation)
+### Database
+- Purpose: Run metadata, tasks, tags, grading
+- Connection: Modal database service with asyncpg pool
+- Architecture: Routes → Client → Implementation
 
-## Scaling Behavior
+## Scaling
 
 ### Backend Auto-scaling
-- **Trigger**: Input queue depth reaches 30 per container
-- **Scale up**: Adds containers up to max (20 for benchmark, 50 for verification)
-- **Scale down**: After 600s idle (benchmark) or 300s (verification)
-- **Container lifecycle**: 15 minute idle timeout
+- Trigger: 30 requests per container queued
+- Scale up: Add containers (max 20 benchmark, 50 verification)
+- Scale down: After 600s (benchmark) or 300s (verification) idle
+- Container timeout: 15 min idle
 
-### Frontend Deployment
-- **Platform**: Vercel
-- **Scaling**: Automatic based on traffic
-- **Branches**: main → production, PRs → preview deploys
+### Frontend (Vercel)
+- Automatic based on traffic
+- main → production, PRs → preview
 
 ## Key URLs
 
@@ -196,24 +135,12 @@ modal serve service/app.py  # Hot reload
 # Note generated URL for .env.local
 ```
 
-## Common Patterns for Agents
+## Common Patterns
 
-### Finding API endpoint implementations
-- Search `benchmarking/service/routes/` for route definitions
-- Each router file contains related endpoints
-- Look for `@router.get`, `@router.post`, etc.
+**Finding API implementations**: Search `benchmarking/service/routes/` for `@router.get`, `@router.post`
 
-### Understanding frontend data flow
-- `app/page.tsx` - Initial data loading
-- `components/devtools/BenchmarkDashboard.tsx` - User actions
-- Check `fetch()` calls with `MODAL_API_BASE_URL`
+**Understanding data flow**: Check `app/page.tsx` (data loading), `BenchmarkDashboard.tsx` (user actions), `fetch()` calls with `MODAL_API_BASE_URL`
 
-### Tracing authentication
-- Frontend: `BenchmarkDashboard.tsx` - Header construction
-- Backend: Route functions with `authorization: Optional[str] = Header(None)`
+**Tracing auth**: Frontend (`BenchmarkDashboard.tsx` header construction), Backend (route functions with `authorization: Optional[str] = Header(None)`)
 
-### Adding new endpoints
-1. Add route to appropriate router in `service/routes/`
-2. Update CORS if new frontend domain needed
-3. Redeploy backend: `modal deploy service/app.py`
-4. Frontend automatically picks up (no rebuild needed)
+**Adding endpoints**: Add route to `service/routes/`, update CORS if needed, redeploy (`modal deploy service/app.py`)

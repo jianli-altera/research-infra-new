@@ -4,122 +4,70 @@ How benchmark tasks are defined, stored, and accessed.
 
 ## Task Model
 
-**Source**: `type/event.py::TaskDefinition`
+**Source**: `service/type/event.py::TaskDefinition`
 
-**Key fields**:
-- `request_id` - Benchmark run ID (groups multiple tasks)
-- `original_task_id` - Base task identifier
-- `task_id` - Specific run ID (e.g., `task_001_run_0`)
-- `task_description` - User query/prompt
-- `trial_number` - Which trial of this task (0-indexed)
-- `spreadsheet_template_file` - Input file path
-- `reference_data_files` - Additional files (CSVs, etc.)
-- `golden_file` - Expected output for verification
-- `golden_query` - Cell range to verify (e.g., `Sheet1!A1:D10`)
-- `golden_diff` - AI description of expected differences
-- `model` - Claude model to use
-- `tags` - Classification tags (determine verification type)
-- `num_verification_runs` - How many verification trials
-- `programmatic_only` - Skip AI verification if true
-- `verification_script_path` - Custom verifier (optional)
-- `agent_commit_id` - Git commit to checkout (optional)
-- `agent_mode` - Agent mode for testing (optional)
+**Key fields**: `request_id`, `original_task_id`, `task_id`, `task_description`, `trial_number`, `spreadsheet_template_file`, `reference_data_files`, `golden_file`, `golden_query`, `golden_diff`, `model`, `tags`, `num_verification_runs`, `programmatic_only`, `verification_script_path`, `agent_commit_id`, `agent_mode`, `trigger_analysis`
 
 ## Storage Locations
 
-### PostgreSQL ([`benchmark_test_cases`](schemas.md#benchmark_test_cases) table)
+### PostgreSQL (`benchmark_test_cases` table)
 **Purpose**: Operational storage, fast queries
 
-**Schema**: See [schemas.md](schemas.md#benchmark_test_cases) for the complete table definition with all fields and indices.
+**Key fields**: `task_id`, `uuid`, `user_query`, `golden_query`, `golden_diff`, `tags`, `verifiers_dict`, `verification_script_path`, `initial_file`, `reference_file`, `golden_query_hash`, `extracted_ranges`, `metadata`
 
-**Key fields**: task_id, user_query, golden_query, golden_diff, tags, verification_script_path, initial_file, reference_file, golden_query_hash, extracted_ranges, metadata
+**Access**: `service/db/database.py::get_test_case()`, `get_test_cases_paginated()`
 
-**Access**:
-- `database.py::create_test_case()`
-- `database.py::get_test_case(task_id)`
-- `database.py::get_test_cases_paginated()` - With filtering by tags/search
+See [schemas.md](schemas.md) for complete schema.
 
 ### Ocean Database (`Task` model)
 **Purpose**: Universal access, analytics
 
-**Fields**: Similar to `TaskDefinition` but streamlined for storage
-
-**Access**:
 ```python
 with Ocean() as ocean:
-    task = ocean.tasks.get(task_id="spreadsheet_basic_001")
+    task = ocean.tasks.get(task_id="task_001")
 ```
 
 ### GCS (`/data/task/{request_id}/task_{task_id}.json`)
-**Purpose**: Runtime context, includes execution metadata
-
-**Additional fields**:
-- `modal_url` - Link to Modal function logs
-- Full `TaskDefinition` as submitted
+**Purpose**: Runtime context with execution metadata (includes modal_url)
 
 ## Task Lifecycle
 
-1. **Creation**: Task defined in PostgreSQL `test_cases` table
-   - Usually via API or CLI tools
-   - Includes all metadata and file paths
-
-2. **Submission**: Convert to `TaskDefinition` for execution
-   - Fetch from PostgreSQL
-   - Add runtime fields (request_id, trial_number, etc.)
-   - Write to Ocean as `Task`
-
+1. **Creation**: Defined in PostgreSQL
+2. **Submission**: Convert to `TaskDefinition`, write to Ocean
 3. **Execution**: Write to GCS with modal_url
-   - `/data/task/{request_id}/task_{task_id}.json`
-   - Includes link to Modal logs
-
 4. **Post-execution**: Referenced by results
-   - `ShortcutRunnerResult` references task_id
-   - Scores reference original_task_id
 
 ## Task ID Conventions
 
-**Base task ID**: Fixed identifier (e.g., `spreadsheet_basic_001`)
+**Base task ID**: Fixed identifier (e.g., `task_001`)
 - Stored in PostgreSQL `test_cases.task_id`
 - Used for grouping and lookup
 
-**Run-specific task ID**: Base + trial suffix (e.g., `spreadsheet_basic_001_run_0`)
+**Run-specific task ID**: Base + trial suffix (e.g., `task_001_run_0`)
 - Format: `{base_task_id}_run_{trial_number}`
-- Used for individual execution tracking
 - Unique per trial attempt
-
-**Rationale**: Allows multiple trials of same task while maintaining grouping
 
 ## Request ID Format
 
 Format: `{prefix}_{timestamp}_{hash}`
 
-Examples:
-- `benchmark_20250115_103000_abc12345` - Regular benchmark
-- `external_20250115_103000_xyz67890` - External submission
-- `longcut_abc12345_20250115_103000` - AWS/longcut run
-
-**Why hash prefix**: Enables GCS sharding for better performance
+Examples: `benchmark_20250115_103000_abc12345`, `external_20250115_103000_xyz67890`
 
 ## Tags and Classification
 
 **Purpose**: Determine verification type, filtering, analytics
 
-**Common tags**:
-- `accuracy` - Use accuracy verifier
-- `spreadsheet_benchmark` - SpreadsheetBench protocol
-- `root_cause` - Root cause tasks
-- `placement` - Cell placement tasks
-- `hardcodes` - Hardcoding detection
-- Custom tags for organization
+**Common tags**: `accuracy`, `spreadsheet_benchmark`, `root_cause`, `placement`, `hardcodes`
 
-**Verification type mapping**: See `programmatic_verification/verification_core.py::determine_verification_type()`
+**Verification mapping**: See `service/type/verification_models.py::determine_verification_type()`
 
 ## File Paths
 
-**Input/Golden files**: Stored at `/data/tasks/{task_id}/`
+**Input/Golden files**: `/data/tasks/{task_id}/`
+
 ```
-/data/tasks/spreadsheet_basic_001/
-├── input.xlsx      # Template file
+/data/tasks/task_001/
+├── input.xlsx      # Template
 ├── golden.xlsx     # Expected output
 └── reference.csv   # Additional data
 ```
@@ -128,92 +76,53 @@ Examples:
 
 ## Golden Files and Queries
 
-**Golden file**: Expected output Excel file for verification
-- Must be on GCS: `/data/tasks/{task_id}/golden.xlsx`
-- If missing, verification is skipped
+**Golden file**: Expected output Excel file (if missing, verification skipped)
 
-**Golden query**: Specific cell range to verify
-- Format: `Sheet1!A1:D10` (Excel A1 notation)
-- If omitted, entire workbook is verified
-- Can specify multiple ranges (comma-separated)
+**Golden query**: Specific cell range (e.g., `Sheet1!A1:D10`). If omitted, entire workbook verified.
 
-**Golden diff**: AI description of expected differences
-- Used by AI verifier to understand intentional variations
-- Example: "Column headers may differ slightly"
-- Optional but improves AI scoring accuracy
+**Golden diff**: AI description of expected differences (improves AI scoring)
 
 ## Task Management
 
-**Create task**:
 ```python
-db = BenchmarkDatabase()
+# Create
 await db.create_test_case({
-    "task_id": "spreadsheet_basic_001",
-    "user_query": "Calculate average sales by region",
+    "task_id": "task_001",
+    "user_query": "Calculate average sales",
     "tags": ["accuracy"],
-    "input_file": "/data/tasks/spreadsheet_basic_001/input.xlsx",
-    "golden_file": "/data/tasks/spreadsheet_basic_001/golden.xlsx",
-    "golden_query": "Sheet1!E2:E10",
-    "metadata": {}
+    "initial_file": "/data/tasks/task_001/input.xlsx",
+    "reference_file": "/data/tasks/task_001/golden.xlsx",
+    "golden_query": "Sheet1!E2:E10"
 })
-```
 
-**Update task**:
-```python
-await db.update_test_case("spreadsheet_basic_001", {
-    "tags": ["accuracy", "production"],
-    "golden_diff": "Formatting may vary slightly"
-})
-```
+# Update
+await db.update_test_case("task_001", {"tags": ["accuracy", "production"]})
 
-**Query tasks**:
-```python
-# Paginated with filtering
-tasks = await db.get_test_cases_paginated(
-    page=1,
-    page_size=50,
-    tags=["accuracy"],  # OR mode - any tag matches
-    search="sales"      # Search in task_id, user_query, tags
-)
+# Query
+tasks = await db.get_test_cases_paginated(page=1, page_size=50, tags=["accuracy"])
+task = await db.get_test_case("task_001")
 
-# By ID
-task = await db.get_test_case("spreadsheet_basic_001")
-```
-
-**Manage tags**:
-```python
-# Set tags (replaces all)
-await db.set_test_tags("spreadsheet_basic_001", ["accuracy", "v2"])
-
-# Get all unique tags
+# Manage tags
+await db.set_test_tags("task_001", ["accuracy", "v2"])
 all_tags = await db.get_all_tags()
 ```
 
 ## Verification Script Path
 
-**Purpose**: Use custom verification logic instead of standard verifiers
+**Purpose**: Use custom verification logic
 
 **Format**: Python module path (e.g., `verifier_definitions.custom_verifier`)
 
-**Requirements**:
-- Module must have `verify(input_wb, golden_wb, agent_wb)` function
-- Returns `(score: float, details: dict)`
-- Follow input→golden→agent argument order
+**Requirements**: Module must have `verify(input_wb, golden_wb, agent_wb)` function returning `(score: float, details: dict)`
 
 ## Agent Commit ID
 
 **Purpose**: Test specific agent versions
 
-**Behavior**: If provided, checkout this git commit before execution
-- Used for A/B testing
-- Compare performance across agent versions
-- Track regressions
-
-**Format**: Git commit SHA (full or short)
+**Behavior**: If provided, checkout this git commit before execution (for A/B testing, regression tracking)
 
 ## Related Files
 
-- `type/event.py` - `TaskDefinition` model
-- `service/database.py` - PostgreSQL operations
+- `service/type/event.py` - `TaskDefinition` model
+- `service/db/database.py` - PostgreSQL operations
 - `service/routes/test_handler_routes.py` - Task management API
-- `cli/tag_manager.py` - CLI for tag operations

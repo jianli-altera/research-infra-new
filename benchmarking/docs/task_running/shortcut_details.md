@@ -1,164 +1,106 @@
-# Shortcut Execution Details
+# SDK Runner Details
 
-**File**: `service/main.py:290-673` (`run_shortcut_impl`)
+**File**: `runners/sdk_runner.py`
 
 ## Purpose
 
-Fast, Modal-based execution using Playwright browser automation for rapid iteration and debugging.
+HTTP-based benchmark execution using `shortcut_sdk.WorkbookClient`. Replaced the previous Playwright browser automation approach.
 
-## Execution Phases
+## SdkRunner Class
 
-### 1. Setup (Lines 290-344)
+### Initialization
 
-**Cookie Management**:
-- Check for existing cookie in `/data/metadata/cookie/cookie.json`
-- Auto-renew if missing via `renew_cookie_impl()` using BetterAuth
-
-**Directory Structure**:
-- Base: `/data/task/{request_id}/`
-- Task: `/data/task/{request_id}/task_{task_id}/`
-- Subdirs: `outputs/`, `video/`, `verifications/`
-
-**Metadata**:
-- Save TaskDefinition JSON with Modal URL for tracking
-
-### 2. Stage 1 - Execution (Lines 348-493)
-
-**Two Modes**:
-
-**A. Reverify Mode** (when `existing_run_id` provided):
-- Find original run directory: `/data/task/{existing_run_id}/`
-- Copy `outputs/` directory and result JSON
-- Skip browser automation entirely
-- Jump to verification phase
-
-**B. Normal Mode**:
-- **Queue**: Acquire Playwright slot (blocks if 300 concurrent limit reached)
-- **Initialize**: Create ShortcutRunner with session cookie, enable video/network capture
-- **Run**: Execute `runner.run()` with 45-minute timeout
-  - Playwright launches Chromium, navigates to `/benchmark?model=X`
-  - Uploads input file and supplementary files
-  - Enters user query, submits
-  - Waits for completion monitoring status indicators
-  - Downloads output Excel file
-- **Save**: Store result JSON with success/failure, timing, message history
-- **Track**: Write BenchmarkExecution to Ocean with agent trace
-- **Release**: Return queue slot for next task
-
-### 3. Stage 2 - Verification (Lines 574-669)
-
-**Only runs if `golden_file` exists**
-
-**Programmatic-Only Mode**:
-- Spawn 1 verification with programmatic comparison only
-- Fast path for cell-by-cell accuracy checking
-
-**Normal Mode** (default):
-- Spawn `num_verification_runs` parallel verifications (typically 3-5)
-- Each runs both programmatic + AI evaluation
-- Use Modal `Function.spawn()` for non-blocking execution
-- Wait with `handle.get()` to collect all results
-- Calculate average score and save `verifications/summary.json`
-
-### 4. Cleanup (Lines 661-668)
-
-- Write `done` marker file
-- Optionally report to event server
-
-## Playwright Runner Details
-
-**File**: `runners/playwright_runner.py`
-
-**Queue Management**:
-- Imports `acquire_playwright_slot()` and `release_playwright_slot()` from main
-- Uses try/finally to ensure slot released even on error
-- 60-minute timeout to acquire slot
-
-**Automation Workflow**:
-1. Launch Chromium with sandbox disabled (Modal containers)
-2. Create browser context with video recording
-3. Navigate to `/benchmark` with query params
-4. Check authentication (if redirected to `/home`, auth failed)
-5. Locate and interact with file inputs (`#inputFile`, `#supplementaryFile`)
-6. Enter query via text area
-7. Monitor completion via status indicators
-8. Download output file when ready
-9. Close browser and save video
-
-**Observability**:
-- Console logs captured via `page.on("console")`
-- Network traces via `page.on("request")` and `page.on("response")`
-- Message history tracked from console events
-- Share links extracted from page
-- VercelLoop timing data
-
-## Output Files
-
-**Result JSON** (`task_{task_id}_result.json`):
-```
-{
-  success: bool
-  output_file: string | null
-  total_time_ms: float
-  error: string | null
-  conversation_parts: array of message objects
-  share_link: string
-  video_file: string | null
-}
+```python
+SdkRunner(
+    executor_url: str,           # SpreadJS executor endpoint
+    environment_url: str,        # Default: https://staging.tryshortcut.ai
+    agent_url: str,              # Default: https://staging-agent.fundamentalresearch.ai
+    timeout_seconds: int = 2700  # 45 minutes
+)
 ```
 
-**Verification Summary** (`verifications/summary.json`):
+### Run Method
+
+```python
+async def run(
+    user_query: str,
+    input_file: str,
+    supplementary_file_paths: list[str] = [],  # Deprecated
+    supplementary_file_urls: list[str] = [],   # Preferred
+    output_dir: str = "benchmark_outputs",
+    task_name: str = "benchmark",
+    client_id: str = None
+) -> ShortcutRunnerResult
 ```
-{
-  num_verification_runs: int
-  results: array of verification results
-  scores: array of numbers
-  average_score: float
-}
+
+## Execution Flow
+
+1. **Create Session**: `WorkbookClient` context manager creates session
+2. **Upload Files**: Main input file + any supplementary files
+3. **Run Query**: Submit query with `client.run_query()`
+4. **Wait**: Poll for completion with `client.wait_for_query_completion()`
+5. **Download**: Save output Excel via `client.download_file()`
+6. **Get Metadata**: Fetch share link, conversation via `client.get_query_data()`
+
+## Result Structure
+
+```python
+ShortcutRunnerResult(
+    success: bool,
+    output_file: Optional[str],
+    total_time_ms: float,
+    error: Optional[str],
+    conversation_parts: List[Dict],
+    share_link: str,
+    session_id: str,
+    modal_volume_url: str,
+    console_errors: List[str]
+)
 ```
 
 ## Error Handling
 
-**Authentication**:
-- Expired cookie → Auto-renew transparently
-- Redirected to /home → Raise exception with clear message
+| Exception | Handling |
+|-----------|----------|
+| `QueryTimeoutError` | Captured, returns error in result |
+| `WorkbookClientError` | Captured, returns error in result |
+| Other exceptions | Captured, returns error in result |
 
-**Execution**:
-- Browser crash → Captured in result.error
-- Timeout → Mark as failed but attempt download anyway
-- Download failure → Error but video preserved for debugging
+All errors set `success=False` and populate `error` field.
 
-**Verification**:
-- Individual failure → Continue with others, mark as failed in summary
-- All fail → Still save partial results
+## Integration with run_benchmark_task.py
+
+The task runner initializes SdkRunner with:
+- `executor_url` from `SESSION_API_URL` env var (computed at deploy) or `SPREADJS_EXECUTOR_ENDPOINT` secret
+- `environment_url` from request's `api_url`
+- `agent_url` from request's `agent_server_url`
+- `timeout_seconds` from request's `timeout_minutes * 60`
+
+## Observability
+
+Tracked data per run:
+- `message_history`: Conversation messages from agent
+- `share_link`: URL to replay session in Shortcut UI
+- `modal_volume_url`: Link to Modal storage for debugging
+- `console_errors`: Any errors from execution
 
 ## Configuration
 
-**TaskDefinition** key fields:
-- `request_id`: Benchmark run identifier
-- `task_id`: Specific task run (includes `_run_N` suffix)
-- `task_description`: User query passed to agent
-- `model`: AI model for query params
-- `num_verification_runs`: Parallel verification count
-- `golden_file`: Expected output for verification
-- `programmatic_only`: Skip AI verification if true
+**Environment Variables**:
+- `SESSION_API_URL`: Primary executor URL (set at deployment)
+- `SPREADJS_EXECUTOR_ENDPOINT`: Fallback executor URL (from secret)
 
-**Modal Function** (`service/app.py:150-177`):
-- Timeout: 6000s (100 minutes)
-- Max containers: 1500
-- Image: `image_with_playwright` (includes Chromium)
-- Secrets: anthropic, gcs, shortcut, vercel, better_auth
+**Modal Function** (`app.py:134-161`):
+- Timeout: 8000s
+- Max containers: 500
+- Secrets: anthropic, gcs, executor
 
-## Debugging
+## Differences from Previous Playwright Approach
 
-**Key artifacts**:
-1. Video: `{TASK_DIR}/video/recording.webm` - Full session recording
-2. Result JSON: Message history, timing, error details
-3. Modal logs: Real-time execution logs with function call ID
-4. Share link: Replay session in Shortcut UI
-
-**Common issues**:
-- Auth failure: Check cookie file, renew manually
-- Queue timeout: Increase max_containers or check queue depth
-- Download failure: Check output directory permissions
-- Verification errors: Check golden file path exists
+| Aspect | SDK Runner | Playwright (deprecated) |
+|--------|-----------|------------------------|
+| Method | HTTP API calls | Browser automation |
+| Dependencies | shortcut_sdk | Playwright + Chromium |
+| Speed | Faster (no browser) | Slower (browser overhead) |
+| Debugging | Share links, API logs | Video recordings |
+| Reliability | Higher (no UI flakiness) | Lower (DOM changes break) |
