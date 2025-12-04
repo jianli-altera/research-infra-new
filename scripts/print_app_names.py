@@ -35,7 +35,6 @@ APPS = [
     (BENCHMARK_SERVICE, "SHORTCUT_RUNNER_APP_NAME"),
     (VERIFICATION_API, "VERIFICATION_APP_NAME"),
     (EXTERNAL_BENCHMARK_API, None),
-    ("ocean-kraken", None),
     ("spreadsheet-session", None),
 ]
 

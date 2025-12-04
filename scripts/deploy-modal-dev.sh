@@ -3,7 +3,6 @@
 #
 # This script deploys:
 # - Benchmarking services (shortcut workspace, longdev environment)
-# - Ocean Kraken (shortcut workspace, longdev environment)
 #
 # All apps get username prefix automatically (e.g., roshni-benchmark-service)
 # unless overridden by environment variables (for CI/testing)
@@ -125,10 +124,6 @@ else
 fi
 echo ""
 
-# Deploy Kraken (shortcut workspace)
-echo -e "${BLUE}▸ Ocean Kraken (shortcut/$MODAL_ENV)${NC}"
-deploy_service "shortcut" "$MODAL_ENV" "fundamental-ocean/fundamental_ocean/analyze/modal_app.py" "Ocean Kraken"
-
 # Deploy session API (fairies workspace)
 # always deploy session api to dev
 SESSION_API_ENV="dev"
@@ -166,8 +161,6 @@ uv run python scripts/print_app_names.py
 echo ""
 echo "View logs:"
 BENCHMARK_APP=$(uv run python scripts/print_app_names.py benchmark-service)
-KRAKEN_APP=$(uv run python scripts/print_app_names.py ocean-kraken)
 SESSION_APP=$(uv run python scripts/print_app_names.py spreadsheet-session)
 echo "  modal profile activate shortcut && modal app logs $BENCHMARK_APP --env $MODAL_ENV"
-echo "  modal profile activate shortcut && modal app logs $KRAKEN_APP --env $MODAL_ENV"
 echo "  modal profile activate fairies && modal app logs $SESSION_APP --env $SESSION_API_ENV"
