@@ -1,7 +1,7 @@
 """List and collection endpoints for benchmark runs."""
 
 import logging
-from typing import Dict, List, Optional
+from typing import Dict, Optional
 
 from fastapi import APIRouter, Header, Query
 from fastapi.responses import JSONResponse
@@ -14,9 +14,10 @@ from benchmarking.service.api.v1.models import (
     BenchmarkRunListResponse,
     CreatorsListResponse,
 )
-from benchmarking.service.auth import require_auth, AuthenticationError
-from benchmarking.service.legacy_benchmark_queries import LegacyBenchmarkRunQueries
-from .helpers import extract_created_by, compute_missing_execution_status
+from benchmarking.service.auth import AuthenticationError, require_auth
+from benchmarking.service.db.legacy_benchmark_queries import LegacyBenchmarkRunQueries
+
+from .helpers import compute_missing_execution_status, extract_created_by
 
 logger = logging.getLogger(__name__)
 

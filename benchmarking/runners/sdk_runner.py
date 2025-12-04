@@ -6,7 +6,7 @@ import time
 from pathlib import Path
 from typing import Dict, List, Optional
 
-from benchmarking.type.event import ShortcutRunnerResult
+from benchmarking.service.type.event import ShortcutRunnerResult
 from shortcut_sdk import QueryTimeoutError, WorkbookClient, WorkbookClientError
 
 

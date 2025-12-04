@@ -6,7 +6,6 @@ Modal function registration is in app.py.
 
 import json
 import logging
-import os
 from datetime import datetime
 from enum import Enum
 from typing import Dict, List

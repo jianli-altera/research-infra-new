@@ -14,7 +14,7 @@ from typing import Dict, List, Optional
 import modal
 
 from benchmarking.service.constants import get_shortcut_runner_app_name
-from benchmarking.type.event import ScoreDataPoint
+from benchmarking.service.type.event import ScoreDataPoint
 
 logger = logging.getLogger(__name__)
 

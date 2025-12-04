@@ -1,14 +1,14 @@
 """Tests for benchmark run detail endpoint helpers."""
 
-import pytest
+from fundamental_ocean.models import BenchmarkRunStatus, ExecutionStatus
+
+from benchmarking.service.api.v1.endpoints.benchmark_runs.detail import (
+    aggregate_run_level_execution_summary,
+    compute_task_status,
+)
 from benchmarking.service.api.v1.endpoints.benchmark_runs.helpers import (
     compute_missing_execution_status,
 )
-from benchmarking.service.api.v1.endpoints.benchmark_runs.detail import (
-    compute_task_status,
-    aggregate_run_level_execution_summary,
-)
-from fundamental_ocean.models import BenchmarkRunStatus, ExecutionStatus
 
 
 class TestComputeMissingExecutionStatus:

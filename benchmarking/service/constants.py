@@ -22,7 +22,6 @@ def get_verification_app_name():
 # The app names are used by Modal app definitions which need constants at import
 SHORTCUT_RUNNER_APP_NAME = get_shortcut_runner_app_name()
 VERIFICATION_APP_NAME = get_verification_app_name()
-MAX_CONCURRENT_QUERIES = 300
 
 # Pagination constants
 MAX_PAGE_SIZE = 500

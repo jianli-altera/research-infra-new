@@ -1,16 +1,12 @@
-import os
 import tempfile
 from pathlib import Path
 from unittest.mock import patch
 
-import pytest
+# Create a test client
+from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from benchmarking.service.routes.helper_routes import helper_router, safe_join
-from benchmarking.service.database import BenchmarkDatabase
-
-# Create a test client
-from fastapi import FastAPI
 
 app = FastAPI()
 app.include_router(helper_router)

@@ -6,9 +6,8 @@ Wraps fundamental-ocean's Modal utilities with benchmarking-specific configurati
 
 from fundamental_ocean.modal_utils.app_names import (
     get_app_name as _get_app_name,
-    get_username,
-    is_local_dev,
 )
+
 from benchmarking.deployment.modal_config import WORKSPACE_CONFIG
 
 

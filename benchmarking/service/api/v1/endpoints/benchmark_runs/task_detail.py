@@ -8,8 +8,8 @@ from fastapi.responses import JSONResponse
 from fundamental_ocean import Ocean
 
 from benchmarking.service.api.v1.models import TaskExecutionDetail
-from benchmarking.service.auth import require_auth, AuthenticationError
-from benchmarking.service.legacy_benchmark_queries import LegacyBenchmarkRunQueries
+from benchmarking.service.auth import AuthenticationError, require_auth
+from benchmarking.service.db.legacy_benchmark_queries import LegacyBenchmarkRunQueries
 
 from .csv_export import generate_task_execution_csv
 from .helpers import calculate_execution_statistics

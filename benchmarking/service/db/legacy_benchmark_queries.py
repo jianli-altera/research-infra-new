@@ -19,7 +19,6 @@ from fundamental_ocean.db.helpers.score_aggregation import (
     build_task_score_query,
 )
 from fundamental_ocean.models import (
-    BenchmarkRun,
     BenchmarkRunResponse,
     BenchmarkRunStatus,
     ExecutionStatus,

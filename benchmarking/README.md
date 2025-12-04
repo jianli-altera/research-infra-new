@@ -138,7 +138,7 @@ ANTHROPIC_API_KEY=<key>
 ### Running Benchmarks
 
 ```python
-from benchmarking.type.event import TaskDefinition
+from benchmarking.service.type.event import TaskDefinition
 
 task = TaskDefinition(
     request_id="benchmark_run_123",

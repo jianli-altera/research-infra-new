@@ -3,20 +3,17 @@ import logging
 import os
 from typing import List, Optional
 
-import modal
-
 # distributed_lock removed - database operations are already atomic
 from fastapi import APIRouter, Body, File, Form, Header, Query, UploadFile
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
-from benchmarking.service.auth import require_auth, AuthenticationError
-from benchmarking.service.constants import get_shortcut_runner_app_name
+from benchmarking.service.auth import AuthenticationError, require_auth
 from benchmarking.service.constants import (
     DEFAULT_PAGE_SIZE,
     MAX_PAGE_SIZE,
 )
-from benchmarking.service.database import BenchmarkDatabase
+from benchmarking.service.db.database import BenchmarkDatabase
 from benchmarking.service.utils import extract_user_from_auth_header
 
 # Create router instance
@@ -998,92 +995,6 @@ async def export_test_case(
         zip_buffer,
         media_type="application/zip",
         headers={"Content-Disposition": f"attachment; filename={task_id}.zip"},
-    )
-
-
-@test_handler_router.post("/regenerate-golden-diffs")
-async def regenerate_golden_diffs(
-    test_ids: Optional[List[str]] = Form(None),
-    authorization: Optional[str] = Header(None),
-):
-    """
-    Regenerate golden diffs for existing tests
-
-    Args:
-        test_ids: Optional list of specific test IDs to regenerate.
-                 If not provided, regenerates for all tests.
-    """
-    # Require authentication
-    try:
-        require_auth(authorization)
-    except AuthenticationError as e:
-        return JSONResponse(status_code=401, content={"error": str(e)})
-
-    # Get task IDs to process
-    if test_ids:
-        # Use provided IDs
-        task_ids = test_ids
-    else:
-        # Get all test cases and extract their IDs
-        tests = await db.get_all_test_cases()
-        task_ids = [test.get("task_id") for test in tests if test.get("task_id")]
-
-    # Spawn all Modal functions in parallel
-    modal_func = modal.Function.from_name(
-        get_shortcut_runner_app_name(), "process_golden_diff_for_task"
-    )
-    handles = []
-
-    for task_id in task_ids:
-        # Spawn the function without waiting
-        handle = modal_func.spawn(task_id)
-        handles.append(handle)
-        logging.info(f"Spawned golden diff generation for task '{task_id}'")
-
-    # Wait for all results to complete
-    results = []
-    for handle in handles:
-        try:
-            result = handle.get()
-            results.append(result)
-        except Exception as e:
-            logging.error(f"Failed to get result from Modal function: {e}")
-            # Create a minimal error result
-            results.append(
-                {
-                    "task_id": "unknown",
-                    "success": False,
-                    "golden_diff": None,
-                    "error": str(e),
-                }
-            )
-
-    # Process results
-    updated = []
-    failed = []
-    skipped = []
-
-    for result in results:
-        task_id = result.get("task_id", "unknown")
-
-        if result.get("success"):
-            updated.append({"task_id": task_id, "diff": result.get("golden_diff")})
-        else:
-            error = result.get("error", "Unknown error")
-            if "Missing initial_file or reference_file" in error:
-                skipped.append({"task_id": task_id, "reason": error})
-            else:
-                failed.append({"task_id": task_id, "error": error})
-
-    return JSONResponse(
-        content={
-            "success": True,
-            "message": f"Updated {len(updated)} diffs, {len(failed)} failed, {len(skipped)} skipped",
-            "updated": updated,
-            "failed": failed,
-            "skipped": skipped,
-            "total_processed": len(task_ids),
-        }
     )
 
 

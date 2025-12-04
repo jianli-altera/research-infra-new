@@ -11,6 +11,8 @@ from typing import Callable, Optional
 from fundamental_ocean.models import VerificationType
 from pydantic import BaseModel
 
+from benchmarking.service.type.event import TaskDefinition
+
 # Import verifiers from data directory
 from data.src.core.verification.verifier_accuracy import verify_accuracy
 from data.src.core.verification.verifier_hardcodes import verify as verify_hardcodes
@@ -19,8 +21,6 @@ from data.src.core.verification.verifier_placement import verify as verify_place
 from data.src.spreadsheetbench.verifier_spreadsheetbench import (
     verify_binary as verify_spreadsheetbench,
 )
-
-from benchmarking.type.event import TaskDefinition
 
 logger = logging.getLogger(__name__)
 

@@ -1,20 +1,21 @@
 """Single benchmark run detail endpoint."""
 
 import logging
-from typing import Optional, Dict, List
-from collections import Counter, defaultdict
+from collections import defaultdict
+from typing import Dict, List, Optional
 
 from fastapi import APIRouter, Header, Query
 from fastapi.responses import JSONResponse
-from pydantic import BaseModel, ConfigDict, ValidationError
 from fundamental_ocean import Ocean
-from fundamental_ocean.models import BenchmarkRunStatus, ExecutionStatus
+from fundamental_ocean.models import ExecutionStatus
+from pydantic import BaseModel, ConfigDict, ValidationError
 
 from benchmarking.service.api.v1.models import BenchmarkRunDetail
-from benchmarking.service.auth import require_auth, AuthenticationError
-from benchmarking.service.legacy_benchmark_queries import LegacyBenchmarkRunQueries
+from benchmarking.service.auth import AuthenticationError, require_auth
+from benchmarking.service.db.legacy_benchmark_queries import LegacyBenchmarkRunQueries
+
 from .csv_export import generate_benchmark_run_csv
-from .helpers import extract_created_by, compute_missing_execution_status
+from .helpers import compute_missing_execution_status, extract_created_by
 
 logger = logging.getLogger(__name__)
 

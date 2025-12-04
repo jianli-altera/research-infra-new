@@ -11,14 +11,14 @@ from fundamental_ocean.models import ExecutionStatus, Task, VerificationType
 
 from benchmarking.deployment.modal_constants import BENCHMARK_SERVICE
 from benchmarking.deployment.modal_utils import get_modal_url
-from benchmarking.service.verification_models import (
+from benchmarking.service.constants import get_shortcut_runner_app_name
+from benchmarking.service.db.database import BenchmarkDatabase
+from benchmarking.service.type.verification_models import (
     VERIFICATION_TYPE_TO_VERIFIER,
     VerificationResponse,
     add_ai_summary_to_result,
     determine_verification_type,
 )
-from benchmarking.service.constants import get_shortcut_runner_app_name
-from benchmarking.service.database import BenchmarkDatabase
 from benchmarking.service.utils import (
     save_programmatic_verification,
     update_benchmark_status,
@@ -143,7 +143,7 @@ async def run_verification_impl(
                 async with httpx.AsyncClient(timeout=30.0) as client:
                     response = await client.post(analyze_endpoint)
                     response.raise_for_status()
-                    analysis_result = response.json()
+                    response.json()
 
             except Exception as e:
                 logger.error(

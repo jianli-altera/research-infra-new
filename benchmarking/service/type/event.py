@@ -1,5 +1,4 @@
 from abc import ABC, abstractmethod
-from datetime import datetime
 from typing import Any, Dict, List, Optional
 
 from fastapi import Request
@@ -30,73 +29,6 @@ class TaskDefinition(BaseModel):
     golden_diff: Optional[str] = None
 
     verification_script_path: Optional[str] = None
-    programmatic_only: bool = (
-        False  # If True, run only programmatic verification (skip agentic)
-    )
-    trigger_analysis: bool = False  # If True, run Kraken analysis after verification
-
-
-class LongcutPrompt(BaseModel):
-    user: str
-    files: List[str]
-
-
-class LongcutRunDefinition(BaseModel):
-    # PROPER ORGANIZATION FOR LONGCUT WORKFLOWS:
-    #
-    # 1. A benchmark is a test comprised of Tasks (preset things to be done).
-    #    Benchmark definitions live in the database.
-    #    Input files live in gs://shortcut_bg_task/tasks/
-    #
-    # 2. A run is a particular invocation of a task (on Modal or AWS/longcut).
-    #
-    # 3. Tasks are stored in /data/tasks/{TASK_ID} where TASK_ID is a fixed name (NO hashes).
-    #    Example: /data/tasks/ib_task/
-    #
-    # 4. Benchmarks and their runs are organized as /data/benchmark_runs/{BENCHMARK_ID}/{RUN_ID}.
-    #    Example: /data/benchmark_runs/test_excel_formulas/a1b2c3d4_run_20250914_120000_test_excel_formulas_0/
-    #
-    # 5. Hash codes/UUIDs are placed at the START of folder/file names for GCS sharding.
-    #    Example: {HASH}_longcut_{TIMESTAMP} not longcut_{TIMESTAMP}_{HASH}
-
-    # obviously we need a timestamp
-    timestamp: datetime
-
-    # benchmark_id: invocation guid for this run
-    benchmark_id: str
-
-    # task_id: preset task from the database
-    task_id: str
-
-    # run_id: unique identifier for this specific execution
-    run_id: str
-
-    # api_url: url of the api to use
-    api_url: str
-
-    # run_index: index of this specific run
-    run_index: int
-
-    # after the run is complete, a number of verification runs will be spawned.
-    num_verification_runs: int
-
-    # during the run, one or more turns will take place.
-    # each turn, the user can send some number of files and a message.
-    turns: List[LongcutPrompt]
-
-    # the initial spreadsheet file.
-    # must contain .xlsx extension.
-    initial_sheet: str
-
-    # for compatibility with shortcut...
-    tags: List[str]
-
-    # files for verification
-    golden_file: Optional[str] = None
-    golden_query: Optional[str] = None
-    golden_diff: Optional[str] = None
-
-    # Verification mode
     programmatic_only: bool = (
         False  # If True, run only programmatic verification (skip agentic)
     )

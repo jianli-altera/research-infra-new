@@ -20,7 +20,7 @@ from benchmarking.runners.sdk_runner import SdkRunner
 from benchmarking.service.concurrency_control import BenchmarkRunSemaphore
 from benchmarking.service.constants import get_shortcut_runner_app_name
 from benchmarking.service.main import get_api_url, get_modal_url
-from benchmarking.service.request_models import (
+from benchmarking.service.type.request_models import (
     StartBenchmarkRunByTagsRequest,
     StartBenchmarkRunByTaskIdsRequest,
 )

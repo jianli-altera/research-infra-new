@@ -6,8 +6,8 @@ from typing import Optional
 from fastapi import APIRouter, Header, Query
 from fastapi.responses import FileResponse, JSONResponse
 
-from benchmarking.service.auth import require_auth, AuthenticationError
-from benchmarking.service.database import BenchmarkDatabase
+from benchmarking.service.auth import AuthenticationError, require_auth
+from benchmarking.service.db.database import BenchmarkDatabase
 
 helper_router = APIRouter()
 
