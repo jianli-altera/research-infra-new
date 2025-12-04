@@ -104,6 +104,7 @@ class TestV1TasksAPI:
                 f"   ✅ Multiple tags filter works (OR logic): {test_tags_multi} ({len(or_filtered['tasks'])} tasks)"
             )
 
+    @pytest.mark.requires_db
     def test_tasks_get_by_id_with_ocean_consistency(self, base_url, auth_headers):
         """
         Test getting task by ID and verify Ocean consistency (superset test).

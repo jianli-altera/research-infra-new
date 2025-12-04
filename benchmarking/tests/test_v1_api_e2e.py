@@ -72,6 +72,7 @@ def test_v1_benchmark_runs_list_endpoint(
     print("   ✅ List endpoint structure verified")
 
 
+@pytest.mark.requires_db
 def test_v1_api_consistency_with_ocean(
     base_url, completed_type1_benchmark, auth_headers
 ):

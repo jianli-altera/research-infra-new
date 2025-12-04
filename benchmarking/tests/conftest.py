@@ -18,6 +18,10 @@ Usage in test files:
     def test_something(completed_type1_benchmark):
         run_id = completed_type1_benchmark
         # Use the run_id for testing
+
+Pytest Markers:
+- requires_db: Tests that require direct database connection via Ocean SDK
+                (skipped in CI when GitHub runner IP is not whitelisted)
 """
 
 import os
@@ -28,6 +32,16 @@ from pathlib import Path
 import pytest
 import requests
 from filelock import FileLock
+
+
+def pytest_configure(config):
+    """Register custom pytest markers."""
+    config.addinivalue_line(
+        "markers",
+        "requires_db: mark test as requiring database connection via Ocean SDK "
+        "(skipped in CI when runner IP is not whitelisted)",
+    )
+
 
 # Add parent directory of benchmarking to Python path for imports
 # This allows tests to import from benchmarking.service.* modules
@@ -88,7 +102,7 @@ def completed_type1_benchmark(base_url, tmp_path_factory):
 
     This fixture:
     1. Starts a type_1 benchmark via v1 API (1 task, programmatic verification)
-    2. Waits for completion using Ocean SDK
+    2. Waits for completion using v1 API (no Ocean SDK - avoids DB whitelist issues)
     3. Returns the run_id for all tests to use
 
     Used by:
@@ -100,13 +114,11 @@ def completed_type1_benchmark(base_url, tmp_path_factory):
     - Saves ~3 minutes per additional test file using it
     - Consistent test data across all tests
     - Works with pytest-xdist using file-based locking
+    - Does NOT require direct database access (uses v1 API for status polling)
 
     Returns:
         str: The benchmark_run_id of the completed run
     """
-    from fundamental_ocean import Ocean
-    from fundamental_ocean.models import BenchmarkRunStatus
-
     # Use file-based locking to ensure only one worker creates the benchmark
     root_tmp_dir = tmp_path_factory.getbasetemp().parent
     lock_file = root_tmp_dir / "benchmark_fixture.lock"
@@ -161,9 +173,9 @@ def completed_type1_benchmark(base_url, tmp_path_factory):
         benchmark_run_id = result["benchmark_run_id"]
 
         print(f"\n   ✅ Started benchmark: {benchmark_run_id}")
-        print("   ⏳ Waiting for completion via Ocean SDK (max 15 minutes)...")
+        print("   ⏳ Waiting for completion via v1 API (max 15 minutes)...")
 
-        # Wait for completion using Ocean SDK
+        # Wait for completion using v1 API (not Ocean SDK - avoids DB whitelist issues)
         start_time = time.time()
         timeout = 15 * 60  # 15 minutes
         poll_interval = 10  # Poll every 10 seconds
@@ -171,25 +183,27 @@ def completed_type1_benchmark(base_url, tmp_path_factory):
 
         while time.time() - start_time < timeout:
             try:
-                with Ocean() as ocean:
-                    benchmark_run = ocean.benchmark_runs.get_by_id(benchmark_run_id)
+                # Poll status via v1 API
+                status_response = requests.get(
+                    f"{base_url}/v1/benchmark-runs/{benchmark_run_id}",
+                    headers=headers,
+                    timeout=30,
+                )
 
-                    if benchmark_run:
-                        status = benchmark_run.status
-                        elapsed = int(time.time() - start_time)
+                if status_response.status_code == 200:
+                    run_data = status_response.json()
+                    status = run_data.get("status")
+                    elapsed = int(time.time() - start_time)
 
-                        # Check if benchmark is completed
-                        if status == BenchmarkRunStatus.COMPLETED:
-                            completed = True
-                            print(f"\n   ✅ Benchmark completed in {elapsed}s")
-                            break
-                        elif status in [
-                            BenchmarkRunStatus.CANCELLED,
-                            BenchmarkRunStatus.FAILED,
-                        ]:
-                            raise AssertionError(
-                                f"Benchmark ended with status: {status}"
-                            )
+                    # Check if benchmark is completed
+                    if status == "completed":
+                        completed = True
+                        print(f"\n   ✅ Benchmark completed in {elapsed}s")
+                        break
+                    elif status in ["cancelled", "failed"]:
+                        raise AssertionError(f"Benchmark ended with status: {status}")
+                    else:
+                        print(f"   [{elapsed}s] Status: {status}")
 
             except AssertionError:
                 raise

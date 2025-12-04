@@ -1,14 +1,13 @@
 """
 End-to-end integration test for /v1/benchmark-runs endpoint.
 
-This test verifies the complete benchmark workflow using the v1 REST API:
-1. Start benchmark using /v1/benchmark-runs endpoint
-2. Wait for completion using Ocean SDK (not status endpoint)
-3. Retrieve benchmark details from Ocean
+This test verifies the complete benchmark workflow using ONLY the v1 REST API:
+1. Start benchmark using POST /v1/benchmark-runs
+2. Wait for completion using GET /v1/benchmark-runs/{id}
+3. Retrieve task execution details using GET /v1/benchmark-runs/{id}/{task_id}
 4. Verify programmatic score is saved and equals 10.0
 
-This test uses the new task_runs structure and Ocean SDK for status tracking,
-validating the dual-write functionality.
+This test does NOT use Ocean SDK, so it can run in CI without database access.
 """
 
 import os
@@ -16,18 +15,16 @@ import time
 
 import pytest
 import requests
-from fundamental_ocean import Ocean
-from fundamental_ocean.models import ExecutionStatus
 
 
-def test_benchmark_runs_endpoint_e2e(base_url):
+def test_benchmark_runs_endpoint_e2e(base_url, auth_headers):
     """
     End-to-end test for /v1/benchmark-runs endpoint with programmatic verification.
 
     This test:
     1. Starts a type_1 benchmark using the v1 /benchmark-runs endpoint
-    2. Waits for completion using Ocean SDK (not status endpoint)
-    3. Retrieves run details from Ocean
+    2. Waits for completion using the v1 API (not Ocean SDK)
+    3. Retrieves run details and task executions from the v1 API
     4. Validates programmatic score equals 10.0 (perfect match for type_1)
 
     Requires TEST_BASE_URL environment variable to be set (no default).
@@ -41,11 +38,11 @@ def test_benchmark_runs_endpoint_e2e(base_url):
     print("\n🧪 Testing /v1/benchmark-runs endpoint e2e with programmatic verification")
 
     # Step 1: Start benchmark using v1 endpoint
-    print("\n🚀 Step 1: Starting benchmark with /v1/benchmark-runs endpoint...")
+    print("\n🚀 Step 1: Starting benchmark with POST /v1/benchmark-runs...")
 
     task_id = "type_1"
 
-    # Payload using the new task_runs structure from run_benchmarks_example.py
+    # Payload using the new task_runs structure
     payload = {
         "task_runs": {
             task_id: {
@@ -62,14 +59,10 @@ def test_benchmark_runs_endpoint_e2e(base_url):
         "bypass_rate_limit": False,
     }
 
-    from conftest import get_auth_headers
-
-    headers = get_auth_headers()
-
     response = requests.post(
         f"{base_url}/v1/benchmark-runs",
         json=payload,
-        headers=headers,
+        headers=auth_headers,
         timeout=90,
     )
 
@@ -87,250 +80,174 @@ def test_benchmark_runs_endpoint_e2e(base_url):
     assert result.get("total_runs") > 0
     assert len(result.get("spawned", [])) > 0
 
-    # Step 2: Wait for completion using Ocean SDK (not status endpoint)
-    print("\n⏳ Step 2: Waiting for completion via Ocean SDK (max 5 minutes)...")
+    # Step 2: Wait for completion using v1 API
+    print(
+        "\n⏳ Step 2: Waiting for completion via GET /v1/benchmark-runs/{id} (max 10 minutes)..."
+    )
 
     start_time = time.time()
-    timeout = 5 * 60  # 15 minutes
+    timeout = 10 * 60  # 10 minutes
     poll_interval = 10  # Poll every 10 seconds
     completed = False
-    ocean_data = None
 
     while time.time() - start_time < timeout:
         try:
-            with Ocean() as ocean:
-                # Debug: Print Ocean configuration on first iteration
-                if time.time() - start_time < poll_interval:
-                    print(
-                        f"   🔍 DEBUG: Ocean DSN: {ocean.profile_config.registry.dsn[:50]}..."
-                    )
-                    print(f"   🔍 DEBUG: Ocean profile: {ocean.profile}")
-                    print(f"   🔍 DEBUG: ENV var: {os.getenv('ENV')}")
-                    print(
-                        f"   🔍 DEBUG: DATABASE_URL set: {bool(os.getenv('DATABASE_URL'))}"
-                    )
+            status_response = requests.get(
+                f"{base_url}/v1/benchmark-runs/{benchmark_run_id}",
+                headers=auth_headers,
+                timeout=30,
+            )
 
-                # Query for executions in this benchmark run
-                executions = ocean.executions.query(
-                    benchmark_run_id=benchmark_run_id, limit=1000
-                )
-
-                if not executions:
-                    elapsed = int(time.time() - start_time)
-                    print(
-                        f"   [{elapsed}s] No executions found yet in Ocean for {benchmark_run_id}"
-                    )
-                    time.sleep(poll_interval)
-                    continue
-
-                # Check execution statuses
-                completed_count = 0
-                verifying_count = 0
-                running_count = 0
-                failed_count = 0
-
-                for execution in executions:
-                    status = execution.status
-                    # Status can be ExecutionStatus enum or None
-                    if status == ExecutionStatus.COMPLETED:
-                        completed_count += 1
-                    elif status == ExecutionStatus.VERIFYING:
-                        verifying_count += 1
-                    elif status in [
-                        ExecutionStatus.AGENT_RUNNING,
-                        ExecutionStatus.NOT_STARTED,
-                    ]:
-                        running_count += 1
-                    elif status in [
-                        ExecutionStatus.AGENT_FAILED,
-                        ExecutionStatus.VERIFICATION_FAILED,
-                        ExecutionStatus.ANALYSIS_FAILED,
-                    ]:
-                        failed_count += 1
-
-                total_executions = len(executions)
+            if status_response.status_code == 200:
+                run_data = status_response.json()
+                status = run_data.get("status")
                 elapsed = int(time.time() - start_time)
 
+                # Get execution summary for progress info
+                exec_summary = run_data.get("execution_summary", {})
+                completed_count = exec_summary.get("completed", 0)
+                total_count = exec_summary.get("total", 0)
+
                 print(
-                    f"   [{elapsed}s] Ocean status: {completed_count}/{total_executions} completed, "
-                    f"{verifying_count} verifying, {running_count} running, {failed_count} failed"
+                    f"   [{elapsed}s] Status: {status} "
+                    f"(executions: {completed_count}/{total_count} completed)"
                 )
 
-                # Check if all executions are completed
-                if completed_count >= 1 and completed_count == total_executions:
-                    # Check if verifications exist
-                    has_verification = False
-                    for execution in executions:
-                        if execution.verifications and len(execution.verifications) > 0:
-                            has_verification = True
-                            # Use id attribute instead of execution_id
-                            exec_id = (
-                                execution.get("id")
-                                if isinstance(execution, dict)
-                                else (
-                                    getattr(execution, "execution_id", None)
-                                    or execution.id
-                                )
-                            )
-                            print(
-                                f"   ✅ Found {len(execution.verifications)} verification(s) on execution {exec_id}"
-                            )
-                            break
-
-                    # Accept completion even without verifications
-                    # (verifications may be run asynchronously or separately)
+                # Check if benchmark is completed
+                if status == "completed":
                     completed = True
-                    ocean_data = executions
-                    if has_verification:
-                        print(
-                            f"\n   ✅ Benchmark completed with verifications in {elapsed}s"
-                        )
-                    else:
-                        print(
-                            f"\n   ✅ Benchmark completed (no verifications yet) in {elapsed}s"
-                        )
+                    print(f"\n   ✅ Benchmark completed in {elapsed}s")
                     break
+                elif status in ["cancelled", "failed"]:
+                    raise AssertionError(f"Benchmark ended with status: {status}")
+            else:
+                print(f"   ⚠️  Status check returned {status_response.status_code}")
 
+        except AssertionError:
+            raise
         except Exception as e:
-            print(f"   ⚠️  Ocean query failed: {e}")
+            print(f"   ⚠️  Status check failed: {e}")
 
         time.sleep(poll_interval)
 
     # Assert completion
-    assert completed, f"Benchmark did not complete within {timeout}s via Ocean SDK"
-    assert ocean_data is not None, "Ocean data should be available after completion"
+    assert completed, f"Benchmark did not complete within {timeout}s"
 
-    # Step 3: Get detailed run information from Ocean
-    print("\n📊 Step 3: Retrieving benchmark details from Ocean SDK...")
+    # Step 3: Get detailed run information from v1 API
+    print(
+        "\n📊 Step 3: Retrieving benchmark details from GET /v1/benchmark-runs/{id}..."
+    )
 
-    with Ocean() as ocean:
-        # Get benchmark run details
-        benchmark_runs = ocean.executions.list_benchmark_runs(
-            benchmark_run_id=benchmark_run_id, hours=24
+    detail_response = requests.get(
+        f"{base_url}/v1/benchmark-runs/{benchmark_run_id}",
+        headers=auth_headers,
+        timeout=30,
+    )
+
+    assert detail_response.status_code == 200, (
+        f"Failed to get benchmark details: {detail_response.text}"
+    )
+
+    run_detail = detail_response.json()
+
+    print(f"   Run ID: {run_detail.get('benchmark_run_id')}")
+    print(f"   Status: {run_detail.get('status')}")
+    print(f"   Model: {run_detail.get('model')}")
+    print(f"   Avg Programmatic Score: {run_detail.get('avg_programmatic_score')}")
+
+    # Validate benchmark run
+    assert run_detail.get("benchmark_run_id") == benchmark_run_id
+    assert run_detail.get("status") == "completed"
+
+    # Check task_runs contains our task
+    task_runs = run_detail.get("task_runs", {})
+    assert task_id in task_runs, f"Task {task_id} not found in task_runs"
+
+    # Step 4: Get task execution details with verifications
+    print(
+        f"\n🔍 Step 4: Getting task execution details from GET /v1/benchmark-runs/{{id}}/{task_id}..."
+    )
+
+    task_response = requests.get(
+        f"{base_url}/v1/benchmark-runs/{benchmark_run_id}/{task_id}",
+        params={"include_verifications": True},
+        headers=auth_headers,
+        timeout=30,
+    )
+
+    assert task_response.status_code == 200, (
+        f"Failed to get task details: {task_response.text}"
+    )
+
+    task_detail = task_response.json()
+
+    print(f"   Task ID: {task_detail.get('task_id')}")
+    print(f"   Execution count: {len(task_detail.get('executions', []))}")
+
+    executions = task_detail.get("executions", [])
+    assert len(executions) >= 1, (
+        f"Expected at least 1 execution, found {len(executions)}"
+    )
+
+    execution = executions[0]
+    print(f"   Execution ID: {execution.get('execution_id')}")
+    print(f"   Execution Status: {execution.get('status')}")
+
+    # Step 5: Verify programmatic score
+    print("\n🎯 Step 5: Checking programmatic verification score...")
+
+    # Track whether we verified at least one score
+    score_verified = False
+
+    # Check avg_programmatic_score at run level
+    avg_score = run_detail.get("avg_programmatic_score")
+    if avg_score is not None:
+        print(f"   Run-level avg_programmatic_score: {avg_score}")
+        assert avg_score == 10.0, (
+            f"Expected avg_programmatic_score of 10.0 for type_1, but got {avg_score}"
         )
+        print("   ✅ Run-level programmatic score verified: 10.0")
+        score_verified = True
 
-        assert len(benchmark_runs) > 0, (
-            f"Benchmark run {benchmark_run_id} not found in Ocean"
-        )
+    # Check score_stats_by_type
+    score_stats = run_detail.get("score_stats_by_type", {})
+    if score_stats:
+        print(f"   Score stats by type: {score_stats}")
+        # Find accuracy_verification stats
+        for verif_type, stats in score_stats.items():
+            if "accuracy" in verif_type.lower():
+                assert stats.get("avg") == 10.0, (
+                    f"Expected avg score of 10.0 for {verif_type}, got {stats.get('avg')}"
+                )
+                print(f"   ✅ {verif_type} avg score verified: 10.0")
+                score_verified = True
 
-        benchmark_run = benchmark_runs[0]
+    # Check verifications at execution level
+    verifications = execution.get("verifications", [])
+    if verifications:
+        print(f"   Found {len(verifications)} verification(s) on execution")
 
-        # Handle both dict and object formats
-        run_id = (
-            benchmark_run.get("benchmark_run_id")
-            if isinstance(benchmark_run, dict)
-            else benchmark_run.benchmark_run_id
-        )
-        task_count = (
-            benchmark_run.get("task_count")
-            if isinstance(benchmark_run, dict)
-            else benchmark_run.task_count
-        )
-        status = (
-            benchmark_run.get("status")
-            if isinstance(benchmark_run, dict)
-            else benchmark_run.status
-        )
-        metadata = (
-            benchmark_run.get("metadata")
-            if isinstance(benchmark_run, dict)
-            else benchmark_run.metadata
-        )
-
-        print(f"   Run ID: {run_id}")
-        print(f"   Task count: {task_count}")
-        print(f"   Status: {status}")
-        print(f"   Metadata: {metadata}")
-
-        # Validate benchmark run
-        assert run_id == benchmark_run_id
-        assert task_count == 1
-
-        # Get executions for detailed validation
-        executions = ocean.executions.query(
-            benchmark_run_id=benchmark_run_id, limit=1000
-        )
-
-        assert len(executions) == 1, f"Expected 1 execution, found {len(executions)}"
-
-        execution = executions[0]
-
-        # Handle both dict and object formats for execution_id
-        exec_id = (
-            execution.get("id")
-            if isinstance(execution, dict)
-            else (getattr(execution, "execution_id", None) or execution.id)
-        )
-
-        print(f"   Execution ID: {exec_id or execution.id}")
-        print(f"   Task ID: {execution.task_id}")
-        print(f"   Status: {execution.status}")
-
-        assert execution.task_id == task_id, (
-            f"Expected task_id '{task_id}', got '{execution.task_id}'"
-        )
-
-    # Step 4: Verify programmatic score from Ocean verifications (if available)
-    print("\n🔍 Step 4: Checking for programmatic verification from Ocean SDK...")
-
-    with Ocean() as ocean:
-        # Get the execution with verifications (use exec_id from previous step)
-        execution_to_check = ocean.executions.get(execution_id=exec_id)
-
-        assert execution_to_check is not None, f"Execution {exec_id} not found"
-        execution = execution_to_check  # Use the fetched execution
-
-        # Verifications may not be present yet (could be async)
-        if not execution.verifications or len(execution.verifications) == 0:
-            print("   ⚠️  No verifications found (may be run asynchronously)")
-            print("   ✅ Test passed: Execution completed successfully")
-            return
-
-        verifications = execution.verifications
-        print(f"   Found {len(verifications)} verification(s)")
-
-        # Find programmatic verification
-        programmatic_verification = None
         for verification in verifications:
-            if (
-                "accuracy_verification" in verification.type
-                or "programmatic" in verification.type.lower()
-            ):
-                programmatic_verification = verification
-                break
+            verif_type = verification.get("type", "")
+            score = verification.get("score")
+            print(f"      - {verif_type}: score={score}")
 
-        if programmatic_verification is None:
-            print(
-                f"   ⚠️  No programmatic verification found. Types: {[v.type for v in verifications]}"
-            )
-            print("   ✅ Test passed: Execution completed successfully")
-            return
+            if "accuracy_verification" in verif_type:
+                assert score == 10.0, (
+                    f"Expected accuracy_verification score of 10.0, got {score}"
+                )
+                print("   ✅ Execution-level verification score verified: 10.0")
+                score_verified = True
+    else:
+        print("   ⚠️  No verifications found on execution (may still be processing)")
 
-        score_value = programmatic_verification.score
-
-        print(f"   Verification ID: {programmatic_verification.verification_id}")
-        print(f"   Verification type: {programmatic_verification.type}")
-        print(f"   Programmatic score: {score_value}")
-        print(f"   Verification metadata: {programmatic_verification.metadata}")
-
-        # Assert that the score is 10.0 (perfect match for type_1 task)
-        assert score_value == 10.0, (
-            f"Expected programmatic score of 10.0 for type_1, but got {score_value}"
-        )
-
-        print("   ✅ Programmatic score verified: 10.0 (perfect match)")
-
-        # Additional validation: Check that verification is properly linked
-        assert programmatic_verification.task_id == task_id, (
-            f"Verification task_id mismatch: expected '{task_id}', "
-            f"got '{programmatic_verification.task_id}'"
-        )
-        assert programmatic_verification.benchmark_run_id == benchmark_run_id, (
-            f"Verification run_id mismatch: expected '{benchmark_run_id}', "
-            f"got '{programmatic_verification.benchmark_run_id}'"
-        )
-
-        print("   ✅ Verification properly linked to benchmark run and task")
+    # MANDATORY: Ensure we actually verified at least one score
+    assert score_verified, (
+        "No programmatic score was verified! "
+        f"avg_programmatic_score={avg_score}, "
+        f"score_stats_by_type={score_stats}, "
+        f"verifications={verifications}"
+    )
 
     print(
         "\n🎉 All tests passed! /v1/benchmark-runs endpoint e2e workflow verified successfully."
@@ -352,4 +269,8 @@ if __name__ == "__main__":
         exit(1)
 
     print(f"Testing against: {base_url}")
-    test_benchmark_runs_endpoint_e2e(base_url)
+
+    # For manual testing, create empty auth headers
+    from conftest import get_auth_headers
+
+    test_benchmark_runs_endpoint_e2e(base_url, get_auth_headers())

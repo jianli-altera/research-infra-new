@@ -155,7 +155,7 @@ jobs:
           DATABASE_URL: ${{ secrets.POSTGRES_URL }}
           # API authentication for E2E tests
           BENCHMARK_API_KEY: ${{ secrets.BENCHMARK_API_KEY }}
-        run: uv run --directory benchmarking pytest tests/ -v --tb=short -m "not unit and not skip_ci"
+        run: uv run --directory benchmarking pytest tests/ -v --tb=short -m "not unit and not skip_ci and not requires_db"
 
   cleanup-benchmark-apps:
     name: Cleanup Benchmark Test Apps
