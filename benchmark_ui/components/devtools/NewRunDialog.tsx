@@ -727,9 +727,9 @@ export function NewRunDialog({
                   <div className="space-y-2">
                     {filteredTests
                       .filter((test) => !newRun.selectedTests.has(test.task_id))
-                      .map((test) => (
+                      .map((test, index) => (
                         <div
-                          key={test.task_id}
+                          key={`${test.task_id}-${index}`}
                           onClick={() => {
                             const newSelected = new Set(newRun.selectedTests);
                             const newRunsPerTask = { ...newRun.runsPerTask };

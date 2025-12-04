@@ -8,7 +8,7 @@
 import { Button } from '@/components/ui/button';
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from '@/components/ui/resizable';
 import { useBenchmarkAgentServerUrls, useBenchmarkCreators } from '@/hooks/useBenchmarkApi';
-import { List, Plus } from 'lucide-react';
+import { Plus } from 'lucide-react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { BenchmarkDetailPane } from './BenchmarkDetailPane';
@@ -16,11 +16,10 @@ import { BenchmarkTree } from './BenchmarkTree';
 
 interface TreeViewLayoutProps {
   apiUrl: string;
-  onSwitchToListView?: () => void;
   onNewRun?: () => void;
 }
 
-export function TreeViewLayout({ apiUrl, onSwitchToListView, onNewRun }: TreeViewLayoutProps) {
+export function TreeViewLayout({ apiUrl, onNewRun }: TreeViewLayoutProps) {
   const router = useRouter();
   const searchParams = useSearchParams();
   const [selectedBenchmarkRunId, setSelectedBenchmarkRunId] = useState<string | null>(null);
@@ -295,12 +294,6 @@ export function TreeViewLayout({ apiUrl, onSwitchToListView, onNewRun }: TreeVie
           <div className="flex h-full flex-col bg-gray-50">
             {/* Header with view controls */}
             <div className="flex items-center justify-end gap-2 border-b bg-white px-4 py-2">
-              {onSwitchToListView && (
-                <Button variant="outline" size="sm" onClick={onSwitchToListView}>
-                  <List className="mr-2 h-4 w-4" />
-                  List View
-                </Button>
-              )}
               {onNewRun && (
                 <Button onClick={onNewRun} size="sm" className="flex items-center gap-2">
                   <Plus className="h-4 w-4" />

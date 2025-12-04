@@ -7,23 +7,14 @@ import { TreeViewLayout } from './TreeViewLayout';
 
 interface BenchmarkTreeViewProps {
   apiUrl: string;
-  onSwitchToListView: () => void;
   onNewRun: () => void;
 }
 
-export const BenchmarkTreeView = ({
-  apiUrl,
-  onSwitchToListView,
-  onNewRun
-}: BenchmarkTreeViewProps) => {
+export const BenchmarkTreeView = ({ apiUrl, onNewRun }: BenchmarkTreeViewProps) => {
   return (
     <div className="absolute inset-0 flex flex-col bg-white">
       <div className="flex-1 overflow-hidden">
-        <TreeViewLayout
-          apiUrl={apiUrl}
-          onSwitchToListView={onSwitchToListView}
-          onNewRun={onNewRun}
-        />
+        <TreeViewLayout apiUrl={apiUrl} onNewRun={onNewRun} />
       </div>
     </div>
   );

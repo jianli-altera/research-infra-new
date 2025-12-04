@@ -7,6 +7,7 @@
 
 import { authenticatedFetch } from '@/lib/api-client';
 import { UnifiedRun } from '@/lib/types/unified-types';
+import { useSearchParams } from 'next/navigation';
 import { memo, useEffect, useState } from 'react';
 import { toast } from 'sonner';
 import { mutate } from 'swr';
@@ -17,11 +18,8 @@ import {
   loadFullDataIfNeeded as loadFullDataIfNeededUtil
 } from './benchmarkDataUtils';
 import { BenchmarkDialogs } from './BenchmarkDialogs';
-import { BenchmarkHeader } from './BenchmarkHeader';
-import { BenchmarkRunsList } from './BenchmarkRunsList';
 import { BenchmarkTreeView } from './BenchmarkTreeView';
 import { adaptRun } from './unified-adapter';
-import { useBenchmarkRouting } from './useBenchmarkRouting';
 import { useUnifiedRuns } from './useUnifiedRuns';
 
 interface BenchmarkDashboardProps {
@@ -80,15 +78,7 @@ export const BenchmarkDashboard = memo(function BenchmarkDashboard({
   apiUrl = MODAL_API_BASE_URL
 }: BenchmarkDashboardProps) {
   // Use custom hooks
-  const {
-    viewMode,
-    searchFilter,
-    updateSearchFilter,
-    switchViewMode,
-    searchParams,
-    router,
-    pathname
-  } = useBenchmarkRouting();
+  const searchParams = useSearchParams();
   const { runs, loading: runsLoadingState, setRuns } = useUnifiedRuns({ initialRuns });
 
   // Local state
@@ -613,55 +603,11 @@ export const BenchmarkDashboard = memo(function BenchmarkDashboard({
     }
   };
 
-  // If tree view mode is enabled, show tree view layout instead
-  if (viewMode === 'tree') {
-    return (
-      <>
-        <BenchmarkTreeView
-          apiUrl={apiUrl}
-          onSwitchToListView={() => switchViewMode('list')}
-          onNewRun={() => setShowNewRunDialog(true)}
-        />
-
-        {/* Dialogs - shared between list and tree views */}
-        <BenchmarkDialogs
-          showBatchImportDialog={showBatchImportDialog}
-          onBatchImportOpenChange={setShowBatchImportDialog}
-          onBatchImportSave={(formData) => handleCreateTest(formData, false)}
-          onBatchImportSuccess={loadAvailableTests}
-          showCreateTestDialog={showCreateTestDialog}
-          onCreateTestOpenChange={setShowCreateTestDialog}
-          onCreateTestSave={handleCreateTest}
-          editingTest={editingTest}
-          onEditTestOpenChange={(open) => !open && setEditingTest(null)}
-          onEditTestSave={handleUpdateTest}
-          canEdit={canEdit}
-          showNewRunDialog={showNewRunDialog}
-          onNewRunOpenChange={setShowNewRunDialog}
-          availableTests={availableTests}
-          testsLoading={testsLoading}
-          onStartRun={handleStartBenchmarkRun}
-          onLongcutTest={handleLongcutTest}
-          allTags={allTags}
-          testsPagination={testsPagination}
-          onTestsPageChange={onTestsPageChange}
-          loading={loading}
-        />
-      </>
-    );
-  }
-
   return (
-    <div className="space-y-6">
-      <BenchmarkHeader
-        canEdit={canEdit}
-        onSwitchToTreeView={() => switchViewMode('tree')}
-        onBatchImport={() => setShowBatchImportDialog(true)}
-        onCreateTest={() => setShowCreateTestDialog(true)}
-        onNewRun={() => setShowNewRunDialog(true)}
-      />
+    <>
+      <BenchmarkTreeView apiUrl={apiUrl} onNewRun={() => setShowNewRunDialog(true)} />
 
-      {/* All Dialogs */}
+      {/* Dialogs */}
       <BenchmarkDialogs
         showBatchImportDialog={showBatchImportDialog}
         onBatchImportOpenChange={setShowBatchImportDialog}
@@ -685,23 +631,6 @@ export const BenchmarkDashboard = memo(function BenchmarkDashboard({
         onTestsPageChange={onTestsPageChange}
         loading={loading}
       />
-
-      <BenchmarkRunsList
-        runs={runs}
-        loading={runsLoadingState || loading || initialRunsLoading}
-        onRefresh={loadBenchmarkRuns}
-        searchFilter={searchFilter}
-        onSearchChange={updateSearchFilter}
-        availableTests={availableTests}
-        onLoadFullData={loadFullDataIfNeeded}
-        onLoadProgrammaticScores={loadProgrammaticScoresForRun}
-        loadingProgrammaticScores={loadingProgrammaticScores}
-        userEmail={userEmail}
-        onReverifyRun={handleReverifyRun}
-        onAnalyzeBenchmark={handleAnalyzeBenchmark}
-        hoursToFetch={hoursToFetch}
-        onHoursChange={onHoursChange}
-      />
-    </div>
+    </>
   );
 });
