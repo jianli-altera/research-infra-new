@@ -36,10 +36,10 @@ import sys
 import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime, timedelta, timezone
-from pathlib import Path
 from typing import Dict, List, Optional, Tuple
 
 import pytz
+import requests
 
 # Import from the single-hour export script
 from traces.cli.export.export_production_traces import (
@@ -47,169 +47,13 @@ from traces.cli.export.export_production_traces import (
     export_production_hour,
 )
 
-try:
-    from google.cloud import storage
-
-    HAS_GCS_CLIENT = True
-except ImportError:
-    HAS_GCS_CLIENT = False
-
-
-class CoverageTracker:
-    """Track export coverage to avoid duplicate exports."""
-
-    def __init__(self, project_name: str, coverage_dir: str = ".coverage"):
-        """
-        Initialize coverage tracker.
-
-        Args:
-            project_name: Project name
-            coverage_dir: Directory to store coverage metadata
-        """
-        self.project_name = project_name
-        self.coverage_dir = Path(coverage_dir)
-        self.coverage_file = self.coverage_dir / f"{project_name}.json"
-
-        # Create coverage directory if it doesn't exist
-        self.coverage_dir.mkdir(exist_ok=True)
-
-        # Load existing coverage
-        self.coverage = self._load_coverage()
-
-    def _load_coverage(self) -> Dict:
-        """Load coverage metadata from file."""
-        if self.coverage_file.exists():
-            with open(self.coverage_file, "r") as f:
-                return json.load(f)
-        return {
-            "project_name": self.project_name,
-            "exported_hours": {},
-            "last_updated": None,
-        }
-
-    def _save_coverage(self):
-        """Save coverage metadata to file."""
-        self.coverage["last_updated"] = datetime.now(timezone.utc).isoformat()
-        with open(self.coverage_file, "w") as f:
-            json.dump(self.coverage, f, indent=2)
-
-    def is_hour_exported(self, start_time: datetime) -> Optional[Dict]:
-        """
-        Check if an hour has already been exported.
-
-        Args:
-            start_time: Hour start time
-
-        Returns:
-            Export metadata if exists, None otherwise
-        """
-        hour_key = start_time.isoformat()
-        return self.coverage["exported_hours"].get(hour_key)
-
-    def mark_hour_exported(
-        self, start_time: datetime, end_time: datetime, export_result: Dict
-    ):
-        """
-        Mark an hour as exported.
-
-        Args:
-            start_time: Hour start time
-            end_time: Hour end time
-            export_result: Export result dictionary
-        """
-        hour_key = start_time.isoformat()
-        self.coverage["exported_hours"][hour_key] = {
-            "start_time": start_time.isoformat(),
-            "end_time": end_time.isoformat(),
-            "export_id": export_result.get("export_id"),
-            "status": export_result.get("status"),
-            "time_range": export_result.get("time_range"),
-            "gcs_path": export_result.get("gcs_path"),
-            "exported_at": datetime.now(timezone.utc).isoformat(),
-        }
-        self._save_coverage()
-
-    def get_coverage_stats(self) -> Dict:
-        """Get coverage statistics."""
-        total = len(self.coverage["exported_hours"])
-        completed = sum(
-            1
-            for h in self.coverage["exported_hours"].values()
-            if h.get("status") == "completed"
-        )
-        skipped = sum(
-            1
-            for h in self.coverage["exported_hours"].values()
-            if h.get("status") == "skipped"
-        )
-
-        return {
-            "total_hours_tracked": total,
-            "completed": completed,
-            "skipped": skipped,
-        }
-
-
-def check_gcs_export_exists(bucket_name: str, prefix: str) -> bool:
-    """
-    Check if export already exists in GCS.
-
-    Args:
-        bucket_name: GCS bucket name
-        prefix: Path prefix to check
-
-    Returns:
-        True if files exist in the prefix, False otherwise
-    """
-    if not HAS_GCS_CLIENT:
-        # Can't check GCS without client library
-        return False
-
-    try:
-        # Use anonymous client or authenticated client
-        # For this use case, we'll check via listing (doesn't need auth to check existence)
-        import subprocess
-
-        result = subprocess.run(
-            ["gsutil", "ls", f"gs://{bucket_name}/{prefix}/"],
-            capture_output=True,
-            text=True,
-            timeout=10,
-        )
-        return result.returncode == 0 and len(result.stdout.strip()) > 0
-    except Exception:
-        # If check fails, assume doesn't exist (will attempt export)
-        return False
-
-
-def verify_export_status(export_id: str, api_key: str, tenant_id: str) -> str:
-    """
-    Verify the status of an export job.
-
-    Args:
-        export_id: Export ID to check
-        api_key: LangSmith API key
-        tenant_id: Tenant ID
-
-    Returns:
-        Export status string ("Completed", "Running", etc.)
-    """
-    import requests
-
-    headers = {
-        "X-API-Key": api_key,
-        "X-Tenant-Id": tenant_id,
-    }
-
-    try:
-        url = f"https://api.smith.langchain.com/api/v1/bulk-exports/{export_id}"
-        response = requests.get(url, headers=headers)
-        response.raise_for_status()
-
-        export_data = response.json()
-        return export_data.get("status", "Unknown")
-    except Exception as e:
-        return f"Error: {e}"
+# Import shared GCS utilities
+from traces.core.gcs import (
+    GCSCoverageTracker,
+    check_gcs_export_completed,
+    check_gcs_prefix_exists,
+    verify_export_status_via_api,
+)
 
 
 def generate_hourly_ranges(
@@ -377,8 +221,9 @@ def batch_export_production_traces(
     print(f"GCS Bucket: gs://{bucket_name}/langsmith-traces/production/{project_name}/")
     print()
 
-    # Initialize coverage tracker
-    tracker = CoverageTracker(project_name)
+    # Initialize GCS-based coverage tracker
+    tracker = GCSCoverageTracker(project_name, bucket_name)
+    tracker.preload_date_range(start_date, end_date)
     stats = tracker.get_coverage_stats()
     print(f"Coverage tracker loaded: {stats['completed']} hours already exported")
     print()
@@ -407,15 +252,20 @@ def batch_export_production_traces(
 
     # Filter out already-exported hours
     hours_to_export = []
+    print("Checking for already-exported hours...")
     for start_time, end_time in hourly_ranges:
-        # Check coverage tracker
+        start_pst = start_time.astimezone(pytz.timezone("America/Los_Angeles"))
+        time_range = f"{start_pst.strftime('%Y-%m-%d_%H')}-{(start_pst + timedelta(hours=1)).strftime('%H')}"
+
+        # Check coverage tracker first
         existing = tracker.is_hour_exported(start_time)
 
         if existing:
-            # Verify export status
+            # Verify export status from coverage tracker
             export_id = existing.get("export_id")
             if export_id and api_key:
-                status = verify_export_status(export_id, api_key, tenant_id)
+                api_result = verify_export_status_via_api(export_id, api_key, tenant_id)
+                status = api_result.get("status")
 
                 if status == "Completed":
                     # Already exported and verified
@@ -427,15 +277,11 @@ def batch_export_production_traces(
                             "gcs_path": existing.get("gcs_path"),
                         }
                     )
-                    start_pst = start_time.astimezone(
-                        pytz.timezone("America/Los_Angeles")
-                    )
-                    time_range = f"{start_pst.strftime('%Y-%m-%d_%H')}-{(start_pst + timedelta(hours=1)).strftime('%H')}"
                     print(
                         f"⊙ Already exported (verified): {time_range} (export_id: {export_id[:8]}...)"
                     )
                     continue
-                elif status.startswith("Error"):
+                elif status == "Error" or api_result.get("error"):
                     # Can't verify, will re-export
                     print(
                         f"⚠ Could not verify export {export_id[:8]}..., will re-export"
@@ -450,12 +296,55 @@ def batch_export_production_traces(
                             "gcs_path": existing.get("gcs_path"),
                         }
                     )
-                    start_pst = start_time.astimezone(
-                        pytz.timezone("America/Los_Angeles")
-                    )
-                    time_range = f"{start_pst.strftime('%Y-%m-%d_%H')}-{(start_pst + timedelta(hours=1)).strftime('%H')}"
                     print(f"⊙ Already exported: {time_range}")
                     continue
+        else:
+            # Coverage tracker doesn't have it - check GCS directly AND verify via API
+            gcs_prefix = f"langsmith-traces/production/{project_name}/{time_range}"
+
+            # Use the comprehensive check that verifies both GCS existence and API status
+            check_result = check_gcs_export_completed(
+                bucket_name, gcs_prefix, api_key, tenant_id
+            )
+
+            if check_result["exists"] and check_result["verified"]:
+                # Found in GCS and verified as completed
+                export_id = check_result["export_id"]
+                export_ids = check_result.get("export_ids", [])
+                results["already_exported"].append(
+                    {
+                        "start_time": start_time.isoformat(),
+                        "end_time": end_time.isoformat(),
+                        "export_id": export_id,
+                        "export_ids": export_ids,
+                        "gcs_path": f"gs://{bucket_name}/{gcs_prefix}/",
+                    }
+                )
+                # Update coverage tracker so we don't check again
+                tracker.mark_hour_exported(
+                    start_time,
+                    end_time,
+                    {
+                        "status": "completed",
+                        "export_id": export_id,
+                        "time_range": time_range,
+                        "gcs_path": f"gs://{bucket_name}/{gcs_prefix}/",
+                    },
+                )
+                extra_info = (
+                    f" ({len(export_ids)} exports found)" if len(export_ids) > 1 else ""
+                )
+                print(
+                    f"⊙ Already exported (verified via API): {time_range} (export_id: {export_id[:8]}...){extra_info}"
+                )
+                continue
+            elif check_result["exists"] and not check_result["verified"]:
+                # Files exist but no export verified as completed
+                statuses = check_result.get("statuses", {})
+                status_summary = ", ".join(f"{k[:8]}={v}" for k, v in statuses.items())
+                print(
+                    f"⚠ Files exist but no Completed export: {time_range} [{status_summary}], will re-export"
+                )
 
         hours_to_export.append((start_time, end_time))
 

@@ -40,6 +40,12 @@ from typing import Dict, List, Optional
 import pytz
 import requests
 
+from traces.core.gcs import (
+    GCSCoverageTracker,
+    check_gcs_prefix_exists,
+    format_time_range,
+)
+
 
 class LangSmithProductionExporter:
     """Client for exporting production traces from LangSmith."""
@@ -97,6 +103,7 @@ class LangSmithProductionExporter:
                 "bucket_name": bucket_name,
                 "prefix": prefix,
                 "endpoint_url": "https://storage.googleapis.com",
+                "include_bucket_in_prefix": True,
             },
             "credentials": {
                 "access_key_id": access_key_id,

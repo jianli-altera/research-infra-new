@@ -26,6 +26,15 @@ from .credentials import (
     get_langsmith_credentials,
     validate_credentials,
 )
+from .gcs import (
+    GCSClient,
+    GCSCoverageTracker,
+    check_gcs_export_completed,
+    check_gcs_prefix_exists,
+    format_time_range,
+    get_export_id_from_gcs,
+    verify_export_status_via_api,
+)
 
 __all__ = [
     # Analysis functions
@@ -46,4 +55,12 @@ __all__ = [
     "extract_conversations_from_dataframe",
     "calculate_statistics",
     "conversations_to_parquet_rows",
+    # GCS utilities
+    "GCSClient",
+    "GCSCoverageTracker",
+    "check_gcs_prefix_exists",
+    "check_gcs_export_completed",
+    "get_export_id_from_gcs",
+    "verify_export_status_via_api",
+    "format_time_range",
 ]
