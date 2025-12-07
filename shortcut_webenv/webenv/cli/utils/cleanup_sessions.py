@@ -11,6 +11,9 @@ Usage:
 
     # Delete specific date
     modal run cleanup_sessions.py --date 2025/10/23
+
+    # Deploy the cron job (runs daily, deletes sessions older than 10 days)
+    modal deploy shortcut_webenv/webenv/cli/utils/cleanup_sessions.py
 """
 
 from datetime import datetime, timedelta
@@ -21,16 +24,25 @@ import modal
 VOLUME_MOUNT_PATH = "/tmp/data"
 
 # Modal app and volume configuration
-app = modal.App("cleanup-sessions")
+app = modal.App("webenv-cleanup-sessions")
 webenv_volume = modal.Volume.from_name("spreadjs_webenv_volume", create_if_missing=True)
 
 
-@app.function(volumes={VOLUME_MOUNT_PATH: webenv_volume})
+@app.function(
+    volumes={VOLUME_MOUNT_PATH: webenv_volume},
+    timeout=3600,  # 1 hour max for cleanup operations
+)
 def cleanup_old_sessions_on_volume(
     cutoff_timestamp: str, date_path: str = None, dry_run: bool = True
 ) -> dict:
     """
     Single Modal function that does all the cleanup work on the volume.
+
+    Uses batch deletion for efficiency:
+    1. Finds all date directories older than cutoff
+    2. Collects all session IDs from metadata files
+    3. Batch deletes session directories
+    4. Batch deletes entire date directories (including metadata files)
 
     Args:
         cutoff_timestamp: ISO format timestamp for cutoff date
@@ -40,7 +52,6 @@ def cleanup_old_sessions_on_volume(
     Returns:
         Dict with cleanup results
     """
-    import json
     import shutil
     from pathlib import Path
 
@@ -50,163 +61,180 @@ def cleanup_old_sessions_on_volume(
     )
     print(f"   date_path: {date_path}, dry_run: {dry_run}")
 
-    # Helper function to list metadata files (runs on Modal, not a separate function)
-    def list_metadata_files():
-        print("🔍 Listing metadata files...")
-        metadata_files = []
-        if date_path:
-            search_dir = Path(f"{VOLUME_MOUNT_PATH}/{date_path}")
-            print(f"   Searching specific date path: {date_path}")
-            if search_dir.exists():
-                for file in search_dir.glob("*.txt"):
-                    metadata_files.append((date_path, file.name))
-                print(f"   ✓ Found {len(metadata_files)} metadata file(s)")
-            else:
-                print(f"   ⚠️  Date path does not exist: {search_dir}")
+    root = Path(VOLUME_MOUNT_PATH)
+    cutoff_date_only = cutoff_date.date()
+
+    # Collect date directories to delete and session IDs
+    date_dirs_to_delete = []  # List of (date_path, day_dir_path)
+    session_ids_to_delete = []
+    total_metadata_files = 0
+
+    if date_path:
+        # Single date path specified
+        search_dir = root / date_path
+        print(f"🔍 Searching specific date path: {date_path}")
+        if search_dir.exists():
+            for file in search_dir.glob("*.txt"):
+                session_id = file.stem
+                session_ids_to_delete.append(session_id)
+                total_metadata_files += 1
+            if session_ids_to_delete:
+                date_dirs_to_delete.append((date_path, search_dir))
+            print(f"   ✓ Found {total_metadata_files} session(s)")
         else:
-            root = Path(VOLUME_MOUNT_PATH)
-            print(f"   Searching all dates in: {root}")
-            cutoff_date_only = cutoff_date.date()
+            print(f"   ⚠️  Date path does not exist: {search_dir}")
+    else:
+        # Scan all date directories
+        print(f"🔍 Scanning all dates in: {root}")
+        for year_dir in sorted(root.glob("[0-9][0-9][0-9][0-9]")):
+            for month_dir in sorted(year_dir.glob("[0-9][0-9]")):
+                for day_dir in sorted(month_dir.glob("[0-9][0-9]")):
+                    try:
+                        dir_date = datetime(
+                            int(year_dir.name),
+                            int(month_dir.name),
+                            int(day_dir.name),
+                        ).date()
 
-            for year_dir in root.glob("[0-9][0-9][0-9][0-9]"):
-                for month_dir in year_dir.glob("[0-9][0-9]"):
-                    for day_dir in month_dir.glob("[0-9][0-9]"):
-                        # Parse the date from directory structure
-                        try:
-                            dir_date = datetime(
-                                int(year_dir.name),
-                                int(month_dir.name),
-                                int(day_dir.name),
-                            ).date()
-
-                            # Skip entire directory if it's after cutoff
-                            if dir_date >= cutoff_date_only:
-                                print(
-                                    f"   ⏩ Skipping entire directory {year_dir.name}/{month_dir.name}/{day_dir.name} (after cutoff)"
-                                )
-                                continue
-                        except ValueError:
-                            # Invalid date, skip it
-                            print(
-                                f"   ⚠️  Invalid date directory: {year_dir.name}/{month_dir.name}/{day_dir.name}"
-                            )
-                            continue
+                        if dir_date >= cutoff_date_only:
+                            continue  # Skip recent directories
 
                         date_str = f"{year_dir.name}/{month_dir.name}/{day_dir.name}"
                         day_files = list(day_dir.glob("*.txt"))
+
                         if day_files:
-                            print(f"   Found {len(day_files)} file(s) in {date_str}")
-                        for file in day_files:
-                            metadata_files.append((date_str, file.name))
-            print(
-                f"   ✓ Total: {len(metadata_files)} metadata file(s) across all dates"
-            )
-        return metadata_files
+                            for file in day_files:
+                                session_ids_to_delete.append(file.stem)
+                                total_metadata_files += 1
+                            date_dirs_to_delete.append((date_str, day_dir))
+                            print(f"   Found {len(day_files)} session(s) in {date_str}")
 
-    # Helper to parse metadata (runs on Modal, not a separate function)
-    def parse_metadata(date_path, filename):
-        metadata_file = Path(f"{VOLUME_MOUNT_PATH}/{date_path}/{filename}")
-        with open(metadata_file, "r") as f:
-            return json.load(f)
+                    except ValueError:
+                        print(
+                            f"   ⚠️  Invalid date directory: {year_dir.name}/{month_dir.name}/{day_dir.name}"
+                        )
+                        continue
 
-    # Helper to delete session data (runs on Modal, not a separate function)
-    def delete_session(session_id):
-        session_dir = Path(f"{VOLUME_MOUNT_PATH}/{session_id}")
+    print(f"\n📊 Summary:")
+    print(f"   Date directories to delete: {len(date_dirs_to_delete)}")
+    print(f"   Sessions to delete: {len(session_ids_to_delete)}")
+
+    if not session_ids_to_delete:
+        print("\n✨ Nothing to delete")
+        return {
+            "total_metadata_files": 0,
+            "sessions_to_delete": 0,
+            "results": [],
+        }
+
+    # Phase 1: Batch delete session directories
+    print(f"\n🗑️  Phase 1: Deleting {len(session_ids_to_delete)} session directories...")
+    total_freed_bytes = 0
+    total_files_deleted = 0
+    sessions_deleted = 0
+    sessions_not_found = 0
+
+    for i, session_id in enumerate(session_ids_to_delete, 1):
+        session_dir = root / session_id
         if not session_dir.exists():
-            print(f"   ⚠️  Session directory not found: {session_id}")
-            return {"status": "not_found", "deleted_files": 0, "freed_bytes": 0}
+            sessions_not_found += 1
+            continue
 
         # Calculate size
-        total_size = 0
+        session_size = 0
         file_count = 0
         for file_path in session_dir.iterdir():
             if file_path.is_file():
-                total_size += file_path.stat().st_size
+                session_size += file_path.stat().st_size
                 file_count += 1
 
-        freed_mb = total_size / 1024 / 1024
         if dry_run:
-            print(
-                f"   🔍 Would delete {session_id}: {file_count} files, {freed_mb:.2f} MB"
-            )
-            return {
-                "status": "dry_run",
-                "deleted_files": file_count,
-                "freed_bytes": total_size,
-            }
+            total_freed_bytes += session_size
+            total_files_deleted += file_count
+            sessions_deleted += 1
+        else:
+            shutil.rmtree(session_dir)
+            total_freed_bytes += session_size
+            total_files_deleted += file_count
+            sessions_deleted += 1
 
-        # Actually delete
-        print(f"   🗑️  Deleting {session_id}: {file_count} files, {freed_mb:.2f} MB")
-        shutil.rmtree(session_dir)
-        print(f"   ✓ Deleted session directory: {session_dir}")
-        return {
-            "status": "deleted",
-            "deleted_files": file_count,
-            "freed_bytes": total_size,
-        }
+        # Progress update every 100 sessions
+        if i % 100 == 0:
+            print(f"   Progress: {i}/{len(session_ids_to_delete)} sessions processed")
 
-    # Helper to delete metadata file (runs on Modal, not a separate function)
-    def delete_metadata(date_path, filename):
-        metadata_file = Path(f"{VOLUME_MOUNT_PATH}/{date_path}/{filename}")
-        if metadata_file.exists() and not dry_run:
-            metadata_file.unlink()
-            print(f"   ✓ Deleted metadata file: {date_path}/{filename}")
-            return True
-        return False
+    freed_mb = total_freed_bytes / 1024 / 1024
+    print(
+        f"   {'Would delete' if dry_run else 'Deleted'}: {sessions_deleted} sessions, "
+        f"{total_files_deleted} files, {freed_mb:.2f} MB"
+    )
+    if sessions_not_found > 0:
+        print(f"   Sessions not found (already deleted): {sessions_not_found}")
 
-    # Main workflow - all runs in this single Modal function
-    metadata_files = list_metadata_files()
-    print(f"\n📝 Processing {len(metadata_files)} metadata file(s)...")
+    # Phase 2: Batch delete date directories (includes metadata files)
+    print(f"\n🗑️  Phase 2: Deleting {len(date_dirs_to_delete)} date directories...")
+    for date_str, day_dir in date_dirs_to_delete:
+        if dry_run:
+            print(f"   Would delete: {date_str}/")
+        else:
+            shutil.rmtree(day_dir)
+            print(f"   Deleted: {date_str}/")
 
-    sessions_to_delete = []
-    for date_p, filename in metadata_files:
-        session_id = filename.replace(".txt", "")
-
-        try:
-            metadata = parse_metadata(date_p, filename)
-
-            # Get created_at from metadata for display
-            created_at_str = metadata.get("created_at")
-            if created_at_str:
-                created_at = datetime.fromisoformat(created_at_str)
-            else:
-                year, month, day = date_p.split("/")
-                created_at = datetime(int(year), int(month), int(day))
-
-            # All files returned by list_metadata_files() are already old enough to delete
-            print(
-                f"   ✓ Marking for deletion: {session_id} (created {created_at.date()})"
-            )
-            sessions_to_delete.append(
-                {
-                    "session_id": session_id,
-                    "date_path": date_p,
-                    "filename": filename,
-                    "created_at": created_at.isoformat(),
-                    "metadata": metadata,
-                }
-            )
-        except Exception as e:
-            print(f"   ❌ Error processing {date_p}/{filename}: {e}")
-
-    print(f"\n🗑️  Processing {len(sessions_to_delete)} session(s) for deletion...")
-
-    # Delete sessions
-    results = []
-    for i, session_info in enumerate(sessions_to_delete, 1):
-        print(
-            f"\n[{i}/{len(sessions_to_delete)}] Processing {session_info['session_id']}..."
-        )
-        delete_result = delete_session(session_info["session_id"])
-        delete_metadata(session_info["date_path"], session_info["filename"])
-        results.append({**session_info, "delete_result": delete_result})
+            # Clean up empty parent directories (month, year)
+            month_dir = day_dir.parent
+            if month_dir.exists() and not any(month_dir.iterdir()):
+                month_dir.rmdir()
+                year_dir = month_dir.parent
+                if year_dir.exists() and not any(year_dir.iterdir()):
+                    year_dir.rmdir()
 
     print("\n✅ Modal function completed")
     return {
-        "total_metadata_files": len(metadata_files),
-        "sessions_to_delete": len(sessions_to_delete),
-        "results": results,
+        "total_metadata_files": total_metadata_files,
+        "sessions_to_delete": len(session_ids_to_delete),
+        "sessions_deleted": sessions_deleted,
+        "sessions_not_found": sessions_not_found,
+        "date_dirs_deleted": len(date_dirs_to_delete),
+        "total_files_deleted": total_files_deleted,
+        "total_freed_bytes": total_freed_bytes,
+        "results": [],  # Simplified - no per-session details for efficiency
     }
+
+
+@app.function(
+    volumes={VOLUME_MOUNT_PATH: webenv_volume},
+    schedule=modal.Cron("0 3 * * *"),  # Run daily at 3:00 AM UTC
+    timeout=3600,  # 1 hour max
+)
+def cleanup_sessions_cron() -> dict:
+    """
+    Scheduled cron job to cleanup old sessions.
+
+    Runs daily at 3:00 AM UTC and deletes sessions older than 10 days.
+    This is NOT a dry run - it will permanently delete session data.
+
+    Returns:
+        Dict with cleanup results
+    """
+    cutoff_date = datetime.now() - timedelta(days=10)
+    print(
+        f"🧹 Cron cleanup started (cutoff: {cutoff_date.strftime('%Y-%m-%d %H:%M:%S')})"
+    )
+    print(f"   Deleting sessions older than 10 days")
+    print()
+
+    # Call the cleanup function with dry_run=False
+    result = cleanup_old_sessions_on_volume.local(
+        cutoff_timestamp=cutoff_date.isoformat(),
+        date_path=None,
+        dry_run=False,
+    )
+
+    # Log summary
+    print(f"\n📋 Cron cleanup complete:")
+    print(f"   Found {result['total_metadata_files']} metadata file(s)")
+    print(f"   Deleted {result['sessions_deleted']} session(s)")
+
+    return result
 
 
 @app.local_entrypoint()
@@ -239,38 +267,20 @@ def main(
         cutoff_timestamp=cutoff_date.isoformat(), date_path=date, dry_run=dry_run
     )
 
-    print(f"\n📋 Found {result['total_metadata_files']} metadata file(s)")
-    print(f"🗑️  Found {result['sessions_to_delete']} session(s) to delete\n")
+    print(f"\n📋 Results:")
+    print(f"   Sessions to delete: {result['sessions_to_delete']}")
+    print(f"   Sessions deleted: {result.get('sessions_deleted', 0)}")
+    print(f"   Sessions not found: {result.get('sessions_not_found', 0)}")
+    print(f"   Date directories deleted: {result.get('date_dirs_deleted', 0)}")
 
     if result["sessions_to_delete"] == 0:
-        print("✨ No sessions to delete")
+        print("\n✨ No sessions to delete")
         return
 
-    # Print results
-    total_freed = 0
-    total_files = 0
-
-    for session_result in result["results"]:
-        session_id = session_result["session_id"]
-        created_at = datetime.fromisoformat(session_result["created_at"])
-        delete_result = session_result["delete_result"]
-
-        print(f"   {session_id} (created {created_at.date()})")
-
-        if delete_result["status"] != "not_found":
-            freed_mb = delete_result["freed_bytes"] / 1024 / 1024
-            print(f"      - {delete_result['deleted_files']} files, {freed_mb:.2f} MB")
-            total_freed += delete_result["freed_bytes"]
-            total_files += delete_result["deleted_files"]
-
-        print(
-            f"      - Metadata file: {session_result['date_path']}/{session_result['filename']}"
-        )
-        print()
-
-    total_freed_mb = total_freed / 1024 / 1024
+    total_freed_mb = result.get("total_freed_bytes", 0) / 1024 / 1024
+    total_files = result.get("total_files_deleted", 0)
     print(
-        f"{'📊 Would free' if dry_run else '✅ Freed'}: {total_freed_mb:.2f} MB ({total_files} files)"
+        f"\n{'📊 Would free' if dry_run else '✅ Freed'}: {total_freed_mb:.2f} MB ({total_files} files)"
     )
 
     if dry_run:
