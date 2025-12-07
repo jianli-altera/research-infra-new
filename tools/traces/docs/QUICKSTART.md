@@ -27,21 +27,20 @@ The pipeline consists of multiple stages:
 │  └─────────────────────────────────────────────────────────────────────┘   │
 │                              │                                              │
 │                              ▼                                              │
-│  Stage 3: Init File Extraction (Manual)                                     │
+│  Stage 3: Trace Init Data Extraction (Manual)                               │
 │  ┌─────────────────────────────────────────────────────────────────────┐   │
-│  │  • Reads root trace rows from GCS parquet files                     │   │
-│  │  • Extracts user_id and first_message_id                            │   │
-│  │  • Checks Supabase for matching checkpoint files                    │   │
-│  │  • Writes results to GCS as parquet                                 │   │
-│  └─────────────────────────────────────────────────────────────────────┘   │
-│                              │                                              │
-│                              ▼                                              │
-│  Stage 4: Checkpoint Download (Manual)                                      │
-│  ┌─────────────────────────────────────────────────────────────────────┐   │
-│  │  • Reads trace conversion parquet files (from Stage 3)              │   │
-│  │  • Filters for traces with has_checkpoint = true                    │   │
-│  │  • Downloads checkpoint files from Supabase                         │   │
-│  │  • Uploads to GCS organized by date/trace_id                        │   │
+│  │  Phase 1 (Parallel):                                                │   │
+│  │    • init_file_worker: Extract user_id, first_message_id, check    │   │
+│  │      for checkpoint files in Supabase                               │   │
+│  │    • fetch_attachment_worker: Extract file_uploads, check blobs    │   │
+│  │    • first_query_worker: Extract first user query to JSON          │   │
+│  │                                                                     │   │
+│  │  Phase 2 (After Phase 1):                                           │   │
+│  │    • checkpoint_downloader: Download checkpoint xlsx files          │   │
+│  │    • attachment_downloader: Download attachment files               │   │
+│  │                                                                     │   │
+│  │  Phase 3 (After Phase 2):                                           │   │
+│  │    • trace_init_metadata_worker: Generate daily metadata parquet   │   │
 │  └─────────────────────────────────────────────────────────────────────┘   │
 │                                                                             │
 └─────────────────────────────────────────────────────────────────────────────┘
@@ -87,44 +86,104 @@ cd tools && modal run -m traces.modal.langsmith_bulk_export::run_full_pipeline
 
 See [CONVERSATION_EXTRACTION.md](CONVERSATION_EXTRACTION.md) for full documentation.
 
-### Stage 3: Init File Extraction
+### Stage 3: Trace Init Data Extraction
+
+This stage extracts and organizes all initial state data for each trace.
+
+#### Phase 1: Extract Metadata (Can Run in Parallel)
 
 ```bash
-# Process a single date (24 parallel workers)
-modal run --env longdev tools/traces/modal/init_file_worker.py --date 2025-11-24
-
-# Process a date range
-modal run --env longdev tools/traces/modal/init_file_worker.py --start-date 2025-11-10 --end-date 2025-11-24
+# These 3 scripts read from raw traces and can run in parallel
+modal run --env longdev tools/traces/modal/init_file_worker.py --date 2025-11-24 &
+modal run --env longdev tools/traces/modal/fetch_attachment_worker.py --date 2025-11-24 &
+modal run --env longdev tools/traces/modal/first_query_worker.py --date 2025-11-24 &
+wait
 ```
 
-**Output**: `gs://shortcut-training-data/langsmith-traces/trace_conversion/{project}/{date}/{hour}.parquet`
+**Outputs**:
+- `gs://shortcut-training-data/langsmith-traces/trace_conversion/{project}/{date}/{hour}.parquet`
+- `gs://shortcut-training-data/langsmith-traces/trace_conversion/attachments/{project}/{date}/{hour}.parquet`
+- `gs://shortcut-training-data/langsmith-traces/trace_init_data/{date}/{trace_id}/first_query.json`
 
-See [INIT_FILE_EXTRACTION.md](INIT_FILE_EXTRACTION.md) for full documentation.
-
-### Stage 4: Checkpoint Download
+#### Phase 2: Download Files (Depends on Phase 1)
 
 ```bash
-# Process a single date (24 parallel workers)
+# checkpoint_downloader depends on init_file_worker
 modal run --env longdev tools/traces/modal/checkpoint_downloader.py --date 2025-11-24
 
-# Process a date range
-modal run --env longdev tools/traces/modal/checkpoint_downloader.py --start-date 2025-11-10 --end-date 2025-11-24
+# attachment_downloader depends on fetch_attachment_worker
+modal run --env longdev tools/traces/modal/attachment_downloader.py --date 2025-11-24
 ```
 
-**Output**: `gs://shortcut-training-data/langsmith-traces/init_checkpoints/{date}/{trace_id}/`
+**Output**: `gs://shortcut-training-data/langsmith-traces/trace_init_data/{date}/{trace_id}/`
 
-See [CHECKPOINT_DOWNLOAD.md](CHECKPOINT_DOWNLOAD.md) for full documentation.
-
-## Running Manual Stages (Init Files + Checkpoints)
+#### Phase 3: Generate Metadata (Depends on Phase 1 & 2)
 
 ```bash
-# Stage 3: Extract init files for both projects
-modal run --env longdev tools/traces/modal/init_file_worker.py --start-date 2025-11-10 --end-date 2025-11-24 --project longcut-web && \
-modal run --env longdev tools/traces/modal/init_file_worker.py --start-date 2025-11-10 --end-date 2025-11-24 --project longcut
+# Must run after all other extraction scripts
+modal run --env longdev tools/traces/modal/trace_init_metadata_worker.py --date 2025-11-24
+```
 
-# Stage 4: Download checkpoints for both projects
-modal run --env longdev tools/traces/modal/checkpoint_downloader.py --start-date 2025-11-10 --end-date 2025-11-24 --project longcut-web && \
-modal run --env longdev tools/traces/modal/checkpoint_downloader.py --start-date 2025-11-10 --end-date 2025-11-24 --project longcut
+**Output**: `gs://shortcut-training-data/langsmith-traces/trace_init_data/metadata/{date}.parquet`
+
+## Full Pipeline Command (Single Date)
+
+```bash
+# Phase 1: Extract metadata (parallel)
+modal run --env longdev tools/traces/modal/init_file_worker.py --date 2025-11-24 &
+modal run --env longdev tools/traces/modal/fetch_attachment_worker.py --date 2025-11-24 &
+modal run --env longdev tools/traces/modal/first_query_worker.py --date 2025-11-24 &
+wait
+
+# Phase 2: Download files
+modal run --env longdev tools/traces/modal/checkpoint_downloader.py --date 2025-11-24
+modal run --env longdev tools/traces/modal/attachment_downloader.py --date 2025-11-24
+
+# Phase 3: Generate metadata
+modal run --env longdev tools/traces/modal/trace_init_metadata_worker.py --date 2025-11-24
+```
+
+## Trace Init Data Output Structure
+
+After running all scripts, the output structure is:
+
+```
+gs://shortcut-training-data/langsmith-traces/trace_init_data/
+├── metadata/
+│   ├── 2025-11-24.parquet          # Daily summary of what data exists
+│   └── ...
+├── 2025-11-24/
+│   ├── 019ab514-0345-73ef-aaa7-baa7f0a86a71/
+│   │   ├── checkpoint_xxx.xlsx      # Original checkpoint file
+│   │   ├── initial.xlsx             # Copy of checkpoint
+│   │   ├── first_query.json         # First user query + context
+│   │   └── attachments/
+│   │       ├── file-id-1.txt        # PDF converted to text
+│   │       └── file-id-2.png        # Image attachment
+│   └── ...
+└── ...
+```
+
+## Running for Both Projects
+
+```bash
+# For date range, run each project sequentially
+# Phase 1
+for project in longcut-web longcut; do
+    modal run --env longdev tools/traces/modal/init_file_worker.py --start-date 2025-11-10 --end-date 2025-11-24 --project $project &
+    modal run --env longdev tools/traces/modal/fetch_attachment_worker.py --start-date 2025-11-10 --end-date 2025-11-24 --project $project &
+    modal run --env longdev tools/traces/modal/first_query_worker.py --start-date 2025-11-10 --end-date 2025-11-24 --project $project &
+done
+wait
+
+# Phase 2
+for project in longcut-web longcut; do
+    modal run --env longdev tools/traces/modal/checkpoint_downloader.py --start-date 2025-11-10 --end-date 2025-11-24 --project $project
+    modal run --env longdev tools/traces/modal/attachment_downloader.py --start-date 2025-11-10 --end-date 2025-11-24 --project $project
+done
+
+# Phase 3
+modal run --env longdev tools/traces/modal/trace_init_metadata_worker.py --start-date 2025-11-10 --end-date 2025-11-24
 ```
 
 ## Prerequisites
@@ -132,14 +191,41 @@ modal run --env longdev tools/traces/modal/checkpoint_downloader.py --start-date
 1. Modal CLI installed and authenticated
 2. Access to the `longdev` Modal environment
 3. Secrets configured in Modal:
-   - `data-pipeline-secret-prod-data`: GCS credentials
+   - `data-pipeline-secret-prod-data`: GCS and Supabase credentials
    - `langsmith-api-key`: LangSmith API key (for Stage 1)
 
 ## Detailed Documentation
 
-| Stage | Description | Mode | Documentation |
-|-------|-------------|------|---------------|
-| 1 | LangSmith Bulk Export | Automated (Cron) | [LANGSMITH_BULK_EXPORT.md](LANGSMITH_BULK_EXPORT.md) |
-| 2 | Conversation Extraction | Automated (Cron) | [CONVERSATION_EXTRACTION.md](CONVERSATION_EXTRACTION.md) |
-| 3 | Init File Extraction | Manual | [INIT_FILE_EXTRACTION.md](INIT_FILE_EXTRACTION.md) |
-| 4 | Checkpoint Download | Manual | [CHECKPOINT_DOWNLOAD.md](CHECKPOINT_DOWNLOAD.md) |
+| Stage | Script | Description | Mode | Documentation |
+|-------|--------|-------------|------|---------------|
+| 1 | langsmith_bulk_export | LangSmith Bulk Export | Automated (Cron) | [LANGSMITH_BULK_EXPORT.md](LANGSMITH_BULK_EXPORT.md) |
+| 2 | conversation_extraction | Conversation Extraction | Automated (Cron) | [CONVERSATION_EXTRACTION.md](CONVERSATION_EXTRACTION.md) |
+| 3.1a | init_file_worker | Init File Extraction | Manual | [INIT_FILE_EXTRACTION.md](INIT_FILE_EXTRACTION.md) |
+| 3.1b | fetch_attachment_worker | Attachment Metadata | Manual | [ATTACHMENT_EXTRACTION.md](ATTACHMENT_EXTRACTION.md) |
+| 3.1c | first_query_worker | First Query Extraction | Manual | [FIRST_QUERY_EXTRACTION.md](FIRST_QUERY_EXTRACTION.md) |
+| 3.2a | checkpoint_downloader | Checkpoint Download | Manual | [CHECKPOINT_DOWNLOAD.md](CHECKPOINT_DOWNLOAD.md) |
+| 3.2b | attachment_downloader | Attachment Download | Manual | [ATTACHMENT_EXTRACTION.md](ATTACHMENT_EXTRACTION.md) |
+| 3.3 | trace_init_metadata_worker | Metadata Generation | Manual | [TRACE_INIT_METADATA.md](TRACE_INIT_METADATA.md) |
+
+## Dependency Diagram
+
+```
+                    Raw Traces (GCS)
+                          │
+          ┌───────────────┼───────────────┐
+          ▼               ▼               ▼
+   init_file_worker  fetch_attachment  first_query_worker
+          │           _worker                 │
+          │               │                   │
+          ▼               ▼                   │
+   checkpoint_      attachment_               │
+   downloader       downloader                │
+          │               │                   │
+          └───────────────┴───────────────────┘
+                          │
+                          ▼
+              trace_init_metadata_worker
+                          │
+                          ▼
+                 metadata/{date}.parquet
+```

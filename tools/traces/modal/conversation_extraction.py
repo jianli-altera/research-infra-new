@@ -100,10 +100,13 @@ def get_completed_hours(project_name: str) -> List[str]:
     Checks the output bucket for _SUCCESS marker files, which are only written
     after a partition has been fully and successfully processed.
 
+    Uses boto3 for reliable GCS access via S3-compatible API (avoids DuckDB glob issues).
+
     Returns:
         List of completed hour paths (only those with success markers)
     """
-    import duckdb
+    import boto3
+    from botocore.config import Config
 
     access_key = os.environ.get("GOOGLE_ACCESS_KEY_ID")
     secret_key = os.environ.get("GOOGLE_ACCESS_KEY_SECRET")
@@ -111,43 +114,60 @@ def get_completed_hours(project_name: str) -> List[str]:
     if not access_key or not secret_key:
         return []
 
-    con = duckdb.connect(":memory:")
-    con.execute(f"""
-        SET s3_endpoint='storage.googleapis.com';
-        SET s3_access_key_id='{access_key}';
-        SET s3_secret_access_key='{secret_key}';
-        SET s3_url_style='path';
-        SET s3_use_ssl=true;
-    """)
+    # Use boto3 with GCS S3-compatible endpoint for reliable listing
+    # Config matches GCSClient in traces/core/gcs.py
+    client = boto3.client(
+        "s3",
+        endpoint_url="https://storage.googleapis.com",
+        aws_access_key_id=access_key,
+        aws_secret_access_key=secret_key,
+        config=Config(
+            signature_version="s3v4",
+            s3={
+                "addressing_style": "path",
+                "payload_signing_enabled": False,
+            },
+            request_checksum_calculation="when_required",
+            response_checksum_validation="when_required",
+        ),
+    )
 
     # List success marker files in conversations_job/ directory
-    job_prefix = f"conversation-history/production/{project_name}/conversations_job"
+    job_prefix = f"conversation-history/production/{project_name}/conversations_job/"
+
     try:
-        # Look for _SUCCESS marker files (written only after successful completion)
-        result = con.execute(f"""
-            SELECT file FROM glob('s3://{OUTPUT_BUCKET}/{job_prefix}/**/*._SUCCESS')
-        """).fetchall()
-
         completed = []
-        for row in result:
-            # Extract hour from path like:
-            # conversation-history/production/longcut-web/conversations_job/2025-11-10/11-12._SUCCESS
-            path = row[0]
-            parts = path.split("/")
-            if len(parts) >= 2:
-                date_part = parts[-2]  # e.g., "2025-11-10"
-                marker_file = parts[-1]  # e.g., "11-12._SUCCESS"
-                hour_part = marker_file.replace("._SUCCESS", "")  # e.g., "11-12"
-                completed.append(f"{date_part}_{hour_part}")
+        paginator = client.get_paginator("list_objects_v2")
 
-        con.close()
+        for page in paginator.paginate(Bucket=INPUT_BUCKET, Prefix=job_prefix):
+            for obj in page.get("Contents", []):
+                key = obj["Key"]
+                # Filter for _SUCCESS marker files
+                if key.endswith("._SUCCESS"):
+                    # Extract hour from path like:
+                    # conversation-history/production/longcut-web/conversations_job/2025-11-10/11-12._SUCCESS
+                    parts = key.split("/")
+                    if len(parts) >= 2:
+                        date_part = parts[-2]  # e.g., "2025-11-10"
+                        marker_file = parts[-1]  # e.g., "11-12._SUCCESS"
+                        hour_part = marker_file.replace(
+                            "._SUCCESS", ""
+                        )  # e.g., "11-12"
+                        completed.append(f"{date_part}_{hour_part}")
+
         return completed
 
     except Exception as e:
-        con.close()
-        # If directory doesn't exist, return empty list
-        if "does not exist" in str(e).lower() or "no files" in str(e).lower():
+        # If bucket/prefix doesn't exist, return empty list
+        error_str = str(e).lower()
+        if (
+            "nosuchbucket" in error_str
+            or "nosuchkey" in error_str
+            or "not found" in error_str
+        ):
             return []
+        # Log and re-raise other errors
+        print(f"Error listing completed hours: {e}")
         raise
 
 
@@ -245,12 +265,12 @@ def process_hour_partition(
         # Calculate statistics
         stats = calculate_statistics(conversations)
 
-        # Write output to GCS
+        # Write output to GCS (same bucket as input)
         output_path = _write_conversations_to_gcs(
             conversations=conversations,
             project_name=project_name,
             hour_path=hour_path,
-            bucket=OUTPUT_BUCKET,
+            bucket=INPUT_BUCKET,
             access_key=access_key,
             secret_key=secret_key,
         )
@@ -326,12 +346,13 @@ def update_manifest(
         SET s3_secret_access_key='{secret_key}';
         SET s3_url_style='path';
         SET s3_use_ssl=true;
+        SET s3_region='auto';
     """)
 
     manifest_path = (
         f"conversation-history/production/{project_name}/_metadata/manifest.json"
     )
-    gcs_path = f"s3://{OUTPUT_BUCKET}/{manifest_path}"
+    gcs_path = f"s3://{INPUT_BUCKET}/{manifest_path}"
 
     # Read JSON and write to GCS
     con.execute(f"""
@@ -343,7 +364,7 @@ def update_manifest(
 
     os.unlink(tmp_path)
 
-    return f"gs://{OUTPUT_BUCKET}/{manifest_path}"
+    return f"gs://{INPUT_BUCKET}/{manifest_path}"
 
 
 # =============================================================================
@@ -534,10 +555,13 @@ def _load_hour_traces(
         SET s3_secret_access_key='{secret_key}';
         SET s3_url_style='path';
         SET s3_use_ssl=true;
+        SET s3_region='auto';
     """)
 
     # Build path to hour directory
     # Input is from langsmith-traces/production/
+    # LangSmith exports to: {hour_path}/export_id={uuid}/tenant_id={uuid}/*.parquet
+    # Use recursive glob to find all parquet files under the hour directory
     s3_path = f"s3://{bucket}/langsmith-traces/production/{project_name}/{hour_path}/**/*.parquet"
 
     try:
@@ -596,6 +620,7 @@ def _write_conversations_to_gcs(
         SET s3_secret_access_key='{secret_key}';
         SET s3_url_style='path';
         SET s3_use_ssl=true;
+        SET s3_region='auto';
     """)
 
     # Read local parquet and write to GCS

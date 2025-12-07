@@ -14,19 +14,17 @@ Features:
 
 Usage:
     # Export last 7 days with 3 concurrent jobs
-    python export_production_traces_batch.py \\
-        --project-id e81c848e-2779-4f9d-8235-d554abc1ee57 \\
-        --project-name longcut-web \\
-        --days 7 \\
-        --concurrency 3
+    python export_production_traces_batch.py --project longcut-web --days 7
 
     # Export specific date range
     python export_production_traces_batch.py \\
-        --project-id e81c848e-2779-4f9d-8235-d554abc1ee57 \\
-        --project-name longcut-web \\
+        --project longcut-web \\
         --start-date 2025-11-01 \\
         --end-date 2025-11-30 \\
         --concurrency 5
+
+    # Export longcut extension traces
+    python export_production_traces_batch.py --project longcut --days 7
 """
 
 import argparse
@@ -55,6 +53,12 @@ from traces.core.gcs import (
     verify_export_status_via_api,
 )
 
+# Project configurations - maps project name to LangSmith project ID
+PROJECTS = {
+    "longcut-web": "e81c848e-2779-4f9d-8235-d554abc1ee57",
+    "longcut": "7c512d2b-9ffe-408e-873d-efbd560bac92",
+}
+
 
 def generate_hourly_ranges(
     start_date: datetime,
@@ -62,11 +66,11 @@ def generate_hourly_ranges(
     timezone_str: str = "America/Los_Angeles",
 ) -> List[Tuple[datetime, datetime]]:
     """
-    Generate hourly time ranges between start and end dates.
+    Generate hourly time ranges between start and end dates (both inclusive).
 
     Args:
         start_date: Start date (inclusive)
-        end_date: End date (exclusive)
+        end_date: End date (inclusive - all hours of this day are included)
         timezone_str: Timezone for date interpretation
 
     Returns:
@@ -78,9 +82,10 @@ def generate_hourly_ranges(
     start_local = tz.localize(
         datetime(start_date.year, start_date.month, start_date.day, 0, 0, 0)
     )
+    # End at the start of the NEXT day to include all hours of end_date
     end_local = tz.localize(
         datetime(end_date.year, end_date.month, end_date.day, 0, 0, 0)
-    )
+    ) + timedelta(days=1)
 
     ranges = []
     current = start_local
@@ -470,26 +475,13 @@ def main():
         epilog="""
 Examples:
   # Export last 7 days with 3 concurrent jobs
-  %(prog)s \\
-    --project-id e81c848e-2779-4f9d-8235-d554abc1ee57 \\
-    --project-name longcut-web \\
-    --days 7 \\
-    --concurrency 3
+  %(prog)s --project longcut-web --days 7
 
   # Export specific date range with 5 concurrent jobs
-  %(prog)s \\
-    --project-id e81c848e-2779-4f9d-8235-d554abc1ee57 \\
-    --project-name longcut-web \\
-    --start-date 2025-11-01 \\
-    --end-date 2025-11-30 \\
-    --concurrency 5
+  %(prog)s --project longcut-web --start-date 2025-11-01 --end-date 2025-11-30 --concurrency 5
 
-  # Export last 30 days (backfill)
-  %(prog)s \\
-    --project-id e81c848e-2779-4f9d-8235-d554abc1ee57 \\
-    --project-name longcut-web \\
-    --days 30 \\
-    --concurrency 3
+  # Export longcut extension traces (last 30 days)
+  %(prog)s --project longcut --days 30
 
 Environment variables:
   LANGSMITH_API_KEY      Required: LangSmith API key
@@ -499,14 +491,10 @@ Environment variables:
     )
 
     parser.add_argument(
-        "--project-id",
+        "--project",
         required=True,
-        help="LangSmith project ID (session_id)",
-    )
-    parser.add_argument(
-        "--project-name",
-        required=True,
-        help="Project name (e.g., longcut-web, longcut)",
+        choices=list(PROJECTS.keys()),
+        help="Project to export (longcut-web or longcut)",
     )
 
     # Date range options
@@ -523,7 +511,7 @@ Environment variables:
 
     parser.add_argument(
         "--end-date",
-        help="End date in YYYY-MM-DD format (exclusive, use with --start-date)",
+        help="End date in YYYY-MM-DD format (inclusive, use with --start-date)",
     )
     parser.add_argument(
         "--timezone",
@@ -592,10 +580,12 @@ Environment variables:
     # Run batch export
     try:
         api_key = os.getenv("LANGSMITH_API_KEY")
+        project_name = args.project
+        project_id = PROJECTS[project_name]
 
         results = batch_export_production_traces(
-            project_id=args.project_id,
-            project_name=args.project_name,
+            project_id=project_id,
+            project_name=project_name,
             start_date=start_date,
             end_date=end_date,
             bucket_name=args.bucket,

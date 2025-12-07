@@ -142,7 +142,7 @@ def format_time_range(start_time: datetime) -> str:
     secrets=[GCS_SECRET, LANGSMITH_SECRET],
     timeout=3600,  # 1 hour max per export
     retries=2,
-    concurrency_limit=5,  # Limit concurrent executions to avoid rate limiting
+    max_containers=5,  # Limit concurrent executions to avoid rate limiting
 )
 def export_single_hour(
     project_id: str,
@@ -424,12 +424,20 @@ def export_traces_cron(
         projects = PROJECTS
 
     # Calculate time window (PST timezone for consistency)
+    # End 1 hour before current time to ensure we only export completed hours
     tz = pytz.timezone("America/Los_Angeles")
     now = datetime.now(tz)
-    end_date = now.replace(minute=0, second=0, microsecond=0)
+    current_hour_start = now.replace(minute=0, second=0, microsecond=0)
+    end_date = current_hour_start - timedelta(hours=1)
     start_date = end_date - timedelta(hours=lookback_hours)
 
-    print(f"Time window: {start_date} to {end_date} (PST)")
+    print(f"Current time: {now.strftime('%Y-%m-%d %H:%M:%S')} PST")
+    print(
+        f"Current hour: {current_hour_start.strftime('%Y-%m-%d %H:00')} - {(current_hour_start + timedelta(hours=1)).strftime('%H:00')} (excluded, incomplete)"
+    )
+    print(
+        f"Processing range: {start_date.strftime('%Y-%m-%d %H:00')} to {end_date.strftime('%Y-%m-%d %H:00')} PST ({lookback_hours} hours)"
+    )
     print(f"Projects: {[p['name'] for p in projects]}")
     print()
 
@@ -531,9 +539,9 @@ def export_traces_cron(
     image=trace_image,
     secrets=[GCS_SECRET],
     timeout=7200,  # 2 hours max
-    schedule=modal.Cron(
-        "30 */6 * * *"
-    ),  # 30 min after export: 00:30, 06:30, 12:30, 18:30
+    # schedule=modal.Cron(
+    #     "30 */6 * * *"
+    # ),  # 30 min after export: 00:30, 06:30, 12:30, 18:30
 )
 def extract_conversations_cron(
     lookback_hours: int = LOOKBACK_HOURS,
@@ -569,12 +577,20 @@ def extract_conversations_cron(
     projects = [p["name"] for p in PROJECTS if p["id"]]
 
     # Calculate time window
+    # End 1 hour before current time to ensure we only process completed hours
     tz = pytz.timezone("America/Los_Angeles")
     now = datetime.now(tz)
-    end_date = now.replace(minute=0, second=0, microsecond=0)
+    current_hour_start = now.replace(minute=0, second=0, microsecond=0)
+    end_date = current_hour_start - timedelta(hours=1)
     start_date = end_date - timedelta(hours=lookback_hours)
 
-    print(f"Time window: {start_date} to {end_date} (PST)")
+    print(f"Current time: {now.strftime('%Y-%m-%d %H:%M:%S')} PST")
+    print(
+        f"Current hour: {current_hour_start.strftime('%Y-%m-%d %H:00')} - {(current_hour_start + timedelta(hours=1)).strftime('%H:00')} (excluded, incomplete)"
+    )
+    print(
+        f"Processing range: {start_date.strftime('%Y-%m-%d %H:00')} to {end_date.strftime('%Y-%m-%d %H:00')} PST ({lookback_hours} hours)"
+    )
     print(f"Projects: {projects}")
     print()
 

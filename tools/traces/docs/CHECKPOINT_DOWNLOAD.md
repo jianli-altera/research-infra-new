@@ -14,12 +14,12 @@ The checkpoint downloader:
 
 Output is written to:
 ```
-gs://shortcut-training-data/langsmith-traces/init_checkpoints/{date}/{trace_id}/
+gs://shortcut-training-data/langsmith-traces/trace_init_data/{date}/{trace_id}/
 ```
 
 For example:
 ```
-gs://shortcut-training-data/langsmith-traces/init_checkpoints/
+gs://shortcut-training-data/langsmith-traces/trace_init_data/
 ├── 2025-11-24/
 │   ├── 019ab514-0345-73ef-aaa7-baa7f0a86a71/
 │   │   ├── checkpoint_5198e06f-f89a-4f62-8d2a-c723070d1cde.xlsx
@@ -100,7 +100,7 @@ Each worker:
 | Type | Path |
 |------|------|
 | Input | `gs://shortcut-training-data/langsmith-traces/trace_conversion/{project}/{date}/{hour}.parquet` |
-| Output | `gs://shortcut-training-data/langsmith-traces/init_checkpoints/{date}/{trace_id}/` |
+| Output | `gs://shortcut-training-data/langsmith-traces/trace_init_data/{date}/{trace_id}/` |
 
 ### Worker Resources
 

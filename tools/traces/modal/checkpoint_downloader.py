@@ -6,7 +6,7 @@ with checkpoints, downloads the checkpoint and initial xlsx files from Supabase,
 and uploads them to GCS organized by date and trace_id.
 
 Output structure:
-    gs://shortcut-training-data/langsmith-traces/init_checkpoints/
+    gs://shortcut-training-data/langsmith-traces/trace_init_data/
     └── {date}/
         └── {trace_id}/
             ├── checkpoint_{first_message_id}.xlsx
@@ -43,7 +43,7 @@ TRACE_BUCKET = "shortcut-training-data"
 INPUT_BASE_PATH = "langsmith-traces/trace_conversion"
 
 # Output path for downloaded checkpoints
-OUTPUT_BASE_PATH = "langsmith-traces/init_checkpoints"
+OUTPUT_BASE_PATH = "langsmith-traces/trace_init_data"
 
 # Supabase bucket for checkpoints
 CHECKPOINT_BUCKET = "longcut.blobs"
@@ -492,4 +492,16 @@ def main(
     print(f"Total initials downloaded: {total_initials}")
     if errors:
         print(f"Errors: {len(errors)}")
+        print("\nFailed items:")
+        for i, err in enumerate(errors, 1):
+            if isinstance(err, dict):
+                hour = err.get("hour_path", err.get("trace_id", "unknown"))
+                error_msg = err.get("error", "Unknown error")
+                file_info = err.get("file", "")
+                if file_info:
+                    print(f"  {i}. {hour} - {file_info}: {error_msg}")
+                else:
+                    print(f"  {i}. {hour}: {error_msg}")
+            else:
+                print(f"  {i}. {err}")
     print(f"\nOutput: gs://{TRACE_BUCKET}/{OUTPUT_BASE_PATH}/")

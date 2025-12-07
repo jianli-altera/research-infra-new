@@ -19,6 +19,8 @@ trace_image = modal.Image.debian_slim(python_version="3.12").pip_install(
     "pyarrow>=14.0.0",
     "pytz>=2024.1",
     "google-cloud-storage>=2.14.0",
+    "boto3>=1.34.0",
+    "botocore>=1.34.0",
 )
 
 # GCS secret - use gcs-training-data-secret from Modal dashboard (longdev env)
