@@ -85,6 +85,7 @@ session_api_image = (
     # When use_proxy=True, clients should provide their session API URL in agent_url,
     # and the API will construct the full proxy path: {agent_url}/sessions/{session_id}/agents
 )
+@modal.concurrent(max_inputs=50, target_inputs=30)
 @modal.asgi_app()
 def api():
     """
