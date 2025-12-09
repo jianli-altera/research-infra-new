@@ -329,6 +329,14 @@ export function BenchmarkDetailPane({
                   <dd>{execution.metadata.trial_number}</dd>
                 </div>
               )}
+              {execution?.execution_context?.api_version?.commit && (
+                <div>
+                  <dt className="text-gray-500">API Commit</dt>
+                  <dd className="font-mono text-xs">
+                    {execution.execution_context.api_version.commit.slice(0, 8)}
+                  </dd>
+                </div>
+              )}
             </dl>
           </div>
 
@@ -746,12 +754,22 @@ export function BenchmarkDetailPane({
           </div>
 
           {/* Additional Info */}
-          {(runDetail.agent_commit_id || runDetail.description) && (
+          {(runDetail.agent_commit_id ||
+            runDetail.description ||
+            runDetail.metadata?.api_version) && (
             <div className="space-y-2 border-t pt-3">
               {runDetail.agent_commit_id && (
                 <div className="text-sm">
                   <span className="text-gray-500">Agent Commit:</span>{' '}
                   <span className="font-mono text-xs">{runDetail.agent_commit_id}</span>
+                </div>
+              )}
+              {runDetail.metadata?.api_version?.commit && (
+                <div className="text-sm">
+                  <span className="text-gray-500">API Commit:</span>{' '}
+                  <span className="font-mono text-xs">
+                    {runDetail.metadata.api_version.commit.slice(0, 8)}
+                  </span>
                 </div>
               )}
               {runDetail.description && (

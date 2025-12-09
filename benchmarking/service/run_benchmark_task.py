@@ -6,6 +6,7 @@ from pathlib import Path
 from typing import Dict, Union
 from urllib.parse import parse_qs, urlparse
 
+import httpx
 import modal
 from fundamental_ocean import Ocean
 from fundamental_ocean.models import (
@@ -68,7 +69,24 @@ def create_execution_in_ocean(
         "url": url,
         "tags": task.tags if task.tags else [],
         "agent_commit_id": request.agent_commit_id if request.agent_commit_id else None,
+        "api_version": None,
     }
+
+    # Fetch version info from api_url/version
+    try:
+        parsed_url = urlparse(url)
+        base_url = f"{parsed_url.scheme}://{parsed_url.netloc}"
+        headers = {}
+        vercel_bypass = os.getenv("VERCEL_BYPASS_HEADER")
+        if vercel_bypass:
+            headers["x-vercel-protection-bypass"] = vercel_bypass
+        version_response = httpx.get(
+            f"{base_url}/version", timeout=5.0, headers=headers
+        )
+        if version_response.is_success:
+            execution_context["api_version"] = version_response.json()
+    except Exception as e:
+        logging.warning(f"Failed to fetch version from {url}/version: {e}")
 
     ocean_execution_id = None
     try:

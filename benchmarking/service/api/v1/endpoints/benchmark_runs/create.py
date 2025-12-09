@@ -2,10 +2,13 @@
 
 import asyncio
 import logging
+import os
 import uuid
 from datetime import datetime, timezone
 from typing import Dict, Optional, Union
+from urllib.parse import urlparse
 
+import httpx
 import modal
 from fastapi import APIRouter, Header
 from fastapi.responses import JSONResponse
@@ -243,6 +246,25 @@ async def execute_benchmark_run(
     # Add max_concurrent_sessions to metadata for task execution
     if request.max_concurrent_sessions is not None:
         run_metadata["max_concurrent_sessions"] = request.max_concurrent_sessions
+
+    # Fetch api_version from api_url/version
+    if request.api_url:
+        try:
+            parsed_url = urlparse(request.api_url)
+            base_url = f"{parsed_url.scheme}://{parsed_url.netloc}"
+            headers = {}
+            vercel_bypass = os.getenv("VERCEL_BYPASS_HEADER")
+            if vercel_bypass:
+                headers["x-vercel-protection-bypass"] = vercel_bypass
+            version_response = httpx.get(
+                f"{base_url}/version", timeout=5.0, headers=headers
+            )
+            if version_response.is_success:
+                run_metadata["api_version"] = version_response.json()
+        except Exception as e:
+            logger.warning(
+                f"Failed to fetch version from {request.api_url}/version: {e}"
+            )
 
     try:
         with Ocean() as ocean:

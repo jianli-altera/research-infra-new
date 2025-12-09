@@ -12,6 +12,7 @@ from benchmarking.deployment.secret import (
     gcs_secret,
     github_token_secret,
     langsmith_secret,
+    vercel_secret,
 )
 from benchmarking.deployment.volume import gcp_test_bucket
 from benchmarking.service.constants import (
@@ -88,6 +89,7 @@ class DatabaseService:
         langsmith_secret,  # Required for Kraken analysis tracing
         benchmark_auth_secret,  # Required for JWT and API key authentication
         github_token_secret,  # Required for fetching branches from lyfegame/longcut
+        vercel_secret,  # Required for fetching api version
         SHORTCUT_RUNNER_APP_NAME=SHORTCUT_RUNNER_APP_NAME,
         VERIFICATION_APP_NAME=VERIFICATION_APP_NAME,
     ),
@@ -137,6 +139,7 @@ def verification_api():
         anthropic_secret,
         gcs_secret,
         executor_secret,
+        vercel_secret,
         SHORTCUT_RUNNER_APP_NAME=SHORTCUT_RUNNER_APP_NAME,
         VERIFICATION_APP_NAME=VERIFICATION_APP_NAME,
         SESSION_API_URL=get_session_api_url(),  # Computed at deployment time

@@ -29,3 +29,6 @@ benchmark_auth_secret = modal.Secret.from_name(
 github_token_secret = modal.Secret.from_name(
     "github-token", required_keys=["GITHUB_TOKEN"]
 )
+vercel_secret = modal.Secret.from_name(
+    "vercel-secrets", required_keys=["VERCEL_BYPASS_HEADER"]
+)
