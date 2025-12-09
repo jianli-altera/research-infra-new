@@ -215,7 +215,7 @@ def cleanup_sessions_cron() -> dict:
     Returns:
         Dict with cleanup results
     """
-    cutoff_date = datetime.now() - timedelta(days=10)
+    cutoff_date = datetime.now() - timedelta(days=7)
     print(
         f"🧹 Cron cleanup started (cutoff: {cutoff_date.strftime('%Y-%m-%d %H:%M:%S')})"
     )
@@ -232,7 +232,7 @@ def cleanup_sessions_cron() -> dict:
     # Log summary
     print(f"\n📋 Cron cleanup complete:")
     print(f"   Found {result['total_metadata_files']} metadata file(s)")
-    print(f"   Deleted {result['sessions_deleted']} session(s)")
+    print(f"   Deleted {result.get('sessions_deleted', 0)} session(s)")
 
     return result
 
