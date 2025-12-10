@@ -294,8 +294,37 @@ async def _create_vm_internal(
             encrypted_ports=[port],
             name=vm_name,
         )
+    elif spreadsheet_type == "excel":
+        # Excel Online sandbox with browser automation
+        from webenv.server.modal_utils import (
+            build_excel_sandbox_image,
+            excel_sandbox_app,
+            excel_webenv_volume,
+            microsoft_auth_secret,
+            excel_vercel_secret,
+        )
+
+        excel_image = build_excel_sandbox_image()
+
+        sandbox = modal.Sandbox.create(
+            "uvicorn",
+            "webenv.server.excel.env_app:app",
+            "--host",
+            "0.0.0.0",
+            "--port",
+            str(port),
+            app=excel_sandbox_app,
+            image=excel_image,
+            timeout=timeout,
+            cpu=cpu,
+            memory=memory,
+            volumes={VOLUME_MOUNT_PATH: excel_webenv_volume},
+            encrypted_ports=[port],
+            secrets=[microsoft_auth_secret, excel_vercel_secret],
+            name=vm_name,
+        )
     else:
-        # Standard spreadjs or excel sandbox with browser automation
+        # Standard spreadjs sandbox with browser automation
         vm_image = build_sandbox_image()
 
         sandbox = modal.Sandbox.create(
@@ -465,14 +494,13 @@ async def create_session(request: SessionCreateRequest):
             f"Calling POST /sessions on VM for {request.session_id} (use_proxy={request.use_proxy})..."
         )
 
-        # Build payload matching StartSessionRequest schema in spreadjs_env_app.py
         sandbox_payload = {
             "session_id": request.session_id,
             "init_file_url": request.init_file_url or "",
             "api_url": request.api_url,
-            "agent_url": agent_url_for_clients,  # Use computed URL
-            "record_video": request.record_video,  # Use value from request
-            "bypass_token": request.bypass_token,  # Pass bypass token
+            "agent_url": agent_url_for_clients,
+            "record_video": request.record_video,
+            "bypass_token": request.bypass_token,
         }
 
         # Add optional vercel_bypass_header if provided

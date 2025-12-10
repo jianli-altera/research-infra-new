@@ -1,11 +1,14 @@
 """Direct HTTP client for Excel API headless server (Phase 1)."""
 
 import base64
+import logging
 import time
 from pathlib import Path
 from typing import Any
 
 import requests
+
+logger = logging.getLogger(__name__)
 
 
 class WorkbookClientError(Exception):
@@ -59,6 +62,7 @@ class WorkbookClient:
         api_url: str | None = None,
         agent_url: str | None = None,
         client_id: str | None = None,
+        init_file: str | Path | None = None,
     ) -> None:
         """
         Initialize the workbook client.
@@ -68,12 +72,15 @@ class WorkbookClient:
             session_id: Optional session ID to reuse an existing session. If not provided,
                        a new session will be created and session_id will be auto-generated.
             spreadsheet_type: Type of spreadsheet engine to use.
-                            Options: "spreadjs" (default) or "headless-spreadjs"
+                            Options: "spreadjs" (default), "headless-spreadjs", or "excel"
             api_url: Optional API URL for the session (e.g., "https://staging.tryshortcut.ai").
                     Required when using "spreadjs" type, not needed for "headless-spreadjs"
             agent_url: Optional agent URL for queries (e.g., "https://staging-agent.fundamentalresearch.ai")
             client_id: Optional client ID for tracking (e.g., "benchmark_run_id:task_id")
-                      Will be combined with auto-generated session_id to form full client_id in browser
+                      Will be combined with auto-generated session_id to form full client_id
+            init_file: Optional path to an initial file to load when creating the session.
+                      Required for "excel" spreadsheet type (uploaded to OneDrive).
+                      For other types, the file will be uploaded after session creation.
         """
         self.base_url = base_url.rstrip("/")
         self.session_id = session_id
@@ -81,6 +88,7 @@ class WorkbookClient:
         self.api_url = api_url
         self.agent_url = agent_url
         self.client_id = client_id
+        self.init_file = Path(init_file) if init_file else None
         self._session = requests.Session()
 
         # Session metadata fields
@@ -92,8 +100,8 @@ class WorkbookClient:
         if not self.session_id:
             self._initialize_session()
 
-    def _initialize_session(self) -> None:
-        """Create a new session on the server."""
+    def _try_initialize_session(self) -> None:
+        """Create a new session on the server (single attempt)."""
         url = f"{self.base_url}/sessions"
         try:
             # Build session creation payload
@@ -110,8 +118,16 @@ class WorkbookClient:
             if self.client_id:
                 payload["client_id"] = self.client_id
 
+            # Add initial file if provided (required for Excel, optional for others)
+            if self.init_file:
+                if not self.init_file.exists():
+                    raise WorkbookClientError(f"Initial file not found: {self.init_file}")
+                file_content = self.init_file.read_bytes()
+                b64_content = base64.b64encode(file_content).decode("utf-8")
+                payload["init_file_url"] = f"base64:{self.init_file.name}:{b64_content}"
+
             headers = self.insert_server_id_header({})
-            response = self._session.post(url, json=payload, headers=headers, timeout=120)
+            response = self._session.post(url, json=payload, headers=headers, timeout=300)
             response.raise_for_status()
             data = response.json()
             self.session_id = data.get("sessionId")
@@ -124,6 +140,22 @@ class WorkbookClient:
             self.expires_at = data.get("expiresAt")
         except requests.RequestException as e:
             raise WorkbookClientError(f"Failed to initialize session: {e}") from e
+
+    def _initialize_session(self, max_retries: int = 3, base_delay: float = 2.0) -> None:
+        """Create a new session on the server with retry logic."""
+        for attempt in range(1, max_retries + 1):
+            try:
+                self._try_initialize_session()
+                return
+            except WorkbookClientError as e:
+                if attempt == max_retries:
+                    raise
+                delay = base_delay * (2 ** (attempt - 1))
+                logger.warning(
+                    f"Session init failed (attempt {attempt}/{max_retries}): {e}. "
+                    f"Retrying in {delay:.1f}s..."
+                )
+                time.sleep(delay)
 
     def upload_file(self, file_path: str) -> dict[str, Any]:
         """
@@ -241,7 +273,7 @@ class WorkbookClient:
             file_uploads: Optional list of file URLs to attach as supplementary files.
                          These URLs should be accessible by the browser (HTTP/HTTPS URLs).
                          Files will be attached to the AI agent for context.
-            timeout_sec: Maximum time for query execution on server in seconds (default 600s = 10 minutes)
+            timeout_sec: Max time for query execution on server in sec (default 600s = 10 minutes)
             http_timeout: HTTP request timeout in seconds for the POST request itself (default 30s)
 
         Returns:

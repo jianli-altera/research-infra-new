@@ -1,14 +1,14 @@
 [project]
 name = "spreadjs-webenv"
-version = "0.1.2"
-description = "SpreadJS web environment service for browser-based spreadsheet sessions (sandbox dependencies)"
+version = "0.2.0"
+description = "Web environment service for browser-based spreadsheet sessions (SpreadJS and Excel Online)"
 requires-python = ">=3.10"
 readme = "README.md"
 license = {text = "MIT"}
 authors = [
     {name = "Altera Research Team"}
 ]
-keywords = ["spreadjs", "playwright", "fastapi", "browser-automation", "spreadsheet"]
+keywords = ["spreadjs", "excel", "playwright", "fastapi", "browser-automation", "spreadsheet", "microsoft"]
 classifiers = [
     "Development Status :: 3 - Alpha",
     "Intended Audience :: Developers",
@@ -21,7 +21,7 @@ classifiers = [
 # Dependencies installed into the SANDBOX image.
 #
 # This service manages browser automation sessions using Playwright
-# to interact with SpreadJS frontend environments.
+# to interact with SpreadJS and Excel Online frontend environments.
 dependencies = [
     # Core web framework and async
     "fastapi[standard]>=0.115.0",
@@ -42,6 +42,8 @@ dependencies = [
     # For agent proxy routes (from sibling package)
     "orjson>=3.9.0",
     "langchain-core>=0.3.44",
+    # Microsoft authentication (for Excel Online)
+    "msal>=1.31.0",
 ]
 
 [project.scripts]

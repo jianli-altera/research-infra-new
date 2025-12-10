@@ -2,7 +2,9 @@
 Modal Deployment for Session Management API.
 
 The session API is the api server that allow users to create and manage spreadsheet sessions.
-Each SpreadJS session is a Modal sandbox that runs the spreadjs_env_app.py service.
+Each session is a Modal sandbox that runs either:
+- spreadjs_env_app.py (SpreadJS browser automation)
+- excel/env_app.py (Excel Online browser automation)
 
 Deploys the session management FastAPI app to Modal
 
@@ -14,11 +16,11 @@ modal deploy shortcut_webenv/webenv/cli/modal_session_deployment.py
 import getpass
 import logging
 import os
-from pathlib import Path
 
 import modal
 
 import webenv
+from webenv._paths import AUTH_EXCEL_DIR, PYPROJECT_PATH
 from webenv.server.modal_utils import better_auth_secret, vercel_secret
 
 logging.basicConfig(level=logging.INFO)
@@ -48,33 +50,39 @@ def get_app_name(base_name: str) -> str:
 SESSION_API_APP_NAME = get_app_name("spreadsheet-session")
 app = modal.App(SESSION_API_APP_NAME)
 
-# Build image with dependencies
-session_api_image = (
-    modal.Image.debian_slim(python_version="3.12")
-    .pip_install_from_pyproject(Path(__file__).parent.parent.parent / "pyproject.toml")
-    .env(
-        {
-            "PYTHONUNBUFFERED": "1",
-        }
+
+def _build_session_api_image() -> modal.Image:
+    """Build the session API image with all dependencies."""
+    image = (
+        modal.Image.debian_slim(python_version="3.12")
+        .pip_install_from_pyproject(PYPROJECT_PATH)
+        .env({"PYTHONUNBUFFERED": "1"})
+        .add_local_python_source(
+            webenv.__name__,
+            ignore=[
+                "*.md",
+                "__pycache__/**",
+                ".venv/**",
+                "uv.lock",
+                "cli/**",
+                "examples/**",
+            ],
+        )
+        .add_local_file(
+            # Copy pyproject.toml to /root for sandbox image builds that run on Modal
+            PYPROJECT_PATH,
+            "/root/pyproject.toml",
+        )
     )
-    .add_local_python_source(
-        webenv.__name__,
-        ignore=[
-            "*.md",
-            "__pycache__/**",
-            ".venv/**",
-            "uv.lock",
-            "cli/**",
-            "examples/**",
-        ],
-    )
-    .add_local_file(
-        # this is hacky as hell, it assumes that webenv is installed at /root/webenv
-        # it also assumes that the sandbox "spreadjs_env_app.py" is installed at /root/webenv/server/spreadjs_env_app.py
-        Path(__file__).parent.parent.parent / "pyproject.toml",
-        "/root/pyproject.toml",
-    )
-)
+
+    # Add Excel auth files if they exist (for build_excel_sandbox_image() on Modal)
+    if AUTH_EXCEL_DIR.exists():
+        image = image.add_local_dir(str(AUTH_EXCEL_DIR), "/root/.auth-excel")
+
+    return image
+
+
+session_api_image = _build_session_api_image()
 
 
 @app.function(
