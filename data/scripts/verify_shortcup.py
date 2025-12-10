@@ -107,6 +107,8 @@ def verify_folder(
     logger.info("-" * 80)
 
     for filename, accuracy_score, hardcodes_score in successful + errors:
+        # Strip everything after "_init" for cleaner display
+        display_name = filename.split("_init")[0]
         acc_str = f"{accuracy_score:.3f}" if accuracy_score is not None else "ERROR"
         hc_str = (
             f"{hardcodes_score:.3f}"
@@ -115,7 +117,7 @@ def verify_folder(
             if accuracy_score is not None
             else "ERROR"
         )
-        logger.info(f"{filename:<45} {acc_str:>10} {hc_str:>10}")
+        logger.info(f"{display_name:<45} {acc_str:>10} {hc_str:>10}")
 
     # Calculate statistics
     logger.info("-" * 80)
@@ -142,8 +144,10 @@ def verify_folder(
 
 if __name__ == "__main__":
     # Configure these variables
-    task_directory = Path("/Users/pwang/Desktop/WORK/shortcut-data/data/sources/release/pv_v2_1")
-    task_folder = task_directory / "v21_googlemeta_combination_turn3_correction"
-    output_folder = Path("/Users/pwang/Downloads/2025-11-21")
+    task_directory = Path(
+        "/Users/user/Documents/GitHub/shortcut-data/data/sources/release/Old/pv_v2_1"
+    )
+    task_folder = task_directory / "v21_12_month_projection_only_advanced_financial_model_10_year"
+    output_folder = Path("/Users/user/Downloads/2025-12-10")
 
     verify_folder(task_folder=task_folder, output_folder=output_folder)
