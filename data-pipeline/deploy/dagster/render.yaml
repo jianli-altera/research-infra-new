@@ -1,0 +1,55 @@
+# Render Blueprint for Dagster deployment
+# Deploy with: render blueprint apply
+
+databases:
+  - name: dagster-db
+    plan: free  # Use 'starter' ($7/mo) for production
+    databaseName: dagster
+    user: dagster
+
+services:
+  # Dagster Webserver (UI + API)
+  - type: web
+    name: dagster-webserver
+    runtime: docker
+    plan: starter  # $7/mo - smallest always-on plan
+    rootDir: ./data-pipeline
+    dockerfilePath: ./deploy/dagster/Dockerfile
+    healthCheckPath: /server_info
+    envVars:
+      - key: DAGSTER_PG_URL
+        fromDatabase:
+          name: dagster-db
+          property: connectionString
+      - key: DAGSTER_HOME
+        value: /opt/dagster
+      # Modal credentials for running workers
+      - key: MODAL_TOKEN_ID
+        sync: false  # Set in Render dashboard
+      - key: MODAL_TOKEN_SECRET
+        sync: false
+      # GCS credentials if needed
+      - key: GOOGLE_APPLICATION_CREDENTIALS
+        sync: false
+
+  # Dagster Daemon (Scheduler + Run Queue)
+  - type: worker
+    name: dagster-daemon
+    runtime: docker
+    plan: starter  # $7/mo
+    rootDir: ./data-pipeline
+    dockerfilePath: ./deploy/dagster/Dockerfile.daemon
+    envVars:
+      - key: DAGSTER_PG_URL
+        fromDatabase:
+          name: dagster-db
+          property: connectionString
+      - key: DAGSTER_HOME
+        value: /opt/dagster
+      # Modal credentials
+      - key: MODAL_TOKEN_ID
+        sync: false
+      - key: MODAL_TOKEN_SECRET
+        sync: false
+      - key: GOOGLE_APPLICATION_CREDENTIALS
+        sync: false

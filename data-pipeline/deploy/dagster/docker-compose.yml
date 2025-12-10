@@ -1,0 +1,56 @@
+# Local Dagster development setup
+# Usage: cd data-pipeline/deploy/dagster && docker compose up -d
+
+services:
+  db:
+    image: postgres:16
+    restart: unless-stopped
+    volumes:
+      - dagster_db:/var/lib/postgresql/data
+    environment:
+      POSTGRES_USER: dagster
+      POSTGRES_PASSWORD: dagster
+      POSTGRES_DB: dagster
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U dagster"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  dagster-webserver:
+    build:
+      context: ../..
+      dockerfile: deploy/dagster/Dockerfile
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    environment:
+      DAGSTER_PG_URL: postgresql://dagster:dagster@db:5432/dagster
+      DAGSTER_HOME: /opt/dagster
+      # Pass through Modal credentials from host
+      MODAL_TOKEN_ID: ${MODAL_TOKEN_ID:-}
+      MODAL_TOKEN_SECRET: ${MODAL_TOKEN_SECRET:-}
+    depends_on:
+      db:
+        condition: service_healthy
+    volumes:
+      # Mount code for hot-reload during development
+      - ../../src:/opt/dagster/src:ro
+
+  dagster-daemon:
+    build:
+      context: ../..
+      dockerfile: deploy/dagster/Dockerfile.daemon
+    restart: unless-stopped
+    environment:
+      DAGSTER_PG_URL: postgresql://dagster:dagster@db:5432/dagster
+      DAGSTER_HOME: /opt/dagster
+      MODAL_TOKEN_ID: ${MODAL_TOKEN_ID:-}
+      MODAL_TOKEN_SECRET: ${MODAL_TOKEN_SECRET:-}
+    depends_on:
+      - dagster-webserver
+    volumes:
+      - ../../src:/opt/dagster/src:ro
+
+volumes:
+  dagster_db:
