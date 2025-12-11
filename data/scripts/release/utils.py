@@ -11,7 +11,7 @@ import zipfile
 from pathlib import Path
 
 from data.src.core.benchmark_api.client import BenchmarkAPIClient
-from data.src.core.config import BENCHMARK_API_URL
+from data.src.core.config import BENCHMARK_API_URL, get_benchmark_api_key
 from data.src.core.download import download_batch_outputs, download_run_details
 from data.src.core.utils.logger import setup_logger
 from data.src.core.verification.verifier_accuracy import verify_accuracy
@@ -41,7 +41,9 @@ async def download_run_outputs(run_id: str, output_dir: str) -> None:
 
     logger.info(f"Downloading outputs for run: {run_id}")
     logger.info(f"Output directory: {output_path}")
-    async with BenchmarkAPIClient(base_url=BENCHMARK_API_URL, auth_token="peter") as client:
+    async with BenchmarkAPIClient(
+        base_url=BENCHMARK_API_URL, auth_token=get_benchmark_api_key()
+    ) as client:
         await download_batch_outputs(run_id=run_id, output_path=str(output_path), api_client=client)
 
     logger.info(f"Download complete. Outputs saved to: {output_path}")
@@ -329,7 +331,9 @@ async def download_and_extract_durations(run_id: str, output_dir: Path) -> None:
     """
     logger.info("Downloading run details metadata...")
 
-    async with BenchmarkAPIClient(base_url=BENCHMARK_API_URL, auth_token="peter") as client:
+    async with BenchmarkAPIClient(
+        base_url=BENCHMARK_API_URL, auth_token=get_benchmark_api_key()
+    ) as client:
         await download_run_details(
             run_id=run_id,
             output_path=str(output_dir),

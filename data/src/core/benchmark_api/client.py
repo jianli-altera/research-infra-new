@@ -262,7 +262,7 @@ class BenchmarkAPIClient:
 
     async def get_run_details(self, run_id: str, include_metadata: bool = False) -> dict:
         """
-        GET /runs/{run_id}
+        GET /v1/benchmark-runs/{run_id}
 
         Args:
             run_id: Run identifier
@@ -280,7 +280,7 @@ class BenchmarkAPIClient:
 
         return await self._request(
             method="GET",
-            endpoint=f"/runs/{run_id}",
+            endpoint=f"/v1/benchmark-runs/{run_id}",
             params=params if params else None,
         )
 
