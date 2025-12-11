@@ -30,7 +30,13 @@ from pydantic import BaseModel
 from webenv.constants import VOLUME_MOUNT_PATH
 from webenv.server.modal_utils import app as sandbox_app
 from webenv.server.modal_utils import (
+    better_auth_secret,
+    build_excel_sandbox_image,
     build_sandbox_image,
+    excel_sandbox_app,
+    excel_vercel_secret,
+    excel_webenv_volume,
+    microsoft_auth_secret,
     vercel_secret,
     webenv_volume,
 )
@@ -297,14 +303,6 @@ async def _create_vm_internal(
         # Excel Online sandbox with browser automation
         # Auth state is loaded from the volume at /data/excel_base_auth/
         # Phase 2 auth (add-in JWT) is performed at session start time
-        from webenv.server.modal_utils import (
-            better_auth_secret,
-            build_excel_sandbox_image,
-            excel_sandbox_app,
-            excel_vercel_secret,
-            excel_webenv_volume,
-            microsoft_auth_secret,
-        )
 
         excel_image = build_excel_sandbox_image()
 
