@@ -6,7 +6,8 @@ from pathlib import Path
 import modal
 
 import webenv
-from webenv._paths import AUTH_EXCEL_DIR, PYPROJECT_PATH
+from webenv._paths import PYPROJECT_PATH
+from webenv.server.excel.constants import VOLUME_MOUNT_PATH
 
 # =============================================================================
 # SpreadJS Modal Resources
@@ -48,6 +49,8 @@ microsoft_auth_secret = modal.Secret.from_name(
         "AZURE_CLIENT_SECRET",
         "AZURE_TENANT_ID",
         "AZURE_USER_ID",
+        "SERVICE_ACCOUNT_EMAIL",
+        "SERVICE_ACCOUNT_PASSWORD",
     ],
 )
 
@@ -57,6 +60,7 @@ excel_vercel_secret = modal.Secret.from_name(
     environment_name="dev",
     required_keys=[
         "VERCEL_BYPASS_TOKEN",
+        "SHORTCUT_VERCEL_BYPASS_TOKEN",
     ],
 )
 
@@ -114,10 +118,95 @@ def build_headless_image() -> modal.Image:
     )
 
 
+# =============================================================================
+# Excel Auth Function
+# =============================================================================
+
+# App for running the Microsoft auth function (separate from sandbox)
+excel_auth_app = modal.App("excel-auth")
+
+# Image for the auth function (same as sandbox but standalone)
+excel_auth_image = (
+    modal.Image.debian_slim(python_version="3.12")
+    .pip_install_from_pyproject(PYPROJECT_PATH)
+    .env(
+        {
+            "PYTHONUNBUFFERED": "1",
+            "PLAYWRIGHT_BROWSERS_PATH": "/ms-playwright",
+        }
+    )
+    .run_commands(
+        "python -m playwright install chromium",
+        "python -m playwright install-deps chromium",
+    )
+    .add_local_python_source(webenv.__name__, ignore=["*.md"])
+)
+
+
+@excel_auth_app.function(
+    image=excel_auth_image,
+    volumes={VOLUME_MOUNT_PATH: excel_webenv_volume},
+    secrets=[microsoft_auth_secret, excel_vercel_secret, better_auth_secret],
+    timeout=600,  # 10 minutes for auth flow
+)
+async def run_microsoft_auth(
+    source_url: str = "https://staging.plugin.shortcut.ai",
+) -> dict:
+    """
+    Run Microsoft authentication and save auth state to volume.
+
+    This is a Modal Function (not sandbox), so volume changes are automatically
+    committed when the function completes.
+
+    Args:
+        source_url: The add-in source URL (e.g., "https://staging.tryshortcut.ai")
+
+    Returns:
+        dict with success status and any error message
+    """
+    import logging
+
+    from playwright.async_api import async_playwright
+
+    from webenv.server.excel.auth_utils import setup_base_auth_state_headless
+
+    logging.basicConfig(level=logging.INFO)
+    logger = logging.getLogger(__name__)
+
+    logger.info(f"Starting Microsoft auth flow for source_url: {source_url}")
+
+    try:
+        async with async_playwright() as p:
+            browser = await p.chromium.launch(headless=True)
+            try:
+                await setup_base_auth_state_headless(browser, source_url)
+                logger.info("Microsoft auth completed successfully")
+                return {"success": True}
+            finally:
+                await browser.close()
+    except Exception as e:
+        logger.error(f"Microsoft auth failed: {e}")
+        return {"success": False, "error": str(e)}
+
+
+@excel_auth_app.local_entrypoint()
+def test_microsoft_auth(source_url: str = "https://staging.plugin.shortcut.ai"):
+    """
+    Test entrypoint for Microsoft auth function.
+
+    Usage:
+        IMPORTANT: MUST RUN IN DEV ENV
+        modal run --env dev shortcut_webenv/webenv/server/modal_utils.py --source-url "https://staging.plugin.shortcut.ai"
+    """
+    print(f"Running Microsoft auth for: {source_url}")
+    result = run_microsoft_auth.remote(source_url)
+    print(f"Result: {result}")
+    return result
+
+
 def build_excel_sandbox_image(
     additional_env_vars: dict | None = None,
     pyproject_path: Path | str | None = None,
-    auth_dir: Path | str | None = None,
 ) -> modal.Image:
     """
     Build the sandbox image for Excel Online browser automation.
@@ -128,41 +217,21 @@ def build_excel_sandbox_image(
     - Microsoft authentication support for Excel Online
     - All necessary system dependencies for headless browser operation
 
+    The base auth state (Microsoft login + manifest) is stored in the Modal volume
+    at /data/excel_base_auth/ and loaded at session start time. Each session then
+    performs Phase 2 authentication (add-in JWT) with a fresh token.
+
     Args:
         additional_env_vars: Extra environment variables to set
         pyproject_path: Path to pyproject.toml for dependencies (default: PYPROJECT_PATH)
-        auth_dir: Path to .auth-excel directory with Microsoft auth state files (default: AUTH_EXCEL_DIR)
     """
-    # Use centralized paths from _paths.py, with fallback to /root/.auth-excel in Modal containers
     if pyproject_path is None:
         pyproject_path = PYPROJECT_PATH
-
-    if auth_dir is None:
-        # Check Modal container path first, then fall back to standard AUTH_EXCEL_DIR
-        modal_auth_dir = Path("/root/.auth-excel")
-        if modal_auth_dir.exists():
-            auth_dir = modal_auth_dir
-        else:
-            auth_dir = AUTH_EXCEL_DIR
-    auth_dir = Path(auth_dir).resolve()
 
     # Verify paths exist
     pyproject_path = Path(pyproject_path).resolve()
     if not pyproject_path.exists():
         raise FileNotFoundError(f"pyproject.toml not found at: {pyproject_path}")
-
-    if not auth_dir.exists():
-        raise FileNotFoundError(
-            f"Auth directory not found at: {auth_dir}\n"
-            "Run 'python -m webenv.cli.excel.setup_addin_auth' to set up Microsoft auth."
-        )
-
-    auth_state_file = auth_dir / "microsoft_auth.json"
-    if not auth_state_file.exists():
-        raise FileNotFoundError(
-            f"Microsoft auth state not found at: {auth_state_file}\n"
-            "Run 'python -m webenv.cli.excel.setup_addin_auth' to set up Microsoft auth."
-        )
 
     image = (
         modal.Image.debian_slim(python_version="3.12")
@@ -171,7 +240,6 @@ def build_excel_sandbox_image(
             {
                 "PYTHONUNBUFFERED": "1",
                 "PLAYWRIGHT_BROWSERS_PATH": "/ms-playwright",
-                "EXCEL_AUTH_DIR": "/root/.auth-excel",  # Tell the app where to find auth files
             }
         )
         .run_commands(
@@ -179,8 +247,6 @@ def build_excel_sandbox_image(
             "python -m playwright install chromium",
             "python -m playwright install-deps chromium",
         )
-        # Add auth files to the image
-        .add_local_dir(str(auth_dir), "/root/.auth-excel")
     )
 
     if additional_env_vars:

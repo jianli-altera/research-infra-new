@@ -20,7 +20,7 @@ import os
 import modal
 
 import webenv
-from webenv._paths import AUTH_EXCEL_DIR, PYPROJECT_PATH
+from webenv._paths import PYPROJECT_PATH
 from webenv.server.modal_utils import better_auth_secret, vercel_secret
 
 logging.basicConfig(level=logging.INFO)
@@ -74,10 +74,6 @@ def _build_session_api_image() -> modal.Image:
             "/root/pyproject.toml",
         )
     )
-
-    # Add Excel auth files if they exist (for build_excel_sandbox_image() on Modal)
-    if AUTH_EXCEL_DIR.exists():
-        image = image.add_local_dir(str(AUTH_EXCEL_DIR), "/root/.auth-excel")
 
     return image
 

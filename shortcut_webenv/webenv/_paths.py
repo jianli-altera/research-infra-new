@@ -28,8 +28,3 @@ PACKAGE_ROOT = Path(webenv.__file__).resolve().parent.parent
 
 # Path to pyproject.toml for Modal's pip_install_from_pyproject()
 PYPROJECT_PATH = PACKAGE_ROOT / "pyproject.toml"
-
-# Path to .auth-excel directory containing Microsoft auth state files.
-# These files are created by setup_addin_auth.py and copied into Modal images
-# at build time for Excel Online browser automation.
-AUTH_EXCEL_DIR = PACKAGE_ROOT / ".auth-excel"

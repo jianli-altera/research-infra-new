@@ -7,18 +7,15 @@ from pathlib import Path
 
 import dotenv
 
-from webenv._paths import AUTH_EXCEL_DIR
-
 dotenv.load_dotenv()
 
 # Volume mount path for session data storage
 VOLUME_MOUNT_PATH = os.getenv("VOLUME_MOUNT_PATH", "/tmp/data")
 
 # Auth state storage paths (Microsoft auth for Excel Online)
-# See webenv/_paths.py for directory structure documentation.
-# EXCEL_AUTH_DIR env var can override the default location (used in Modal containers).
-_auth_dir_env = os.getenv("EXCEL_AUTH_DIR")
-AUTH_DIR = Path(_auth_dir_env) if _auth_dir_env else AUTH_EXCEL_DIR
+# In Modal containers: EXCEL_AUTH_DIR points to volume path (/data/excel_base_auth)
+# In local development: Falls back to AUTH_EXCEL_DIR from _paths.py
+AUTH_DIR = Path(VOLUME_MOUNT_PATH) / "excel_base_auth"
 AUTH_STATE_FILE = AUTH_DIR / "microsoft_auth.json"
 SESSION_STORAGE_FILE = AUTH_DIR / "microsoft_session.json"
 
@@ -49,3 +46,20 @@ ADDIN_MANIFEST_TEMPLATE_PATH = Path(__file__).parent / "assets/manifest.benchmar
 # Vercel protection bypass token (for accessing protected deployments)
 # In Modal context, this is loaded from the "vercel-secret" secret
 VERCEL_BYPASS_TOKEN = os.getenv("VERCEL_BYPASS_TOKEN")
+SHORTCUT_BYPASS_TOKEN = os.getenv("SHORTCUT_VERCEL_BYPASS_TOKEN")
+
+# Microsoft service account credentials (for automated Excel Online login)
+SERVICE_ACCOUNT_EMAIL = os.getenv(
+    "SERVICE_ACCOUNT_EMAIL"
+)  # important, best practice to match azure user id
+SERVICE_ACCOUNT_PASSWORD = os.getenv("SERVICE_ACCOUNT_PASSWORD")
+
+# Shortcut add-in credentials (for automated add-in authentication)
+ADDIN_EMAIL = os.getenv("BETTER_AUTH_EMAIL")
+ADDIN_PASSWORD = os.getenv("BETTER_AUTH_PASSWORD")
+
+# Default add-in source URL and auth base URL
+DEFAULT_ADDIN_SOURCE_URL = os.getenv(
+    "ADDIN_SOURCE_URL", "https://staging.plugin.shortcut.ai"
+)
+ADDIN_AUTH_BASE_URL = os.getenv("ADDIN_AUTH_BASE_URL", "https://dev.tryshortcut.ai")

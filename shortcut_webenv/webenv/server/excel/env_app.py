@@ -6,8 +6,11 @@ Provides browser automation for Excel Online via Playwright, including:
 - Loading the Shortcut Excel add-in
 - Running agent queries and polling for results
 
-Note: Authentication for both Microsoft/Excel and the add-in is handled
-by setup_auth.py and persisted in storage state files.
+Authentication Architecture (2-phase):
+- Phase 1 (base auth): Microsoft login + manifest upload, stored in Modal volume
+  at /data/excel_base_auth/. Created once via setup_addin_auth.py.
+- Phase 2 (per-session): At session start, loads base state from volume and
+  authenticates the add-in with a fresh JWT token.
 
 Usage:
     uv run uvicorn webenv.server.excel_env_app:app --reload --port 5000
@@ -24,30 +27,32 @@ import uuid
 from contextlib import asynccontextmanager
 from datetime import datetime
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Dict, List, Optional
 
 from fastapi import FastAPI, HTTPException, Response
 from playwright.async_api import Browser, Page, async_playwright
 from pydantic import BaseModel
 
-from webenv.server.excel.constants import (
-    DEFAULT_USER_AGENT,
-    DEFAULT_VIEWPORT,
-    VOLUME_MOUNT_PATH,
-)
 from webenv.server.excel.auth_utils import (
     auth_state_exists,
+    authenticate_and_inject_token,
     copy_addin_auth_to_custom_url,
     get_storage_state_path,
     restore_session_storage,
 )
 from webenv.server.excel.browser_utils import (
+    MicrosoftLoginRequiredError,
     get_thread_data_from_addin,
     open_addin,
     open_workbook,
     run_query_in_addin,
     wait_for_addin_ready,
     wait_for_excel_ready,
+)
+from webenv.server.excel.constants import (
+    DEFAULT_USER_AGENT,
+    DEFAULT_VIEWPORT,
+    VOLUME_MOUNT_PATH,
 )
 from webenv.server.excel.manifest_utils import load_storage_state_with_addin
 from webenv.server.excel.ms_graph_client import (
@@ -209,23 +214,75 @@ async def _close_session(session_id: str):
         del sessions[session_id]
 
 
+async def _create_session_context(
+    request: StartSessionRequest,
+    data_dir: str,
+    use_storage_state: bool = True,
+) -> tuple:
+    """
+    Create browser context and page for a session.
+
+    Args:
+        request: Session request parameters
+        data_dir: Directory for session data (videos, etc.)
+        use_storage_state: Whether to load saved auth state (False for fresh auth)
+
+    Returns:
+        Tuple of (context, page)
+    """
+    global browser
+
+    context_options = {
+        "viewport": DEFAULT_VIEWPORT,
+        "user_agent": DEFAULT_USER_AGENT,
+        "accept_downloads": True,
+    }
+
+    # Load storage state if available and requested
+    if use_storage_state and auth_state_exists():
+        if request.api_url:
+            logging.info(f"Using custom add-in source URL: {request.api_url}")
+            context_options["storage_state"] = load_storage_state_with_addin(
+                source_url=request.api_url
+            )
+        else:
+            context_options["storage_state"] = get_storage_state_path()
+
+    if request.record_video:
+        context_options["record_video_dir"] = data_dir
+        context_options["record_video_size"] = DEFAULT_VIEWPORT
+
+    # Create context and page
+    context = await browser.new_context(**context_options)
+
+    # Restore Microsoft session storage if we have auth state
+    if use_storage_state and auth_state_exists():
+        await restore_session_storage(context)
+
+        # Copy add-in auth cookies to custom api_url if needed
+        if request.api_url:
+            await copy_addin_auth_to_custom_url(context, request.api_url)
+
+    page = await context.new_page()
+    return context, page
+
+
 @app.post("/sessions", response_model=SessionResponse)
 async def start_session(request: StartSessionRequest):
     """
     Start a new Excel Online session.
 
-    Creates a browser context with saved auth state (from setup_auth.py), then:
-    1. Opens a blank workbook
-    2. Opens the Shortcut add-in (if load_addin=True)
+    Creates a browser context with saved auth state, then:
+    1. Opens a blank workbook (or uploaded file)
+    2. If Microsoft login is required, auto-creates base auth state
+    3. Opens the Shortcut add-in
+    4. Authenticates add-in with fresh JWT (Phase 2)
+
+    Auto-auth: If no auth state exists or session shows login required,
+    automatically performs Phase 1 auth (Microsoft login + manifest upload)
+    and saves state to volume for future sessions.
     """
     global browser
-
-    # Check Microsoft auth state exists
-    if not auth_state_exists():
-        raise HTTPException(
-            status_code=503,
-            detail="Microsoft auth state not configured. Run 'python -m webenv.cli.setup_auth' first.",
-        )
 
     # Auto-generate session_id if not provided
     if not request.session_id:
@@ -238,44 +295,32 @@ async def start_session(request: StartSessionRequest):
     if browser is None or not browser.is_connected():
         raise HTTPException(status_code=503, detail="Browser not ready")
 
+    # Setup data directory
+    data_dir = f"{VOLUME_MOUNT_PATH}/{request.session_id}"
+    Path(data_dir).mkdir(parents=True, exist_ok=True)
+
+    context = None
+    page = None
+
     try:
-        # Setup data directory
-        data_dir = f"{VOLUME_MOUNT_PATH}/{request.session_id}"
-        Path(data_dir).mkdir(parents=True, exist_ok=True)
+        # Determine if we have existing auth state
+        from webenv.server.excel.constants import AUTH_DIR, AUTH_STATE_FILE
 
-        # Build context options with Microsoft auth
-        context_options = {
-            "viewport": DEFAULT_VIEWPORT,
-            "user_agent": DEFAULT_USER_AGENT,
-            "accept_downloads": True,
-        }
+        logging.info(f"DEBUG: AUTH_DIR = {AUTH_DIR}")
+        logging.info(f"DEBUG: AUTH_STATE_FILE = {AUTH_STATE_FILE}")
+        logging.info(f"DEBUG: AUTH_STATE_FILE.exists() = {AUTH_STATE_FILE.exists()}")
 
-        # Use custom api_url (sideload manifest) or standard storage state
-        if request.api_url:
-            logging.info(f"Using custom add-in source URL: {request.api_url}")
-            context_options["storage_state"] = load_storage_state_with_addin(
-                source_url=request.api_url
+        has_auth_state = auth_state_exists()
+
+        if has_auth_state:
+            logging.info("Loading existing auth state from volume")
+            context, page = await _create_session_context(
+                request, data_dir, use_storage_state=True
             )
         else:
-            context_options["storage_state"] = get_storage_state_path()
+            raise HTTPException(status_code=500, detail="No auth state found")
 
-        if request.record_video:
-            context_options["record_video_dir"] = data_dir
-            context_options["record_video_size"] = DEFAULT_VIEWPORT
-
-        # Create context and page
-        context = await browser.new_context(**context_options)
-
-        # Restore Microsoft session storage
-        await restore_session_storage(context)
-
-        # Copy add-in auth cookies to custom api_url if needed
-        if request.api_url:
-            await copy_addin_auth_to_custom_url(context, request.api_url)
-
-        page = await context.new_page()
-
-        # Store session
+        # Store session early so cleanup works on error
         sessions[request.session_id] = {
             "context": context,
             "page": page,
@@ -283,7 +328,7 @@ async def start_session(request: StartSessionRequest):
             "status": "starting",
             "data_dir": data_dir,
             "record_video": request.record_video,
-            "item_id": None,  # OneDrive item ID for download/delete
+            "item_id": None,
         }
 
         # Initialize console message capture
@@ -305,19 +350,16 @@ async def start_session(request: StartSessionRequest):
         page.on("console", handle_console_msg)
         sessions[request.session_id]["console_messages"] = console_messages_list
 
-        # Step 1: Determine workbook URL (upload if init_file_url provided)
+        # Step 0: Handle file upload if init_file_url provided
         workbook_url = None
         item_id = None
 
         if request.init_file_url:
-            # Upload file to OneDrive and get the web URL
             logging.info(
                 f"Step 0: Uploading file to OneDrive from: {request.init_file_url}"
             )
 
-            # Parse init_file_url - can be local path or base64
             if request.init_file_url.startswith("base64:"):
-                # Format: "base64:<filename>:<base64_content>"
                 parts = request.init_file_url.split(":", 2)
                 if len(parts) != 3:
                     raise HTTPException(
@@ -327,7 +369,6 @@ async def start_session(request: StartSessionRequest):
                 filename = parts[1]
                 file_content = base64.b64decode(parts[2])
             else:
-                # Local file path
                 file_path = Path(request.init_file_url)
                 if not file_path.exists():
                     raise HTTPException(
@@ -337,7 +378,6 @@ async def start_session(request: StartSessionRequest):
                 filename = file_path.name
                 file_content = file_path.read_bytes()
 
-            # Generate unique filename to avoid conflicts
             unique_filename = f"{request.session_id}_{filename}"
 
             try:
@@ -359,13 +399,15 @@ async def start_session(request: StartSessionRequest):
                     detail=f"Failed to upload file to OneDrive: {e.message}",
                 )
 
-        # Step 1: Open workbook (existing URL, uploaded URL, or blank)
+        # Step 1: Open workbook (raises MicrosoftLoginRequiredError if auth needed)
+        # If auth is needed, session_api will call the auth function and retry
         if workbook_url:
             logging.info(f"Step 1: Opening workbook from URL: {workbook_url}")
             workbook_url = await open_workbook(page, workbook_url=workbook_url)
         else:
             logging.info("Step 1: Opening blank workbook...")
             workbook_url = await open_workbook(page)
+
         await wait_for_excel_ready(page)
         sessions[request.session_id]["workbook_url"] = workbook_url
 
@@ -374,14 +416,10 @@ async def start_session(request: StartSessionRequest):
         await open_addin(page)
         await wait_for_addin_ready(page)
 
-        # Debug: Check cookies after add-in loads
-        all_cookies = await context.cookies()
-        localhost_cookies = [
-            c for c in all_cookies if "localhost" in c.get("domain", "")
-        ]
-        logging.info(
-            f"DEBUG: localhost cookies after add-in load: {[(c['name'], c['domain']) for c in localhost_cookies]}"
-        )
+        # Step 3: Authenticate add-in (Phase 2 - fresh JWT)
+        logging.info("Step 3: Authenticating add-in (Phase 2)...")
+        await authenticate_and_inject_token(page)
+        logging.info("Add-in authentication complete")
 
         sessions[request.session_id]["status"] = "active"
 
@@ -392,11 +430,19 @@ async def start_session(request: StartSessionRequest):
             workbook_url=workbook_url,
         )
 
+    except MicrosoftLoginRequiredError as e:
+        logging.error(f"Microsoft login required for session {request.session_id}: {e}")
+        if request.session_id in sessions:
+            await _close_session(request.session_id)
+        # Return 401 with specific error code so session_api can trigger auth flow
+        raise HTTPException(
+            status_code=401,
+            detail={"error": "microsoft_login_required", "message": str(e)},
+        )
     except HTTPException:
         raise
     except Exception as e:
         logging.error(f"Error starting session {request.session_id}: {e}")
-        # Cleanup on error
         if request.session_id in sessions:
             await _close_session(request.session_id)
         raise HTTPException(status_code=500, detail=str(e))

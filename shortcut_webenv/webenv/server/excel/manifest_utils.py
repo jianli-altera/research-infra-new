@@ -14,8 +14,8 @@ import time
 from pathlib import Path
 from typing import Union
 
-from webenv.server.excel.constants import ADDIN_MANIFEST_TEMPLATE_PATH, AUTH_STATE_FILE
 from webenv.server.excel.browser_utils import load_addin_manifest
+from webenv.server.excel.constants import AUTH_STATE_FILE
 
 logging.basicConfig(level=logging.INFO)
 

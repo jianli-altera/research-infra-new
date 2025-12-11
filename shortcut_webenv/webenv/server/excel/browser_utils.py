@@ -34,6 +34,12 @@ logging.basicConfig(level=logging.INFO)
 T = TypeVar("T")
 
 
+class MicrosoftLoginRequiredError(Exception):
+    """Raised when navigation results in a redirect to Microsoft login page."""
+
+    pass
+
+
 def with_retry(
     max_attempts: int = 3,
     min_wait: int = 2,
@@ -180,12 +186,19 @@ async def open_workbook(
     """
     Open an Excel workbook by navigating to the given URL.
 
+    Raises:
+        MicrosoftLoginRequiredError: If redirected to Microsoft login page
+
     Returns:
         str: The URL of the workbook
     """
-    # new_workbook_url = f"{EXCEL_ONLINE_URL}/new/"
     logging.info(f"Navigating to {workbook_url}")
     await page.goto(workbook_url, timeout=timeout, wait_until="domcontentloaded")
+
+    # Check if we were redirected to login page BEFORE waiting for Excel iframe
+    current_url = page.url
+    if "login.microsoftonline.com" in current_url or "login.live.com" in current_url:
+        raise MicrosoftLoginRequiredError(f"Redirected to login: {current_url}")
 
     # Wait for the Excel editor to load in the iframe
     logging.info("Waiting for Excel editor to load...")
@@ -364,7 +377,9 @@ async def get_addin_frame(page: Page):
         if frame.url.startswith(origin):
             return frame
 
-    raise RuntimeError(f"Could not find frame with URL: {addin_src}")
+    raise RuntimeError(
+        f"Could not find frame with URL: {addin_src} among frames {page.frames}"
+    )
 
 
 async def run_query_in_addin(
