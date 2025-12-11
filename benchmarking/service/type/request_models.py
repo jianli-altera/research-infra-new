@@ -3,6 +3,7 @@ from typing import Dict, List, Optional
 
 from fundamental_ocean.models import TaskRun
 from pydantic import BaseModel, model_validator
+from shortcut_sdk.client import EnvironmentType
 
 
 # Pydantic types for the API
@@ -16,6 +17,7 @@ class _StartBenchmarkRunRequest(BaseModel, ABC):
     trigger_analysis: bool = False
     max_concurrent_sessions: Optional[int] = None
     timeout_minutes: int = 30
+    environment_type: EnvironmentType = "spreadjs"  # "spreadjs" or "excel"
 
     @model_validator(mode="after")
     def validate_model(self):

@@ -313,10 +313,10 @@ export const BenchmarkDashboard = memo(function BenchmarkDashboard({
     model: string,
     agentMode?: string,
     triggerAnalysis?: boolean,
-    runMode?: 'v1-sdk',
     customAgentUrl?: string,
     maxConcurrentSessions?: number,
-    timeoutMinutes?: number
+    timeoutMinutes?: number,
+    environmentType?: 'spreadjs' | 'excel'
   ) => {
     try {
       setLoading(true);
@@ -331,58 +331,47 @@ export const BenchmarkDashboard = memo(function BenchmarkDashboard({
         headers['Authorization'] = `Bearer ${authToken}`;
       }
 
-      let response;
-
-      if (runMode === 'v1-sdk') {
-        // Use new /v1/benchmark-runs route with SDK runner
-        // Convert tests to task_runs format for v1 API
-        const taskRuns: Record<string, any> = {};
-        Object.entries(tests).forEach(([taskId, repeatCount]) => {
-          taskRuns[taskId] = {
-            task_id: taskId,
-            task_repeat_count: repeatCount,
-            verifier_repeat_counts_per_task_repeat: {
-              accuracy_verification: 1 // Run 1 accuracy verification per task
-            }
-          };
-        });
-
-        // For v1-sdk, customAgentUrl contains the resolved agent server URL
-        const agentServerUrl = customAgentUrl || 'https://staging-agent.fundamentalresearch.ai';
-
-        const requestBody = {
-          task_runs: taskRuns,
-          agent_server_url: agentServerUrl, // Full agent backend URL
-          api_url: targetUrl, // Browser/frontend URL
-          model: model,
-          bypass_rate_limit: false,
-          description: prLink || undefined,
-          agent_commit_id: '',
-          trigger_analysis: triggerAnalysis ?? false,
-          max_concurrent_sessions: maxConcurrentSessions ?? undefined,
-          timeout_minutes: timeoutMinutes ?? 30
+      // Convert tests to task_runs format for v1 API
+      const taskRuns: Record<string, any> = {};
+      Object.entries(tests).forEach(([taskId, repeatCount]) => {
+        taskRuns[taskId] = {
+          task_id: taskId,
+          task_repeat_count: repeatCount,
+          verifier_repeat_counts_per_task_repeat: {
+            accuracy_verification: 1
+          }
         };
+      });
 
-        response = await authenticatedFetch(`${apiUrl}/v1/benchmark-runs`, {
-          method: 'POST',
-          headers,
-          body: JSON.stringify(requestBody)
-        });
-      } else {
-        // Legacy /start-benchmark route with Playwright (no longer reachable from UI)
-        throw new Error('Shortcut/Playwright mode is no longer supported');
-      }
+      const agentServerUrl = customAgentUrl || 'https://staging-agent.fundamentalresearch.ai';
+
+      const requestBody = {
+        task_runs: taskRuns,
+        agent_server_url: agentServerUrl,
+        api_url: targetUrl,
+        model: model,
+        bypass_rate_limit: false,
+        description: prLink || undefined,
+        agent_commit_id: '',
+        trigger_analysis: triggerAnalysis ?? false,
+        max_concurrent_sessions: maxConcurrentSessions ?? undefined,
+        timeout_minutes: timeoutMinutes ?? 30,
+        environment_type: environmentType || 'spreadjs'
+      };
+
+      const response = await authenticatedFetch(`${apiUrl}/v1/benchmark-runs`, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify(requestBody)
+      });
 
       if (response.ok) {
         const result = await response.json();
-        // Refresh runs after starting
         loadBenchmarkRuns();
-        // Also invalidate SWR cache for tree view
         mutate((key) => typeof key === 'string' && key.includes('/v1/benchmark-runs'));
         setShowNewRunDialog(false);
 
-        // Show success toast for v1-sdk runs with benchmark run ID
-        if (runMode === 'v1-sdk' && result.benchmark_run_id) {
+        if (result.benchmark_run_id) {
           toast.success(`Started benchmark run ${result.benchmark_run_id}`);
         }
 
@@ -393,69 +382,6 @@ export const BenchmarkDashboard = memo(function BenchmarkDashboard({
       }
     } catch (error) {
       console.error('Error starting benchmark run:', error);
-      throw error;
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const handleLongcutTest = async (
-    tasks: Record<string, number>,
-    taskType: 'name' | 'tag',
-    agentUrl: string,
-    triggerAnalysis?: boolean
-  ) => {
-    try {
-      setLoading(true);
-
-      // Convert parameters to JSON - no vals needed for programmatic only
-      const vals: Record<string, number> = {};
-      Object.keys(tasks).forEach((key) => {
-        vals[key] = 0; // Always 0 for programmatic only
-      });
-
-      const requestBody = {
-        timestamp: new Date().toISOString(),
-        task_type: taskType,
-        tasks: tasks,
-        vals: vals,
-        api_url: agentUrl,
-        programmatic_only: true, // Always true
-        large: false,
-        verify_only: false,
-        trigger_analysis: triggerAnalysis ?? false
-      };
-
-      // Prepare headers with authorization if available
-      const headers: Record<string, string> = {
-        'Content-Type': 'application/json'
-      };
-
-      // Add authorization header if user is authenticated
-      if (authToken) {
-        headers['Authorization'] = `Bearer ${authToken}`;
-      }
-
-      const response = await authenticatedFetch(`${apiUrl}/start-longcut`, {
-        method: 'POST',
-        headers,
-        body: JSON.stringify(requestBody)
-      });
-
-      if (response.ok) {
-        const result = await response.json();
-        // Refresh runs after starting
-        loadBenchmarkRuns();
-        // Also invalidate SWR cache for tree view
-        mutate((key) => typeof key === 'string' && key.includes('/v1/benchmark-runs'));
-        setShowNewRunDialog(false);
-        return result;
-      } else {
-        const error = await response.text();
-        throw new Error(error || 'Failed to start Longcut test');
-      }
-    } catch (error) {
-      console.error('Error starting Longcut test:', error);
       throw error;
     } finally {
       setLoading(false);
@@ -625,7 +551,6 @@ export const BenchmarkDashboard = memo(function BenchmarkDashboard({
         availableTests={availableTests}
         testsLoading={testsLoading}
         onStartRun={handleStartBenchmarkRun}
-        onLongcutTest={handleLongcutTest}
         allTags={allTags}
         testsPagination={testsPagination}
         onTestsPageChange={onTestsPageChange}

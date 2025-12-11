@@ -81,6 +81,7 @@ def create_fastapi_app(title: str, routers: list):
         allow_origin_regex=(
             r"https?://localhost(:\d+)?$|"  # Matches http(s)://localhost with any port or no port
             r"https://[^.]+\.shortcut\.ai$|"  # Matches anything.shortcut.ai
+            r"https://(?:[^.]+\.)+shortcut\.ai$|"  # Matches anything.anything.shortcut.ai (any subdomain level)
             r"https://shortcut-full[^.]+\.vercel\.app$|"  # Matches shortcut-full*.vercel.app
             r"https://fundamental-ocean[^.]*\.vercel\.app$"  # Matches fundamental-ocean*.vercel.app
         ),

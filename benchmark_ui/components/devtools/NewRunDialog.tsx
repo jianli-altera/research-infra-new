@@ -17,12 +17,6 @@ interface NewRunDialogProps {
   onOpenChange: (open: boolean) => void;
   availableTests: TestCase[];
   testsLoading: boolean;
-  onLongcutTest: (
-    tasks: Record<string, number>,
-    taskType: 'name' | 'tag',
-    agentUrl: string,
-    triggerAnalysis?: boolean
-  ) => Promise<void>;
   onStartRun: (
     tests: Record<string, number>,
     targetUrl: string,
@@ -30,10 +24,10 @@ interface NewRunDialogProps {
     model: string,
     agentMode?: string,
     triggerAnalysis?: boolean,
-    runMode?: 'v1-sdk',
     customAgentUrl?: string,
     maxConcurrentSessions?: number,
-    timeoutMinutes?: number
+    timeoutMinutes?: number,
+    environmentType?: 'spreadjs' | 'excel'
   ) => Promise<void>;
   loading?: boolean;
   // Pagination props
@@ -47,17 +41,15 @@ interface NewRunDialogProps {
 
 interface NewRunForm {
   targetUrl: string;
-  agentUrl: string;
-  selectedBranch: string; // Selected branch from lyfegame/longcut for v1-sdk mode
+  selectedBranch: string;
   selectedTests: Set<string>;
   selectedModel: string;
   selectedAgentMode: string;
   trialsPerTest: number;
-  runMode: 'longcut' | 'v1-sdk'; // Which mode to use
-  runsPerTask?: { [key: string]: number };
   triggerAnalysis: boolean;
-  maxConcurrentSessions?: number; // Max concurrent sessions for v1-sdk mode
-  timeoutMinutes: number; // Timeout in minutes for each task (1-120)
+  maxConcurrentSessions?: number;
+  timeoutMinutes: number;
+  environmentType: 'spreadjs' | 'excel';
 }
 
 // Helper function to validate URL
@@ -83,7 +75,6 @@ export function NewRunDialog({
   availableTests,
   testsLoading,
   onStartRun,
-  onLongcutTest,
   loading = false,
   currentPage = 1,
   hasNext = false,
@@ -93,32 +84,29 @@ export function NewRunDialog({
 }: NewRunDialogProps) {
   const [newRun, setNewRun] = useState<NewRunForm>({
     targetUrl: 'https://staging.tryshortcut.ai/?useInterrupt=false',
-    agentUrl: 'https://automation.shortcut.ai',
-    selectedBranch: '', // Will be set to first PR when loaded
+    selectedBranch: '',
     selectedTests: new Set<string>(),
     selectedModel: MODEL_NAMES.SONNET45,
     selectedAgentMode: AGENT_NAMES.MEDIUM_ACTION,
     trialsPerTest: 1,
-    runMode: 'v1-sdk',
-    runsPerTask: {},
     triggerAnalysis: false,
     maxConcurrentSessions: undefined,
-    timeoutMinutes: 30
+    timeoutMinutes: 30,
+    environmentType: 'spreadjs'
   });
 
-  // Fetch PRs when in v1-sdk mode
   const {
     pullRequests,
     loading: prsLoading,
     error: prsError
-  } = useRepositoryBranches(MODAL_API_BASE_URL, newRun.runMode === 'v1-sdk');
+  } = useRepositoryBranches(MODAL_API_BASE_URL, true);
 
   // Auto-select first PR when PRs are loaded
   useEffect(() => {
-    if (pullRequests.length > 0 && !newRun.selectedBranch && newRun.runMode === 'v1-sdk') {
+    if (pullRequests.length > 0 && !newRun.selectedBranch) {
       setNewRun((prev) => ({ ...prev, selectedBranch: pullRequests[0].branch }));
     }
-  }, [pullRequests, newRun.selectedBranch, newRun.runMode]);
+  }, [pullRequests, newRun.selectedBranch]);
 
   // Backend health check state
   const [backendStatus, setBackendStatus] = useState<'checking' | 'active' | 'inactive' | null>(
@@ -147,7 +135,7 @@ export function NewRunDialog({
 
   // Check backend health when branch selection changes
   useEffect(() => {
-    if (!newRun.selectedBranch || newRun.runMode !== 'v1-sdk') {
+    if (!newRun.selectedBranch) {
       setBackendStatus(null);
       setAgentServerUrl('');
       return;
@@ -176,7 +164,16 @@ export function NewRunDialog({
     };
 
     checkBackendHealth();
-  }, [newRun.selectedBranch, newRun.runMode, pullRequests]);
+  }, [newRun.selectedBranch, pullRequests]);
+
+  // Update targetUrl when environmentType changes
+  useEffect(() => {
+    const newUrl =
+      newRun.environmentType === 'excel'
+        ? 'https://staging.plugin.shortcut.ai'
+        : 'https://staging.tryshortcut.ai/?useInterrupt=false';
+    setNewRun((prev) => ({ ...prev, targetUrl: newUrl }));
+  }, [newRun.environmentType]);
 
   const [urlError, setUrlError] = useState('');
   const [selectedTagFilters, setSelectedTagFilters] = useState<Set<string>>(new Set());
@@ -237,41 +234,34 @@ export function NewRunDialog({
       return;
     }
 
-    if (newRun.runMode === 'v1-sdk') {
-      if (!isValidUrl(newRun.targetUrl)) {
-        alert('Please enter a valid URL starting with http:// or https://');
-        return;
-      }
-
-      const tests: Record<string, number> = {};
-      newRun.selectedTests.forEach((testId) => {
-        tests[testId] = newRun.trialsPerTest;
-      });
-
-      await onStartRun(
-        tests,
-        newRun.targetUrl,
-        '',
-        newRun.selectedModel,
-        newRun.selectedAgentMode,
-        newRun.triggerAnalysis,
-        'v1-sdk',
-        agentServerUrl || undefined, // Pass the resolved URL instead of branch name
-        newRun.maxConcurrentSessions,
-        newRun.timeoutMinutes
-      );
-    } else {
-      // Longcut mode
-      const tasks = Array.from(newRun.selectedTests.values()).reduce(
-        (acc, testId) => {
-          acc[testId] = newRun.runsPerTask?.[testId] ?? newRun.trialsPerTest;
-          return acc;
-        },
-        {} as Record<string, number>
-      );
-
-      await onLongcutTest(tasks, 'name', newRun.agentUrl, newRun.triggerAnalysis);
+    if (!isValidUrl(newRun.targetUrl)) {
+      alert('Please enter a valid URL starting with http:// or https://');
+      return;
     }
+
+    const tests: Record<string, number> = {};
+    newRun.selectedTests.forEach((testId) => {
+      tests[testId] = newRun.trialsPerTest;
+    });
+
+    // For Excel, always use staging-agent (PR selection is disabled)
+    const resolvedAgentUrl =
+      newRun.environmentType === 'excel'
+        ? 'https://staging-agent.fundamentalresearch.ai'
+        : agentServerUrl || undefined;
+
+    await onStartRun(
+      tests,
+      newRun.targetUrl,
+      '',
+      newRun.selectedModel,
+      newRun.selectedAgentMode,
+      newRun.triggerAnalysis,
+      resolvedAgentUrl,
+      newRun.maxConcurrentSessions,
+      newRun.timeoutMinutes,
+      newRun.environmentType
+    );
 
     resetForm();
   };
@@ -279,17 +269,15 @@ export function NewRunDialog({
   const resetForm = () => {
     setNewRun({
       targetUrl: 'https://staging.tryshortcut.ai/?useInterrupt=false',
-      agentUrl: 'https://automation.shortcut.ai',
       selectedBranch: '',
       selectedTests: new Set<string>(),
       selectedModel: MODEL_NAMES.SONNET45,
       selectedAgentMode: AGENT_NAMES.MEDIUM_ACTION,
       trialsPerTest: 1,
-      runMode: 'v1-sdk',
-      runsPerTask: {},
       triggerAnalysis: false,
       maxConcurrentSessions: undefined,
-      timeoutMinutes: 30
+      timeoutMinutes: 30,
+      environmentType: 'spreadjs'
     });
     setSelectedTagFilters(new Set());
     setTagSearchText('');
@@ -310,36 +298,34 @@ export function NewRunDialog({
           <div className="flex-shrink-0 rounded-lg border bg-gray-50 p-3">
             <div className="mb-2 flex items-center justify-between">
               <h3 className="text-sm font-semibold">Run Configuration</h3>
-              {/* Mode Selection */}
+              {/* Environment Selection */}
               <div className="flex items-center gap-2">
                 <button
-                  onClick={() => setNewRun({ ...newRun, runMode: 'v1-sdk' })}
+                  onClick={() => setNewRun({ ...newRun, environmentType: 'spreadjs' })}
                   className={`flex items-center gap-1 rounded px-3 py-1 text-xs ${
-                    newRun.runMode === 'v1-sdk'
-                      ? 'bg-yellow-500 text-white'
+                    newRun.environmentType === 'spreadjs'
+                      ? 'bg-blue-500 text-white'
                       : 'border bg-white hover:bg-gray-50'
                   }`}
                 >
-                  V1 SDK
-                  <span className="rounded bg-white/20 px-1 text-xs">EXP</span>
+                  SpreadJS
                 </button>
                 <button
-                  disabled
-                  className="flex cursor-not-allowed items-center gap-1 rounded border bg-gray-100 px-3 py-1 text-xs text-gray-400"
+                  onClick={() => setNewRun({ ...newRun, environmentType: 'excel' })}
+                  className={`flex items-center gap-1 rounded px-3 py-1 text-xs ${
+                    newRun.environmentType === 'excel'
+                      ? 'bg-green-600 text-white'
+                      : 'border bg-white hover:bg-gray-50'
+                  }`}
                 >
-                  Longcut
-                  <span className="rounded bg-gray-200 px-1 text-xs">Unsupported</span>
+                  Excel Online
                 </button>
               </div>
             </div>
 
             <div className="grid grid-cols-4 gap-2">
-              {/* Environment URL - visible for v1-sdk */}
-              <div
-                style={{
-                  visibility: newRun.runMode !== 'longcut' ? 'visible' : 'hidden'
-                }}
-              >
+              {/* Environment URL */}
+              <div>
                 <Label htmlFor="targetUrl" className="text-xs">
                   Environment URL
                 </Label>
@@ -355,130 +341,122 @@ export function NewRunDialog({
                       setUrlError('');
                     }
                   }}
-                  placeholder="https://staging.tryshortcut.ai"
+                  placeholder={
+                    newRun.environmentType === 'excel'
+                      ? 'https://staging.plugin.shortcut.ai'
+                      : 'https://staging.tryshortcut.ai'
+                  }
                   className={`h-8 text-xs ${urlError ? 'border-red-500' : ''}`}
-                  disabled={newRun.runMode === 'longcut'}
                 />
                 {urlError && <p className="mt-0.5 text-xs text-red-500">{urlError}</p>}
               </div>
 
-              {/* PR Selector - visible only for v1-sdk mode */}
-              {newRun.runMode === 'v1-sdk' && (
-                <div>
-                  <Label htmlFor="selectedBranch" className="text-xs">
-                    Branch / Pull Request
-                  </Label>
-                  {prsLoading ? (
-                    <div className="flex h-8 items-center gap-2 rounded border px-2 text-xs text-gray-500">
-                      <RefreshCw className="h-3 w-3 animate-spin" />
-                      Loading PRs...
-                    </div>
-                  ) : prsError ? (
-                    <div className="text-xs text-red-500">Error loading PRs: {prsError}</div>
-                  ) : pullRequests.length === 0 ? (
-                    <div className="text-xs text-gray-500">No open pull requests found</div>
-                  ) : (
-                    <>
-                      <select
-                        id="selectedBranch"
-                        value={newRun.selectedBranch}
-                        onChange={(e) => setNewRun({ ...newRun, selectedBranch: e.target.value })}
-                        className="h-8 w-full rounded-md border border-gray-300 px-2 text-xs"
-                      >
-                        {pullRequests.map((pr, index) => (
-                          <option key={pr.number || `default-${index}`} value={pr.branch}>
-                            {pr.is_default_branch
-                              ? pr.title
-                              : `PR #${pr.number}: ${pr.title}${pr.draft ? ' (draft)' : ''}`}
-                          </option>
-                        ))}
-                      </select>
-                      {/* Backend status indicator */}
-                      {agentServerUrl && (
-                        <div className="mt-1 flex items-center gap-2 text-xs">
-                          <div className="flex items-center gap-1">
-                            {backendStatus === 'checking' ? (
-                              <RefreshCw className="h-3 w-3 animate-spin text-gray-400" />
-                            ) : backendStatus === 'active' ? (
-                              <span
-                                className="h-2 w-2 rounded-full bg-green-500"
-                                title="Backend is active"
-                              ></span>
-                            ) : backendStatus === 'inactive' ? (
-                              <span
-                                className="h-2 w-2 rounded-full bg-red-500"
-                                title="Backend is not responding"
-                              ></span>
-                            ) : null}
-                            <span
-                              className={
-                                backendStatus === 'active'
-                                  ? 'text-green-600'
-                                  : backendStatus === 'inactive'
-                                    ? 'text-red-600'
-                                    : 'text-gray-500'
-                              }
-                            >
-                              {backendStatus === 'checking'
-                                ? 'Checking...'
-                                : backendStatus === 'active'
-                                  ? 'Active'
-                                  : backendStatus === 'inactive'
-                                    ? 'Inactive'
-                                    : ''}
-                            </span>
-                          </div>
-                          <span className="text-gray-400">•</span>
-                          <a
-                            href={agentServerUrl}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="truncate text-blue-600 hover:underline"
-                          >
-                            {agentServerUrl}
-                          </a>
-                        </div>
-                      )}
-                    </>
-                  )}
-                </div>
-              )}
-
-              {/* AI Model (shortcut/v1-sdk) / Agent URL (longcut) - same position, different controls */}
-              <div>
-                <Label
-                  htmlFor={newRun.runMode === 'longcut' ? 'agentUrl' : 'model'}
-                  className="text-xs"
-                >
-                  {newRun.runMode === 'longcut' ? 'Agent URL' : 'AI Model'}
+              {/* PR Selector - disabled for Excel (only staging-agent supported) */}
+              <div className={newRun.environmentType === 'excel' ? 'opacity-50' : ''}>
+                <Label htmlFor="selectedBranch" className="text-xs">
+                  Branch / Pull Request
                 </Label>
-                {newRun.runMode !== 'longcut' ? (
-                  <div className="space-y-1">
+                {newRun.environmentType === 'excel' ? (
+                  <div className="flex h-8 items-center rounded border bg-gray-100 px-2 text-xs text-gray-500">
+                    Only staging-agent supported for Excel
+                  </div>
+                ) : prsLoading ? (
+                  <div className="flex h-8 items-center gap-2 rounded border px-2 text-xs text-gray-500">
+                    <RefreshCw className="h-3 w-3 animate-spin" />
+                    Loading PRs...
+                  </div>
+                ) : prsError ? (
+                  <div className="text-xs text-red-500">Error loading PRs: {prsError}</div>
+                ) : pullRequests.length === 0 ? (
+                  <div className="text-xs text-gray-500">No open pull requests found</div>
+                ) : (
+                  <>
                     <select
-                      id="model"
-                      value={newRun.selectedModel}
-                      disabled
-                      className="h-8 w-full cursor-not-allowed rounded-md border border-gray-300 bg-gray-50 px-2 text-xs"
+                      id="selectedBranch"
+                      value={newRun.selectedBranch}
+                      onChange={(e) => setNewRun({ ...newRun, selectedBranch: e.target.value })}
+                      className="h-8 w-full rounded-md border border-gray-300 px-2 text-xs"
                     >
-                      {Object.entries(MODEL_NAMES).map(([_key, value]) => (
-                        <option key={value} value={value}>
-                          {value}
+                      {pullRequests.map((pr, index) => (
+                        <option key={pr.number || `default-${index}`} value={pr.branch}>
+                          {pr.is_default_branch
+                            ? pr.title
+                            : `PR #${pr.number}: ${pr.title}${pr.draft ? ' (draft)' : ''}`}
                         </option>
                       ))}
                     </select>
-                    <p className="text-xs text-gray-500 italic">
-                      Only Claude Sonnet 4.5 is currently supported
-                    </p>
-                  </div>
-                ) : (
-                  <Input
-                    id="agentUrl"
-                    value={newRun.agentUrl}
-                    onChange={(e) => setNewRun({ ...newRun, agentUrl: e.target.value })}
-                    placeholder="https://automation.shortcut.ai"
-                    className="h-8 text-xs"
-                  />
+                    {/* Backend status indicator */}
+                    {agentServerUrl && (
+                      <div className="mt-1 flex items-center gap-2 text-xs">
+                        <div className="flex items-center gap-1">
+                          {backendStatus === 'checking' ? (
+                            <RefreshCw className="h-3 w-3 animate-spin text-gray-400" />
+                          ) : backendStatus === 'active' ? (
+                            <span
+                              className="h-2 w-2 rounded-full bg-green-500"
+                              title="Backend is active"
+                            ></span>
+                          ) : backendStatus === 'inactive' ? (
+                            <span
+                              className="h-2 w-2 rounded-full bg-red-500"
+                              title="Backend is not responding"
+                            ></span>
+                          ) : null}
+                          <span
+                            className={
+                              backendStatus === 'active'
+                                ? 'text-green-600'
+                                : backendStatus === 'inactive'
+                                  ? 'text-red-600'
+                                  : 'text-gray-500'
+                            }
+                          >
+                            {backendStatus === 'checking'
+                              ? 'Checking...'
+                              : backendStatus === 'active'
+                                ? 'Active'
+                                : backendStatus === 'inactive'
+                                  ? 'Inactive'
+                                  : ''}
+                          </span>
+                        </div>
+                        <span className="text-gray-400">•</span>
+                        <a
+                          href={agentServerUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="truncate text-blue-600 hover:underline"
+                        >
+                          {agentServerUrl}
+                        </a>
+                      </div>
+                    )}
+                  </>
                 )}
+              </div>
+
+              {/* AI Model */}
+              <div>
+                <Label htmlFor="model" className="text-xs">
+                  AI Model
+                </Label>
+                <div className="space-y-1">
+                  <select
+                    id="model"
+                    value={newRun.selectedModel}
+                    disabled
+                    className="h-8 w-full cursor-not-allowed rounded-md border border-gray-300 bg-gray-50 px-2 text-xs"
+                  >
+                    {Object.entries(MODEL_NAMES).map(([_key, value]) => (
+                      <option key={value} value={value}>
+                        {value}
+                      </option>
+                    ))}
+                  </select>
+                  <p className="text-xs text-gray-500 italic">
+                    Only Claude Sonnet 4.5 is currently supported
+                  </p>
+                </div>
               </div>
 
               {/* Trials per Test */}
@@ -732,13 +710,7 @@ export function NewRunDialog({
                           key={`${test.task_id}-${index}`}
                           onClick={() => {
                             const newSelected = new Set(newRun.selectedTests);
-                            const newRunsPerTask = { ...newRun.runsPerTask };
                             newSelected.add(test.task_id);
-                            if (newRun.runMode === 'longcut') {
-                              if (!(test.task_id in newRunsPerTask)) {
-                                newRunsPerTask[test.task_id] = newRun.trialsPerTest;
-                              }
-                            }
                             // Store test details
                             const newTestDetails = new Map(selectedTestDetails);
                             newTestDetails.set(test.task_id, test);
@@ -746,8 +718,7 @@ export function NewRunDialog({
 
                             setNewRun({
                               ...newRun,
-                              selectedTests: newSelected,
-                              runsPerTask: newRunsPerTask
+                              selectedTests: newSelected
                             });
                           }}
                           className="flex h-[100px] cursor-pointer flex-col rounded border p-2 transition-colors hover:border-blue-300 hover:bg-blue-50"
@@ -800,7 +771,7 @@ export function NewRunDialog({
                     variant="ghost"
                     size="sm"
                     onClick={() => {
-                      setNewRun({ ...newRun, selectedTests: new Set(), runsPerTask: {} });
+                      setNewRun({ ...newRun, selectedTests: new Set() });
                       setSelectedTestDetails(new Map());
                     }}
                     className="h-6 text-xs text-red-600 hover:bg-red-100 hover:text-red-700"
@@ -843,18 +814,10 @@ export function NewRunDialog({
                               onClick={() => {
                                 const newSelected = new Set(newRun.selectedTests);
                                 newSelected.delete(testId);
-                                const newRunsPerTask = { ...newRun.runsPerTask };
-                                delete newRunsPerTask[testId];
-                                // Remove test details
                                 const newTestDetails = new Map(selectedTestDetails);
                                 newTestDetails.delete(testId);
                                 setSelectedTestDetails(newTestDetails);
-
-                                setNewRun({
-                                  ...newRun,
-                                  selectedTests: newSelected,
-                                  runsPerTask: newRunsPerTask
-                                });
+                                setNewRun({ ...newRun, selectedTests: newSelected });
                               }}
                               className="flex-shrink-0 text-red-600 hover:text-red-800"
                             >
@@ -896,7 +859,6 @@ export function NewRunDialog({
               size="sm"
               onClick={() => {
                 const newSelected = new Set(newRun.selectedTests);
-                const newRunsPerTask = { ...newRun.runsPerTask };
                 const newTestDetails = new Map(selectedTestDetails);
 
                 filteredTests
@@ -904,13 +866,10 @@ export function NewRunDialog({
                   .forEach((t) => {
                     newSelected.add(t.task_id);
                     newTestDetails.set(t.task_id, t);
-                    if (newRun.runMode === 'longcut' && !(t.task_id in newRunsPerTask)) {
-                      newRunsPerTask[t.task_id] = newRun.trialsPerTest;
-                    }
                   });
 
                 setSelectedTestDetails(newTestDetails);
-                setNewRun({ ...newRun, selectedTests: newSelected, runsPerTask: newRunsPerTask });
+                setNewRun({ ...newRun, selectedTests: newSelected });
               }}
             >
               Add All on Page
@@ -921,17 +880,7 @@ export function NewRunDialog({
             {newRun.selectedTests.size > 0 && (
               <div className="text-xs whitespace-nowrap text-gray-500">
                 {(() => {
-                  let totalRuns = 0;
-
-                  if (newRun.runMode === 'v1-sdk') {
-                    const numTests = newRun.selectedTests.size;
-                    totalRuns = numTests * newRun.trialsPerTest;
-                  } else {
-                    Array.from(newRun.selectedTests).forEach((testId) => {
-                      const runs = newRun.runsPerTask?.[testId] ?? newRun.trialsPerTest;
-                      totalRuns += runs;
-                    });
-                  }
+                  const totalRuns = newRun.selectedTests.size * newRun.trialsPerTest;
 
                   return `${totalRuns} runs`;
                 })()}

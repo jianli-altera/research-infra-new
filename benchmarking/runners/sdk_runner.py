@@ -6,6 +6,8 @@ import time
 from pathlib import Path
 from typing import Dict, List, Optional
 
+from shortcut_sdk.client import EnvironmentType
+
 from benchmarking.service.type.event import ShortcutRunnerResult
 from shortcut_sdk import QueryTimeoutError, WorkbookClient, WorkbookClientError
 
@@ -32,11 +34,13 @@ class SdkRunner:
         environment_url: str = "https://staging.tryshortcut.ai",
         agent_url: str = "https://staging-agent.fundamentalresearch.ai",
         timeout_seconds: int = 2700,  # 45 minutes
+        environment_type: EnvironmentType = "spreadjs",  # "spreadjs" or "excel"
     ):
         self.executor_url = executor_url
         self.environment_url = environment_url
         self.agent_url = agent_url
         self.timeout_seconds = timeout_seconds
+        self.environment_type = environment_type
 
         # Initialize tracking for observability
         self.message_history: List[Dict] = []
@@ -110,12 +114,14 @@ class SdkRunner:
 
         try:
             # Create SDK client with optional client_id for tracking
+            # For Excel, pass input_file as init_file (uploaded to OneDrive at session creation)
             with WorkbookClient(
                 base_url=self.executor_url,
-                spreadsheet_type="spreadjs",
+                spreadsheet_type=self.environment_type,
                 api_url=self.environment_url,
                 agent_url=self.agent_url,
                 client_id=client_id,
+                init_file=input_file if self.environment_type == "excel" else None,
             ) as client:
                 logging.info(f"[SDK Runner] Created session: {client.session_id}")
                 result["session_id"] = client.session_id
@@ -123,13 +129,22 @@ class SdkRunner:
                 # TODO: get modal workspace, environment, and volume name from session api
                 modal_workspace = "fairies"
                 modal_environment = "dev"
-                modal_volume_name = "spreadjs_webenv_volume"
+                modal_volume_name = (
+                    "excel_webenv_volume"
+                    if self.environment_type == "excel"
+                    else "spreadjs_webenv_volume"
+                )
                 self.modal_volume_url = f"https://modal.com/storage/{modal_workspace}/{modal_environment}/{modal_volume_name}/{client.session_id}"
                 logging.info(f"[SDK Runner] Modal volume URL: {self.modal_volume_url}")
 
-                # Upload main input file
-                logging.info(f"[SDK Runner] Uploading input file: {input_file}")
-                client.upload_file(input_file)
+                # Upload main input file (skip for Excel - already uploaded via init_file)
+                if self.environment_type != "excel":
+                    logging.info(f"[SDK Runner] Uploading input file: {input_file}")
+                    client.upload_file(input_file)
+                else:
+                    logging.info(
+                        "[SDK Runner] Skipping file upload for Excel (uploaded via init_file)"
+                    )
 
                 # Upload supplementary files if provided via paths (deprecated path, for backward compatibility)
                 # Modern callers should use supplementary_file_urls instead
@@ -179,18 +194,9 @@ class SdkRunner:
                     f"[SDK Runner] Query completed in {total_time_ms / 1000:.2f}s"
                 )
 
-                # Download the result file
-                timestamp = time.strftime("%Y%m%d_%H%M%S")
-                output_filename = f"output_{timestamp}.xlsx"
-                output_path = os.path.join(output_dir, output_filename)
-
-                logging.info(f"[SDK Runner] Downloading result to: {output_path}")
-                client.download_file(output_path)
-
-                result["output_file"] = output_path
-                result["total_time_ms"] = total_time_ms
-
-                # Get query data (share link, message history, console errors)
+                # Get query data (share link, message history, console errors) BEFORE downloading
+                # IMPORTANT: For Excel, downloading is destructive - it closes the browser to
+                # release the OneDrive lock. We must fetch query data while session is still active.
                 logging.info("[SDK Runner] Fetching query data")
                 query_data = client.get_query_data(query_id, 60)
 
@@ -220,6 +226,18 @@ class SdkRunner:
                     logging.info(
                         f"[SDK Runner] Console errors: {len(self.console_errors)}"
                     )
+
+                # Download the result file (do this AFTER getting query data)
+                # For Excel, this closes the browser to release the OneDrive lock
+                timestamp = time.strftime("%Y%m%d_%H%M%S")
+                output_filename = f"output_{timestamp}.xlsx"
+                output_path = os.path.join(output_dir, output_filename)
+
+                logging.info(f"[SDK Runner] Downloading result to: {output_path}")
+                client.download_file(output_path)
+
+                result["output_file"] = output_path
+                result["total_time_ms"] = total_time_ms
 
                 # Update result
                 result["success"] = True

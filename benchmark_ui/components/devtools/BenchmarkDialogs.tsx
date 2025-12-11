@@ -39,16 +39,10 @@ interface BenchmarkDialogsProps {
     model: string,
     agentMode?: string,
     triggerAnalysis?: boolean,
-    runMode?: 'v1-sdk',
     customAgentUrl?: string,
     maxConcurrentSessions?: number,
-    timeoutMinutes?: number
-  ) => Promise<any>;
-  onLongcutTest: (
-    tasks: Record<string, number>,
-    taskType: 'name' | 'tag',
-    agentUrl: string,
-    triggerAnalysis?: boolean
+    timeoutMinutes?: number,
+    environmentType?: 'spreadjs' | 'excel'
   ) => Promise<any>;
   allTags: string[];
   testsPagination?: {
@@ -80,7 +74,6 @@ export const BenchmarkDialogs = ({
   availableTests,
   testsLoading,
   onStartRun,
-  onLongcutTest,
   allTags,
   testsPagination,
   onTestsPageChange,
@@ -121,7 +114,6 @@ export const BenchmarkDialogs = ({
         availableTests={availableTests}
         testsLoading={testsLoading}
         onStartRun={onStartRun}
-        onLongcutTest={onLongcutTest}
         loading={loading}
         allTags={allTags}
         currentPage={testsPagination?.currentPage}

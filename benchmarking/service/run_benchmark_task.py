@@ -95,7 +95,7 @@ def create_execution_in_ocean(
             execution = BenchmarkExecution(
                 benchmark_run_id=benchmark_run_id,
                 task_id=task.task_id,
-                code_execution_environment="spreadjs",
+                code_execution_environment=request.environment_type,
                 started_at=execution_start_time,
                 metadata=execution_metadata,
                 execution_context=execution_context,
@@ -372,6 +372,7 @@ async def _run_agent_and_verify(
         environment_url=environment_url,
         agent_url=request.agent_server_url,
         timeout_seconds=timeout_seconds,
+        environment_type=request.environment_type,
     )
 
     # Construct client_id for this run (format: benchmark_run_id:task_id:session_id)

@@ -4,7 +4,7 @@ import base64
 import logging
 import time
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 import requests
 
@@ -21,6 +21,9 @@ class QueryTimeoutError(WorkbookClientError):
     """Raised when a query times out."""
 
     pass
+
+
+EnvironmentType = Literal["spreadjs", "excel", "headless-spreadjs"]
 
 
 class WorkbookClient:
@@ -58,7 +61,7 @@ class WorkbookClient:
         self,
         base_url: str,
         session_id: str | None = None,
-        spreadsheet_type: str = "spreadjs",
+        spreadsheet_type: EnvironmentType = "spreadjs",
         api_url: str | None = None,
         agent_url: str | None = None,
         client_id: str | None = None,
