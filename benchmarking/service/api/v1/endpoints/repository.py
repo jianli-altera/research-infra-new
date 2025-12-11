@@ -15,7 +15,7 @@ router = APIRouter()
 @router.get("/pull-requests")
 async def get_pull_requests(authorization: Optional[str] = Header(None)):
     """
-    Fetch open pull requests from the lyfegame/longcut repository.
+    Fetch open pull requests from the lyfegame/shortcut repository.
 
     Returns:
         List of PR objects with number, title, head branch, and other metadata
@@ -45,7 +45,7 @@ async def get_pull_requests(authorization: Optional[str] = Header(None)):
 
         # GitHub API endpoints
         repo_owner = "lyfegame"
-        repo_name = "longcut"
+        repo_name = "shortcut"
         repo_url = f"https://api.github.com/repos/{repo_owner}/{repo_name}"
         pulls_url = f"{repo_url}/pulls"
 
