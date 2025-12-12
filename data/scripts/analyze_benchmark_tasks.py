@@ -47,7 +47,8 @@ COLORED_SUFFIX = "_colored.xlsx"
 def get_task_dirs(base_dir: Path) -> list[Path]:
     """Get all task directories (excludes hidden and verified dirs)."""
     return [
-        d for d in base_dir.iterdir()
+        d
+        for d in base_dir.iterdir()
         if d.is_dir() and not d.name.startswith(".") and d.name != VERIFIED_DIR
     ]
 
@@ -68,9 +69,7 @@ async def download_run_outputs(
     base_dir.mkdir(parents=True, exist_ok=True)
     logger.info(f"Fetching run details for: {run_id}")
 
-    run_overview = await client._request(
-        method="GET", endpoint=f"/v1/benchmark-runs/{run_id}"
-    )
+    run_overview = await client._request(method="GET", endpoint=f"/v1/benchmark-runs/{run_id}")
     task_runs = run_overview.get("task_runs", {})
     if not task_runs:
         logger.warning(f"No tasks found in run {run_id}")
@@ -223,7 +222,7 @@ def build_analysis_prompt(task_id: str, task_dir: Path, golden_dir: Path) -> str
 
 def extract_json(text: str) -> dict | None:
     """Extract JSON from text, looking for ```json blocks first."""
-    if match := re.search(r'```json\s*(.*?)\s*```', text, re.DOTALL):
+    if match := re.search(r"```json\s*(.*?)\s*```", text, re.DOTALL):
         return json.loads(match.group(1))
     return None
 
@@ -277,7 +276,11 @@ async def analyze_task(
     try:
         result = extract_json(analysis_text)
         if not result:
-            result = {"task_id": task_id, "raw_analysis": analysis_text, "parse_error": "No JSON block found"}
+            result = {
+                "task_id": task_id,
+                "raw_analysis": analysis_text,
+                "parse_error": "No JSON block found",
+            }
     except json.JSONDecodeError as e:
         result = {"task_id": task_id, "raw_analysis": analysis_text, "parse_error": str(e)}
 
@@ -382,23 +385,37 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Download and analyze benchmark task outputs")
 
     parser.add_argument(
-        "--run-id", "-r", type=str, action="append", dest="run_ids",
+        "--run-id",
+        "-r",
+        type=str,
+        action="append",
+        dest="run_ids",
         help="Benchmark run ID(s) to download (can specify multiple)",
     )
     parser.add_argument(
-        "--goldens-dir", "-g", type=Path, required=True,
+        "--goldens-dir",
+        "-g",
+        type=Path,
+        required=True,
         help="Directory containing golden task folders",
     )
     parser.add_argument(
-        "--base-dir", "-b", type=Path, default=Path("./benchmark_outputs"),
+        "--base-dir",
+        "-b",
+        type=Path,
+        default=Path("./benchmark_outputs"),
         help="Directory for outputs (default: ./benchmark_outputs)",
     )
     parser.add_argument(
-        "--task-filter", "-t", type=str,
+        "--task-filter",
+        "-t",
+        type=str,
         help="Only process tasks matching this substring",
     )
     parser.add_argument(
-        "--analyze", "-a", action="store_true",
+        "--analyze",
+        "-a",
+        action="store_true",
         help="Run Claude agent analysis on tasks",
     )
 
@@ -407,10 +424,12 @@ if __name__ == "__main__":
     if not args.run_ids and not args.base_dir.exists():
         parser.error("Either --run-id or existing --base-dir must be provided")
 
-    asyncio.run(main(
-        goldens_dir=args.goldens_dir,
-        base_dir=args.base_dir,
-        run_ids=args.run_ids,
-        task_filter=args.task_filter,
-        analyze=args.analyze,
-    ))
+    asyncio.run(
+        main(
+            goldens_dir=args.goldens_dir,
+            base_dir=args.base_dir,
+            run_ids=args.run_ids,
+            task_filter=args.task_filter,
+            analyze=args.analyze,
+        )
+    )
