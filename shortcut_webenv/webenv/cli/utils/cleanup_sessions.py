@@ -13,7 +13,7 @@ Usage:
     modal run cleanup_sessions.py --date 2025/10/23
 
     # Deploy the cron job (runs daily, deletes sessions older than 10 days)
-    modal deploy shortcut_webenv/webenv/cli/utils/cleanup_sessions.py
+    modal deploy --env longdev shortcut_webenv/webenv/cli/utils/cleanup_sessions.py
 """
 
 from datetime import datetime, timedelta

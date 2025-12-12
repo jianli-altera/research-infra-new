@@ -4,6 +4,7 @@ This service maintains a single connection pool shared across all callers.
 Modal function registration is in app.py.
 """
 
+import asyncio
 import json
 import logging
 from datetime import datetime
@@ -18,6 +19,10 @@ logging.basicConfig(
     datefmt="%Y-%m-%d %H:%M:%S",
 )
 logger = logging.getLogger(__name__)
+
+# Retry configuration
+MAX_RETRIES = 3
+RETRY_DELAY_SECONDS = 1.0
 
 
 class AllowedIncrementField(str, Enum):
@@ -36,6 +41,75 @@ _pool = None
 class DatabaseServiceImpl:
     """Implementation of centralized database service with connection pooling"""
 
+    def _is_retryable_error(self, error: Exception) -> bool:
+        """Check if an error is retryable (connection-related).
+
+        Args:
+            error: The exception that occurred
+
+        Returns:
+            True if the error is likely due to a connection issue and retry may help.
+        """
+        # Connection interface errors
+        if isinstance(error, asyncpg.InterfaceError):
+            return True
+
+        # Connection doesn't exist errors
+        if isinstance(error, asyncpg.ConnectionDoesNotExistError):
+            return True
+
+        # OS-level network errors
+        if isinstance(error, OSError):
+            return True
+
+        # Check error message for connection-related phrases
+        # Use specific phrases to avoid false positives (e.g., "connection_log table")
+        error_msg = str(error).lower()
+        retryable_phrases = [
+            "connection is closed",
+            "connection was closed",
+            "connection already closed",
+            "connection refused",
+            "connection timed out",
+            "connection reset",
+            "connection lost",
+            "network is unreachable",
+            "network unreachable",
+            "server closed the connection",
+            "terminating connection",
+            "ssl connection has been closed",
+            "could not connect",
+            "failed to connect",
+        ]
+        if any(phrase in error_msg for phrase in retryable_phrases):
+            return True
+
+        return False
+
+    async def _create_pool(self):
+        """Create a new connection pool. Internal method."""
+        from fundamental_ocean.config import get_database_url, get_schema
+
+        schema = get_schema()
+        database_url = get_database_url()
+
+        logger.info(f"Creating async database connection pool (schema: {schema})...")
+        pool = await asyncpg.create_pool(
+            database_url,
+            ssl="prefer",
+            min_size=2,
+            max_size=20,
+            command_timeout=60,
+            server_settings={"search_path": f"{schema},public"},
+            # Close connections idle for >5 minutes to prevent stale connections
+            # after periods of inactivity (PostgreSQL/firewalls may drop idle connections)
+            max_inactive_connection_lifetime=300.0,
+        )
+        logger.info(
+            f"✅ Async database connection pool created successfully (schema: {schema})"
+        )
+        return pool
+
     async def initialize_pool(self):
         """Initialize the connection pool at container startup"""
         global _pool
@@ -43,32 +117,31 @@ class DatabaseServiceImpl:
             logger.info("Database pool already initialized")
             return
 
-        # Get database configuration from centralized config
-        from fundamental_ocean.config import get_database_url, get_schema
-
-        schema = get_schema()
-        database_url = get_database_url()
-
         try:
-            logger.info(
-                f"Creating async database connection pool (schema: {schema})..."
-            )
-            _pool = await asyncpg.create_pool(
-                database_url,
-                ssl="prefer",
-                min_size=2,
-                max_size=20,
-                command_timeout=60,
-                server_settings={"search_path": f"{schema},public"},
-                # Close connections idle for >5 minutes to prevent stale connections
-                # after periods of inactivity (PostgreSQL/firewalls may drop idle connections)
-                max_inactive_connection_lifetime=300.0,
-            )
-            logger.info(
-                f"✅ Async database connection pool created successfully (schema: {schema})"
-            )
+            _pool = await self._create_pool()
         except Exception as e:
             logger.error(f"Failed to create connection pool: {e}")
+            raise
+
+    async def _reset_pool(self):
+        """Reset the connection pool by closing and recreating it."""
+        global _pool
+        logger.warning("Resetting database connection pool...")
+
+        # Close existing pool if it exists
+        if _pool is not None:
+            try:
+                await _pool.close()
+            except Exception as e:
+                logger.warning(f"Error closing pool during reset: {e}")
+            _pool = None
+
+        # Create new pool
+        try:
+            _pool = await self._create_pool()
+            logger.info("✅ Database connection pool reset successfully")
+        except Exception as e:
+            logger.error(f"Failed to recreate connection pool: {e}")
             raise
 
     async def close_pool(self):
@@ -109,7 +182,7 @@ class DatabaseServiceImpl:
 
     async def execute_operation(self, operation: str, params: Dict) -> Dict:
         """
-        Execute a database operation.
+        Execute a database operation with automatic retry on connection failures.
 
         Args:
             operation: Name of the operation to execute
@@ -119,19 +192,80 @@ class DatabaseServiceImpl:
             Result dictionary with success status and data/error
         """
         global _pool
-        if _pool is None:
-            return {"success": False, "error": "Database pool not initialized"}
+        last_error = None
 
-        try:
-            conn = await _pool.acquire()
+        for attempt in range(MAX_RETRIES):
+            # Try to initialize pool if it's None
+            if _pool is None:
+                logger.warning(
+                    f"Pool is None (attempt {attempt + 1}/{MAX_RETRIES}), "
+                    "attempting to initialize..."
+                )
+                try:
+                    await self.initialize_pool()
+                except Exception as e:
+                    last_error = e
+                    logger.error(f"Failed to initialize pool: {e}")
+                    if attempt < MAX_RETRIES - 1:
+                        await asyncio.sleep(RETRY_DELAY_SECONDS * (attempt + 1))
+                        continue
+                    return {
+                        "success": False,
+                        "error": f"Failed to initialize database pool after {MAX_RETRIES} attempts: {e}",
+                    }
+
+            if _pool is None:
+                return {"success": False, "error": "Database pool not initialized"}
+
+            conn = None
             try:
+                conn = await _pool.acquire()
                 result = await self._execute_operation_impl(conn, operation, params)
                 return {"success": True, "data": result}
+
+            except Exception as e:
+                last_error = e
+                logger.error(
+                    f"Database operation '{operation}' failed "
+                    f"(attempt {attempt + 1}/{MAX_RETRIES}): {e}"
+                )
+
+                # Check if this is a retryable error
+                if self._is_retryable_error(e) and attempt < MAX_RETRIES - 1:
+                    logger.warning(
+                        "Retryable error detected, resetting pool and retrying..."
+                    )
+                    # Clear conn reference before resetting pool to avoid
+                    # trying to release a stale connection to the new pool
+                    conn = None
+                    try:
+                        await self._reset_pool()
+                    except Exception as reset_error:
+                        logger.error(f"Failed to reset pool: {reset_error}")
+                        # Continue anyway, next iteration will try to reinitialize
+
+                    await asyncio.sleep(RETRY_DELAY_SECONDS * (attempt + 1))
+                    continue
+
+                # Non-retryable error or final attempt
+                return {"success": False, "error": str(e)}
+
             finally:
-                await _pool.release(conn)
-        except Exception as e:
-            logger.error(f"Database operation '{operation}' failed: {e}")
-            return {"success": False, "error": str(e)}
+                # Release connection back to pool if we acquired one
+                # Note: conn is set to None before pool reset to avoid releasing
+                # a stale connection from the old pool to the new pool
+                if conn is not None and _pool is not None:
+                    try:
+                        await _pool.release(conn)
+                    except Exception as release_error:
+                        # Pool might have been reset, connection is stale
+                        logger.warning(f"Error releasing connection: {release_error}")
+
+        # Should not reach here, but just in case
+        return {
+            "success": False,
+            "error": f"Operation failed after {MAX_RETRIES} attempts: {last_error}",
+        }
 
     async def _execute_operation_impl(self, conn, operation: str, params: Dict):
         """Internal implementation of database operations - dispatches to specific methods"""
