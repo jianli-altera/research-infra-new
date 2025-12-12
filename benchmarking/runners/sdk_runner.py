@@ -1,7 +1,6 @@
 """SDK runner for Shortcut benchmark testing using the Python SDK"""
 
 import logging
-import os
 import time
 from pathlib import Path
 from typing import Dict, List, Optional
@@ -231,12 +230,12 @@ class SdkRunner:
                 # For Excel, this closes the browser to release the OneDrive lock
                 timestamp = time.strftime("%Y%m%d_%H%M%S")
                 output_filename = f"output_{timestamp}.xlsx"
-                output_path = os.path.join(output_dir, output_filename)
+                output_path = Path(output_dir) / output_filename
 
                 logging.info(f"[SDK Runner] Downloading result to: {output_path}")
                 client.download_file(output_path)
 
-                result["output_file"] = output_path
+                result["output_file"] = str(output_path)
                 result["total_time_ms"] = total_time_ms
 
                 # Update result

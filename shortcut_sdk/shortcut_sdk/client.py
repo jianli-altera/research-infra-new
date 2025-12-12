@@ -228,12 +228,13 @@ class WorkbookClient:
         except requests.RequestException as e:
             raise WorkbookClientError(f"Upload request failed: {e}") from e
 
-    def download_file(self, dest_path: str) -> str:
+    def download_file(self, dest_path: str | Path) -> Path:
         """
         Download the current session's file.
 
         Args:
-            dest_path: Path where the file should be saved
+            dest_path: Path where the file should be saved. Can be a string or Path object.
+                      Parent directories will be created if they don't exist.
 
         Returns:
             The path to the downloaded file
@@ -243,6 +244,12 @@ class WorkbookClient:
         """
         if not self.session_id:
             raise WorkbookClientError("No active session")
+
+        # Convert to Path for consistent handling
+        dest_path = Path(dest_path)
+
+        # Ensure parent directories exist
+        dest_path.parent.mkdir(parents=True, exist_ok=True)
 
         url = f"{self.base_url}/sessions/{self.session_id}/download"
 
