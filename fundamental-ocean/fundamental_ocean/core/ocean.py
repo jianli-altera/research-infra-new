@@ -81,7 +81,11 @@ class Ocean:
 
             # Create database with search_path (will be used for all connections)
             self._database = Database(dsn, search_path=f"{schema}, public")
-            self._database.connect()
+
+        # Always call connect() to ensure connection is usable.
+        # Database.connect() is idempotent - returns early if already connected.
+        # This handles reconnection after network interruptions.
+        self._database.connect()
 
         return self._database
 
