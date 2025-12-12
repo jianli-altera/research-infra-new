@@ -180,6 +180,8 @@ Use the "competent IB analyst" standard: if a reasonable investment banking anal
 - MIXED: Both issues present
 
 ## Notes
+- Verification checks OUTPUT VALUES and CELL PLACEMENT, not formulas. Multiple valid formula approaches that produce the same output values are fine - this is NOT a task issue.
+- If a competent IB analyst can determine the correct approach from the spreadsheet context (existing formulas, cell labels, data patterns) and task prompt, it is NOT a task issue - even if the prompt alone seems ambiguous.
 - External data pulls (web fetches, PDF extraction) are ACCEPTABLE - agent has these tools
 - Vague prompts are OK if spreadsheet context makes requirements clear
 - "Figure it out from context" is expected of a competent analyst
