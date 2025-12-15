@@ -19,7 +19,6 @@ members = [
     "rl_env",
     "eval",
     "tools",
-    "longcut_proxy",
     "benchmarking",
     "shortcut_sdk",
     "shortcut_webenv",
@@ -34,7 +33,6 @@ training-infra-rl-env = { workspace = true }
 training-infra-rl-data = { workspace = true }
 training-infra-eval = { workspace = true }
 training-infra-tools = { workspace = true }
-longcut-proxy = { workspace = true }
 Benchmarking = { workspace = true }
 shortcut-sdk = { workspace = true }
 spreadjs-webenv = { workspace = true }

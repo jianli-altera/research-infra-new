@@ -1,5 +1,0 @@
-async function execute() {
-  const sheet = await workbook.getSheet("Sheet1")
-  const ret = await sheet.setCellValue('A1', 'hewwo')
-  console.log(ret)
-}
