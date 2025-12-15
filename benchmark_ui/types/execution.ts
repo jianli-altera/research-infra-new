@@ -8,11 +8,9 @@
 export enum ExecutionStatus {
   AGENT_RUNNING = 'agent_running',
   VERIFYING = 'verifying',
-  ANALYSING = 'analysing',
   COMPLETED = 'completed',
   AGENT_FAILED = 'agent_failed',
   VERIFICATION_FAILED = 'verification_failed',
-  ANALYSIS_FAILED = 'analysis_failed',
   CANCELLED = 'cancelled',
   NOT_STARTED = 'not_started'
 }
@@ -36,7 +34,6 @@ export enum TaskStatus {
  */
 export enum BenchmarkRunStatus {
   RUNNING = 'running',
-  ANALYSING = 'analysing',
   COMPLETED = 'completed',
   FAILED = 'failed',
   CANCELLED = 'cancelled',

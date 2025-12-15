@@ -28,11 +28,9 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { useCallback, useMemo, useState } from 'react';
 import { toast } from 'sonner';
 import { mutate } from 'swr';
-import { AnalysisDisplay } from './AnalysisDisplay';
 import { MODAL_API_BASE_URL } from './benchmark-types';
 import ExecutionSummary from './ExecutionSummary';
 import { ProgrammaticScoreBadge } from './ProgrammaticScoreBadge';
-import { TaskAnalysisSection } from './TaskAnalysisSection';
 
 interface ScoreStats {
   avg: number;
@@ -65,7 +63,6 @@ interface BenchmarkRunDetail {
   avg_programmatic_score?: number | null;
   score_stats_by_type?: { [key: string]: ScoreStats } | null;
   task_score_details?: { [key: string]: TaskScoreDetail } | null;
-  analysis?: string | null;
 }
 
 interface BenchmarkDetailPaneProps {
@@ -95,13 +92,9 @@ export function BenchmarkDetailPane({
   // SWR hook - automatically cached and shared with BenchmarkTree
   const { run: runDetail, isLoading: loading } = useBenchmarkRun(apiUrl, benchmarkRunId);
 
-  // Fetch task detail with analysis when a task is selected
+  // Fetch task detail when a task is selected
   // Must be called at top level (Rules of Hooks) - will only fetch when both IDs are present
-  const { taskDetail, isLoading: taskDetailLoading } = useBenchmarkTaskDetail(
-    apiUrl,
-    benchmarkRunId,
-    taskId
-  );
+  const { taskDetail } = useBenchmarkTaskDetail(apiUrl, benchmarkRunId, taskId);
 
   // Fetch task info from /v1/tasks/{task_id} when a task is selected
   const { taskInfo, isLoading: taskInfoLoading } = useBenchmarkTaskInfo(apiUrl, taskId);
@@ -527,13 +520,6 @@ export function BenchmarkDetailPane({
           </div>
         </div>
 
-        {/* Task Analysis */}
-        <TaskAnalysisSection
-          taskDetail={taskDetail}
-          isLoading={taskDetailLoading}
-          taskId={taskId}
-        />
-
         <div className="space-y-4 rounded-lg border bg-white p-4">
           {taskDetail?.executions && taskDetail.executions.length > 0 && (
             <div>
@@ -782,15 +768,6 @@ export function BenchmarkDetailPane({
           )}
         </div>
       </div>
-
-      {/* Summary Analysis */}
-      {runDetail.analysis && (
-        <AnalysisDisplay
-          analysis={runDetail.analysis}
-          title="Summary Analysis"
-          maxHeight="max-h-96"
-        />
-      )}
 
       {/* Tasks Table */}
       <div className="overflow-hidden rounded-lg border bg-white">

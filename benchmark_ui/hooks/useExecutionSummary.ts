@@ -18,10 +18,8 @@ export interface ExecutionStats {
   completed: number;
   agent_running: number;
   verifying: number;
-  analysing: number;
   agent_failed: number;
   verification_failed: number;
-  analysis_failed: number;
   cancelled: number;
   not_started: number;
   in_progress: number;
@@ -52,10 +50,8 @@ export function useExecutionSummary(data: ExecutionSummaryData): ExecutionStats 
         completed: 0,
         agent_running: 0,
         verifying: 0,
-        analysing: 0,
         agent_failed: 0,
         verification_failed: 0,
-        analysis_failed: 0,
         cancelled: 0,
         not_started: 0,
         in_progress: 0,
@@ -68,10 +64,8 @@ export function useExecutionSummary(data: ExecutionSummaryData): ExecutionStats 
     const completed = execution_summary.completed || 0;
     const agent_running = execution_summary.agent_running || 0;
     const verifying = execution_summary.verifying || 0;
-    const analysing = execution_summary.analysing || 0;
     const agent_failed = execution_summary.agent_failed || 0;
     const verification_failed = execution_summary.verification_failed || 0;
-    const analysis_failed = execution_summary.analysis_failed || 0;
     let cancelled = execution_summary.cancelled || 0;
     const not_started = execution_summary.not_started || 0;
 
@@ -89,18 +83,16 @@ export function useExecutionSummary(data: ExecutionSummaryData): ExecutionStats 
     }
 
     // Compute aggregated statistics
-    const in_progress = agent_running + verifying + analysing;
-    const failed = agent_failed + verification_failed + analysis_failed;
+    const in_progress = agent_running + verifying;
+    const failed = agent_failed + verification_failed;
 
     return {
       total: total_executions,
       completed,
       agent_running,
       verifying,
-      analysing,
       agent_failed,
       verification_failed,
-      analysis_failed,
       cancelled,
       not_started,
       in_progress,

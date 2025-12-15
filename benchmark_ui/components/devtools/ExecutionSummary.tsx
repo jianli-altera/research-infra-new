@@ -84,9 +84,6 @@ export const ExecutionSummary: React.FC<ExecutionSummaryProps> = ({
       {stats.verifying > 0 && (
         <div className="font-medium text-blue-600">Verifying: {stats.verifying}</div>
       )}
-      {stats.analysing > 0 && (
-        <div className="font-medium text-blue-600">Analysing: {stats.analysing}</div>
-      )}
       {stats.agent_failed > 0 && (
         <div className="font-medium text-red-600">Agent Failed: {stats.agent_failed}</div>
       )}
@@ -94,9 +91,6 @@ export const ExecutionSummary: React.FC<ExecutionSummaryProps> = ({
         <div className="font-medium text-orange-600">
           Verification Failed: {stats.verification_failed}
         </div>
-      )}
-      {stats.analysis_failed > 0 && (
-        <div className="font-medium text-red-600">Analysis Failed: {stats.analysis_failed}</div>
       )}
       {stats.cancelled > 0 && (
         <div className="font-medium text-gray-600">Cancelled: {stats.cancelled}</div>

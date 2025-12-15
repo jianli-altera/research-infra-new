@@ -6,17 +6,18 @@ import { BenchmarkRunStatus, ExecutionStatus } from '@/types/execution';
 
 /**
  * Check if an execution is in a terminal state
- * Terminal states: completed, agent_failed, verification_failed, analysis_failed, cancelled
+ * Terminal states: completed, agent_failed, verification_failed, cancelled
  */
 export function isExecutionTerminal(status: string): boolean {
-  const terminalStates = [
+  const terminalStates: string[] = [
     ExecutionStatus.COMPLETED,
     ExecutionStatus.AGENT_FAILED,
     ExecutionStatus.VERIFICATION_FAILED,
-    ExecutionStatus.ANALYSIS_FAILED,
-    ExecutionStatus.CANCELLED
+    ExecutionStatus.CANCELLED,
+    // Legacy status - no longer used but may exist in historical data
+    'analysis_failed'
   ];
-  return terminalStates.includes(status as ExecutionStatus);
+  return terminalStates.includes(status);
 }
 
 /**
@@ -56,7 +57,6 @@ export function shouldContinuePolling(data: any): boolean {
   }
 
   // Fallback: check if the run itself is still active
-  const isRunActive =
-    data.status === BenchmarkRunStatus.RUNNING || data.status === BenchmarkRunStatus.ANALYSING;
+  const isRunActive = data.status === BenchmarkRunStatus.RUNNING;
   return isRunActive;
 }

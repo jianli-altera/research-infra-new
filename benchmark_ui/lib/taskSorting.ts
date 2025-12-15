@@ -43,7 +43,7 @@ const STATUS_PRIORITY: Record<string, number> = {
  *
  * Priority order:
  * 1. Failed (agent_failed, verification_failed)
- * 2. Running (running, analysing, verifying)
+ * 2. Running (running, verifying)
  * 3. Partial (mixed statuses)
  * 4. Completed
  * 5. Cancelled

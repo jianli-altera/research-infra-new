@@ -195,7 +195,6 @@ export function BenchmarkTree({
         return 'text-blue-600';
       case 'failed':
       case 'error':
-      case 'analysis_failed':
         return 'text-red-600';
       default:
         return 'text-gray-600';
@@ -310,7 +309,6 @@ function BenchmarkRunItem({
         return 'text-blue-600';
       case 'failed':
       case 'error':
-      case 'analysis_failed':
         return 'text-red-600';
       default:
         return 'text-gray-600';
@@ -484,7 +482,6 @@ function TaskItem({
         return 'text-blue-600';
       case 'failed':
       case 'error':
-      case 'analysis_failed':
         return 'text-red-600';
       default:
         return 'text-gray-600';
