@@ -148,6 +148,7 @@ excel_auth_image = (
     volumes={VOLUME_MOUNT_PATH: excel_webenv_volume},
     secrets=[microsoft_auth_secret, excel_vercel_secret, better_auth_secret],
     timeout=600,  # 10 minutes for auth flow
+    schedule=modal.Period(days=1),
 )
 async def run_microsoft_auth(
     source_url: str = "https://staging.plugin.shortcut.ai",
@@ -194,9 +195,11 @@ def test_microsoft_auth(source_url: str = "https://staging.plugin.shortcut.ai"):
     """
     Test entrypoint for Microsoft auth function.
 
-    Usage:
+    One-time usage:
         IMPORTANT: MUST RUN IN DEV ENV
         modal run --env dev shortcut_webenv/webenv/server/modal_utils.py --source-url "https://staging.plugin.shortcut.ai"
+    or deploy cron job:
+        modal deploy --env dev shortcut_webenv/webenv/server/modal_utils.py::excel_auth_app
     """
     print(f"Running Microsoft auth for: {source_url}")
     result = run_microsoft_auth.remote(source_url)
