@@ -310,7 +310,7 @@ ELSE:
 ### Week 2+ (If Needed): Server-Side (Engineer 1)
 
 **Day 12-13**:
-- [ ] Create `multicut/servers/api_server/middleware/rate_limiter.py`
+- [ ] Create `shortcut_webenv/webenv/server/middleware/rate_limiter.py`
 - [ ] Add SlowAPI middleware to FastAPI app
 - [ ] Configure in-memory rate limiting
 - [ ] Write tests

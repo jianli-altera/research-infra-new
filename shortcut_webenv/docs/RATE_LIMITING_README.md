@@ -139,11 +139,10 @@ ELSE:
 4. Deploy to production
 
 **Files to create:**
-- `multicut/servers/api_server/middleware/rate_limiter.py`
+- `shortcut_webenv/webenv/server/middleware/rate_limiter.py`
 
 **Files to modify:**
-- `multicut/servers/api_server/app.py`
-- `multicut/servers/api_server/config.py`
+- `shortcut_webenv/webenv/server/session_api.py`
 
 ---
 

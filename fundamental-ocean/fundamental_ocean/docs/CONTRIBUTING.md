@@ -35,7 +35,6 @@ OCEAN__PROFILES__LOCAL__REGISTRY__DSN=postgresql://user:password@localhost:5432/
 
 ### Key Migration Areas
 - **Training Code**: Both `training/` and `sft/` folders need unification
-- **VM Control**: Use `multicut/` (current), not `longcut_proxy/` (deprecated)
 - **Benchmarking**: Use Ocean SDK for new database queries
 
 ---
@@ -76,7 +75,6 @@ alembic upgrade head
 - `AGENT_GUIDE.md` - Complete codebase navigation
 - `fundamental-ocean/fundamental_ocean/docs/` - Ocean SDK documentation
 - `benchmarking/docs/` - Benchmarking system
-- `multicut/docs/` - VM control plane
 
 ---
 

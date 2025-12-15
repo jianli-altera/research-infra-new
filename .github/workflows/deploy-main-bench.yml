@@ -7,7 +7,6 @@ on:
     paths:
       - "benchmarking/**"
       - "shortcut_webenv/webenv/**"
-      - "multicut/agent_proxy/**"
 
 jobs:
   deploy:

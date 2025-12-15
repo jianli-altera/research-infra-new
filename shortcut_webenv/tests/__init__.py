@@ -1,1 +1,1 @@
-"""Tests for multicut webenv server functionality"""
+"""Tests for webenv server functionality"""

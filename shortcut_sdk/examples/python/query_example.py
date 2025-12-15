@@ -10,10 +10,7 @@ This example demonstrates using the spreadjs environment (browser-based) to:
 6. Download the result
 
 Usage:
-    # Start the session API server locally:
-    # python -m multicut.webenv.cli.main
-
-    # Or deploy test Modal app:
+    # Deploy test Modal app:
     # modal deploy shortcut_webenv/webenv/cli/modal_session_deployment_test.py
 
     # Then run this example:

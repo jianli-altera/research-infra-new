@@ -157,8 +157,8 @@ See [archive/README.md](./archive/README.md) for details.
 - `rl_env/envs/sheet_env/sheet_env_sdk/config.py` (to be modified)
 
 **Server (if needed):**
-- `multicut/servers/api_server/middleware/rate_limiter.py` (to be created)
-- `multicut/servers/api_server/app.py` (to be modified)
+- `shortcut_webenv/webenv/server/middleware/rate_limiter.py` (to be created)
+- `shortcut_webenv/webenv/server/session_api.py` (to be modified)
 
 ### Testing
 - `rl_env/envs/sheet_env/tests/clients/test_rate_limiter.py` (to be created)

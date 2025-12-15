@@ -145,7 +145,7 @@ If you get permission errors, you may need to allow Terminal/your IDE in System 
 
 ### Import errors
 
-If you see import errors like `ModuleNotFoundError: No module named 'multicut'`, the package wasn't installed correctly. Try:
+If you see import errors like `ModuleNotFoundError: No module named 'webenv'`, the package wasn't installed correctly. Try:
 
 ```bash
 pip uninstall spreadjs-webenv-sandbox

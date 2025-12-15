@@ -39,7 +39,7 @@ This repository contains four major components. For detailed information on each
 1. **Ocean** ([fundamental-ocean/](fundamental-ocean/)) - Data storage and processing layer
 2. **Benchmarking System** ([benchmarking/](benchmarking/)) - Task execution & verification
 3. **Training Infrastructure** ([agent/](agent/), [sft/](sft/)) - Agent training on Modal
-4. **RL Environment** ([rl_env/](rl_env/), [multicut/](multicut/)) - Excel simulation & VM control
+4. **RL Environment** ([rl_env/](rl_env/)) - Excel simulation
 
 ## Project Status
 

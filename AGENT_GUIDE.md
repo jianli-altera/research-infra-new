@@ -21,7 +21,6 @@
    - 3.7% test coverage (target: 60%+)
    - Hardcoded credentials in git (2+ secrets)
 4. **Benchmarking backend migrating to Ocean** - In-progress migration from direct PostgreSQL to Ocean SDK
-5. **multicut is replacing longcut_proxy** - Active VM control plane rewrite
 
 **When working on this codebase, always check if you're in a deprecated or migration area first.**
 
@@ -38,7 +37,6 @@
 - `rl_env/plan/` - Approved cleanup roadmap (4-week implementation)
 - `agent/` - Multiple `.md` files documenting agent architecture patterns
 - `benchmarking/docs/` - Benchmarking architecture and guides
-- `multicut/docs/` - Control plane system design
 
 ---
 
@@ -73,10 +71,9 @@ This repository contains **four major components**:
    ↓ Needs environment simulation
    ↓
 ┌─────────────────────────────────────────────────────────────────┐
-│ 4. RL ENVIRONMENT & VM CONTROL                                  │
+│ 4. RL ENVIRONMENT                                               │
 │    rl_env/ - Excel spreadsheet environment simulation           │
-│    multicut/ - VM control plane (replacing longcut_proxy/)      │
-│    - Manage Windows VMs for Excel automation                    │
+│    shortcut_webenv/ - SpreadJS web environment                  │
 │    - Session management and task execution                      │
 └─────────────────────────────────────────────────────────────────┘
 ```
@@ -88,7 +85,7 @@ TRAINING PIPELINE:
 ━━━━━━━━━━━━━━━━
 1. Agent Loop (agent/excel_agent_loop/) executes tasks
    ↓
-2. RL Environment (rl_env/) simulates Excel via VMs (multicut/)
+2. RL Environment (rl_env/) simulates Excel
    ↓
 3. Trajectories collected (states, actions, rewards)
    ↓
@@ -141,12 +138,6 @@ Ocean → PostgreSQL → Type-safe Pydantic models
 - **PostgreSQL** for results storage
 - **GCS** for artifact storage
 - **Next.js + React** frontend (benchmark_ui/)
-
-### VM Control
-- **AWS EC2** for Windows VMs
-- **Modal** for API server deployment
-- **FastAPI** for control plane API
-- **WebSockets** for real-time communication
 
 ---
 
@@ -237,17 +228,7 @@ fundamental-ocean/
 │   │   └── (migration tools)
 │   └── tests/                 # Tests (3.7% coverage → 60%)
 │
-├── multicut/                   # 4A. VM Control Plane (NEW)
-│   ├── servers/
-│   │   ├── api_server/        # FastAPI control plane
-│   │   ├── cli/               # Modal deployment
-│   │   ├── scheduler/         # Job scheduler
-│   │   └── vm_provider/       # AWS EC2 management
-│   ├── agent_proxy/           # LangGraph proxy
-│   ├── cutlet/                # Agent on VMs
-│   └── webenv/                # Web environment control
-│
-├── longcut_proxy/              # 4B. ⚠️ DEPRECATED (use multicut)
+├── longcut_proxy/              # ⚠️ DEPRECATED
 │   └── (legacy VM proxy)
 │
 ├── benchmarking/               # 5. Benchmark Runner & Verification
@@ -302,8 +283,7 @@ fundamental-ocean/
 | **Agent Loop** | `agent/` | ✅ Production | verl, rl_env, Modal | Agent implementation |
 | **SFT Training** | `sft/` | ✅ Production | agent/, Modal, verl | SFT orchestration |
 | **Training Utils** | `training/` | ⚠️ Unify with sft/ | - | Training utilities |
-| **RL Environment** | `rl_env/` | ⚠️ Cleanup approved | multicut/ | Excel simulation |
-| **Multicut** | `multicut/` | ✅ Active dev | AWS, Modal | VM control plane |
+| **RL Environment** | `rl_env/` | ⚠️ Cleanup approved | - | Excel simulation |
 | **Longcut Proxy** | `longcut_proxy/` | ❌ Deprecated | - | Legacy VM proxy |
 | **Benchmarking** | `benchmarking/` | ✅ Production | Ocean, rl_env | Benchmark runner |
 | **Benchmark UI** | `benchmark_ui/` | ✅ Production | benchmarking/ | Web frontend |
@@ -429,50 +409,7 @@ env = SpreadsheetEnv(task_id="task_123")
 
 ---
 
-### 4. VM Control Plane
-
-**⚠️ Use multicut/ (NEW), not longcut_proxy/ (DEPRECATED)**
-
-**Multicut Control Plane:**
-```bash
-# Start API server
-uv run -m multicut.servers.cli.main
-
-# API server runs on port 8000
-# Manages EC2 VMs, sessions, and agent communication
-```
-
-**Cutlet Agent (on VMs):**
-```bash
-# Runs on each Windows VM
-uv run -m multicut.cutlet.main
-
-# Sends heartbeats to API server
-# Executes commands from control plane
-```
-
-**Architecture:**
-```
-Agent Request
-  ↓
-API Server (multicut/servers/api_server/)
-  ↓
-VM Provider (AWS EC2)
-  ↓
-Cutlet Agent (on VM)
-  ↓
-Excel Application
-```
-
-**Key Files:**
-- `multicut/servers/api_server/app.py:1` - FastAPI control plane
-- `multicut/cutlet/main.py:1` - VM agent
-- `multicut/docs/system_design/architecture.md` - System design
-- `longcut_proxy/` - ❌ DO NOT USE (deprecated)
-
----
-
-### 5. Benchmarking System
+### 4. Benchmarking System
 
 **Modal Deployment:**
 ```bash
@@ -534,7 +471,7 @@ POST /tests                      # Submit new test
 
 ---
 
-### 6. Benchmark Frontend
+### 5. Benchmark Frontend
 
 **Development:**
 ```bash
@@ -670,30 +607,6 @@ logger = get_logger(__name__)
 
 ---
 
-### Task 5: Deploy VM Control Plane
-
-**Multicut deployment:**
-
-```bash
-# 1. Start control plane
-cd multicut
-uv run -m multicut.servers.cli.main
-
-# 2. On each Windows VM, start cutlet agent
-uv run -m multicut.cutlet.main
-
-# 3. API available at http://localhost:8000/api
-```
-
-**Key endpoints:**
-- `/api/vms` - List VMs
-- `/api/sessions` - Manage sessions
-- `/api/agent/*` - Agent communication
-
-**See:** `multicut/README.md` | `multicut/docs/system_design/architecture.md`
-
----
-
 ## Environment Variables
 
 ```bash
@@ -710,11 +623,6 @@ WANDB_PROJECT=excel-agent-training
 # Benchmarking
 BENCHMARK_DB_URL=postgresql://...
 GCS_VOLUME=/data
-
-# Multicut VM Control
-AWS_ACCESS_KEY_ID=...
-AWS_SECRET_ACCESS_KEY=...
-API_SERVER_URL=http://localhost:8000/api
 
 # ⚠️ RL_ENV: Hardcoded credentials being migrated
 # See rl_env/plan/config.py for centralized config approach
@@ -737,7 +645,6 @@ uv sync
 uv pip install -e fundamental-ocean/
 uv pip install -e agent/
 uv pip install -e benchmarking/
-uv pip install -e multicut/
 
 # 4. Configure Modal
 modal config set-environment training
@@ -876,24 +783,19 @@ agent_name = "orchestrator_excel_agent"  # String reference
 
 ### Active Migrations:
 
-1. **longcut_proxy → multicut**
-   - **Status**: Active development
-   - **Action**: Use `multicut/` for all new VM control work
-   - **Timeline**: longcut_proxy will be removed after full migration
-
-2. **Benchmark backend → Ocean SDK**
+1. **Benchmark backend → Ocean SDK**
    - **Status**: In progress
    - **Action**: Prefer Ocean SDK for querying benchmark results
    - **Current**: Direct PostgreSQL + GCS still works
    - **Future**: Full Ocean integration
 
-3. **RL Environment Cleanup**
+2. **RL Environment Cleanup**
    - **Status**: Plan approved, ready to implement
    - **Action**: Read `rl_env/plan/` before making changes
    - **Timeline**: 4 weeks (Week 1: Foundation, Week 2: Testing, etc.)
    - **Key changes**: 3→2 environments, type hints, logging, config
 
-4. **training/ → sft/ unification**
+3. **training/ → sft/ unification**
    - **Status**: Not started
    - **Action**: Avoid adding to `training/`, use `sft/` instead
    - **Timeline**: TBD
@@ -902,7 +804,7 @@ agent_name = "orchestrator_excel_agent"  # String reference
 
 | Component | Status | Replacement | Action |
 |-----------|--------|-------------|--------|
-| `longcut_proxy/` | Deprecated | `multicut/` | Don't use |
+| `longcut_proxy/` | Deprecated | - | Don't use |
 | `training/` | To be unified | `sft/` | Use `sft/` for new code |
 | `rl_env/envs/orchestrator_env/` | Consolidating | `sheet_env/` | Prefer sheet_env |
 | `eval/` | Stub | TBD | Don't use yet |
@@ -920,10 +822,9 @@ agent_name = "orchestrator_excel_agent"  # String reference
 | Agent Loop | ✅ Yes | `agent/README.MD` | `@register` decorator |
 | SFT Training | ✅ Yes | `sft/README.MD` | `modal run sft/orchestrator_sft_training.py` |
 | RL Env | ⚠️ Cleanup | `rl_env/plan/` | `sheet_env.SpreadsheetEnv` |
-| Multicut | ✅ Dev | `multicut/README.md` | `uv run -m multicut.servers.cli.main` |
 | Benchmarking | ✅ Yes | `benchmarking/README.md` | `./service/deploy_dev.sh` |
 | Benchmark UI | ✅ Yes | `benchmark_ui/` | `pnpm dev` |
-| Longcut | ❌ No | - | Use multicut instead |
+| Longcut | ❌ No | - | Deprecated |
 | Eval | ❌ No | - | Stub only |
 
 ### File Size Reference (for context):
@@ -936,7 +837,6 @@ agent_name = "orchestrator_excel_agent"  # String reference
 - **RL Environment cleanup**: See `rl_env/plan/CTO_INSIGHTS.md` for approval details
 - **Training questions**: Check `agent/` documentation files
 - **Data queries**: Use Ocean (`fundamental-ocean/`)
-- **VM control**: Use multicut (`multicut/docs/`)
 
 ---
 
@@ -947,14 +847,12 @@ agent_name = "orchestrator_excel_agent"  # String reference
 1. **Ocean Data Lake** (`fundamental-ocean/`) - Query execution traces with type-safe API
 2. **Agent Training** (`agent/` + `sft/`) - Train agents via SFT/RL on Modal
 3. **RL Environment** (`rl_env/`) - Excel simulation (cleanup in progress)
-4. **VM Control** (`multicut/`) - Manage Windows VMs for Excel automation
-5. **Benchmarking** (`benchmarking/` + `benchmark_ui/`) - Run and score agent tasks
+4. **Benchmarking** (`benchmarking/` + `benchmark_ui/`) - Run and score agent tasks
 
 **Key characteristics:**
 - ✅ Mature data layer (Ocean)
 - ✅ Production training infrastructure (Modal + verl)
 - ⚠️ RL environment needs cleanup (plan approved)
-- ✅ Active VM control development (multicut)
 - ⚠️ Some consolidation needed (training/sft, eval stub)
 
 **Before working on ANY component:**
