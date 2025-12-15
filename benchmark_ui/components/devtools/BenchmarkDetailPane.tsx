@@ -16,6 +16,7 @@ import {
 } from '@/hooks/useBenchmarkApi';
 import { getAuthenticatedUrl } from '@/lib/api-client';
 import {
+  AlertTriangle,
   ChevronDown,
   ChevronRight,
   FileSpreadsheet,
@@ -297,6 +298,19 @@ export function BenchmarkDetailPane({
             </div>
           </div>
         </div>
+
+        {(executionStatus === 'interrupted' || execution?.status === 'interrupted') && (
+          <div className="flex items-start gap-3 rounded-lg border border-orange-200 bg-orange-50 p-4">
+            <AlertTriangle className="mt-0.5 h-5 w-5 flex-shrink-0 text-orange-500" />
+            <div>
+              <h3 className="font-medium text-orange-800">Interrupted Execution</h3>
+              <p className="mt-1 text-sm text-orange-700">
+                This execution was interrupted before the agent finished responding. The output may
+                be incomplete and was not verified.
+              </p>
+            </div>
+          </div>
+        )}
 
         <div className="space-y-4 rounded-lg border bg-white p-4">
           <div>

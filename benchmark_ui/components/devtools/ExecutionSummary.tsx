@@ -65,6 +65,12 @@ export const ExecutionSummary: React.FC<ExecutionSummaryProps> = ({
             <span className="text-gray-400">{stats.not_started} ○</span>
           </>
         )}
+        {stats.interrupted > 0 && (
+          <>
+            {' • '}
+            <span className="text-orange-500">{stats.interrupted} ⚠</span>
+          </>
+        )}
       </span>
     );
   }
@@ -97,6 +103,9 @@ export const ExecutionSummary: React.FC<ExecutionSummaryProps> = ({
       )}
       {stats.not_started > 0 && (
         <div className="font-medium text-gray-400">Not Started: {stats.not_started}</div>
+      )}
+      {stats.interrupted > 0 && (
+        <div className="font-medium text-orange-500">Interrupted: {stats.interrupted}</div>
       )}
     </div>
   );

@@ -98,11 +98,11 @@ export ENV="$ENVIRONMENT"
 # Change to fundamental-ocean directory (alembic needs to be run from there)
 cd "$OCEAN_DIR"
 
-echo -e "${YELLOW}Running: alembic $@${NC}"
+echo -e "${YELLOW}Running: uv run alembic $@${NC}"
 echo ""
 
 # Run alembic with the provided command
-alembic "$@"
+uv run alembic "$@"
 
 if [ $? -eq 0 ]; then
     echo ""

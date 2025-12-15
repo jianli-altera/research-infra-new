@@ -477,6 +477,8 @@ function TaskItem({
       case 'completed':
       case 'success':
         return 'text-green-600';
+      case 'interrupted':
+        return 'text-orange-500';
       case 'running':
       case 'in_progress':
         return 'text-blue-600';
@@ -559,12 +561,17 @@ function TaskItem({
               selectedExecutionId === executionId;
 
             const score = execution.avg_verification_score;
+            const isInterrupted = execution.status === 'interrupted';
 
             return (
               <div
                 key={executionId}
                 className={`flex cursor-pointer items-center gap-2 rounded px-2 py-1 hover:bg-gray-100 ${
-                  isExecutionSelected ? 'border border-blue-200 bg-blue-50' : ''
+                  isExecutionSelected
+                    ? 'border border-blue-200 bg-blue-50'
+                    : isInterrupted
+                      ? 'bg-orange-50'
+                      : ''
                 }`}
                 onClick={() => onSelectExecution(run.benchmark_run_id, taskId, executionId)}
               >
@@ -573,6 +580,11 @@ function TaskItem({
                     {execution.metadata?.trial_number !== undefined
                       ? `Trial ${execution.metadata.trial_number}`
                       : executionId}
+                    {isInterrupted && (
+                      <span className="ml-1 text-orange-500" title="Execution was interrupted">
+                        ⚠
+                      </span>
+                    )}
                   </div>
                   <div className={`text-xs ${getStatusColor(execution.status || 'unknown')}`}>
                     {execution.status || 'unknown'}

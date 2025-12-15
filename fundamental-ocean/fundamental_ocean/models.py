@@ -34,6 +34,7 @@ class ExecutionStatus(str, Enum):
     VERIFYING = "verifying"
     ANALYSING = "analysing"
     COMPLETED = "completed"
+    INTERRUPTED = "interrupted"  # Agent didn't finish responding (incomplete execution)
     AGENT_FAILED = "agent_failed"
     VERIFICATION_FAILED = "verification_failed"
     ANALYSIS_FAILED = "analysis_failed"
@@ -45,6 +46,7 @@ class ExecutionStatus(str, Enum):
         """Check if the given status is a terminal state"""
         return self in {
             ExecutionStatus.COMPLETED,
+            ExecutionStatus.INTERRUPTED,
             ExecutionStatus.AGENT_FAILED,
             ExecutionStatus.VERIFICATION_FAILED,
             ExecutionStatus.ANALYSIS_FAILED,

@@ -31,6 +31,7 @@ from benchmarking.service.utils import (
     resolve_path,
     update_benchmark_status,
 )
+from fundamental_ocean.utils.execution_utils import is_execution_incomplete
 
 
 def create_execution_in_ocean(
@@ -420,7 +421,23 @@ async def _run_agent_and_verify(
         api_url=request.api_url,
     )
 
-    # Step 5: Check if we need to run validation
+    # Step 5: Check if execution was interrupted (agent didn't finish responding)
+    # Interrupted executions skip verification since the output is incomplete
+    if hasattr(result, "conversation_parts") and is_execution_incomplete(
+        result.conversation_parts, "completed"
+    ):
+        print(
+            "🔵 Execution was interrupted (agent didn't finish responding), "
+            "marking as INTERRUPTED and skipping verification"
+        )
+        update_benchmark_status(
+            benchmark_run_id=benchmark_run_id,
+            execution_id=ocean_execution_id,
+            status=ExecutionStatus.INTERRUPTED,
+        )
+        return {"status": "interrupted", "output_file": result.output_file}
+
+    # Step 6: Check if we need to run validation
     if (
         not task.golden_files and not task.reference_data_files
     ) or not verifier_frequencies:

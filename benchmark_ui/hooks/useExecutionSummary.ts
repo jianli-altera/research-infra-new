@@ -16,6 +16,7 @@ export interface ExecutionSummaryData {
 export interface ExecutionStats {
   total: number;
   completed: number;
+  interrupted: number;
   agent_running: number;
   verifying: number;
   agent_failed: number;
@@ -48,6 +49,7 @@ export function useExecutionSummary(data: ExecutionSummaryData): ExecutionStats 
       return {
         total: 0,
         completed: 0,
+        interrupted: 0,
         agent_running: 0,
         verifying: 0,
         agent_failed: 0,
@@ -62,6 +64,7 @@ export function useExecutionSummary(data: ExecutionSummaryData): ExecutionStats 
 
     // Extract individual counts
     const completed = execution_summary.completed || 0;
+    const interrupted = execution_summary.interrupted || 0;
     const agent_running = execution_summary.agent_running || 0;
     const verifying = execution_summary.verifying || 0;
     const agent_failed = execution_summary.agent_failed || 0;
@@ -89,6 +92,7 @@ export function useExecutionSummary(data: ExecutionSummaryData): ExecutionStats 
     return {
       total: total_executions,
       completed,
+      interrupted,
       agent_running,
       verifying,
       agent_failed,
