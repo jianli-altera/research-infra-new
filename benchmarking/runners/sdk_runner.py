@@ -197,7 +197,12 @@ class SdkRunner:
                 # IMPORTANT: For Excel, downloading is destructive - it closes the browser to
                 # release the OneDrive lock. We must fetch query data while session is still active.
                 logging.info("[SDK Runner] Fetching query data")
-                query_data = client.get_query_data(query_id, 60)
+                query_data = {}
+                try:
+                    query_data = client.get_query_data(query_id, 60)
+                except Exception as e:
+                    logging.error(f"[SDK Runner] Error fetching query data: {e}")
+                    result["error"] = "Error fetching query data: " + str(e)
 
                 # Extract observability data
                 # Note: get_query_data returns the full API response with success/data structure
