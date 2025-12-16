@@ -35,6 +35,7 @@ async def run_verification_impl(
     execution_id: Optional[str] = None,
     trigger_analysis: bool = False,
     fetch_trace: bool = False,
+    final_status: Optional[str] = None,
 ) -> VerificationResponse:
     print(f"Task definition: {task_definition}")
     print(f"Agent output files: {agent_output_files}")
@@ -152,10 +153,19 @@ async def run_verification_impl(
                 # Analysis can still be triggered manually later via the endpoint
 
         # Mark verification as completed (analysis runs independently)
+        # Use final_status if provided (e.g., INTERRUPTED for interrupted executions)
+        completion_status = ExecutionStatus.COMPLETED
+        if final_status:
+            try:
+                completion_status = ExecutionStatus(final_status)
+            except (ValueError, KeyError):
+                logger.warning(
+                    f"Invalid final_status '{final_status}', using COMPLETED"
+                )
         update_benchmark_status(
             benchmark_run_id=benchmark_run_id,
             execution_id=execution_id,
-            status=ExecutionStatus.COMPLETED,
+            status=completion_status,
         )
 
     # Generate AI summary if annotated output exists

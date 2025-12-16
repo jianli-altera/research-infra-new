@@ -306,7 +306,7 @@ export function BenchmarkDetailPane({
               <h3 className="font-medium text-orange-800">Interrupted Execution</h3>
               <p className="mt-1 text-sm text-orange-700">
                 This execution was interrupted before the agent finished responding. The output may
-                be incomplete and was not verified.
+                be incomplete but was still scored.
               </p>
             </div>
           </div>

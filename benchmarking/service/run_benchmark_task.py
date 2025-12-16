@@ -422,35 +422,37 @@ async def _run_agent_and_verify(
     )
 
     # Step 5: Check if execution was interrupted (agent didn't finish responding)
-    # Interrupted executions skip verification since the output is incomplete
-    if hasattr(result, "conversation_parts") and is_execution_incomplete(
-        result.conversation_parts, "completed"
-    ):
+    # Interrupted executions still get verified/scored, but with INTERRUPTED final status
+    execution_was_interrupted = hasattr(
+        result, "conversation_parts"
+    ) and is_execution_incomplete(result.conversation_parts, "completed")
+
+    if execution_was_interrupted:
         print(
             "🔵 Execution was interrupted (agent didn't finish responding), "
-            "marking as INTERRUPTED and skipping verification"
+            "will still run verification but mark as INTERRUPTED"
         )
-        update_benchmark_status(
-            benchmark_run_id=benchmark_run_id,
-            execution_id=ocean_execution_id,
-            status=ExecutionStatus.INTERRUPTED,
-        )
-        return {"status": "interrupted", "output_file": result.output_file}
 
     # Step 6: Check if we need to run validation
     if (
         not task.golden_files and not task.reference_data_files
     ) or not verifier_frequencies:
-        print(
-            "🔵 No golden files or reference data files found, skipping verification and marking as COMPLETED"
+        # No verification needed - use appropriate final status
+        final_status = (
+            ExecutionStatus.INTERRUPTED
+            if execution_was_interrupted
+            else ExecutionStatus.COMPLETED
         )
-        # No verification needed, mark as COMPLETED
+        print(
+            f"🔵 No golden files or reference data files found, skipping verification and marking as {final_status.value.upper()}"
+        )
         update_benchmark_status(
             benchmark_run_id=benchmark_run_id,
             execution_id=ocean_execution_id,
-            status=ExecutionStatus.COMPLETED,
+            status=final_status,
         )
-        return {"status": "success", "output_file": result.output_file}
+        status_result = "interrupted" if execution_was_interrupted else "success"
+        return {"status": status_result, "output_file": result.output_file}
 
     # Update status to VERIFYING before spawning verifications
     update_benchmark_status(
@@ -463,6 +465,11 @@ async def _run_agent_and_verify(
     golden_handles = []
     print(
         f"🔵 RUNNING VALIDATION ({sum(verifier_frequencies.values())} runs in parallel)..."
+    )
+
+    # Determine final status for verification completion
+    verification_final_status = (
+        ExecutionStatus.INTERRUPTED.value if execution_was_interrupted else None
     )
 
     for verifier_type, frequency in verifier_frequencies.items():
@@ -479,7 +486,9 @@ async def _run_agent_and_verify(
                 agent_output_files=[result.output_file],
                 execution_id=ocean_execution_id,
                 trigger_analysis=request.trigger_analysis,
+                final_status=verification_final_status,
             )
             golden_handles.append(handle)
 
-    return {"status": "success", "output_file": result.output_file}
+    status_result = "interrupted" if execution_was_interrupted else "success"
+    return {"status": status_result, "output_file": result.output_file}
