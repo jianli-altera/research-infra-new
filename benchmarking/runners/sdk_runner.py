@@ -268,7 +268,10 @@ class SdkRunner:
             result["total_time_ms"] = (time.time() - start_time) * 1000
 
         # Add observability data to result
-        result["conversation_parts"] = self.message_history
+        # Filter out None values that may be returned by the API
+        result["conversation_parts"] = [
+            m for m in self.message_history if m is not None
+        ]
         result["share_link"] = self.share_link
 
         # Add Modal volume URL if available

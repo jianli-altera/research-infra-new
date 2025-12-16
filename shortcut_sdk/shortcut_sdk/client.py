@@ -7,6 +7,13 @@ from pathlib import Path
 from typing import Any, Literal
 
 import requests
+from tenacity import (
+    before_sleep_log,
+    retry,
+    retry_if_exception_type,
+    stop_after_attempt,
+    wait_exponential,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -103,8 +110,14 @@ class WorkbookClient:
         if not self.session_id:
             self._initialize_session()
 
-    def _try_initialize_session(self) -> None:
-        """Create a new session on the server (single attempt)."""
+    @retry(
+        stop=stop_after_attempt(3),
+        wait=wait_exponential(multiplier=1, min=2, max=8),
+        retry=retry_if_exception_type(WorkbookClientError),
+        before_sleep=before_sleep_log(logger, logging.WARNING),
+    )
+    def _initialize_session(self) -> None:
+        """Create a new session on the server with retry logic."""
         url = f"{self.base_url}/sessions"
         try:
             # Build session creation payload
@@ -144,22 +157,6 @@ class WorkbookClient:
         except requests.RequestException as e:
             raise WorkbookClientError(f"Failed to initialize session: {e}") from e
 
-    def _initialize_session(self, max_retries: int = 3, base_delay: float = 2.0) -> None:
-        """Create a new session on the server with retry logic."""
-        for attempt in range(1, max_retries + 1):
-            try:
-                self._try_initialize_session()
-                return
-            except WorkbookClientError as e:
-                if attempt == max_retries:
-                    raise
-                delay = base_delay * (2 ** (attempt - 1))
-                logger.warning(
-                    f"Session init failed (attempt {attempt}/{max_retries}): {e}. "
-                    f"Retrying in {delay:.1f}s..."
-                )
-                time.sleep(delay)
-
     def upload_file(self, file_path: str) -> dict[str, Any]:
         """
         Upload a file to the current session.
@@ -186,6 +183,12 @@ class WorkbookClient:
 
         return self.upload_file_bytes(file_content, path.name)
 
+    @retry(
+        stop=stop_after_attempt(3),
+        wait=wait_exponential(multiplier=1, min=2, max=8),
+        retry=retry_if_exception_type(WorkbookClientError),
+        before_sleep=before_sleep_log(logger, logging.WARNING),
+    )
     def upload_file_bytes(self, file_content: bytes, filename: str) -> dict[str, Any]:
         """
         Upload file content bytes to the current session.
@@ -228,6 +231,12 @@ class WorkbookClient:
         except requests.RequestException as e:
             raise WorkbookClientError(f"Upload request failed: {e}") from e
 
+    @retry(
+        stop=stop_after_attempt(3),
+        wait=wait_exponential(multiplier=1, min=2, max=8),
+        retry=retry_if_exception_type(WorkbookClientError),
+        before_sleep=before_sleep_log(logger, logging.WARNING),
+    )
     def download_file(self, dest_path: str | Path) -> Path:
         """
         Download the current session's file.
@@ -316,6 +325,12 @@ class WorkbookClient:
         except requests.RequestException as e:
             raise WorkbookClientError(f"Query request failed: {e}") from e
 
+    @retry(
+        stop=stop_after_attempt(3),
+        wait=wait_exponential(multiplier=1, min=2, max=8),
+        retry=retry_if_exception_type(WorkbookClientError),
+        before_sleep=before_sleep_log(logger, logging.WARNING),
+    )
     def get_query_status(self, query_id: str, timeout: int = 30) -> dict[str, Any]:
         """
         Get the status of a running query.
@@ -374,16 +389,7 @@ class WorkbookClient:
         start_time = time.time()
 
         while True:
-            try:
-                query_data = self.get_query_status(query_id)
-            except WorkbookClientError as e:
-                # Retry once if the status check fails
-                if verbose:
-                    print(f"Status check failed: {e}")
-                    print("Retrying ... (attempt 2/2)")
-                # If retry fails, let it throw (same behavior as original code)
-                query_data = self.get_query_status(query_id)
-
+            query_data = self.get_query_status(query_id)
             status = query_data.get("status")
             elapsed = time.time() - start_time
 
@@ -403,6 +409,12 @@ class WorkbookClient:
 
             time.sleep(poll_interval)
 
+    @retry(
+        stop=stop_after_attempt(3),
+        wait=wait_exponential(multiplier=1, min=2, max=8),
+        retry=retry_if_exception_type(WorkbookClientError),
+        before_sleep=before_sleep_log(logger, logging.WARNING),
+    )
     def get_query_data(self, query_id: str, timeout: int = 30) -> dict[str, Any]:
         """
         Get share link and conversation data for a completed query.
