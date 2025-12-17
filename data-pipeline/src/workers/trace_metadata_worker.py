@@ -27,6 +27,7 @@ Each row contains:
     - has_checkpoint: bool
     - has_attachments: bool
     - attachment_count: int
+    - num_llm_runs: int (number of LLM runs in the trace, indicates conversation depth)
 
 Usage:
     # Single date (processes both longcut and longcut-web projects)
@@ -310,16 +311,25 @@ def process_hour_partition(
         SET s3_use_ssl=true;
     """)
 
-    # Query root traces - include first_message for filtering
+    # Query root traces with LLM run counts
+    # Uses a CTE to count LLM runs per trace, then joins with root trace data
     query = f"""
+    WITH llm_counts AS (
+        SELECT trace_id, COUNT(*) as num_llm_runs
+        FROM read_parquet('{partition_path}', union_by_name=true)
+        WHERE run_type = 'llm'
+        GROUP BY trace_id
+    )
     SELECT
-        trace_id,
-        json_extract_string(extra, '$.metadata.user_id') AS user_id,
-        json_extract(inputs, '$.messages[0]') AS first_message,
-        start_time,
-        name
-    FROM read_parquet('{partition_path}', union_by_name=true)
-    WHERE is_root = true
+        r.trace_id,
+        json_extract_string(r.extra, '$.metadata.user_id') AS user_id,
+        json_extract(r.inputs, '$.messages[0]') AS first_message,
+        r.start_time,
+        r.name,
+        COALESCE(l.num_llm_runs, 0) AS num_llm_runs
+    FROM read_parquet('{partition_path}', union_by_name=true) r
+    LEFT JOIN llm_counts l ON r.trace_id = l.trace_id
+    WHERE r.is_root = true
     """
 
     try:
@@ -329,7 +339,7 @@ def process_hour_partition(
         traces = []
         skipped = 0
         for row in result:
-            trace_id, user_id, first_message_json, start_time, name = row
+            trace_id, user_id, first_message_json, start_time, name, num_llm_runs = row
 
             # Apply same filtering as first_query_worker:
             # Skip if no first message
@@ -377,6 +387,7 @@ def process_hour_partition(
                     "init_data_bucket": TRACE_BUCKET,
                     "init_data_path": init_data_path,
                     "partition_date": date_str,  # Track partition date for grouping
+                    "num_llm_runs": num_llm_runs or 0,
                 }
             )
 
@@ -575,6 +586,7 @@ def run_pipeline(
         "has_attachments",
         "attachment_count",
         "partition_date",
+        "num_llm_runs",
     ]
     df = df[columns]
 
