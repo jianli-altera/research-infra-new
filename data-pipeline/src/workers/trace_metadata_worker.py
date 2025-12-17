@@ -11,11 +11,15 @@ Output:
     gs://shortcut-training-data/langsmith-traces/trace_init_data/trace_metadata/
     └── {date}.parquet
 
+Note: The {date} in the output path is the PARTITION date (from hour_path), not the
+trace's start_time. This matches how first_query_worker and checkpoint_downloader
+store files in trace_init_data/{date}/{trace_id}/.
+
 Each row contains:
     - trace_id: str
     - user_id: str
     - user_plan: str ("free", "shortcut-pro", enterprise plan_id, etc.)
-    - start_time: str
+    - start_time: str (actual trace start time, may differ from partition date)
     - run_name: str
     - init_data_bucket: str (GCS bucket name)
     - init_data_path: str (path to trace init data directory)
@@ -23,6 +27,26 @@ Each row contains:
     - has_checkpoint: bool
     - has_attachments: bool
     - attachment_count: int
+
+Usage:
+    # Single date (processes both longcut and longcut-web projects)
+    modal run --env longdev data-pipeline/src/workers/trace_metadata_worker.py --date 2025-12-04
+
+    # Date range
+    modal run --env longdev data-pipeline/src/workers/trace_metadata_worker.py \\
+        --start-date 2025-12-01 --end-date 2025-12-04
+
+    # Single project only
+    modal run --env longdev data-pipeline/src/workers/trace_metadata_worker.py \\
+        --date 2025-12-04 --project longcut-web
+
+    # Specific hours
+    modal run --env longdev data-pipeline/src/workers/trace_metadata_worker.py \\
+        --date 2025-12-04 --start-hour 14 --end-hour 18
+
+    # Dry run (show what would be processed)
+    modal run --env longdev data-pipeline/src/workers/trace_metadata_worker.py \\
+        --date 2025-12-04 --dry-run
 """
 
 from __future__ import annotations
@@ -338,13 +362,12 @@ def process_hour_partition(
                 skipped += 1
                 continue
 
-            # Use start_time date for init_data_path (not partition date)
-            # This ensures consistency with check_init_data_for_date which groups by start_time
             start_time_str = str(start_time) if start_time else ""
-            trace_date = start_time_str[:10] if start_time_str else date_str
 
+            # Use partition date (date_str) for init_data_path to match first_query_worker
+            # and checkpoint_downloader which use hour_path.split("_")[0]
             # Build init_data_path: langsmith-traces/trace_init_data/{date}/{trace_id}
-            init_data_path = f"{TRACE_INIT_BASE_PATH}/{trace_date}/{trace_id}"
+            init_data_path = f"{TRACE_INIT_BASE_PATH}/{date_str}/{trace_id}"
             traces.append(
                 {
                     "trace_id": trace_id,
@@ -353,6 +376,7 @@ def process_hour_partition(
                     "run_name": name or "",
                     "init_data_bucket": TRACE_BUCKET,
                     "init_data_path": init_data_path,
+                    "partition_date": date_str,  # Track partition date for grouping
                 }
             )
 
@@ -491,10 +515,10 @@ def run_pipeline(
     # Phase 3: Check init data existence
     print("\nPhase 3: Checking init data file existence...")
 
-    # Group traces by date
+    # Group traces by partition_date (matches how files are stored)
     traces_by_date: Dict[str, List[Dict]] = {}
     for trace in all_traces:
-        date_val = trace["start_time"][:10] if trace["start_time"] else ""
+        date_val = trace.get("partition_date", "")
         if date_val:
             if date_val not in traces_by_date:
                 traces_by_date[date_val] = []
@@ -550,10 +574,12 @@ def run_pipeline(
         "has_checkpoint",
         "has_attachments",
         "attachment_count",
+        "partition_date",
     ]
     df = df[columns]
 
-    df["date"] = df["start_time"].str[:10]
+    # Use partition_date for grouping output files (matches how trace_init_data files are stored)
+    df["date"] = df["partition_date"]
 
     con = duckdb.connect(":memory:")
     con.execute(f"""
@@ -569,7 +595,7 @@ def run_pipeline(
         if not date_val:
             continue
 
-        date_df = df[df["date"] == date_val].drop(columns=["date"])
+        date_df = df[df["date"] == date_val].drop(columns=["date", "partition_date"])
         output_file = f"{OUTPUT_PATH}/{date_val}.parquet"
         gcs_path = f"s3://{TRACE_BUCKET}/{output_file}"
 
