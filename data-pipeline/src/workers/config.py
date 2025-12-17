@@ -39,9 +39,11 @@ GCS_SECRET = modal.Secret.from_name(
 # This secret should contain:
 #   - LANGSMITH_API_KEY (LangSmith API key)
 #   - PROD_WORKSPACE_ID (LangSmith workspace/tenant ID for production)
+#   - STAGING_WORKSPACE_ID (LangSmith workspace/tenant ID for staging)
+#   - LONGCUT_STAGING_PROJECT_ID (Project ID for longcut-staging)
 LANGSMITH_SECRET = modal.Secret.from_name(
     "langsmith-secret",
-    required_keys=["LANGSMITH_API_KEY", "PROD_WORKSPACE_ID"],
+    required_keys=["LANGSMITH_API_KEY"],
 )
 
 # Constants for bucket configuration
