@@ -115,6 +115,7 @@ class WorkbookClient:
         wait=wait_exponential(multiplier=1, min=2, max=8),
         retry=retry_if_exception_type(WorkbookClientError),
         before_sleep=before_sleep_log(logger, logging.WARNING),
+        reraise=True,
     )
     def _initialize_session(self) -> None:
         """Create a new session on the server with retry logic."""
@@ -188,6 +189,7 @@ class WorkbookClient:
         wait=wait_exponential(multiplier=1, min=2, max=8),
         retry=retry_if_exception_type(WorkbookClientError),
         before_sleep=before_sleep_log(logger, logging.WARNING),
+        reraise=True,
     )
     def upload_file_bytes(self, file_content: bytes, filename: str) -> dict[str, Any]:
         """
@@ -236,6 +238,7 @@ class WorkbookClient:
         wait=wait_exponential(multiplier=1, min=2, max=8),
         retry=retry_if_exception_type(WorkbookClientError),
         before_sleep=before_sleep_log(logger, logging.WARNING),
+        reraise=True,
     )
     def download_file(self, dest_path: str | Path) -> Path:
         """
@@ -330,6 +333,7 @@ class WorkbookClient:
         wait=wait_exponential(multiplier=1, min=2, max=8),
         retry=retry_if_exception_type(WorkbookClientError),
         before_sleep=before_sleep_log(logger, logging.WARNING),
+        reraise=True,
     )
     def get_query_status(self, query_id: str, timeout: int = 30) -> dict[str, Any]:
         """
@@ -414,6 +418,7 @@ class WorkbookClient:
         wait=wait_exponential(multiplier=1, min=2, max=8),
         retry=retry_if_exception_type(WorkbookClientError),
         before_sleep=before_sleep_log(logger, logging.WARNING),
+        reraise=True,
     )
     def get_query_data(self, query_id: str, timeout: int = 30) -> dict[str, Any]:
         """

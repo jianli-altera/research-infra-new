@@ -514,6 +514,7 @@ async def create_session(request: SessionCreateRequest):
         response = await http_client.post(
             f"{vm_data['tunnel_url']}/sessions",
             json=sandbox_payload,
+            timeout=180.0,  # 3 minutes - Excel session creation can take ~2.5 min
         )
         response.raise_for_status()
 

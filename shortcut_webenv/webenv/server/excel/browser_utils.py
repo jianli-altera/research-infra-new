@@ -248,8 +248,26 @@ async def open_addin(page: Page, timeout: int = 3000):
     """
     logging.info("Opening Shortcut add-in...")
 
+    # Dismiss "Not now" popup in Excel iframe if present
+    try:
+        excel_frame = page.locator('iframe[name="WacFrame_Excel_0"]').content_frame
+        if excel_frame:
+            not_now_btn = excel_frame.locator('text="Not now"')
+            if await not_now_btn.is_visible():
+                logging.info(
+                    "Clicking 'Not now' button in Excel iframe to dismiss popup"
+                )
+                await not_now_btn.click()
+    except Exception as e:
+        logging.warning(f"Error clicking 'Not now' button: {e}")
+
     # Get the Excel iframe and click the Shortcut button directly
     excel_frame = page.locator('iframe[name="WacFrame_Excel_0"]').content_frame
+
+    logging.info("Pressing Escape to dismiss any popups...")
+    # press escape in excel frame - use locator.press() since FrameLocator doesn't have keyboard
+    await excel_frame.locator("body").press("Escape")
+
     shortcut_btn = excel_frame.get_by_role("button", name="Shortcut (Benchmark)")
 
     logging.info("Waiting for Shortcut (Benchmark) button...")
