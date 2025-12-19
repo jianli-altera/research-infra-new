@@ -445,7 +445,9 @@ async def start_session(request: StartSessionRequest):
 
         # Navigate to page
         await page.goto(initial_url, timeout=300000)
-        await asyncio.sleep(3)
+        await wait_for_loading(page)
+        await page.evaluate("() => localStorage.setItem('is-benchmark', 'true')")
+        await page.reload()
         logging.info(
             f"Successfully loaded page for {request.session_id} at url: {initial_url}"
         )
@@ -453,9 +455,6 @@ async def start_session(request: StartSessionRequest):
         # Wait for page to load
         await wait_for_loading(page)
         await asyncio.sleep(5)
-
-        # Set is-benchmark flag in local storage to enable benchmark mode
-        await page.evaluate("() => localStorage.setItem('is-benchmark', 'true')")
 
         # Detect if window.shortcutAutomation API is available
         has_automation_api = await page.evaluate("""
