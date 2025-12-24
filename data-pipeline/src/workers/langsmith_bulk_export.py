@@ -15,12 +15,12 @@ Projects:
 
 Usage:
     # Deploy to Modal (from data-pipeline/ directory)
-    cd data-pipeline && modal deploy -m workers.modal.langsmith_bulk_export --env longdev
+    cd data-pipeline && modal deploy -m src.workers.langsmith_bulk_export --env longdev
 
     # Run manually for testing (from data-pipeline/ directory)
-    cd data-pipeline && modal run -m workers.modal.langsmith_bulk_export::export_traces_cron
-    cd data-pipeline && modal run -m workers.modal.langsmith_bulk_export::extract_conversations_cron
-    cd data-pipeline && modal run -m workers.modal.langsmith_bulk_export::run_full_pipeline
+    cd data-pipeline && modal run -m src.workers.langsmith_bulk_export::export_traces_cron
+    cd data-pipeline && modal run -m src.workers.langsmith_bulk_export::extract_conversations_cron
+    cd data-pipeline && modal run -m src.workers.langsmith_bulk_export::run_full_pipeline
 """
 
 import os
