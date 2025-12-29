@@ -29,6 +29,14 @@ better_auth_secret = modal.Secret.from_name(
     required_keys=["BETTER_AUTH_EMAIL", "BETTER_AUTH_PASSWORD", "BETTER_AUTH_TOKEN"],
 )
 
+# JWT secret for generating OAuth2 access tokens directly (new auth flow)
+# This avoids hitting any auth endpoints and bypasses rate limiting
+jwt_auth_secret = modal.Secret.from_name(
+    "benchmark-api-key",
+    environment_name="main",
+    required_keys=["JWT_SECRET_AUTH_SERVICE"],
+)
+
 # =============================================================================
 # Excel Online Modal Resources
 # =============================================================================

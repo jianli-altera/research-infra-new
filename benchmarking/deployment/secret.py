@@ -24,7 +24,12 @@ executor_secret = modal.Secret.from_name(
     "executor-secret", required_keys=["SPREADJS_EXECUTOR_ENDPOINT"]
 )
 benchmark_auth_secret = modal.Secret.from_name(
-    "benchmark-api-key", required_keys=["BENCHMARK_API_KEY", "JWT_SECRET_BACKEND_AUTH"]
+    "benchmark-api-key",
+    required_keys=[
+        "BENCHMARK_API_KEY",
+        "JWT_SECRET_BACKEND_AUTH",
+        "JWT_SECRET_AUTH_SERVICE",
+    ],
 )
 github_token_secret = modal.Secret.from_name(
     "github-token", required_keys=["GITHUB_TOKEN"]

@@ -33,45 +33,68 @@ def extract_user_from_jwt(token: str) -> Optional[dict]:
 
     Note:
         Validates JWT signature, expiration, and audience claim.
-        Expected audience: 'longcut-backend'
+        Supports two token types:
+        1. Backend tokens (audience: 'longcut-backend', secret: JWT_SECRET_BACKEND_AUTH)
+        2. Auth service tokens (audience: 'shortcut.ai', issuer: 'auth.shortcut.ai',
+           secret: JWT_SECRET_AUTH_SERVICE)
     """
-    try:
-        # Get JWT secret from environment
-        # This comes from Modal secret "benchmark-api-key" which contains:
-        # - BENCHMARK_API_KEY (for API key auth)
-        # - JWT_SECRET_BACKEND_AUTH (for JWT validation - MUST match frontend)
-        jwt_secret = os.getenv("JWT_SECRET_BACKEND_AUTH")
-        if not jwt_secret:
-            logger.error(
-                "JWT_SECRET_BACKEND_AUTH not configured in Modal secret 'benchmark-api-key'"
+    # Try backend JWT validation first (original method)
+    jwt_secret_backend = os.getenv("JWT_SECRET_BACKEND_AUTH")
+    if jwt_secret_backend:
+        try:
+            payload = jwt.decode(
+                token,
+                jwt_secret_backend,
+                algorithms=["HS256"],
+                audience="longcut-backend",
             )
-            return None
+            user_info = {
+                "sub": payload.get("sub"),
+                "email": payload.get("email"),
+                "name": payload.get("name"),
+            }
+            logger.info(
+                f"JWT validated successfully (backend) for user: {user_info.get('email')}"
+            )
+            return user_info
+        except JWTError:
+            pass  # Try auth service token next
+        except Exception as e:
+            logger.error(f"Unexpected error validating backend JWT: {e}")
 
-        # Decode and verify JWT
-        # Algorithm should match what the frontend uses (HS256 for symmetric keys)
-        payload = jwt.decode(
-            token,
-            jwt_secret,
-            algorithms=["HS256"],
-            audience="longcut-backend",
+    # Try auth.shortcut.ai token validation (for automation API / OAuth2 tokens)
+    jwt_secret_auth = os.getenv("JWT_SECRET_AUTH_SERVICE")
+    if jwt_secret_auth:
+        try:
+            payload = jwt.decode(
+                token,
+                jwt_secret_auth,
+                algorithms=["HS256"],
+                audience="shortcut.ai",
+                issuer="auth.shortcut.ai",
+            )
+            user_info = {
+                "sub": payload.get("sub"),
+                "email": payload.get("email"),
+                "name": payload.get("name"),
+            }
+            logger.info(
+                f"JWT validated successfully (auth service) for user: {user_info.get('email')}"
+            )
+            return user_info
+        except JWTError as e:
+            logger.warning(f"Auth service JWT validation failed: {e}")
+        except Exception as e:
+            logger.error(f"Unexpected error validating auth service JWT: {e}")
+
+    # Both methods failed
+    if not jwt_secret_backend and not jwt_secret_auth:
+        logger.error(
+            "No JWT secrets configured in Modal secret 'benchmark-api-key'. "
+            "Need JWT_SECRET_BACKEND_AUTH and/or JWT_SECRET_AUTH_SERVICE"
         )
 
-        # Extract user info
-        user_info = {
-            "sub": payload.get("sub"),
-            "email": payload.get("email"),
-            "name": payload.get("name"),
-        }
-
-        logger.info(f"JWT validated successfully for user: {user_info.get('email')}")
-        return user_info
-
-    except JWTError as e:
-        logger.warning(f"JWT validation failed: {e}")
-        return None
-    except Exception as e:
-        logger.error(f"Unexpected error validating JWT: {e}")
-        return None
+    return None
 
 
 def validate_api_key(api_key: str) -> bool:

@@ -36,6 +36,7 @@ from webenv.server.modal_utils import (
     excel_sandbox_app,
     excel_vercel_secret,
     excel_webenv_volume,
+    jwt_auth_secret,
     microsoft_auth_secret,
     vercel_secret,
     webenv_volume,
@@ -341,7 +342,7 @@ async def _create_vm_internal(
             memory=memory,
             volumes={VOLUME_MOUNT_PATH: webenv_volume},
             encrypted_ports=[port],
-            secrets=[vercel_secret, better_auth_secret],
+            secrets=[vercel_secret, better_auth_secret, jwt_auth_secret],
             name=vm_name,
         )
 

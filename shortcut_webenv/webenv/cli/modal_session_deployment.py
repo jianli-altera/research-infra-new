@@ -21,7 +21,7 @@ import modal
 
 import webenv
 from webenv._paths import PYPROJECT_PATH
-from webenv.server.modal_utils import better_auth_secret, vercel_secret
+from webenv.server.modal_utils import better_auth_secret, jwt_auth_secret, vercel_secret
 
 logging.basicConfig(level=logging.INFO)
 
@@ -84,7 +84,7 @@ session_api_image = _build_session_api_image()
 @app.function(
     image=session_api_image,
     timeout=3600,  # 1 hour timeout for long-running operations
-    secrets=[vercel_secret, better_auth_secret],
+    secrets=[vercel_secret, better_auth_secret, jwt_auth_secret],
     # Note: The session API respects the agent_url provided by clients in their requests.
     # When use_proxy=True, clients should provide their session API URL in agent_url,
     # and the API will construct the full proxy path: {agent_url}/sessions/{session_id}/agents

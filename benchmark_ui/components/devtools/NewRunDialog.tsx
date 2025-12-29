@@ -50,6 +50,8 @@ interface NewRunForm {
   maxConcurrentSessions?: number;
   timeoutMinutes: number;
   environmentType: 'spreadjs' | 'excel';
+  useCustomAgentUrl: boolean;
+  customAgentUrl: string;
 }
 
 // Helper function to validate URL
@@ -92,7 +94,9 @@ export function NewRunDialog({
     triggerAnalysis: false,
     maxConcurrentSessions: undefined,
     timeoutMinutes: 30,
-    environmentType: 'spreadjs'
+    environmentType: 'spreadjs',
+    useCustomAgentUrl: false,
+    customAgentUrl: ''
   });
 
   const {
@@ -133,15 +137,28 @@ export function NewRunDialog({
     return '';
   };
 
-  // Check backend health when branch selection changes
+  // Check backend health when branch selection or custom URL changes
   useEffect(() => {
-    if (!newRun.selectedBranch) {
-      setBackendStatus(null);
-      setAgentServerUrl('');
-      return;
+    let url: string;
+
+    if (newRun.useCustomAgentUrl) {
+      // Using custom URL
+      if (!newRun.customAgentUrl || !isValidUrl(newRun.customAgentUrl)) {
+        setBackendStatus(null);
+        setAgentServerUrl('');
+        return;
+      }
+      url = newRun.customAgentUrl.trim();
+    } else {
+      // Using PR-based URL
+      if (!newRun.selectedBranch) {
+        setBackendStatus(null);
+        setAgentServerUrl('');
+        return;
+      }
+      url = constructAgentUrl(newRun.selectedBranch);
     }
 
-    const url = constructAgentUrl(newRun.selectedBranch);
     setAgentServerUrl(url);
 
     if (!url) {
@@ -164,7 +181,7 @@ export function NewRunDialog({
     };
 
     checkBackendHealth();
-  }, [newRun.selectedBranch, pullRequests]);
+  }, [newRun.selectedBranch, newRun.useCustomAgentUrl, newRun.customAgentUrl, pullRequests]);
 
   // Update targetUrl when environmentType changes
   useEffect(() => {
@@ -239,6 +256,16 @@ export function NewRunDialog({
       return;
     }
 
+    // Validate custom agent URL if that mode is selected
+    if (
+      newRun.useCustomAgentUrl &&
+      newRun.environmentType !== 'excel' &&
+      !isValidUrl(newRun.customAgentUrl)
+    ) {
+      alert('Please enter a valid agent URL starting with http:// or https://');
+      return;
+    }
+
     const tests: Record<string, number> = {};
     newRun.selectedTests.forEach((testId) => {
       tests[testId] = newRun.trialsPerTest;
@@ -277,7 +304,9 @@ export function NewRunDialog({
       triggerAnalysis: false,
       maxConcurrentSessions: undefined,
       timeoutMinutes: 30,
-      environmentType: 'spreadjs'
+      environmentType: 'spreadjs',
+      useCustomAgentUrl: false,
+      customAgentUrl: ''
     });
     setSelectedTagFilters(new Set());
     setTagSearchText('');
@@ -351,15 +380,75 @@ export function NewRunDialog({
                 {urlError && <p className="mt-0.5 text-xs text-red-500">{urlError}</p>}
               </div>
 
-              {/* PR Selector - disabled for Excel (only staging-agent supported) */}
+              {/* Agent URL Selector - disabled for Excel (only staging-agent supported) */}
               <div className={newRun.environmentType === 'excel' ? 'opacity-50' : ''}>
-                <Label htmlFor="selectedBranch" className="text-xs">
-                  Branch / Pull Request
-                </Label>
+                <div className="mb-1 flex items-center justify-between">
+                  <Label htmlFor="selectedBranch" className="text-xs">
+                    Agent Backend
+                  </Label>
+                  {newRun.environmentType !== 'excel' && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setNewRun({ ...newRun, useCustomAgentUrl: !newRun.useCustomAgentUrl })
+                      }
+                      className="text-xs text-blue-600 hover:text-blue-800 hover:underline"
+                    >
+                      {newRun.useCustomAgentUrl ? 'Use PR list' : 'Use custom URL'}
+                    </button>
+                  )}
+                </div>
                 {newRun.environmentType === 'excel' ? (
                   <div className="flex h-8 items-center rounded border bg-gray-100 px-2 text-xs text-gray-500">
                     Only staging-agent supported for Excel
                   </div>
+                ) : newRun.useCustomAgentUrl ? (
+                  <>
+                    <Input
+                      id="customAgentUrl"
+                      value={newRun.customAgentUrl}
+                      onChange={(e) => setNewRun({ ...newRun, customAgentUrl: e.target.value })}
+                      placeholder="https://your-agent-url.example.com"
+                      className="h-8 text-xs"
+                    />
+                    {/* Backend status indicator for custom URL */}
+                    {agentServerUrl && (
+                      <div className="mt-1 flex items-center gap-2 text-xs">
+                        <div className="flex items-center gap-1">
+                          {backendStatus === 'checking' ? (
+                            <RefreshCw className="h-3 w-3 animate-spin text-gray-400" />
+                          ) : backendStatus === 'active' ? (
+                            <span
+                              className="h-2 w-2 rounded-full bg-green-500"
+                              title="Backend is active"
+                            ></span>
+                          ) : backendStatus === 'inactive' ? (
+                            <span
+                              className="h-2 w-2 rounded-full bg-red-500"
+                              title="Backend is not responding"
+                            ></span>
+                          ) : null}
+                          <span
+                            className={
+                              backendStatus === 'active'
+                                ? 'text-green-600'
+                                : backendStatus === 'inactive'
+                                  ? 'text-red-600'
+                                  : 'text-gray-500'
+                            }
+                          >
+                            {backendStatus === 'checking'
+                              ? 'Checking...'
+                              : backendStatus === 'active'
+                                ? 'Active'
+                                : backendStatus === 'inactive'
+                                  ? 'Inactive'
+                                  : ''}
+                          </span>
+                        </div>
+                      </div>
+                    )}
+                  </>
                 ) : prsLoading ? (
                   <div className="flex h-8 items-center gap-2 rounded border px-2 text-xs text-gray-500">
                     <RefreshCw className="h-3 w-3 animate-spin" />

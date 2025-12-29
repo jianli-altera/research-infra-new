@@ -18,17 +18,21 @@ from fastapi import FastAPI, File, HTTPException, Request, Response, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from playwright.async_api import Browser, Page, async_playwright
 from pydantic import BaseModel
+from tenacity import retry, stop_after_attempt, wait_exponential
 
 from webenv.constants import (
-    BETTER_AUTH_TOKEN,
+    BETTER_AUTH_EMAIL,
+    JWT_SECRET_AUTH_SERVICE,
     VERCEL_BYPASS_HEADER,
     VOLUME_MOUNT_PATH,
+)
+from webenv.server.auth_token import (
+    generate_access_token,
+    get_oauth2_localstorage_script,
 )
 from webenv.server.browser_utils import (
     FileDownloadError,
     build_browser_context,
-    file_upload,
-    get_domain,
     upload_file_with_automation_api,
     wait_for_loading,
 )
@@ -300,8 +304,8 @@ async def _close_session(session_id: str):
         del sessions[session_id]
 
 
-async def _setup_authentication(context, page, api_url, better_auth_token):
-    """Set up authentication cookies and headers"""
+async def _setup_authentication(context):
+    """Set up Vercel bypass headers (pre-navigation setup)"""
     # Set Vercel protection bypass header if provided
     print(f"vercel_bypass_header: {VERCEL_BYPASS_HEADER}")
     await context.set_extra_http_headers(
@@ -310,17 +314,39 @@ async def _setup_authentication(context, page, api_url, better_auth_token):
             "x-vercel-set-bypass-cookie": "true",
         }
     )
-    cookies = [
-        {
-            "name": "better-auth.session_token",
-            "value": better_auth_token,
-            "domain": get_domain(api_url),
-            "path": "/",
-            "httpOnly": False,
-            "secure": False,
-        },
-    ]
-    await context.add_cookies(cookies)
+
+
+async def _setup_oauth2_tokens(page):
+    """
+    Set OAuth2 tokens in localStorage (post-navigation setup).
+
+    Must be called after navigating to the target page, as localStorage
+    is domain-specific and can only be set on an active page.
+
+    This is the new auth flow that uses JWT tokens directly, avoiding
+    any dependency on auth endpoints or rate limiting.
+    """
+    if not JWT_SECRET_AUTH_SERVICE:
+        raise ValueError("JWT_SECRET_AUTH_SERVICE variable not configured")
+
+    # Use the benchmark user email or a default
+    user_email = BETTER_AUTH_EMAIL
+    user_id = "automation-user"
+    user_name = "Automation User"
+
+    # Generate a fresh access token
+    access_token = generate_access_token(
+        user_id=user_id,
+        email=user_email,
+        name=user_name,
+        jwt_secret=JWT_SECRET_AUTH_SERVICE,
+    )
+
+    # Set tokens in localStorage
+    script = get_oauth2_localstorage_script(access_token)
+    await page.evaluate(script)
+
+    logging.info(f"OAuth2 tokens set in localStorage for user: {user_email}")
 
 
 @app.post("/sessions")
@@ -367,11 +393,14 @@ async def start_session(request: StartSessionRequest):
                 "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/webp,*/*;q=0.8"
             }
         )
+        await context.add_init_script("""
+            localStorage.setItem('is-benchmark', 'true');
+        """)
 
         page = await context.new_page()
 
         # Set up authentication if provided
-        await _setup_authentication(context, page, request.api_url, BETTER_AUTH_TOKEN)
+        await _setup_authentication(context)
 
         # Store session
         sessions[request.session_id] = {
@@ -441,20 +470,31 @@ async def start_session(request: StartSessionRequest):
         base_url = (
             f"{parsed_api_url.scheme}://{parsed_api_url.netloc}{parsed_api_url.path}"
         )
-        initial_url = f"{base_url}?{urlencode(merged_params)}"
+        initial_url = f"{base_url.rstrip('/')}/shortcut?{urlencode(merged_params)}"
 
         # Navigate to page
         await page.goto(initial_url, timeout=300000)
-        await wait_for_loading(page)
-        await page.evaluate("() => localStorage.setItem('is-benchmark', 'true')")
-        await page.reload()
+
+        # Set up OAuth2 tokens in localStorage (new auth flow)
+        # This must happen after navigation since localStorage is domain-specific
+        await _setup_oauth2_tokens(page)
+
+        # Wait for page to load
+        @retry(
+            stop=stop_after_attempt(3),
+            wait=wait_exponential(multiplier=1, min=5, max=15),
+        )
+        async def dismiss_modal():
+            await page.reload()
+            await wait_for_loading(page)
+            if await page.locator("text=Get Started").is_visible():
+                raise RuntimeError("Popup modal not dismissed")
+
+        await dismiss_modal()
+
         logging.info(
             f"Successfully loaded page for {request.session_id} at url: {initial_url}"
         )
-
-        # Wait for page to load
-        await wait_for_loading(page)
-        await asyncio.sleep(5)
 
         # Detect if window.shortcutAutomation API is available
         has_automation_api = await page.evaluate("""
@@ -469,55 +509,18 @@ async def start_session(request: StartSessionRequest):
             f"Session {request.session_id}: automation API available = {has_automation_api}"
         )
 
-        # If automation API not available, navigate to /benchmark path for legacy frontend
         if not has_automation_api:
-            logging.info(
-                f"Automation API not detected, navigating to /benchmark path for {request.session_id}"
-            )
-            # Use base_url (without query params) and add /benchmark path
-            benchmark_url = (
-                f"{base_url.rstrip('/')}/benchmark?{urlencode(merged_params)}"
-            )
-
-            await page.goto(benchmark_url, timeout=300000)
-            await asyncio.sleep(3)
-            logging.info(f"Successfully loaded benchmark page for {request.session_id}")
-
-            # Wait for page to load again
-            await wait_for_loading(page)
-            await asyncio.sleep(5)
+            raise NotImplementedError("Automation API not detected")
 
         # Upload initial file using appropriate method based on capability
         if request.init_file_url:
-            if has_automation_api:
-                # New way: use shortcutAutomation.loadFile() API
-                logging.info(
-                    f"Uploading initial file via automation API for {request.session_id}"
-                )
-                result = await upload_file_with_automation_api(
-                    page, request.init_file_url
-                )
-                logging.info(
-                    f"File ID: {result.get('fileId')}, Conversation ID: {result.get('conversationId')}"
-                )
-            else:
-                # Legacy way: use file chooser
-                logging.info(
-                    f"Uploading initial file via legacy file chooser for {request.session_id}"
-                )
-                await file_upload(page, request.init_file_url, data_dir=data_dir)
-
-                # Check if it's a JSON file (snapshot)
-                if request.init_file_url.lower().endswith(".json"):
-                    try:
-                        await page.wait_for_selector(
-                            'text="Snapshot restored!"', timeout=10000
-                        )
-                        logging.info(f"Snapshot restored for {request.session_id}")
-                    except Exception:
-                        logging.warning(
-                            f"Could not confirm snapshot restoration for {request.session_id}"
-                        )
+            logging.info(
+                f"Uploading initial file via automation API for {request.session_id}"
+            )
+            result = await upload_file_with_automation_api(page, request.init_file_url)
+            logging.info(
+                f"File ID: {result.get('fileId')}, Conversation ID: {result.get('conversationId')}"
+            )
         else:
             logging.info(f"No initial file specified for {request.session_id}")
 
