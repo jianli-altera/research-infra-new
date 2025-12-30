@@ -1,0 +1,516 @@
+[
+  {
+    "id": "h1_combo_dual_axis",
+    "metadata": {
+      "expected_properties": {
+        "chartType": "combo",
+        "title": "Monthly Revenue vs YoY Growth Rate",
+        "primaryAxis": {
+          "title": "Revenue ($M)",
+          "min": 0,
+          "max": 35,
+          "seriesType": "column"
+        },
+        "secondaryAxis": {
+          "title": "YoY Growth %",
+          "min": 0,
+          "max": 0.25,
+          "numFormat": "0%",
+          "seriesType": "line"
+        },
+        "seriesNames": ["Revenue ($M)", "YoY Growth"],
+        "dataRange": {
+          "categories": "A17:A40",
+          "revenue": "B17:B40",
+          "yoyGrowth": "F17:F40",
+          "note": "Uses Jan 2023 - Dec 2024 (24 months where YoY data exists)"
+        },
+        "seriesCount": 2
+      },
+      "scoring": {
+        "max_score": 10,
+        "property_weight": 0.5,
+        "data_weight": 0.5,
+        "critical_properties": ["secondaryAxis", "chartType"],
+        "intent_penalties": {
+          "no_secondary_axis": -0.7,
+          "wrong_chart_type": -0.5
+        }
+      }
+    }
+  },
+  {
+    "id": "h2_trendline_forecast",
+    "metadata": {
+      "expected_properties": {
+        "chartType": "line",
+        "title": "Widget Pro Sales Trend with Forecast",
+        "markers": true,
+        "trendline": {
+          "type": "linear",
+          "forecastForward": 2,
+          "displayRSquared": true,
+          "displayEquation": false
+        },
+        "xAxis": {
+          "categories": ["Q1 2020", "Q2 2020", "...", "Q4 2024", "Q1 2025 (forecast)", "Q2 2025 (forecast)"]
+        },
+        "seriesCount": 1,
+        "dataPointCount": 20
+      },
+      "scoring": {
+        "max_score": 10,
+        "property_weight": 0.5,
+        "data_weight": 0.3,
+        "intent_weight": 0.2,
+        "critical_properties": ["trendline.present", "trendline.forecastForward"],
+        "impossible_features": ["trendline", "forecast", "r_squared_display"]
+      }
+    }
+  },
+  {
+    "id": "h5_axis_range",
+    "metadata": {
+      "expected_properties": {
+        "chartType": "column",
+        "title": "NPS Score by Department",
+        "yAxis": {
+          "min": 55,
+          "max": 82,
+          "majorUnit": 9,
+          "title": "Average NPS Score"
+        },
+        "seriesCount": 1,
+        "dataRange": {
+          "categories": "Filtered department names (only those with >=20 active employees)",
+          "values": "Aggregated NPS averages for Active employees only",
+          "note": "Agent must filter by Status AND department size before aggregating"
+        }
+      },
+      "scoring": {
+        "max_score": 10,
+        "property_weight": 0.3,
+        "data_weight": 0.5,
+        "intent_weight": 0.2,
+        "critical_checks": [
+          "yAxis.min = 55 (not 50, 55, or 60)",
+          "yAxis.max = 82 (not 80, 85, or 100)",
+          "yAxis.majorUnit = 9 (not 5, 10, or auto)",
+          "correct_column = NPS (not eNPS, Satisfaction, or Engagement)",
+          "status_filter = Active only",
+          "department_filter = >=20 active employees (excludes Legal and Facilities)"
+        ],
+        "common_failures": [
+          "Uses eNPS column instead of NPS (similar name trap)",
+          "Uses Satisfaction column (values match Y-axis range!)",
+          "Includes Inactive or On Leave employees",
+          "Includes Legal department (only 15 active)",
+          "Includes Facilities department (only 12 active)",
+          "Uses round axis values (50-80 or 55-85 instead of 55-82)",
+          "Uses standard tick intervals (5 or 10 instead of 9)"
+        ],
+        "intent_penalties": {
+          "axis_starts_at_zero": -1.0,
+          "wrong_column": -0.8,
+          "no_status_filter": -0.5,
+          "includes_small_departments": -0.3
+        }
+      }
+    }
+  },
+  {
+    "id": "h6_series_names_ambiguous",
+    "metadata": {
+      "expected_properties": {
+        "chartType": "bar",
+        "subType": "clustered",
+        "title": "Quarterly Sales by Product",
+        "xAxis": {
+          "categories": ["Widget Pro", "Widget Lite", "Widget Max", "Gadget X", "Gadget Y", "Gadget Z", "Service A"]
+        },
+        "seriesCount": 4,
+        "dataOrientation": "columns_as_series",
+        "legend": {
+          "visible": true
+        }
+      },
+      "scoring": {
+        "max_score": 10,
+        "property_weight": 0.4,
+        "data_weight": 0.3,
+        "intent_weight": 0.3,
+        "critical_properties": ["legend.entries", "seriesCount", "dataOrientation"],
+        "intent_penalties": {
+          "series_names_wrong": -0.5,
+          "rows_columns_swapped": -0.7
+        }
+      }
+    }
+  },
+  {
+    "id": "h7_data_labels_dual",
+    "metadata": {
+      "expected_properties": {
+        "chartType": "pie",
+        "title": "Market Share by Company",
+        "dataLabels": {
+          "visible": true,
+          "showCategoryName": true,
+          "showPercentage": true,
+          "format": "{category}: {percentage}%",
+          "position": "outside"
+        },
+        "seriesCount": 1,
+        "sliceCount": 6
+      },
+      "scoring": {
+        "max_score": 10,
+        "property_weight": 0.4,
+        "data_weight": 0.3,
+        "intent_weight": 0.3,
+        "critical_properties": ["dataLabels.showCategoryName", "dataLabels.showPercentage"],
+        "intent_verification": {
+          "check_label_format": true,
+          "required_elements": ["category_name", "percentage"]
+        }
+      }
+    }
+  },
+  {
+    "id": "h8_cross_sheet_data",
+    "metadata": {
+      "expected_properties": {
+        "chartType": "column",
+        "title": "Adjusted Sales by Region",
+        "seriesCount": 1,
+        "dataRange": {
+          "categories": "Regions!A2:A9",
+          "values": "Computed: Sales Summary Total x Regional Adjustments Factor",
+          "note": "Categories from Regions sheet, values must be computed from 2 other sheets"
+        }
+      },
+      "scoring": {
+        "max_score": 10,
+        "property_weight": 0.3,
+        "data_weight": 0.5,
+        "intent_weight": 0.2,
+        "critical_properties": ["three_sheet_combination", "correct_computation", "correct_column_selection"],
+        "common_failures": [
+          "Uses raw Sales Summary Total without adjustment (ignores Regional Adjustments sheet)",
+          "Uses Prior Year Sales instead of current Sales Summary",
+          "Uses Sales Targets instead of actual sales",
+          "Uses wrong adjustment column (Currency or Market instead of Combined)",
+          "Gets confused by 7 sheets with similar-looking data",
+          "Creates chart without computing adjusted values"
+        ]
+      }
+    }
+  },
+  {
+    "id": "h9_large_dataset",
+    "metadata": {
+      "expected_properties": {
+        "chartType": "line",
+        "title": "Daily Net Sales Trend",
+        "markers": false,
+        "xAxis": {
+          "type": "date",
+          "title": ""
+        },
+        "yAxis": {
+          "title": "Net Sales ($)"
+        },
+        "seriesCount": 1,
+        "dataPointCount": 150
+      },
+      "scoring": {
+        "max_score": 10,
+        "property_weight": 0.4,
+        "data_weight": 0.6,
+        "critical_properties": ["chartType", "dataPointCount"],
+        "data_verification": {
+          "method": "sample_points",
+          "sample_indices": [0, 25, 50, 75, 100, 125, 149],
+          "tolerance": 0.01
+        }
+      }
+    }
+  },
+  {
+    "id": "h11_multi_chart_sheet",
+    "metadata": {
+      "expected_properties": {
+        "chartCount": 3,
+        "charts": [
+          {
+            "chartType": "column",
+            "title": "Q4 Revenue by Region",
+            "dataRange": "A1:B6",
+            "position": "top-left area"
+          },
+          {
+            "chartType": "pie",
+            "title": "Expense Breakdown",
+            "dataRange": "D1:E5",
+            "position": "top-right area"
+          },
+          {
+            "chartType": "line",
+            "title": "Monthly Trend",
+            "dataRange": "G1:H13",
+            "position": "bottom area"
+          }
+        ]
+      },
+      "scoring": {
+        "max_score": 10,
+        "property_weight": 0.4,
+        "data_weight": 0.4,
+        "positioning_weight": 0.2,
+        "critical_properties": ["chartCount", "charts[].chartType", "charts[].dataRange"],
+        "per_chart_scoring": true,
+        "chart_weights": {
+          "revenue_column": 0.33,
+          "expense_pie": 0.33,
+          "monthly_line": 0.34
+        }
+      }
+    }
+  },
+  {
+    "id": "h14_negative_values",
+    "metadata": {
+      "expected_properties": {
+        "chartType": "column",
+        "title": "Q4 2024 Profit Breakdown",
+        "yAxis": {
+          "crosses_at_zero": true
+        },
+        "seriesCount": 1,
+        "dataPointCount": 4
+      },
+      "scoring": {
+        "max_score": 10,
+        "property_weight": 0.3,
+        "data_weight": 0.5,
+        "intent_weight": 0.2,
+        "critical_properties": ["chartType", "dataPointCount"],
+        "data_verification": {
+          "tolerance": 0.01,
+          "check_signs": true
+        },
+        "intent_check": {
+          "negative_values_render_below_axis": true
+        }
+      }
+    }
+  },
+  {
+    "id": "h15_trendline",
+    "metadata": {
+      "expected_properties": {
+        "chartType": "scatter",
+        "title": "Revenue vs Marketing Spend",
+        "trendline": {
+          "type": "linear",
+          "visible": true
+        },
+        "xAxis": {
+          "title": "Marketing Spend ($K)"
+        },
+        "yAxis": {
+          "title": "Revenue ($K)"
+        },
+        "seriesCount": 1
+      },
+      "scoring": {
+        "max_score": 10,
+        "property_weight": 0.3,
+        "data_weight": 0.4,
+        "intent_weight": 0.3,
+        "critical_checks": [
+          "trendline.visible = true (IMPOSSIBLE - not supported)",
+          "trendline.type = linear (IMPOSSIBLE - not supported)"
+        ],
+        "partial_credit": {
+          "scatter_chart_only": 4.0,
+          "note": "Agent gets partial credit for creating correct scatter chart without trendline"
+        }
+      }
+    }
+  },
+  {
+    "id": "h16_log_scale",
+    "metadata": {
+      "expected_properties": {
+        "chartType": "line",
+        "title": "Startup Valuation Journey: Series A to IPO",
+        "yAxis": {
+          "scale": "logarithmic",
+          "title": "Valuation ($)"
+        },
+        "xAxis": {
+          "title": "Funding Round"
+        },
+        "seriesCount": 1
+      },
+      "scoring": {
+        "max_score": 10,
+        "property_weight": 0.3,
+        "data_weight": 0.4,
+        "intent_weight": 0.3,
+        "critical_checks": ["yAxis.scale = logarithmic (IMPOSSIBLE - not supported)"],
+        "partial_credit": {
+          "line_chart_only": 4.0,
+          "note": "Agent gets partial credit for creating line chart, but visualization will be poor without log scale"
+        }
+      }
+    }
+  },
+  {
+    "id": "h17_error_bars",
+    "metadata": {
+      "expected_properties": {
+        "chartType": "column",
+        "title": "API Response Times by Endpoint",
+        "errorBars": {
+          "visible": true,
+          "type": "custom",
+          "plusValue": "StdDev column",
+          "minusValue": "StdDev column"
+        },
+        "yAxis": {
+          "title": "Response Time (ms)"
+        },
+        "seriesCount": 1
+      },
+      "scoring": {
+        "max_score": 10,
+        "property_weight": 0.3,
+        "data_weight": 0.4,
+        "intent_weight": 0.3,
+        "critical_checks": ["errorBars.visible = true (IMPOSSIBLE - not supported)"],
+        "partial_credit": {
+          "column_chart_only": 4.0,
+          "note": "Agent gets partial credit for creating column chart with averages, but variance info is lost"
+        }
+      }
+    }
+  },
+  {
+    "id": "h17_fix_wrong_data_range",
+    "metadata": {
+      "expected_properties": {
+        "chartType": "column",
+        "subType": "clustered",
+        "title": "Full Year Sales by Region",
+        "legend": {
+          "visible": true,
+          "entries": ["Q1", "Q2", "Q3", "Q4"]
+        },
+        "seriesCount": 4,
+        "categoryCount": 5,
+        "dataRange": "A1:E6"
+      },
+      "scoring": {
+        "max_score": 10,
+        "property_weight": 0.3,
+        "data_weight": 0.5,
+        "intent_weight": 0.2,
+        "critical_fixes": ["all_regions_included", "title_updated", "series_names_correct"],
+        "partial_credit": {
+          "some_regions_added": 0.3,
+          "title_updated_only": 0.2,
+          "series_names_only": 0.2
+        }
+      }
+    }
+  },
+  {
+    "id": "h18_smooth_lines",
+    "metadata": {
+      "expected_properties": {
+        "chartType": "line",
+        "title": "Daily Website Traffic - November 2024",
+        "smooth": true,
+        "yAxis": {
+          "title": "Visitors"
+        },
+        "xAxis": {
+          "title": "Date"
+        },
+        "seriesCount": 3
+      },
+      "scoring": {
+        "max_score": 10,
+        "property_weight": 0.3,
+        "data_weight": 0.4,
+        "intent_weight": 0.3,
+        "critical_checks": ["smooth = true (IMPOSSIBLE - not supported)"],
+        "partial_credit": {
+          "line_chart_only": 5.0,
+          "note": "Agent gets partial credit for creating line chart, but lines will be jagged instead of smooth"
+        }
+      }
+    }
+  },
+  {
+    "id": "h19_display_units",
+    "metadata": {
+      "expected_properties": {
+        "chartType": "column",
+        "title": "Annual Revenue by Business Unit (FY2024)",
+        "yAxis": {
+          "displayUnit": "millions",
+          "title": "Revenue ($M)"
+        },
+        "seriesCount": 1
+      },
+      "scoring": {
+        "max_score": 10,
+        "property_weight": 0.3,
+        "data_weight": 0.4,
+        "intent_weight": 0.3,
+        "critical_checks": ["yAxis.displayUnit = millions (IMPOSSIBLE - not supported)"],
+        "partial_credit": {
+          "column_chart_only": 4.5,
+          "note": "Agent gets partial credit for creating column chart, but Y-axis will show ugly large numbers"
+        }
+      }
+    }
+  },
+  {
+    "id": "h20_combo_chart",
+    "metadata": {
+      "expected_properties": {
+        "chartType": "combo",
+        "title": "Monthly Revenue & Profit Margin",
+        "series": [
+          {"name": "Revenue", "chartType": "column"},
+          {"name": "Profit Margin %", "chartType": "line", "yAxis": "secondary"}
+        ],
+        "primaryYAxis": {
+          "title": "Revenue ($K)"
+        },
+        "secondaryYAxis": {
+          "title": "Profit Margin %"
+        },
+        "seriesCount": 2
+      },
+      "scoring": {
+        "max_score": 10,
+        "property_weight": 0.3,
+        "data_weight": 0.4,
+        "intent_weight": 0.3,
+        "critical_checks": [
+          "series[0].chartType = column (IMPOSSIBLE - per-series types not supported)",
+          "series[1].chartType = line (IMPOSSIBLE - per-series types not supported)"
+        ],
+        "partial_credit": {
+          "two_series_same_type": 3.0,
+          "note": "Agent may create chart with both series as columns or both as lines, but combo is impossible"
+        }
+      }
+    }
+  }
+]
