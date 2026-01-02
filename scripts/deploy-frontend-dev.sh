@@ -45,23 +45,9 @@ echo ""
 # Get username for Modal app URLs
 USERNAME=$(whoami | tr '[:upper:]' '[:lower:]' | tr ' ' '-' | tr '_' '-')
 
-# Fetch JWT secret from Modal (workspace: shortcut, env: longdev)
-echo -e "${YELLOW}Fetching JWT secret from Modal...${NC}"
-modal profile activate shortcut > /dev/null 2>&1
-# Use --quiet flag to suppress Modal's deployment messages
-JWT_SECRET=$(modal run --env longdev --quiet "$REPO_ROOT/scripts/fetch_modal_secret.py" --secret-name auth-jwt-token --key JWT_SECRET_BACKEND_AUTH 2>&1 | tr -d '\n')
-
-if [ -z "$JWT_SECRET" ]; then
-    echo -e "${RED}Error: Failed to fetch JWT_SECRET_BACKEND_AUTH from Modal${NC}"
-    echo "Please ensure:"
-    echo "  1. You're authenticated with Modal (modal token new)"
-    echo "  2. The 'auth-jwt-token' secret exists in workspace 'shortcut', environment 'longdev'"
-    echo "  3. It contains the key 'JWT_SECRET_BACKEND_AUTH'"
-    exit 1
-fi
-echo -e "${GREEN}✓ JWT secret fetched${NC}"
-
 # Create/update .env.local
+# Note: JWT secrets are no longer needed on the frontend - token verification
+# happens on the Modal backend. The frontend just decodes the JWT to extract user info.
 echo -e "${YELLOW}Creating .env.local...${NC}"
 cat > "$FRONTEND_DIR/.env.local" <<EOF
 # Development environment configuration
@@ -69,12 +55,6 @@ cat > "$FRONTEND_DIR/.env.local" <<EOF
 
 # Modal API Base URL (dev environment with username prefix)
 NEXT_PUBLIC_MODAL_API_BASE_URL=https://shortcut-longdev--${USERNAME}-benchmark-service-benchmark-api.modal.run
-
-# JWT Secret for backend auth (fetched from Modal)
-JWT_SECRET_BACKEND_AUTH=${JWT_SECRET}
-
-# Shortcut Auth URL for authentication
-NEXT_PUBLIC_SHORTCUT_AUTH_URL=https://dev.tryshortcut.ai
 
 # Environment
 ENV=dev
@@ -92,13 +72,15 @@ if [ ! -d "node_modules" ]; then
     echo ""
 fi
 
-# Start dev server
-echo -e "${BLUE}Starting Next.js dev server...${NC}"
+# Start dev server with HTTPS
+echo -e "${BLUE}Starting Next.js dev server with HTTPS...${NC}"
 echo ""
-echo "Frontend will be available at: ${GREEN}http://localhost:3000${NC}"
+echo -e "${YELLOW}Note: On first run, you may be prompted for your password to trust the certificate.${NC}"
+echo ""
+echo "Frontend will be available at: ${GREEN}https://localhost:3000${NC}"
 echo "API endpoint: https://shortcut-longdev--${USERNAME}-benchmark-service-benchmark-api.modal.run"
 echo ""
 echo "Press Ctrl+C to stop"
 echo ""
 
-npm run dev
+npx next dev --experimental-https

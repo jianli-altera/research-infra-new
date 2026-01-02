@@ -1,7 +1,16 @@
 'use client';
 
 import { env } from '@/lib/env';
-import { createContext, ReactNode, useCallback, useContext, useEffect, useState } from 'react';
+import {
+  createContext,
+  ReactNode,
+  useCallback,
+  useContext,
+  useEffect,
+  useRef,
+  useState
+} from 'react';
+import { createPkceParams, exchangeKeyForTokens, retrieveAndClearCodeVerifier } from './pkce';
 
 interface User {
   id: string;
@@ -23,72 +32,82 @@ const AuthContext = createContext<AuthContextValue | undefined>(undefined);
 const TOKEN_STORAGE_KEY = 'benchmark_auth_token';
 const USER_STORAGE_KEY = 'benchmark_user';
 
+/**
+ * Decode JWT payload without verification (for extracting user info)
+ * The token will be verified by the Modal backend
+ */
+function decodeJwtPayload(token: string): Record<string, unknown> | null {
+  try {
+    const parts = token.split('.');
+    if (parts.length !== 3) return null;
+
+    const payload = parts[1];
+    // Base64url decode
+    const base64 = payload.replace(/-/g, '+').replace(/_/g, '/');
+    const jsonStr = atob(base64);
+    return JSON.parse(jsonStr);
+  } catch {
+    return null;
+  }
+}
+
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [authToken, setAuthToken] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(true);
 
-  // Verify token and extract user info
-  const verifyToken = useCallback(async (token: string): Promise<User | null> => {
-    try {
-      const response = await fetch('/api/auth/verify-token', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json'
-        },
-        body: JSON.stringify({ token })
-      });
+  // Track popup for cleanup
+  const popupRef = useRef<Window | null>(null);
+  const messageListenerRef = useRef<((event: MessageEvent) => void) | null>(null);
 
-      if (!response.ok) {
-        console.error('[AuthProvider] Token verification failed:', response.status);
-        return null;
-      }
-
-      const userData = await response.json();
-      return userData;
-    } catch (error) {
-      console.error('[AuthProvider] Error verifying token:', error);
-      return null;
+  // Extract user info from token and set auth state
+  const setAuthFromToken = useCallback((token: string) => {
+    const payload = decodeJwtPayload(token);
+    if (!payload) {
+      console.error('[AuthProvider] Failed to decode token');
+      return false;
     }
+
+    const userData: User = {
+      id: (payload.sub as string) || '',
+      email: (payload.email as string) || '',
+      name: (payload.name as string) || ''
+    };
+
+    setAuthToken(token);
+    setUser(userData);
+    localStorage.setItem(TOKEN_STORAGE_KEY, token);
+    localStorage.setItem(USER_STORAGE_KEY, JSON.stringify(userData));
+    console.log('[AuthProvider] Successfully authenticated:', userData.email);
+    return true;
   }, []);
 
-  // Set token and user, persist to localStorage
-  const setAuthTokenAndUser = useCallback(
-    async (token: string) => {
-      const userData = await verifyToken(token);
+  // Login: Open popup to auth.shortcut.ai
+  const login = useCallback(async () => {
+    const AUTH_SERVICE_URL = env.NEXT_PUBLIC_AUTH_SERVICE_URL;
 
-      if (userData) {
-        setAuthToken(token);
-        setUser(userData);
-        localStorage.setItem(TOKEN_STORAGE_KEY, token);
-        localStorage.setItem(USER_STORAGE_KEY, JSON.stringify(userData));
-        console.log('[AuthProvider] Successfully authenticated:', userData.email);
-      } else {
-        console.error('[AuthProvider] Failed to verify token');
-        logout();
-      }
-    },
-    [verifyToken]
-  );
-
-  // Login: Open popup to Shortcut auth
-  const login = useCallback(() => {
-    const SHORTCUT_AUTH_URL = env.NEXT_PUBLIC_SHORTCUT_AUTH_URL;
-
-    if (!SHORTCUT_AUTH_URL) {
-      console.error('[AuthProvider] NEXT_PUBLIC_SHORTCUT_AUTH_URL is not configured');
-      alert(
-        'Authentication is not configured. Please set NEXT_PUBLIC_SHORTCUT_AUTH_URL in .env.local'
-      );
+    if (!AUTH_SERVICE_URL) {
+      console.error('[AuthProvider] NEXT_PUBLIC_AUTH_SERVICE_URL is not configured');
+      alert('Authentication is not configured. Please set NEXT_PUBLIC_AUTH_SERVICE_URL.');
       return;
     }
 
     console.log('[AuthProvider] Opening auth popup...');
 
+    // Generate PKCE parameters
+    const { code_challenge } = await createPkceParams();
+
     const currentOrigin = window.location.origin;
-    const popupUrl = `${SHORTCUT_AUTH_URL}/auth-popup?returnOrigin=${encodeURIComponent(currentOrigin)}`;
+
+    // Build popup URL for auth.shortcut.ai
+    const url = new URL('/', AUTH_SERVICE_URL);
+    url.searchParams.set('mode', 'popup');
+    url.searchParams.set('origin', currentOrigin);
+    url.searchParams.set('code_challenge', code_challenge);
+
+    const popupUrl = url.toString();
     const width = 500;
-    const height = 700;
+    const height = 600;
     const left = window.screenX + (window.outerWidth - width) / 2;
     const top = window.screenY + (window.outerHeight - height) / 2;
 
@@ -100,37 +119,76 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
     if (!popup) {
       console.error('[AuthProvider] Popup blocked');
+      alert('Popup was blocked. Please allow popups for this site.');
       return;
     }
 
-    // Listen for token from popup
-    const handleMessage = (event: MessageEvent) => {
-      // Verify origin matches Shortcut auth URL
-      if (event.origin !== SHORTCUT_AUTH_URL) {
+    popupRef.current = popup;
+
+    // Cleanup function
+    const cleanup = () => {
+      if (messageListenerRef.current) {
+        window.removeEventListener('message', messageListenerRef.current);
+        messageListenerRef.current = null;
+      }
+      popupRef.current = null;
+    };
+
+    // Listen for postMessage from auth service
+    const handleMessage = async (event: MessageEvent) => {
+      // Verify origin matches auth service
+      if (event.origin !== AUTH_SERVICE_URL) {
         return;
       }
 
-      if (event.data.type === 'auth-success' && event.data.token) {
-        window.removeEventListener('message', handleMessage);
-        console.log('[AuthProvider] Received token from popup');
-        setAuthTokenAndUser(event.data.token);
-      } else if (event.data.type === 'auth-error') {
-        window.removeEventListener('message', handleMessage);
-        console.error('[AuthProvider] Auth error:', event.data.error);
+      const data = event.data;
+
+      // Handle auth success with exchange key
+      if (data?.type === 'auth_success' && data?.key) {
+        console.log('[AuthProvider] Received exchange key from auth');
+        cleanup();
+        popup.close();
+
+        try {
+          // Retrieve code_verifier for PKCE
+          const code_verifier = retrieveAndClearCodeVerifier();
+
+          // Exchange key for tokens
+          const tokens = await exchangeKeyForTokens(AUTH_SERVICE_URL, data.key, code_verifier);
+
+          console.log('[AuthProvider] Token exchange successful');
+
+          // Use the access token
+          setAuthFromToken(tokens.accessToken);
+        } catch (err) {
+          console.error('[AuthProvider] Token exchange failed:', err);
+          alert('Authentication failed. Please try again.');
+        }
+        return;
+      }
+
+      // Handle auth error
+      if (data?.type === 'auth_error') {
+        console.error('[AuthProvider] Auth error:', data.error);
+        cleanup();
+        popup.close();
+        alert(`Authentication failed: ${data.error || 'Unknown error'}`);
+        return;
       }
     };
 
+    messageListenerRef.current = handleMessage;
     window.addEventListener('message', handleMessage);
 
-    // Cleanup if popup closes
+    // Check for popup closure
     const checkPopup = setInterval(() => {
       if (popup.closed) {
-        clearInterval(checkPopup);
-        window.removeEventListener('message', handleMessage);
         console.log('[AuthProvider] Popup closed');
+        clearInterval(checkPopup);
+        cleanup();
       }
     }, 500);
-  }, [setAuthTokenAndUser]);
+  }, [setAuthFromToken]);
 
   // Logout: Clear token and user
   const logout = useCallback(() => {
@@ -149,15 +207,21 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
       if (storedToken && storedUser) {
         try {
-          // Verify token is still valid
-          const userData = await verifyToken(storedToken);
+          // Decode token to verify it's still valid format
+          const payload = decodeJwtPayload(storedToken);
 
-          if (userData) {
-            setAuthToken(storedToken);
-            setUser(userData);
-            console.log('[AuthProvider] Restored session:', userData.email);
+          if (payload) {
+            // Check expiration
+            const exp = payload.exp as number | undefined;
+            if (exp && Date.now() / 1000 > exp) {
+              console.log('[AuthProvider] Token expired, clearing session');
+              logout();
+            } else {
+              setAuthToken(storedToken);
+              setUser(JSON.parse(storedUser));
+              console.log('[AuthProvider] Restored session');
+            }
           } else {
-            // Token invalid, clear storage
             logout();
           }
         } catch (error) {
@@ -170,7 +234,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     };
 
     initAuth();
-  }, [verifyToken, logout]);
+  }, [logout]);
 
   const value: AuthContextValue = {
     user,
