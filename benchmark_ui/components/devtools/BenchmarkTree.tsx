@@ -11,7 +11,7 @@ import { sortTasksByStatusThenAlphabetically } from '@/lib/taskSorting';
 import { ChevronDown, ChevronRight, Loader2 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import ExecutionSummary from './ExecutionSummary';
-import { ProgrammaticScoreBadge } from './ProgrammaticScoreBadge';
+import { AllVerificationBadges, ExecutionVerificationBadges } from './ProgrammaticScoreBadge';
 
 interface ScoreStats {
   avg: number;
@@ -383,15 +383,9 @@ function BenchmarkRunItem({
               )}
             </div>
           </div>
-          {run.avg_programmatic_score !== null && run.avg_programmatic_score !== undefined && (
-            <div className="flex-shrink-0">
-              <ProgrammaticScoreBadge
-                avgScore={run.avg_programmatic_score}
-                scoreStatsByType={run.score_stats_by_type}
-                size="sm"
-              />
-            </div>
-          )}
+          <div className="flex flex-shrink-0 gap-1">
+            <AllVerificationBadges scoreStatsByType={run.score_stats_by_type} size="sm" />
+          </div>
         </div>
       </div>
 
@@ -538,15 +532,12 @@ function TaskItem({
               </div>
             )}
           </div>
-          {details.task_score_details?.[taskId] && (
-            <div className="flex-shrink-0">
-              <ProgrammaticScoreBadge
-                avgScore={details.task_score_details[taskId].avg_programmatic_score}
-                scoreStatsByType={details.task_score_details[taskId].score_stats_by_type}
-                size="sm"
-              />
-            </div>
-          )}
+          <div className="flex flex-shrink-0 gap-1">
+            <AllVerificationBadges
+              scoreStatsByType={details.task_score_details?.[taskId]?.score_stats_by_type}
+              size="sm"
+            />
+          </div>
         </div>
       </div>
 
@@ -560,7 +551,6 @@ function TaskItem({
               selectedTaskId === taskId &&
               selectedExecutionId === executionId;
 
-            const score = execution.avg_verification_score;
             const isInterrupted = execution.status === 'interrupted';
 
             return (
@@ -590,13 +580,9 @@ function TaskItem({
                     {execution.status || 'unknown'}
                   </div>
                 </div>
-                {score !== undefined && score !== null && (
-                  <div className="flex-shrink-0 rounded bg-green-100 px-1.5 py-0.5">
-                    <span className="text-xs font-semibold text-green-800">
-                      {typeof score === 'number' ? score.toFixed(2) : score}
-                    </span>
-                  </div>
-                )}
+                <div className="flex flex-shrink-0 gap-1">
+                  <ExecutionVerificationBadges verifications={execution.verifications} size="sm" />
+                </div>
               </div>
             );
           })}

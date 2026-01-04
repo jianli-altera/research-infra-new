@@ -31,7 +31,7 @@ import { toast } from 'sonner';
 import { mutate } from 'swr';
 import { MODAL_API_BASE_URL } from './benchmark-types';
 import ExecutionSummary from './ExecutionSummary';
-import { ProgrammaticScoreBadge } from './ProgrammaticScoreBadge';
+import { AllVerificationBadges, ExecutionVerificationBadges } from './ProgrammaticScoreBadge';
 
 interface ScoreStats {
   avg: number;
@@ -370,14 +370,10 @@ export function BenchmarkDetailPane({
         <div>
           <div className="flex items-center gap-3">
             <h2 className="font-mono text-2xl font-bold text-gray-900">{taskId}</h2>
-            {runDetail.task_score_details?.[taskId] && (
-              <ProgrammaticScoreBadge
-                avgScore={runDetail.task_score_details[taskId].avg_programmatic_score}
-                scoreStatsByType={runDetail.task_score_details[taskId].score_stats_by_type}
-                size="lg"
-                showLabel={true}
-              />
-            )}
+            <AllVerificationBadges
+              scoreStatsByType={runDetail.task_score_details?.[taskId]?.score_stats_by_type}
+              size="lg"
+            />
           </div>
           <p className="mt-1 text-sm text-gray-500">Benchmark: {benchmarkRunId}</p>
         </div>
@@ -543,7 +539,6 @@ export function BenchmarkDetailPane({
                   const execId = execution.execution_id || execution.id;
                   const status =
                     execution.status || runDetail.status_by_execution_id?.[execId] || 'unknown';
-                  const score = execution.avg_verification_score;
                   const hasModalVolume = execution.metadata?.modal_volume_url;
                   const trialNumber = execution.metadata?.trial_number;
 
@@ -571,13 +566,10 @@ export function BenchmarkDetailPane({
                           <div className="truncate font-mono text-xs text-gray-500">{execId}</div>
                         </div>
                         <div className="flex flex-shrink-0 items-center gap-2">
-                          {score !== undefined && score !== null && (
-                            <div className="rounded bg-green-100 px-2 py-1">
-                              <span className="text-xs font-semibold text-green-800">
-                                {typeof score === 'number' ? score.toFixed(2) : score}
-                              </span>
-                            </div>
-                          )}
+                          <ExecutionVerificationBadges
+                            verifications={execution.verifications}
+                            size="sm"
+                          />
                           {hasModalVolume && (
                             <div className="text-blue-600" title="Has session files">
                               <svg
@@ -624,15 +616,7 @@ export function BenchmarkDetailPane({
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-3">
           <h2 className="font-mono text-2xl font-bold text-gray-900">{benchmarkRunId}</h2>
-          {runDetail.avg_programmatic_score !== null &&
-            runDetail.avg_programmatic_score !== undefined && (
-              <ProgrammaticScoreBadge
-                avgScore={runDetail.avg_programmatic_score}
-                scoreStatsByType={runDetail.score_stats_by_type}
-                size="lg"
-                showLabel={true}
-              />
-            )}
+          <AllVerificationBadges scoreStatsByType={runDetail.score_stats_by_type} size="lg" />
           {!isRunInLoadedList && (
             <FastTooltip content="You're viewing a benchmark run from the URL that isn't in the left-side list">
               <svg
@@ -861,9 +845,8 @@ export function BenchmarkDetailPane({
                   <td className="p-3 text-sm text-gray-600">{taskData.total_executions || 0}</td>
                   <td className="p-3 text-right">
                     {runDetail.task_score_details?.[taskId] ? (
-                      <div className="flex justify-end">
-                        <ProgrammaticScoreBadge
-                          avgScore={runDetail.task_score_details[taskId].avg_programmatic_score}
+                      <div className="flex justify-end gap-1">
+                        <AllVerificationBadges
                           scoreStatsByType={
                             runDetail.task_score_details[taskId].score_stats_by_type
                           }

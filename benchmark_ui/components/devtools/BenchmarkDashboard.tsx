@@ -338,7 +338,10 @@ export const BenchmarkDashboard = memo(function BenchmarkDashboard({
           task_id: taskId,
           task_repeat_count: repeatCount,
           verifier_repeat_counts_per_task_repeat: {
-            accuracy_verification: 1
+            accuracy_verification: 1,
+            placement_verification: 1,
+            overwriting_verification: 1,
+            hardcodes_verification: 1
           }
         };
       });
@@ -382,6 +385,9 @@ export const BenchmarkDashboard = memo(function BenchmarkDashboard({
       }
     } catch (error) {
       console.error('Error starting benchmark run:', error);
+      toast.error(
+        `Failed to start benchmark: ${error instanceof Error ? error.message : 'Unknown error'}`
+      );
       throw error;
     } finally {
       setLoading(false);

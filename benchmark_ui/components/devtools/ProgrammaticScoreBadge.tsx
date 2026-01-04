@@ -1,26 +1,35 @@
 'use client';
 
 /**
- * Programmatic Score Badge Component
- * Displays average programmatic score with color coding
- * Shows detailed stats (min, max, count) on hover
+ * Verification Score Badge Components
+ * - VerificationTypeBadge: Individual badge for a specific verification type (A, P, O, H)
+ * - AllVerificationBadges: Renders all available verification badges from scoreStatsByType
+ * - ExecutionVerificationBadges: Renders badges from an execution's verifications array
  */
 
 import { FastTooltip } from '@/components/ui/FastTooltip';
 
-interface ScoreStats {
+export interface ScoreStats {
   avg: number;
   min: number;
   max: number;
   count: number;
 }
 
-interface ProgrammaticScoreBadgeProps {
-  avgScore?: number | null;
-  scoreStatsByType?: { [key: string]: ScoreStats } | null;
-  size?: 'sm' | 'md' | 'lg';
-  showLabel?: boolean;
-}
+/**
+ * Verification type configuration
+ */
+export type VerificationType = 'accuracy' | 'placement' | 'overwriting' | 'hardcoding';
+
+export const VERIFICATION_CONFIG: Record<
+  VerificationType,
+  { prefix: string; label: string; apiKey: string }
+> = {
+  accuracy: { prefix: 'A', label: 'Accuracy', apiKey: 'accuracy_verification' },
+  placement: { prefix: 'P', label: 'Placement', apiKey: 'placement_verification' },
+  overwriting: { prefix: 'O', label: 'Overwriting', apiKey: 'overwriting_verification' },
+  hardcoding: { prefix: 'H', label: 'Hardcoding', apiKey: 'hardcodes_verification' }
+};
 
 /**
  * Get color class based on score value (0-10 scale)
@@ -42,79 +51,121 @@ function formatScore(score: number): string {
 }
 
 /**
- * Build tooltip content showing detailed score stats
+ * Individual badge for a specific verification type
  */
-function buildTooltipContent(
-  avgScore: number,
-  scoreStatsByType?: { [key: string]: ScoreStats } | null
-): string {
-  const lines: string[] = [`Average Score: ${formatScore(avgScore)}`];
-
-  if (scoreStatsByType && Object.keys(scoreStatsByType).length > 0) {
-    lines.push(''); // Empty line for spacing
-    lines.push('By Verification Type:');
-
-    Object.entries(scoreStatsByType).forEach(([type, stats]) => {
-      const typeName = type.replace(/_/g, ' ').replace(/\b\w/g, (l) => l.toUpperCase());
-      lines.push(`  ${typeName}:`);
-      lines.push(`    Avg: ${formatScore(stats.avg)}`);
-      lines.push(`    Min: ${formatScore(stats.min)}, Max: ${formatScore(stats.max)}`);
-      lines.push(`    Count: ${stats.count}`);
-    });
-  }
-
-  return lines.join('\n');
+interface VerificationTypeBadgeProps {
+  type: VerificationType;
+  score?: number | null;
+  size?: 'sm' | 'md' | 'lg';
+  /** Optional full stats to show in tooltip */
+  stats?: ScoreStats | null;
 }
 
-export function ProgrammaticScoreBadge({
-  avgScore,
-  scoreStatsByType,
+export function VerificationTypeBadge({
+  type,
+  score,
   size = 'md',
-  showLabel = false
-}: ProgrammaticScoreBadgeProps) {
-  // Don't render if no score available
-  if (avgScore === null || avgScore === undefined) {
+  stats
+}: VerificationTypeBadgeProps) {
+  if (score === null || score === undefined) {
     return null;
   }
 
-  // Size classes
+  const config = VERIFICATION_CONFIG[type];
   const sizeClasses = {
     sm: 'text-xs px-1.5 py-0.5',
     md: 'text-sm px-2 py-1',
     lg: 'text-base px-3 py-1.5'
   };
 
-  const colorClass = getScoreColor(avgScore);
+  const colorClass = getScoreColor(score);
   const sizeClass = sizeClasses[size];
 
-  const badge = (
-    <span
-      className={`inline-flex items-center rounded border font-medium ${colorClass} ${sizeClass}`}
-    >
-      {showLabel && <span className="mr-1">Score:</span>}
-      {formatScore(avgScore)}
-    </span>
-  );
-
-  // Wrap in tooltip if we have detailed stats
-  if (scoreStatsByType && Object.keys(scoreStatsByType).length > 0) {
-    return (
-      <FastTooltip
-        content={
-          <pre className="text-xs whitespace-pre">
-            {buildTooltipContent(avgScore, scoreStatsByType)}
-          </pre>
-        }
-      >
-        {badge}
-      </FastTooltip>
-    );
+  // Build tooltip content
+  let tooltipContent = `${config.label} Score: ${formatScore(score)}`;
+  if (stats) {
+    tooltipContent += `\nMin: ${formatScore(stats.min)}, Max: ${formatScore(stats.max)}\nCount: ${stats.count}`;
   }
 
-  // Simple tooltip with just the average
   return (
-    <FastTooltip content={`Average Programmatic Score: ${formatScore(avgScore)}`}>
-      {badge}
+    <FastTooltip content={<pre className="text-xs whitespace-pre">{tooltipContent}</pre>}>
+      <span
+        className={`inline-flex items-center rounded border font-medium ${colorClass} ${sizeClass}`}
+      >
+        {config.prefix}:{formatScore(score)}
+      </span>
     </FastTooltip>
+  );
+}
+
+/**
+ * Renders all available verification badges from scoreStatsByType
+ */
+interface AllVerificationBadgesProps {
+  scoreStatsByType?: { [key: string]: ScoreStats } | null;
+  size?: 'sm' | 'md' | 'lg';
+}
+
+export function AllVerificationBadges({
+  scoreStatsByType,
+  size = 'md'
+}: AllVerificationBadgesProps) {
+  if (!scoreStatsByType || Object.keys(scoreStatsByType).length === 0) {
+    return null;
+  }
+
+  return (
+    <>
+      {Object.entries(VERIFICATION_CONFIG).map(([type, config]) => {
+        const stats = scoreStatsByType[config.apiKey];
+        if (!stats) return null;
+        return (
+          <VerificationTypeBadge
+            key={type}
+            type={type as VerificationType}
+            score={stats.avg}
+            stats={stats}
+            size={size}
+          />
+        );
+      })}
+    </>
+  );
+}
+
+/**
+ * Renders verification badges from an execution's verifications array
+ */
+interface ExecutionVerificationBadgesProps {
+  verifications?: Array<{ type: string; score?: number | null }> | null;
+  size?: 'sm' | 'md' | 'lg';
+}
+
+export function ExecutionVerificationBadges({
+  verifications,
+  size = 'md'
+}: ExecutionVerificationBadgesProps) {
+  if (!verifications || verifications.length === 0) {
+    return null;
+  }
+
+  // Iterate in VERIFICATION_CONFIG order (A, P, O, H) for consistency
+  return (
+    <>
+      {Object.entries(VERIFICATION_CONFIG).map(([type, config]) => {
+        const verification = verifications.find((v) => v.type === config.apiKey);
+        if (!verification || verification.score === null || verification.score === undefined) {
+          return null;
+        }
+        return (
+          <VerificationTypeBadge
+            key={type}
+            type={type as VerificationType}
+            score={verification.score}
+            size={size}
+          />
+        );
+      })}
+    </>
   );
 }
