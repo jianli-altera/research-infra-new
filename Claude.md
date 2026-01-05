@@ -345,8 +345,11 @@ The repository has several CI/CD workflows in `.github/workflows/`:
 Most services deploy to Modal. Common commands:
 
 ```bash
-# Deploy benchmarking service (dev)
-./benchmarking/service/deploy_dev.sh
+# Deploy Modal services (dev)
+./scripts/deploy-modal-dev.sh
+
+# Deploy frontend (dev)
+./scripts/deploy-frontend-dev.sh
 
 # Run SFT training
 modal run --detach --env training sft/orchestrator_sft_training.py
