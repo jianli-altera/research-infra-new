@@ -513,7 +513,16 @@ async def start_session(request: StartSessionRequest):
             await page.reload()
             await wait_for_loading(page)
             if await page.locator("text=Get Started").is_visible():
-                raise RuntimeError("Popup modal not dismissed")
+                # Try clicking "Start from scratch" button to dismiss the onboarding modal
+                start_scratch_btn = page.locator("text=Start from scratch")
+                if await start_scratch_btn.is_visible():
+                    await start_scratch_btn.click()
+                    await asyncio.sleep(1)
+                else:
+                    # Fallback: try Escape key
+                    await page.keyboard.press("Escape")
+                if await page.locator("text=Get Started").is_visible():
+                    raise RuntimeError("Popup modal not dismissed")
 
         try:
             await dismiss_modal()
