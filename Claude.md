@@ -445,37 +445,16 @@ When working with this codebase:
 
 ## Python Coding Standards
 
-### Formatting
-
 ```bash
-# Format with Ruff
-uv run ruff format .
-
-# Check linting
-uv run ruff check .
-
-# Fix auto-fixable issues
-uv run ruff check --fix .
+uv run ruff format .           # Format code
+uv run ruff check .            # Lint
+uv run ruff check --fix .      # Auto-fix lint issues
+uv run pytest                  # Run tests
+uv run pytest --cov            # Run with coverage
 ```
 
-### Type Hints
-
-- Add type hints to new code
-- Use Pydantic for data validation
-- Run mypy for type checking where configured
-
-### Testing
-
-```bash
-# Run all tests
-uv run pytest
-
-# Run with coverage
-uv run pytest --cov
-
-# Run specific test file
-uv run pytest path/to/test_file.py
-```
+- Add type hints to new code; use Pydantic for data validation
+- See [CI/CD Checks](#cicd-checks-before-creating-prs) for full pre-commit workflow
 
 ---
 
