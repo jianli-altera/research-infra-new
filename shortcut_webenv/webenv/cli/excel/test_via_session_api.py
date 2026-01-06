@@ -18,7 +18,7 @@ Usage:
     # Then run this client:
     uv run -m webenv.cli.excel.test_via_session_api
         [--api-url https://staging.plugin.shortcut.ai]
-        [--agent-url https://staging-agent.fundamentalresearch.ai]
+        [--agent-url https://staging-agent.shortcut.ai]
         [--session-api-url http://localhost:8000]
 """
 
@@ -39,7 +39,7 @@ SESSION_API_URL = DEFAULT_SESSION_API_URL
 DEFAULT_API_URL = "https://staging.plugin.shortcut.ai"
 
 # Default agent URL
-DEFAULT_AGENT_URL = "https://staging-agent.fundamentalresearch.ai"
+DEFAULT_AGENT_URL = "https://staging-agent.shortcut.ai"
 
 # Local file to upload (relative to this script's directory)
 INIT_FILE_PATH = Path(__file__).parent / "assets" / "empty.xlsx"

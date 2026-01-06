@@ -30,7 +30,7 @@ async def run_single_iteration(
             "session_id": session_id,
             "init_file_url": "https://shortcut-longdev--prod-benchmark-service-benchmark-api.modal.run/files/task/benchmark_20251012_030817_50f17180/task_102-20_20251011_012353_run_1/outputs/output_20251012_032808.xlsx",
             "api_url": "https://staging.shortcut.ai",
-            "agent_url": "https://staging-agent.fundamentalresearch.ai",
+            "agent_url": "https://staging-agent.shortcut.ai",
             "record_video": False,
         },
     )

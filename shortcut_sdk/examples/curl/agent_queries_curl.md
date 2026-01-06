@@ -13,7 +13,7 @@ BASE_URL="http://localhost:3000"
 # BASE_URL="https://fairies-dev--spreadsheet-session-api-session-api.modal.run"
 
 # Agent URL (optional, will use default if not provided)
-AGENT_URL="https://staging-agent.fundamentalresearch.ai"
+AGENT_URL="https://staging-agent.shortcut.ai"
 ```
 
 ---
@@ -124,7 +124,7 @@ curl -X DELETE "${BASE_URL}/sessions/${SESSION}"
 # Remote: BASE_URL="https://fairies-dev--spreadsheet-session-api-session-api.modal.run"
 BASE_URL="http://localhost:3000"
 
-AGENT_URL="https://staging-agent.fundamentalresearch.ai"
+AGENT_URL="https://staging-agent.shortcut.ai"
 QUERY="What is the total revenue?"
 
 echo "=== Agent Query Example ==="

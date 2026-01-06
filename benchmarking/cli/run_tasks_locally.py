@@ -36,7 +36,7 @@ DEFAULT_EXECUTOR_URL = (
     "https://fairies-dev--spreadsheet-session-api-session-api.modal.run/"
 )
 DEFAULT_ENVIRONMENT_URL = "https://staging.tryshortcut.ai"
-DEFAULT_AGENT_URL = "https://staging-agent.fundamentalresearch.ai"
+DEFAULT_AGENT_URL = "https://staging-agent.shortcut.ai"
 DEFAULT_MAX_CONCURRENT = 10
 DEFAULT_TIMEOUT_SECONDS = 2700  # 45 minutes
 

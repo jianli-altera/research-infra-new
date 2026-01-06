@@ -30,7 +30,7 @@ async def test_sdk_runner_type_1(auth_headers):
 
     # Use default staging URLs
     environment_url = "https://staging.tryshortcut.ai"
-    agent_url = "https://staging-agent.fundamentalresearch.ai"
+    agent_url = "https://staging-agent.shortcut.ai"
 
     # Create runner instance
     runner = SdkRunner(

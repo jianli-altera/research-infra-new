@@ -249,7 +249,7 @@ class StartSessionRequest(BaseModel):
     # Spreadsheet frontend URL (e.g., https://staging.tryshortcut.ai/)
     api_url: str = "https://staging.tryshortcut.ai"
     # Agent server URL for code execution
-    agent_url: str = "https://staging-agent.fundamentalresearch.ai"
+    agent_url: str = "https://staging-agent.shortcut.ai"
 
     record_video: bool = True
     video_dir: str = "session_videos"

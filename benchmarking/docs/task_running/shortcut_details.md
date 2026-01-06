@@ -14,7 +14,7 @@ HTTP-based benchmark execution using `shortcut_sdk.WorkbookClient`. Replaced the
 SdkRunner(
     executor_url: str,           # SpreadJS executor endpoint
     environment_url: str,        # Default: https://staging.tryshortcut.ai
-    agent_url: str,              # Default: https://staging-agent.fundamentalresearch.ai
+    agent_url: str,              # Default: https://staging-agent.shortcut.ai
     timeout_seconds: int = 2700  # 45 minutes
 )
 ```

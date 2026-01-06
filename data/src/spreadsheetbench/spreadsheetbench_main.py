@@ -44,7 +44,7 @@ TAG_MULTIRUN = "multirun"
 TAG_ANALYSIS = "analysis"
 TAGS_MULTIRUN = [TAG_BASE, TAG_MULTIRUN]
 TAGS_ANALYSIS = [TAG_BASE, TAG_ANALYSIS]
-SSB_URL = "https://staging.tryshortcut.ai/?apiUrl=https://629.preview.fundamentalresearch.ai"
+SSB_URL = "https://staging.tryshortcut.ai/?apiUrl=https://629.preview.shortcut.ai"
 # SSB_URL = "https://staging.tryshortcut.ai"
 
 

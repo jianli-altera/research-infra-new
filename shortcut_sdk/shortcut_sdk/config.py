@@ -20,7 +20,7 @@ class WorkbookClientConfig(BaseModel):
         ...     base_url="http://localhost:3000/api",
         ...     spreadsheet_type="spreadjs",
         ...     api_url="https://staging.tryshortcut.ai",
-        ...     agent_url="https://staging-agent.fundamentalresearch.ai"
+        ...     agent_url="https://staging-agent.shortcut.ai"
         ... )
         >>>
         >>> # Use with operations
@@ -51,7 +51,7 @@ class WorkbookClientConfig(BaseModel):
     agent_url: str | None = Field(
         default=None,
         description="Agent URL for processing queries",
-        examples=["https://staging-agent.fundamentalresearch.ai"],
+        examples=["https://staging-agent.shortcut.ai"],
     )
 
     @field_validator("base_url", "api_url", "agent_url")

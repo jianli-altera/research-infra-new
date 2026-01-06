@@ -22,7 +22,7 @@ class SdkRunner:
     - executor_url: (str, required) The SpreadJS executor endpoint URL
         (from Modal secret SPREADJS_EXECUTOR_ENDPOINT)
     - agent_url: (str, optional) The agent backend URL
-        (default: https://staging-agent.fundamentalresearch.ai)
+        (default: https://staging-agent.shortcut.ai)
     - timeout_seconds: (int, optional) Maximum time to wait for query completion
         (default: 2700 = 45 minutes)
     """
@@ -31,7 +31,7 @@ class SdkRunner:
         self,
         executor_url: str,
         environment_url: str = "https://staging.tryshortcut.ai",
-        agent_url: str = "https://staging-agent.fundamentalresearch.ai",
+        agent_url: str = "https://staging-agent.shortcut.ai",
         timeout_seconds: int = 2700,  # 45 minutes
         environment_type: EnvironmentType = "spreadjs",  # "spreadjs" or "excel"
     ):

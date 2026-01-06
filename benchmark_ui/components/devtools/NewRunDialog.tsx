@@ -126,12 +126,12 @@ export function NewRunDialog({
 
     // If it's the default branch, use staging-agent
     if (selectedPr.is_default_branch) {
-      return 'https://staging-agent.fundamentalresearch.ai';
+      return 'https://staging-agent.shortcut.ai';
     }
 
-    // For PRs, use preview URL pattern: https://{pr_number}.preview.fundamentalresearch.ai
+    // For PRs, use preview URL pattern: https://{pr_number}.preview.shortcut.ai
     if (selectedPr.number) {
-      return `https://${selectedPr.number}.preview.fundamentalresearch.ai`;
+      return `https://${selectedPr.number}.preview.shortcut.ai`;
     }
 
     return '';
@@ -274,7 +274,7 @@ export function NewRunDialog({
     // For Excel, always use staging-agent (PR selection is disabled)
     const resolvedAgentUrl =
       newRun.environmentType === 'excel'
-        ? 'https://staging-agent.fundamentalresearch.ai'
+        ? 'https://staging-agent.shortcut.ai'
         : agentServerUrl || undefined;
 
     await onStartRun(

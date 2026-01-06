@@ -346,7 +346,7 @@ export const BenchmarkDashboard = memo(function BenchmarkDashboard({
         };
       });
 
-      const agentServerUrl = customAgentUrl || 'https://staging-agent.fundamentalresearch.ai';
+      const agentServerUrl = customAgentUrl || 'https://staging-agent.shortcut.ai';
 
       const requestBody = {
         task_runs: taskRuns,

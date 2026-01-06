@@ -60,7 +60,7 @@ class WorkbookClient:
         ...     "http://localhost:3000/api",
         ...     spreadsheet_type="spreadjs",
         ...     api_url="https://staging.tryshortcut.ai",
-        ...     agent_url="https://staging-agent.fundamentalresearch.ai"
+        ...     agent_url="https://staging-agent.shortcut.ai"
         ... )
     """
 
@@ -85,7 +85,7 @@ class WorkbookClient:
                             Options: "spreadjs" (default), "headless-spreadjs", or "excel"
             api_url: Optional API URL for the session (e.g., "https://staging.tryshortcut.ai").
                     Required when using "spreadjs" type, not needed for "headless-spreadjs"
-            agent_url: Optional agent URL for queries (e.g., "https://staging-agent.fundamentalresearch.ai")
+            agent_url: Optional agent URL for queries (e.g., "https://staging-agent.shortcut.ai")
             client_id: Optional client ID for tracking (e.g., "benchmark_run_id:task_id")
                       Will be combined with auto-generated session_id to form full client_id
             init_file: Optional path to an initial file to load when creating the session.

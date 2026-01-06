@@ -201,7 +201,7 @@ class SessionCreateRequest(BaseModel):
     # the spreadsheet api url
     api_url: str = "https://staging.tryshortcut.ai"
     # the agent server URL for code execution
-    agent_url: str = "https://staging-agent.fundamentalresearch.ai"
+    agent_url: str = "https://staging-agent.shortcut.ai"
     # Whether to use proxy URLs (True) or direct tunnel URLs (False)
     use_proxy: bool = True
     # Session recording and authentication (passed to sandbox)

@@ -15,7 +15,7 @@ Start a benchmark run with specified tags, target URL, and configuration.
 # File: data/scripts/api/runs_start.py
 
 # Configuration (lines 77-82)
-TARGET_URL = "https://dev.tryshortcut.ai/?apiUrl=https://712.preview.fundamentalresearch.ai&useInterrupt=false"
+TARGET_URL = "https://dev.tryshortcut.ai/?apiUrl=https://712.preview.shortcut.ai&useInterrupt=false"
 REPEAT_COUNT = 4
 TAGS = ["ssb_verified"]
 MAX_CONCURRENT_SESSIONS = None  # Set to integer (e.g., 5) or None for unlimited
@@ -65,7 +65,7 @@ run_id = asyncio.run(start_run())
 STARTING BENCHMARK RUN
 ================================================================================
 Tags: ssb_verified
-Target URL: https://dev.tryshortcut.ai/?apiUrl=https://712.preview.fundamentalresearch.ai
+Target URL: https://dev.tryshortcut.ai/?apiUrl=https://712.preview.shortcut.ai
 Repeat count: 4
 Max concurrent sessions: unlimited
 Auth user: peter

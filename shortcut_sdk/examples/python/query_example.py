@@ -40,7 +40,7 @@ def main():
         SERVER_URL,
         spreadsheet_type="spreadjs",
         api_url="https://staging.tryshortcut.ai",
-        agent_url="https://staging-agent.fundamentalresearch.ai",  # Use deployed agent server
+        agent_url="https://staging-agent.shortcut.ai",  # Use deployed agent server
     ) as client:
         print(f"\n✓ Session created: {client.session_id}")
 

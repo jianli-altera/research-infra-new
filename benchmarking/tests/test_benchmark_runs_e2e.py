@@ -54,7 +54,7 @@ def test_benchmark_runs_endpoint_e2e(base_url, auth_headers):
             }
         },
         "model": "claude-sonnet-4-5-20250929",
-        "agent_server_url": "https://staging-agent.fundamentalresearch.ai",
+        "agent_server_url": "https://staging-agent.shortcut.ai",
         "api_url": "https://staging.tryshortcut.ai",
         "bypass_rate_limit": False,
     }

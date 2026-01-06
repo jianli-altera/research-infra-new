@@ -60,7 +60,7 @@ def main():
         SERVER_URL,
         spreadsheet_type="excel",  # Use Excel Online environment
         api_url="https://staging.plugin.shortcut.ai",
-        agent_url="https://staging-agent.fundamentalresearch.ai",
+        agent_url="https://staging-agent.shortcut.ai",
         init_file=TEST_FILE,  # File is uploaded to OneDrive during session creation
     ) as client:
         print(f"\n1. Session created: {client.session_id}")
