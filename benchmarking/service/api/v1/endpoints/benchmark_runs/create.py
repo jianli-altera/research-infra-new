@@ -257,7 +257,10 @@ async def execute_benchmark_run(
             if vercel_bypass:
                 headers["x-vercel-protection-bypass"] = vercel_bypass
             version_response = httpx.get(
-                f"{base_url}/version", timeout=5.0, headers=headers
+                f"{base_url}/version",
+                timeout=5.0,
+                headers=headers,
+                follow_redirects=True,
             )
             if version_response.is_success:
                 run_metadata["api_version"] = version_response.json()
