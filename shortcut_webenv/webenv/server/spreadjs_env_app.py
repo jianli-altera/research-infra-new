@@ -501,6 +501,7 @@ async def start_session(request: StartSessionRequest):
         # Navigate to page
         # Note: Auth tokens are already set via add_init_script() which runs
         # before any page JavaScript, ensuring the app uses LocalStorageTokenManager
+        logging.info(f"Navigating to URL for {request.session_id}: {initial_url}")
         await page.goto(initial_url, timeout=300000)
 
         # Wait for page to load
@@ -514,7 +515,12 @@ async def start_session(request: StartSessionRequest):
             if await page.locator("text=Get Started").is_visible():
                 raise RuntimeError("Popup modal not dismissed")
 
-        await dismiss_modal()
+        try:
+            await dismiss_modal()
+        except RuntimeError as e:
+            logging.error(
+                f"Modal dismiss failed for {request.session_id} at url: {initial_url}"
+            )
 
         logging.info(
             f"Successfully loaded page for {request.session_id} at url: {initial_url}"
