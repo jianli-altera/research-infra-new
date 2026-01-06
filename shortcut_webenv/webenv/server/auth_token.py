@@ -13,18 +13,14 @@ Token Format:
 - Expiry: 1 hour (default)
 
 Usage:
-    from webenv.server.auth_token import generate_access_token, get_test_user_token
+    from webenv.server.auth_token import generate_access_token
 
-    # Generate token for specific user
     token = generate_access_token(
         user_id="user-123",
         email="user@example.com",
         name="Test User",
         jwt_secret=os.getenv("JWT_SECRET_AUTH_SERVICE")
     )
-
-    # Or use the convenience function with default test user
-    token = get_test_user_token()
 """
 
 import logging
@@ -95,33 +91,3 @@ def generate_access_token(
     logger.debug(f"Generated access token for user {email} (expires in {expires_in}s)")
 
     return token
-
-
-def get_oauth2_localstorage_script(
-    access_token: str, expires_in: int = DEFAULT_EXPIRY_SECONDS
-) -> str:
-    """
-    Generate JavaScript to set OAuth2 tokens in localStorage.
-
-    The Shortcut frontend expects tokens in localStorage:
-    - shortcut_access: The JWT access token
-    - shortcut_refresh: Refresh token (dummy value for benchmarks)
-    - shortcut_expires_at: Expiration timestamp in milliseconds
-
-    Args:
-        access_token: The JWT access token
-        expires_in: Token validity in seconds (for calculating expiry timestamp)
-
-    Returns:
-        JavaScript code string to execute in browser context
-    """
-    expires_at_ms = int(time.time() * 1000) + (expires_in * 1000)
-
-    # Use a dummy refresh token - benchmarks don't need token refresh
-    # The access token is valid for 1 hour which is plenty for any benchmark run
-    return f"""() => {{
-        localStorage.setItem('shortcut_access', '{access_token}');
-        localStorage.setItem('shortcut_refresh', 'benchmark-session-no-refresh');
-        localStorage.setItem('shortcut_expires_at', '{expires_at_ms}');
-        console.log('[WebEnv Auth] OAuth2 tokens set in localStorage');
-    }}"""

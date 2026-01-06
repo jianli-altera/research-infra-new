@@ -26,10 +26,7 @@ from webenv.constants import (
     VERCEL_BYPASS_HEADER,
     VOLUME_MOUNT_PATH,
 )
-from webenv.server.auth_token import (
-    generate_access_token,
-    get_oauth2_localstorage_script,
-)
+from webenv.server.auth_token import generate_access_token
 from webenv.server.browser_utils import (
     FileDownloadError,
     build_browser_context,
@@ -316,16 +313,24 @@ async def _setup_authentication(context):
     )
 
 
-async def _setup_oauth2_tokens(page):
+def _generate_auth_init_script() -> str:
     """
-    Set OAuth2 tokens in localStorage (post-navigation setup).
+    Generate JavaScript init script that sets up auth tokens in localStorage.
 
-    Must be called after navigating to the target page, as localStorage
-    is domain-specific and can only be set on an active page.
+    This script runs BEFORE any page JavaScript executes (via add_init_script),
+    ensuring tokens are available when the app initializes its auth system.
 
-    This is the new auth flow that uses JWT tokens directly, avoiding
-    any dependency on auth endpoints or rate limiting.
+    The script sets:
+    - is-benchmark: Flag to force localStorage auth strategy (not cookies)
+    - shortcut_access: JWT access token
+    - shortcut_refresh: Dummy refresh token (benchmarks don't need refresh)
+    - shortcut_expires_at: Token expiration timestamp in milliseconds
+
+    Returns:
+        JavaScript code string to be used with context.add_init_script()
     """
+    import time
+
     if not JWT_SECRET_AUTH_SERVICE:
         raise ValueError("JWT_SECRET_AUTH_SERVICE variable not configured")
 
@@ -342,11 +347,31 @@ async def _setup_oauth2_tokens(page):
         jwt_secret=JWT_SECRET_AUTH_SERVICE,
     )
 
-    # Set tokens in localStorage
-    script = get_oauth2_localstorage_script(access_token)
-    await page.evaluate(script)
+    # Calculate expiry timestamp (1 hour from now)
+    expires_at_ms = int(time.time() * 1000) + (3600 * 1000)
 
-    logging.info(f"OAuth2 tokens set in localStorage for user: {user_email}")
+    logging.info(
+        f"Generated auth init script for user: {user_email}, expires_at_ms: {expires_at_ms}"
+    )
+
+    # Return a script that sets everything needed for auth
+    # This runs before ANY page JavaScript, so tokens are available
+    # when the app's auth system initializes
+    script = f"""
+        // Set benchmark flag FIRST - this tells the app to use LocalStorageTokenManager
+        // instead of CookieTokenManager (see platform-detection.ts canUseCookies())
+        localStorage.setItem('is-benchmark', 'true');
+
+        // Set OAuth2 auth tokens
+        localStorage.setItem('shortcut_access', '{access_token}');
+        localStorage.setItem('shortcut_refresh', 'benchmark-session-no-refresh');
+        localStorage.setItem('shortcut_expires_at', '{expires_at_ms}');
+
+        // Skip first-visit onboarding dialog (shows "Get Started" modal)
+        localStorage.setItem('shortcut_first_visit_completed', 'true');
+    """
+    logging.debug(f"Auth init script generated for user: {user_email}")
+    return script
 
 
 @app.post("/sessions")
@@ -393,9 +418,10 @@ async def start_session(request: StartSessionRequest):
                 "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/webp,*/*;q=0.8"
             }
         )
-        await context.add_init_script("""
-            localStorage.setItem('is-benchmark', 'true');
-        """)
+        # Set up auth tokens via init script - runs BEFORE any page JS
+        # This ensures tokens are available when the app initializes its auth system
+        auth_init_script = _generate_auth_init_script()
+        await context.add_init_script(auth_init_script)
 
         page = await context.new_page()
 
@@ -473,11 +499,9 @@ async def start_session(request: StartSessionRequest):
         initial_url = f"{base_url.rstrip('/')}/shortcut?{urlencode(merged_params)}"
 
         # Navigate to page
+        # Note: Auth tokens are already set via add_init_script() which runs
+        # before any page JavaScript, ensuring the app uses LocalStorageTokenManager
         await page.goto(initial_url, timeout=300000)
-
-        # Set up OAuth2 tokens in localStorage (new auth flow)
-        # This must happen after navigation since localStorage is domain-specific
-        await _setup_oauth2_tokens(page)
 
         # Wait for page to load
         @retry(
