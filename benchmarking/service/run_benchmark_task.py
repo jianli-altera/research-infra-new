@@ -368,10 +368,11 @@ async def _run_agent_and_verify(
 
     # Initialize SDK runner
     timeout_seconds = request.timeout_minutes * 60
+    agent_server_url = request.agent_server_url.rstrip("/")
     runner = SdkRunner(
         executor_url=executor_url,
         environment_url=environment_url,
-        agent_url=request.agent_server_url,
+        agent_url=agent_server_url,
         timeout_seconds=timeout_seconds,
         environment_type=request.environment_type,
     )

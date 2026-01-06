@@ -267,12 +267,16 @@ async def execute_benchmark_run(
             )
 
     try:
+        # Normalize URLs by removing trailing slashes for consistent storage/filtering
+        agent_server_url = request.agent_server_url.rstrip("/")
+        api_url = request.api_url.rstrip("/")
+
         with Ocean() as ocean:
             benchmark_run = BenchmarkRun(
                 benchmark_run_id=benchmark_run_id,
                 task_runs=tasks_to_run,
-                agent_server_url=request.agent_server_url,
-                api_url=request.api_url,
+                agent_server_url=agent_server_url,
+                api_url=api_url,
                 description=request.description,
                 status_by_execution_id={},
                 metadata=run_metadata,
