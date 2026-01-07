@@ -88,7 +88,7 @@ Create a new spreadsheet session with a browser environment.
 - `vm_id` (string, optional): Reuse existing VM by ID
 - `port` (integer, optional): Port for sandbox service (default: `8000`)
 - `timeout` (integer, optional): Session max lifetime in seconds (default: `3600` = 1 hour)
-- `idle_timeout` (integer, optional): Session idle timeout in seconds (default: `3600` = 1 hour)
+- `idle_timeout` (integer, optional): Session idle timeout in seconds (default: `600` = 10 min)
 - `cpu` (integer, optional): CPU cores (default: `3`)
 - `memory` (integer, optional): Memory in MB (default: `2048`)
 
