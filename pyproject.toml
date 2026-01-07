@@ -21,7 +21,6 @@ members = [
     "tools",
     "benchmarking",
     "shortcut_sdk",
-    "shortcut_webenv",
     "render_scaling",
 ]
 
@@ -36,7 +35,6 @@ training-infra-eval = { workspace = true }
 training-infra-tools = { workspace = true }
 Benchmarking = { workspace = true }
 shortcut-sdk = { workspace = true }
-spreadjs-webenv = { workspace = true }
 render-scaling = { workspace = true }
 
 # Note: verl is installed from Modal Docker image, not from PyPI
