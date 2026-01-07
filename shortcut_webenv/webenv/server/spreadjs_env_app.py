@@ -1056,11 +1056,16 @@ async def execute_code(session_id: str, request: ExecuteCodeRequest):
         content = result.get("content") or result.get("result")
 
         # Return both OpenAPI spec format (success, result) and legacy format (content)
+        # Also pass through executionStatus and codeError from new API format
         return {
             "success": True,
             "result": content,  # OpenAPI spec field
             "content": content,  # Legacy field - DEPRECATED, use 'result' instead
             "artifact": result.get("artifact"),
+            "executionStatus": result.get("executionStatus"),  # 'success' or 'error'
+            "codeError": result.get(
+                "codeError"
+            ),  # Error message if executionStatus='error'
         }
 
     except HTTPException:
