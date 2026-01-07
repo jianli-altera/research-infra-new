@@ -213,7 +213,7 @@ class SessionCreateRequest(BaseModel):
     # Infrastructure params (optional, for advanced use)
     port: int = 8000
     timeout: int = 1 * 60 * 60  # 1 hour
-    idle_timeout: int = 1 * 60 * 60  # 1 hour idle timeout
+    idle_timeout: int = 10 * 60  # 10 min idle timeout
     cpu: int = 3  # 3 CPU cores because we need browser
     memory: int = 2048
 
@@ -224,7 +224,7 @@ class VMCreateRequest(BaseModel):
     # Infrastructure params
     port: int = 8000
     timeout: int = 1 * 60 * 60  # 1 hour
-    idle_timeout: int = 1 * 60 * 60  # 1 hour idle timeout
+    idle_timeout: int = 10 * 60  # 10 min idle timeout
     cpu: int = 1
     memory: int = 1024
 
@@ -250,7 +250,7 @@ async def _create_vm_internal(
     session_id: str,
     port: int = 8000,
     timeout: int = 1 * 60 * 60,  # 1 hour
-    idle_timeout: int = 1 * 60 * 60,  # 1 hour idle timeout
+    idle_timeout: int = 10 * 60,  # 10 min idle timeout
     cpu: int = 1,
     memory: int = 1024,
     spreadsheet_type: SheetEnvType = "spreadjs",
