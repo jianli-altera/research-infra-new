@@ -3,11 +3,40 @@
 import asyncio
 import logging
 import os
+import signal
 import shutil
 import time
 from typing import Dict, Optional
 
 from webenv.constants import VOLUME_MOUNT_PATH
+
+
+async def _schedule_sandbox_shutdown(
+    sessions: Dict, delay_seconds: float = 2.0
+) -> None:
+    """
+    Schedule sandbox self-termination after a brief delay.
+
+    This allows any in-flight HTTP responses to complete before the process exits.
+    SIGTERM (signal 15) triggers graceful shutdown, giving FastAPI time to clean up.
+
+    Before sending SIGTERM, re-checks that no new sessions have been created
+    during the delay to avoid killing a sandbox that now has active sessions.
+
+    Args:
+        sessions: The sessions dict to check before shutdown
+        delay_seconds: Seconds to wait before sending SIGTERM (default: 2.0)
+    """
+    await asyncio.sleep(delay_seconds)
+
+    # Re-check if sessions are still empty (a new session may have started)
+    if sessions:
+        logging.info(f"Shutdown cancelled: {len(sessions)} session(s) now active")
+        return
+
+    pid = os.getpid()
+    logging.info(f"No active sessions remaining, sending SIGTERM to PID {pid}")
+    os.kill(pid, signal.SIGTERM)
 
 
 async def _wait_for_video_stability(video_path: str, session_id: str) -> None:
@@ -243,5 +272,13 @@ async def handle_error_and_cleanup(
         if session_id in sessions:
             del sessions[session_id]
             logging.info(f"Session {session_id} removed from registry")
+
+        # 6. If no more sessions, schedule sandbox self-termination
+        # This prevents orphaned sandboxes from running until idle timeout
+        if not sessions:
+            logging.info(
+                "No active sessions remaining after cleanup, scheduling sandbox shutdown..."
+            )
+            asyncio.create_task(_schedule_sandbox_shutdown(sessions))
 
     return diagnostic_paths

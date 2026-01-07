@@ -191,6 +191,41 @@ async def wait_for_tunnel_ready(
     return False
 
 
+async def _cleanup_failed_session(
+    session_id: str,
+    vm_id: Optional[str],
+    created_new_vm: bool,
+    reason: str,
+) -> None:
+    """
+    Clean up resources after a failed session creation.
+
+    Args:
+        session_id: The session ID to clean up from the sessions dict
+        vm_id: The VM ID to terminate (if created_new_vm is True)
+        created_new_vm: Whether we created a new VM that needs termination
+        reason: Reason for cleanup (for logging)
+    """
+    logger.info(f"Cleaning up failed session {session_id}: {reason}")
+
+    # Remove session from Modal Dict if it was added
+    try:
+        if await sessions.contains.aio(session_id):
+            await sessions.pop.aio(session_id)
+            logger.info(f"Removed session {session_id} from sessions dict")
+    except Exception as e:
+        logger.warning(f"Failed to remove session {session_id} from dict: {e}")
+
+    # Terminate the VM if we created it
+    if created_new_vm and vm_id:
+        try:
+            sandbox = modal.Sandbox.from_id(vm_id)
+            sandbox.terminate()
+            logger.info(f"Terminated sandbox {vm_id} for failed session {session_id}")
+        except Exception as e:
+            logger.warning(f"Failed to terminate sandbox {vm_id}: {e}")
+
+
 class SessionCreateRequest(BaseModel):
     # Optional session_id - if not provided, will be auto-generated (matches spreadjs_env_app behavior)
     session_id: Optional[str] = None
@@ -353,26 +388,36 @@ async def _create_vm_internal(
             name=vm_name,
         )
 
-    # Get tunnel URL
-    tunnel = sandbox.tunnels()[port]
-    tunnel_url = tunnel.url
+    # Get tunnel URL - wrap in try/except to clean up sandbox on failure
+    try:
+        tunnel = sandbox.tunnels()[port]
+        tunnel_url = tunnel.url
 
-    logger.info(f"VM created: {vm_name} at {tunnel_url}")
+        logger.info(f"VM created: {vm_name} at {tunnel_url}")
 
-    # Wait for tunnel to become ready
-    logger.info("Waiting for VM tunnel to be healthy...")
-    tunnel_ready = await wait_for_tunnel_ready(
-        tunnel_url, session_id, http_client=http_client
-    )
+        # Wait for tunnel to become ready
+        logger.info("Waiting for VM tunnel to be healthy...")
+        tunnel_ready = await wait_for_tunnel_ready(
+            tunnel_url, session_id, http_client=http_client
+        )
 
-    return {
-        "vm_id": sandbox.object_id,
-        "vm_name": vm_name,
-        "tunnel_url": tunnel_url,
-        "port": port,
-        "created_at": datetime.utcnow().isoformat(),
-        "is_healthy": tunnel_ready,
-    }
+        return {
+            "vm_id": sandbox.object_id,
+            "vm_name": vm_name,
+            "tunnel_url": tunnel_url,
+            "port": port,
+            "created_at": datetime.utcnow().isoformat(),
+            "is_healthy": tunnel_ready,
+        }
+    except Exception as e:
+        # If anything fails after sandbox creation, terminate the sandbox
+        logger.error(f"Error after sandbox creation for {session_id}: {e}")
+        try:
+            sandbox.terminate()
+            logger.info(f"Terminated sandbox {sandbox.object_id} after error")
+        except Exception as term_error:
+            logger.warning(f"Failed to terminate sandbox: {term_error}")
+        raise
 
 
 @vm_router.post("", response_model=VMResponse)
@@ -440,6 +485,10 @@ async def create_session(request: SessionCreateRequest):
             f"Auto-adjusting port to 3000 for headless-spreadjs session {request.session_id}"
         )
 
+    # Track if we created a new VM (for cleanup on error)
+    created_new_vm = False
+    vm_data = None
+
     try:
         # Step 1: Get or create the Modal VM
         if request.vm_id:
@@ -466,8 +515,16 @@ async def create_session(request: SessionCreateRequest):
                 spreadsheet_type=request.spreadsheet_type,
                 http_client=http_client,
             )
+            created_new_vm = True
 
             if not vm_data.get("is_healthy"):
+                # Clean up the unhealthy VM we just created
+                await _cleanup_failed_session(
+                    session_id=request.session_id,
+                    vm_id=vm_data.get("vm_id"),
+                    created_new_vm=True,
+                    reason="VM tunnel not healthy",
+                )
                 raise HTTPException(
                     status_code=503,
                     detail="VM created but tunnel not ready. Try again later.",
@@ -575,6 +632,14 @@ async def create_session(request: SessionCreateRequest):
             f"HTTP {status_code} error starting session {request.session_id}: {e}"
         )
 
+        # Clean up the sandbox we created
+        await _cleanup_failed_session(
+            session_id=request.session_id,
+            vm_id=vm_data.get("vm_id") if vm_data else None,
+            created_new_vm=created_new_vm,
+            reason=f"HTTP {status_code} error from sandbox",
+        )
+
         # Map sandbox status codes to appropriate client responses
         if status_code == 400:
             # Bad request from sandbox (e.g., invalid file URL)
@@ -600,6 +665,15 @@ async def create_session(request: SessionCreateRequest):
 
     except httpx.TimeoutException as e:
         logger.error(f"Timeout starting session {request.session_id}: {e}")
+
+        # Clean up the sandbox we created
+        await _cleanup_failed_session(
+            session_id=request.session_id,
+            vm_id=vm_data.get("vm_id") if vm_data else None,
+            created_new_vm=created_new_vm,
+            reason="Timeout waiting for sandbox",
+        )
+
         raise HTTPException(
             status_code=504,
             detail=f"Timeout waiting for sandbox to start session: {str(e)}",
@@ -608,12 +682,34 @@ async def create_session(request: SessionCreateRequest):
     except httpx.HTTPError as e:
         # Other HTTP errors (connection errors, etc.)
         logger.error(f"HTTP error starting session {request.session_id}: {e}")
+
+        # Clean up the sandbox we created
+        await _cleanup_failed_session(
+            session_id=request.session_id,
+            vm_id=vm_data.get("vm_id") if vm_data else None,
+            created_new_vm=created_new_vm,
+            reason=f"HTTP error: {str(e)}",
+        )
+
         raise HTTPException(
             status_code=502, detail=f"Failed to communicate with sandbox: {str(e)}"
         )
 
+    except HTTPException:
+        # Re-raise HTTPException without additional cleanup (already handled above)
+        raise
+
     except Exception as e:
         logger.error(f"Error creating session {request.session_id}: {e}")
+
+        # Clean up the sandbox we created
+        await _cleanup_failed_session(
+            session_id=request.session_id,
+            vm_id=vm_data.get("vm_id") if vm_data else None,
+            created_new_vm=created_new_vm,
+            reason=f"Unexpected error: {str(e)}",
+        )
+
         raise HTTPException(status_code=500, detail=str(e))
 
 
