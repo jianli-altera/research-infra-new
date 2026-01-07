@@ -74,7 +74,7 @@ Create a new spreadsheet session with a browser environment.
   "api_url": "https://pr-sc-2442.shortcut.ai",
   "vm_id": null,
   "port": 8000,
-  "timeout": 43200,
+  "timeout": 3600,
   "cpu": 3,
   "memory": 2048
 }
@@ -87,7 +87,8 @@ Create a new spreadsheet session with a browser environment.
 - `api_url` (string, optional): Spreadsheet frontend API URL (default: `"https://pr-sc-2442.shortcut.ai"`)
 - `vm_id` (string, optional): Reuse existing VM by ID
 - `port` (integer, optional): Port for sandbox service (default: `8000`)
-- `timeout` (integer, optional): Session timeout in seconds (default: `43200` = 12 hours)
+- `timeout` (integer, optional): Session max lifetime in seconds (default: `3600` = 1 hour)
+- `idle_timeout` (integer, optional): Session idle timeout in seconds (default: `3600` = 1 hour)
 - `cpu` (integer, optional): CPU cores (default: `3`)
 - `memory` (integer, optional): Memory in MB (default: `2048`)
 
