@@ -212,7 +212,8 @@ class SessionCreateRequest(BaseModel):
     client_id: Optional[str] = None
     # Infrastructure params (optional, for advanced use)
     port: int = 8000
-    timeout: int = 12 * 60 * 60  # 12 hours
+    timeout: int = 1 * 60 * 60  # 1 hour
+    idle_timeout: int = 1 * 60 * 60  # 1 hour idle timeout
     cpu: int = 3  # 3 CPU cores because we need browser
     memory: int = 2048
 
@@ -222,7 +223,8 @@ class VMCreateRequest(BaseModel):
     spreadsheet_type: SheetEnvType = "spreadjs"
     # Infrastructure params
     port: int = 8000
-    timeout: int = 12 * 60 * 60  # 12 hours
+    timeout: int = 1 * 60 * 60  # 1 hour
+    idle_timeout: int = 1 * 60 * 60  # 1 hour idle timeout
     cpu: int = 1
     memory: int = 1024
 
@@ -247,7 +249,8 @@ class SessionResponse(BaseModel):
 async def _create_vm_internal(
     session_id: str,
     port: int = 8000,
-    timeout: int = 12 * 60 * 60,  # 12 hours
+    timeout: int = 1 * 60 * 60,  # 1 hour
+    idle_timeout: int = 1 * 60 * 60,  # 1 hour idle timeout
     cpu: int = 1,
     memory: int = 1024,
     spreadsheet_type: SheetEnvType = "spreadjs",
@@ -259,7 +262,8 @@ async def _create_vm_internal(
     Args:
         session_id: Unique session identifier
         port: Port to expose the sandbox on
-        timeout: Sandbox timeout in seconds
+        timeout: Sandbox max lifetime in seconds (default 1 hour)
+        idle_timeout: Sandbox idle timeout in seconds (default 1 hour)
         cpu: Number of CPU cores
         memory: Memory in MB
         spreadsheet_type: Type of sheet environment (spreadjs, headless-spreadjs, excel)
@@ -295,6 +299,7 @@ async def _create_vm_internal(
             image=headless_image,
             secrets=[modal.Secret.from_dict({"BYPASS_TOKEN": "iloveshortcutai"})],
             timeout=timeout,
+            idle_timeout=idle_timeout,
             cpu=cpu,
             memory=memory,
             encrypted_ports=[port],
@@ -317,6 +322,7 @@ async def _create_vm_internal(
             app=excel_sandbox_app,
             image=excel_image,
             timeout=timeout,
+            idle_timeout=idle_timeout,
             cpu=cpu,
             memory=memory,
             volumes={VOLUME_MOUNT_PATH: excel_webenv_volume},
@@ -338,6 +344,7 @@ async def _create_vm_internal(
             app=sandbox_app,
             image=vm_image,
             timeout=timeout,
+            idle_timeout=idle_timeout,
             cpu=cpu,
             memory=memory,
             volumes={VOLUME_MOUNT_PATH: webenv_volume},
@@ -388,6 +395,7 @@ async def create_vm(request: VMCreateRequest):
             session_id=request.session_id,
             port=request.port,
             timeout=request.timeout,
+            idle_timeout=request.idle_timeout,
             cpu=request.cpu,
             memory=request.memory,
             spreadsheet_type=request.spreadsheet_type,
@@ -452,6 +460,7 @@ async def create_session(request: SessionCreateRequest):
                 session_id=request.session_id,
                 port=port,
                 timeout=request.timeout,
+                idle_timeout=request.idle_timeout,
                 cpu=request.cpu,
                 memory=request.memory,
                 spreadsheet_type=request.spreadsheet_type,
