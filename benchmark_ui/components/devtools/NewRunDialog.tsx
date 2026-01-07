@@ -85,7 +85,7 @@ export function NewRunDialog({
   allTags = []
 }: NewRunDialogProps) {
   const [newRun, setNewRun] = useState<NewRunForm>({
-    targetUrl: 'https://staging.tryshortcut.ai/?useInterrupt=false',
+    targetUrl: 'https://staging.shortcut.ai',
     selectedBranch: '',
     selectedTests: new Set<string>(),
     selectedModel: MODEL_NAMES.SONNET45,
@@ -188,7 +188,7 @@ export function NewRunDialog({
     const newUrl =
       newRun.environmentType === 'excel'
         ? 'https://staging.plugin.shortcut.ai'
-        : 'https://staging.tryshortcut.ai/?useInterrupt=false';
+        : 'https://staging.shortcut.ai';
     setNewRun((prev) => ({ ...prev, targetUrl: newUrl }));
   }, [newRun.environmentType]);
 
@@ -295,7 +295,7 @@ export function NewRunDialog({
 
   const resetForm = () => {
     setNewRun({
-      targetUrl: 'https://staging.tryshortcut.ai/?useInterrupt=false',
+      targetUrl: 'https://staging.shortcut.ai',
       selectedBranch: '',
       selectedTests: new Set<string>(),
       selectedModel: MODEL_NAMES.SONNET45,
@@ -373,7 +373,7 @@ export function NewRunDialog({
                   placeholder={
                     newRun.environmentType === 'excel'
                       ? 'https://staging.plugin.shortcut.ai'
-                      : 'https://staging.tryshortcut.ai'
+                      : 'https://staging.shortcut.ai'
                   }
                   className={`h-8 text-xs ${urlError ? 'border-red-500' : ''}`}
                 />
