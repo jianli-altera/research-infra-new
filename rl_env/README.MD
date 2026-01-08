@@ -1,1 +1,0 @@
-all RL environments, interfaces, etc. will live in this folder

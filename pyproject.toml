@@ -9,14 +9,14 @@ dev-dependencies = [
     "isort>=5.12.0",
     "flake8>=5.0.0",
     "mypy>=1.0.0",
+    "matplotlib>=3.10.8",
+    "seaborn>=0.13.2",
 ]
 
 [tool.uv.workspace]
 members = [
     "fundamental-ocean",
-    "agent",
     "sft",
-    "rl_env",
     "eval",
     "tools",
     "benchmarking",
@@ -27,10 +27,7 @@ members = [
 [tool.uv.sources]
 # Workspace member source declarations
 fundamental-ocean = { workspace = true }
-training-infra-agent = { workspace = true }
 training-infra-sft = { workspace = true }
-training-infra-rl-env = { workspace = true }
-training-infra-rl-data = { workspace = true }
 training-infra-eval = { workspace = true }
 training-infra-tools = { workspace = true }
 Benchmarking = { workspace = true }

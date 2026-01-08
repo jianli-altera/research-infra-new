@@ -28,14 +28,9 @@ This repository contains Python packages for training infrastructure, benchmarki
 | Understand Ocean SDK architecture | [`fundamental-ocean/fundamental_ocean/docs/`](fundamental-ocean/fundamental_ocean/docs/) |
 | Run or analyze benchmarks | [`benchmarking/README.md`](benchmarking/README.md) |
 | Understand benchmark verification | [`benchmarking/docs/`](benchmarking/docs/) |
-| Work on agent implementations | [`agent/`](agent/) (see `.md` files in directory) |
-| Understand agent architecture patterns | [`agent/DEPLOYMENT_VS_AGENT_LOOP.md`](agent/DEPLOYMENT_VS_AGENT_LOOP.md) |
-| Work on RL environment | [`rl_env/`](rl_env/) (README is placeholder) |
 | View benchmark results (UI) | [`benchmark_ui/README.md`](benchmark_ui/README.md) |
 | Use the Shortcut SDK | [`shortcut_sdk/README.md`](shortcut_sdk/README.md) |
-| Set up monitoring | [`monitoring/docs/`](monitoring/docs/) |
 | Understand data pipelines | [`data-pipeline/README.md`](data-pipeline/README.md) |
-| Check code health metrics | [`codehealth/README.md`](codehealth/README.md) |
 | Learn research workflows | [`RESEARCHER_GUIDE.md`](RESEARCHER_GUIDE.md) |
 | Verify releases | [`RELEASE_VERIFICATION_GUIDE.md`](RELEASE_VERIFICATION_GUIDE.md) |
 
@@ -45,8 +40,6 @@ This repository contains Python packages for training infrastructure, benchmarki
 |-------|----------|-------------|
 | **Ocean Data Layer** | [`fundamental-ocean/`](fundamental-ocean/) | Data storage and processing SDK for execution traces |
 | **Benchmarking** | [`benchmarking/`](benchmarking/) | End-to-end benchmark testing with Modal + FastAPI |
-| **Agent** | [`agent/`](agent/) | Agent loop implementations (see `.md` docs in directory) |
-| **RL Environment** | [`rl_env/`](rl_env/) | Excel environment simulation (README is placeholder) |
 
 ### Supporting Services Documentation
 
@@ -56,7 +49,6 @@ This repository contains Python packages for training infrastructure, benchmarki
 | **Shortcut SDK** | [`shortcut_sdk/`](shortcut_sdk/) | Python SDK for Shortcut API interactions |
 | **Shortcut WebEnv** | [`shortcut_webenv/`](shortcut_webenv/) | Modal service for Playwright browser automation |
 | **Data Pipeline** | [`data-pipeline/`](data-pipeline/) | LangSmith trace processing and data flows |
-| **Monitoring** | [`monitoring/`](monitoring/) | Better Stack + Modal health checks |
 | **Tools** | [`tools/`](tools/) | Utility CLIs (orchestrator replay, etc.) |
 | **Render Scaling** | [`render_scaling/`](render_scaling/) | Dynamic scaling for Render deployments |
 
@@ -66,7 +58,6 @@ This repository contains Python packages for training infrastructure, benchmarki
 |-------|----------------|----------|
 | **Benchmark Results** | [`benchmarking/service/`](benchmarking/service/) | [`benchmark_ui/`](benchmark_ui/) |
 | **Data Storage** | [`fundamental-ocean/`](fundamental-ocean/) | N/A |
-| **Agent Execution** | [`agent/`](agent/) + [`rl_env/`](rl_env/) | N/A |
 
 ---
 
@@ -97,7 +88,6 @@ When working on this codebase, always consult these key documents:
 - **[RESEARCHER_GUIDE.md](RESEARCHER_GUIDE.md)** - Research workflows and experiments
 - **[RELEASE_VERIFICATION_GUIDE.md](RELEASE_VERIFICATION_GUIDE.md)** - Release verification process
 - **[fundamental-ocean/fundamental_ocean/docs/](fundamental-ocean/fundamental_ocean/docs/)** - Ocean SDK design docs
-- **[monitoring/docs/](monitoring/docs/)** - Monitoring setup and proposals
 
 ### Benchmark Analysis
 
@@ -132,17 +122,6 @@ Each core component has its own README and documentation:
 - End-to-end benchmark testing for AI agents
 - Modal-based service with FastAPI endpoints
 - Dual verification: programmatic + AI-based scoring
-
-**3. Agent Implementations** (`agent/`)
-- Agent loop implementations for training
-- Multiple architecture docs in directory (`.md` files)
-- Key docs: `DEPLOYMENT_VS_AGENT_LOOP.md`, `PRODUCTION_VS_TRAINING.md`
-- Main code: `excel_agent_loop/orchestrator_excel_agent_loop.py`
-
-**4. RL Environment** (`rl_env/`)
-- Excel spreadsheet environment simulation
-- Environment definitions for training
-- Note: README is a placeholder; explore `envs/` subdirectory
 
 ### Integration with Work
 
@@ -179,8 +158,6 @@ This project uses **uv** as the package manager with a workspace configuration.
 ```
 research-infra/
 ├── fundamental-ocean/     # Ocean data SDK
-├── agent/                 # Agent implementations
-├── rl_env/               # RL environment
 ├── benchmarking/         # Benchmarking service
 ├── shortcut_sdk/         # Python SDK
 ├── shortcut_webenv/      # Web environment service
@@ -216,7 +193,6 @@ uv run pre-commit install --allow-missing-config
 | **Data** | PostgreSQL, SQLAlchemy, Alembic, DuckDB, PyArrow |
 | **Web** | FastAPI, Uvicorn, Next.js, TypeScript, Tailwind |
 | **Automation** | Playwright (browser automation) |
-| **Monitoring** | Better Stack, Render |
 
 ---
 
@@ -384,10 +360,6 @@ modal run --detach --env training sft/orchestrator_sft_training.py
 ```
 TRAINING PIPELINE:
 ━━━━━━━━━━━━━━━━━━
-Agent Loop (agent/excel_agent_loop/)
-    ↓ executes tasks
-RL Environment (rl_env/) simulates Excel
-    ↓ collects
 Execution Trajectories
     ↓ stored in
 Ocean Data Layer (fundamental-ocean/)
@@ -433,9 +405,6 @@ When working with this codebase:
 
 | Area | Issue | Status |
 |------|-------|--------|
-| `rl_env/` | Needs cleanup (logging, type hints, test coverage) | Known issue |
-| `rl_env/` | Hardcoded credentials need removal | Known issue |
-| `rl_env/` | print() statements need proper logging | Known issue |
 | `eval/` | Empty placeholder | Future evaluation framework |
 | Benchmarking | PostgreSQL → Ocean migration | In progress |
 
