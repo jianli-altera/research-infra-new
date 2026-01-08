@@ -1,4 +1,4 @@
-name: Deploy Benchmark and Session API to Production
+name: Deploy Benchmark Service to Production
 
 on:
   push:
@@ -6,7 +6,6 @@ on:
       - main
     paths:
       - "benchmarking/**"
-      - "shortcut_webenv/webenv/**"
 
 jobs:
   deploy:

@@ -150,7 +150,7 @@ jobs:
           TEST_BASE_URL: ${{ needs.deploy-dev.outputs.benchmark_url }}
           TEST_BENCHMARK_URL: ${{ needs.deploy-dev.outputs.benchmark_url }}
           TEST_VERIFICATION_URL: https://shortcut-longdev--${{ needs.deploy-dev.outputs.verification_app_name }}-verification-api.modal.run
-          TEST_SESSION_API_URL: https://fairies-dev--bench-test-${{ github.run_id }}-spreadsheet-session-api.modal.run
+          TEST_SESSION_API_URL: https://fairies-dev--prod-spreadsheet-session-api.modal.run
           # Ocean database configuration - points to production Postgres with dev schema
           DATABASE_URL: ${{ secrets.POSTGRES_URL }}
           # API authentication for E2E tests

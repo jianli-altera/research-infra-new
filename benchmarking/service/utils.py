@@ -17,7 +17,6 @@ from fundamental_ocean.migration.migration_interface import (
 from fundamental_ocean.migration.utils import (
     find_agent_trace_by_client_id,
 )
-from fundamental_ocean.modal_utils.app_names import get_app_name
 from fundamental_ocean.models import (
     BenchmarkRunStatus,
     ExecutionStatus,
@@ -40,15 +39,15 @@ def get_session_api_url() -> str | None:
     to Modal functions.
 
     Returns:
-        The full URL to the session API endpoint
+        The full URL to the prod session API endpoint
     """
-    # Compute the session API URL based on deployment environment
+    # Always use prod session API (deployed in shortcut monorepo)
     # Format: https://{workspace}-{env}--{app-name}-{function-name}.modal.run
-    session_app_name = get_app_name("spreadsheet-session")
-    workspace = "fairies"  # hardcoded to current workspace & env
-    modal_env = "dev"  # Session API always deploys to dev environment
+    workspace = "fairies"
+    modal_env = "dev"  # Session API deploys to dev environment
+    app_name = "prod-spreadsheet-session"  # Prod session API app name
 
-    return f"https://{workspace}-{modal_env}--{session_app_name}-api.modal.run"
+    return f"https://{workspace}-{modal_env}--{app_name}-api.modal.run"
 
 
 def extract_user_from_auth_header(authorization: Optional[str]) -> Optional[str]:

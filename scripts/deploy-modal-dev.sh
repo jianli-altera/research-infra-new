@@ -123,32 +123,6 @@ else
     exit 1
 fi
 echo ""
-
-# Deploy session API (fairies workspace)
-# always deploy session api to dev
-SESSION_API_ENV="dev"
-
-echo -e "${BLUE}▸ Session API (fairies/$SESSION_API_ENV)${NC}"
-
-# In CI, temporarily unset shortcut credentials so Python SDK uses fairies profile
-if [ -n "$CI" ]; then
-    # Save shortcut credentials
-    SHORTCUT_TOKEN_ID="$MODAL_TOKEN_ID"
-    SHORTCUT_TOKEN_SECRET="$MODAL_TOKEN_SECRET"
-
-    # Unset them so Python SDK uses the profile instead of env vars
-    unset MODAL_TOKEN_ID MODAL_TOKEN_SECRET
-fi
-
-deploy_service "fairies" "$SESSION_API_ENV" "shortcut_webenv/webenv/cli/modal_session_deployment.py" "Session API"
-
-# In CI, restore shortcut credentials for potential future use
-if [ -n "$CI" ]; then
-    export MODAL_TOKEN_ID="$SHORTCUT_TOKEN_ID"
-    export MODAL_TOKEN_SECRET="$SHORTCUT_TOKEN_SECRET"
-fi
-
-echo ""
 echo -e "${GREEN}═══════════════════════════════════════════${NC}"
 echo -e "${GREEN}  ✓ All services deployed successfully${NC}"
 echo -e "${GREEN}═══════════════════════════════════════════${NC}"
@@ -161,6 +135,4 @@ uv run python scripts/print_app_names.py
 echo ""
 echo "View logs:"
 BENCHMARK_APP=$(uv run python scripts/print_app_names.py benchmark-service)
-SESSION_APP=$(uv run python scripts/print_app_names.py spreadsheet-session)
 echo "  modal profile activate shortcut && modal app logs $BENCHMARK_APP --env $MODAL_ENV"
-echo "  modal profile activate fairies && modal app logs $SESSION_APP --env $SESSION_API_ENV"

@@ -3,7 +3,7 @@
 Cleanup script for benchmark test Modal apps.
 
 This script stops all Modal apps matching the bench-test-{run_id} patterns
-after benchmark tests complete. It handles both shortcut and fairies workspaces.
+after benchmark tests complete.
 """
 
 import json
@@ -147,12 +147,6 @@ def main():
     shortcut_patterns = [f"bench-test-{run_id}", f"bench-test-api-{run_id}"]
     total_stopped += cleanup_workspace(
         env, run_id, shortcut_patterns, "shortcut", "shortcut"
-    )
-
-    # Clean up fairies workspace (session API apps)
-    fairies_patterns = [f"bench-test-{run_id}-spreadsheet-session"]
-    total_stopped += cleanup_workspace(
-        "dev", run_id, fairies_patterns, "fairies", "fairies"
     )
 
     print()
