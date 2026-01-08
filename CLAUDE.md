@@ -318,7 +318,7 @@ The repository has several CI/CD workflows in `.github/workflows/`:
 
 ### Modal Deployments
 
-Most services deploy to Modal. Common commands:
+Most services deploy to Modal. **Always use `uv run modal` for all Modal CLI commands** (not bare `modal`):
 
 ```bash
 # Deploy Modal services (dev)
@@ -328,7 +328,15 @@ Most services deploy to Modal. Common commands:
 ./scripts/deploy-frontend-dev.sh
 
 # Run SFT training
-modal run --detach --env training sft/orchestrator_sft_training.py
+uv run modal run --detach --env training sft/orchestrator_sft_training.py
+
+# List/manage volumes
+uv run modal volume list
+uv run modal volume get <volume-name> <remote-path> <local-path> --env <env>
+
+# Switch Modal workspace/profile
+uv run modal profile list
+uv run modal profile activate <profile-name>
 
 # Deploy Modal services (automated via CI/CD)
 # See .github/workflows/deploy-modal-services.yml
