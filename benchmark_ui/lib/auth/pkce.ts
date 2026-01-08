@@ -140,3 +140,38 @@ export async function exchangeKeyForTokens(
 
   return tokens;
 }
+
+/**
+ * Refresh an access token using a refresh token
+ *
+ * @param authServiceUrl - Base URL of the auth service (e.g., 'https://auth.shortcut.ai')
+ * @param refreshToken - The refresh token to use
+ * @returns New token pair with rotated refresh token
+ */
+export async function refreshAccessToken(
+  authServiceUrl: string,
+  refreshToken: string
+): Promise<TokenPair> {
+  const response = await fetch(`${authServiceUrl}/auth/refresh`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json'
+    },
+    body: JSON.stringify({ refreshToken })
+  });
+
+  if (!response.ok) {
+    const errorData = await response.json().catch(() => ({}));
+    const errorMessage =
+      (errorData as { error?: string }).error || `Refresh failed: ${response.status}`;
+    throw new Error(errorMessage);
+  }
+
+  const tokens: TokenPair = await response.json();
+
+  if (!tokens.accessToken || !tokens.refreshToken) {
+    throw new Error('Invalid token response from server');
+  }
+
+  return tokens;
+}
